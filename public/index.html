@@ -114,7 +114,27 @@ body.tuton #msg{top:64%!important}
 
 #msg img.i3,#jbp .tr img.i3{width:1.5em!important;height:1.5em!important;vertical-align:-.35em}#msg img.ri{width:1.25em;height:1.25em;vertical-align:-.25em}
 #jbp.wide{width:min(470px,92vw)}.lrn{font-size:13px;line-height:1.5;margin:8px 0 10px;opacity:.93}.lrq{font-weight:700;margin:10px 0 6px;color:#ffe2a0}#jbp .tr.ok{background:#3d6b2c99;border-color:#8bc34a}
-.hs-k{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0}.hs-k div{background:#ffffff10;border-radius:8px;padding:5px 4px;text-align:center;font-size:11px;line-height:1.25}.hs-k b{display:block;font-size:15px}.hs-w{background:#ff60401f;border:1px solid #ff806055;border-radius:8px;padding:5px 8px;margin:4px 0;font-size:12px;color:#ffb39a}#vwp details{margin-top:6px}#vwp summary{cursor:pointer;font-weight:700;padding:4px 0}</style></head><body>
+.hs-k{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0}.hs-k div{background:#ffffff10;border-radius:8px;padding:5px 4px;text-align:center;font-size:11px;line-height:1.25}.hs-k b{display:block;font-size:15px}.hs-w{background:#ff60401f;border:1px solid #ff806055;border-radius:8px;padding:5px 8px;margin:4px 0;font-size:12px;color:#ffb39a}#vwp details{margin-top:6px}#vwp summary{cursor:pointer;font-weight:700;padding:4px 0}</style><style id="kd-ui10">
+.tl-tag{color:#fff4e0;text-shadow:0 0 2px #000,0 0 6px #000,0 2px 10px #000c;background:linear-gradient(90deg,#0000,#0008 14%,#0008 86%,#0000);padding:4px 22px;border-radius:8px;display:inline-block}
+@media (orientation:landscape){
+#cc{align-items:stretch!important;gap:12px!important;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))!important;overflow:hidden!important}
+#ccl{width:30vw!important;max-width:340px;height:auto!important;align-self:stretch}
+#ccr{flex:1 1 auto;max-width:720px;display:grid!important;grid-template-columns:1fr 1fr 1.4fr;align-content:center;gap:5px 8px!important;padding:10px 14px!important;max-height:none!important;overflow:visible!important;min-width:0!important}
+#ccr>.cct,#ccr>#ccn,#ccr>#ccerr,#ccr>#ccrows{grid-column:1/-1}
+#ccr .cct{font-size:11px;margin:0}
+#ccn{padding:6px 10px!important;font-size:14px!important}
+#ccerr:empty{display:none}
+#ccrows{display:flex;flex-direction:column;gap:4px}
+#ccr .cr{gap:4px;flex-wrap:wrap}
+#ccr .cr span{width:84px!important;font-size:10.5px!important;letter-spacing:.06em!important;flex:none}
+#ccr .tx{padding:3px 8px;font-size:13px;border-width:1.5px;border-radius:7px}
+#ccr .sw,#ccr .fcr .sw{width:22px!important;height:22px!important}
+#ccrows>div:not(.cr){font-size:10.5px!important;margin:-3px 0 0 88px!important;opacity:.7!important}
+#ccb{order:1;align-self:center;padding:6px!important}
+#ccrnd{order:2;align-self:center;padding:6px 8px!important;font-size:13px}
+#ccgo{order:3;margin:0!important;padding:8px 6px!important;font-size:16px!important}
+}
+</style></head><body>
 <canvas id="c"></canvas><div id="vg"></div><div id="cross"></div>
 <div id="info"></div><div id="cmb">⚔ Kampf</div><div id="msg"></div><div id="pr"></div><div id="vit"><div class="vr"><div id="vh" class="vi"></div><div id="vf" class="vi vrt"></div></div><div class="vr"><div id="vst"><i></i></div><div id="vd" class="vi vrt"></div></div><div id="vx"><i></i><b></b></div></div>
 <div id="st"><div id="kn"></div></div>
@@ -154,7 +174,7 @@ body.tuton #msg{top:64%!important}
 <div class="tl-row"><div class="go3" id="lwb">🎓 Lernwelt</div><div class="go3" id="mpb">👥 Mehrspieler <span class="tl-soon">bald</span></div></div>
 <div class="tl-row"><div class="go3" id="opb">⚙ Optionen</div><div class="go3" id="hlb">❔ Steuerung</div></div>
 </div>
-<div class="tl-ver">Version 2.27</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
+<div class="tl-ver">Version 1.0</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
 <div class="tl-pan" id="tlo"><b>⚙ OPTIONEN</b>
 <div class="tl-opt">Grafik <span class="go3 tl-q" data-q="0">Niedrig</span><span class="go3 tl-q" data-q="1">Mittel</span><span class="go3 tl-q" data-q="2">Hoch</span></div>
 <div class="tl-opt">Eigene Welt <input id="sd" placeholder="Seed (leer = Zufall)"></div>
@@ -412,7 +432,7 @@ const back=st==1?`<path d="M60 90 Q58 200 80 215 L120 215 Q142 200 140 90Z" fill
 const top=st==3?'':`<path d="M62 94 Q56 38 100 34 Q144 38 138 94 Q128 66 100 62 Q72 66 62 94Z" fill="${h}"/>`;
 return `<svg viewBox="0 0 200 240">${back}<path d="M30 240 Q36 188 100 182 Q164 188 170 240Z" fill="${c}"/><rect x="88" y="146" width="24" height="42" fill="${sk}"/><ellipse cx="62" cy="102" rx="8" ry="14" fill="${sk}"/><ellipse cx="138" cy="102" rx="8" ry="14" fill="${sk}"/><ellipse cx="100" cy="98" rx="38" ry="50" fill="${sk}"/>${top}<ellipse cx="84" cy="104" rx="6.5" ry="4.2" fill="#f4f0e8"/><ellipse cx="116" cy="104" rx="6.5" ry="4.2" fill="#f4f0e8"/><circle cx="84.5" cy="104" r="2.8" fill="#3a2a1a"/><circle cx="116.5" cy="104" r="2.8" fill="#3a2a1a"/><rect x="76" y="91" width="16" height="3" rx="1.5" fill="${h}"/><rect x="108" y="91" width="16" height="3" rx="1.5" fill="${h}"/><path d="M100 106 L95 124 Q100 127 105 124Z" fill="#000" opacity=".15"/><path d="M89 134 Q100 141 111 134" stroke="#7a3a3a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`}
 function ccR(){if(PL.df==null)PL.df=1;const row=(l,k,a,tx)=>'<div class="cr"><span>'+l+'</span>'+a.map((v,i)=>tx?'<div class="tx'+(PL[k]==i?' s':'')+'" data-k="'+k+'" data-v="'+i+'">'+v+'</div>':'<div class="sw'+(PL[k]==i?' s':'')+'" data-k="'+k+'" data-v="'+i+'" style="background:'+hx(v)+'"></div>').join('')+'</div>';
-const pc=PCH[PL.ch|0]||PCH[0];$('ccrows').innerHTML=(window.WARCFG?'':row(Tx('Schwierigkeit'),'df',['🕊 '+Tx('Friedlich'),'⚖ '+Tx('Normal'),'💀 '+Tx('Hart')],1)+'<div style="font-size:11px;opacity:.75;margin:-2px 0 4px">'+[Tx('Keine Überfälle und Belagerungen, Gegner machen halben Schaden, weniger Hunger.'),Tx('Das Spiel wie gedacht.'),Tx('Gegner treffen härter, Überfälle sind größer, mehr Hunger.')][PL.df]+'</div>')+row(Tx('Figur'),'ch',PCH.map(c=>c[1]),1)+row(Tx('Fraktion'),'fc',PFAC.map(f=>f[2])).replace('<div class="cr">','<div class="cr fcr">')+'<div style="font-size:11px;opacity:.75;margin:-2px 0 4px">'+PFAC[PL.fc|0][0]+Tx(': Farbe deiner Soldaten und Wachen</div>')+row(Tx('Hautton'),'skin',SK)+(pkHair(pc[0])?row(Tx('Haarfarbe'),'hair',HC):'')+row(Tx('Kleidung'),'cloth',CLR).replace(/<\/div>$/,'<div class="sw'+(PL.cloth>=CLR.length?' s':'')+'" data-k="cloth" data-v="'+CLR.length+'" title="Original" style="background:conic-gradient(#c44,#cc4,#4c4,#4cc,#44c,#c4c,#c44)"></div></div>');if(!PV)pvStart();if(PV){PV.sc2.remove(PV.m);PV.m=pkPlayer(PL);PV.sc2.add(PV.m);if(PV.sd)PV.sc2.remove(PV.sd);PV.sd=pkRole('sold',PL.fc|0);PV.sd.scale.multiplyScalar(.8);PV.sd.position.set(.78,0,-.9);PV.sd.rotation.y=-.35;PV.sc2.add(PV.sd)}else $('ccl').innerHTML=ccSvg()}
+const pc=PCH[PL.ch|0]||PCH[0];$('ccrows').innerHTML=(window.WARCFG?'':row(Tx('Schwierigkeit'),'df',['🕊 '+Tx('Friedlich'),'⚖ '+Tx('Normal'),'💀 '+Tx('Hart')],1)+'<div style="font-size:11px;opacity:.75;margin:-2px 0 4px">'+[Tx('Keine Überfälle und Belagerungen, Gegner machen halben Schaden, weniger Hunger.'),Tx('Das Spiel wie gedacht.'),Tx('Gegner treffen härter, Überfälle sind größer, mehr Hunger.')][PL.df]+'</div>')+row(Tx('Figur'),'ch',PCH.map(c=>c[1]),1)+row(Tx('Fraktion'),'fc',PFAC.map(f=>f[2])).replace('<div class="cr">','<div class="cr fcr">')+'<div style="font-size:11px;opacity:.75;margin:-2px 0 4px">'+PFAC[PL.fc|0][0]+Tx(': Farbe deiner Soldaten und Wachen</div>')+(/^(Elf_Archer|Paladin|Hunter|Blacksmith|Queen)$/.test(pc[0])?row(Tx('Hautton'),'skin',SK):'')+(pkHair(pc[0])?row(Tx('Haarfarbe'),'hair',HC):'')+row(Tx('Kleidung'),'cloth',CLR).replace(/<\/div>$/,'<div class="sw'+(PL.cloth>=CLR.length?' s':'')+'" data-k="cloth" data-v="'+CLR.length+'" title="Original" style="background:conic-gradient(#c44,#cc4,#4c4,#4cc,#44c,#c4c,#c44)"></div></div>');if(!PV)pvStart();if(PV){PV.sc2.remove(PV.m);PV.m=pkPlayer(PL);PV.sc2.add(PV.m);if(PV.sd)PV.sc2.remove(PV.sd);PV.sd=pkRole('sold',PL.fc|0);PV.sd.scale.multiplyScalar(.8);PV.sd.position.set(.78,0,-.9);PV.sd.rotation.y=-.35;PV.sc2.add(PV.sd)}else $('ccl').innerHTML=ccSvg()}
 function start(SEED,fresh,pl,SLOT){SLOT=SLOT||String(SEED);THREE.MeshLambertMaterial=function(o){o=Object.assign({},o);delete o.roughness;delete o.metalness;return new THREE.MeshToonMaterial(Object.assign({gradientMap:GRAD},o))};
 const hs=(x,y,z)=>{const h=Math.sin(x*127.1+y*311.7+z*74.7+SEED*91.3)*43758.5;return h-Math.floor(h)};
 const vn=(x,z)=>{const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi,u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf),a=hs(xi,0,zi),b=hs(xi+1,0,zi),c=hs(xi,0,zi+1),d=hs(xi+1,0,zi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
