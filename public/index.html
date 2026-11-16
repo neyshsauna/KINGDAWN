@@ -174,7 +174,7 @@ body.tuton #msg{top:64%!important}
 <div class="tl-row"><div class="go3" id="lwb">🎓 Lernwelt</div><div class="go3" id="mpb">👥 Mehrspieler <span class="tl-soon">bald</span></div></div>
 <div class="tl-row"><div class="go3" id="opb">⚙ Optionen</div><div class="go3" id="hlb">❔ Steuerung</div></div>
 </div>
-<div class="tl-ver">Version 1.13</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
+<div class="tl-ver">Version 1.13.1</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
 <div class="tl-pan" id="tlo"><b>⚙ OPTIONEN</b>
 <div class="tl-opt">Grafik <span class="go3 tl-q" data-q="0">Niedrig</span><span class="go3 tl-q" data-q="1">Mittel</span><span class="go3 tl-q" data-q="2">Hoch</span></div>
 <div class="tl-opt">Eigene Welt <input id="sd" placeholder="Seed (leer = Zufall)"></div>
@@ -716,10 +716,10 @@ const lamp=(x,y,z)=>{B(.04,.35,.04,x,y+.2,z,MT);B(.04,.04,.45,x,y+.37,z-.22,MT);
 if(t>=30&&t<=33){recol(hx(0x6b3b24),TR);B(3.1,2.36,.16,0,1.26,-1.42,WL);
  if(s==1){for(const sx of[-1,1]){B(.16,1.1,2.44,sx*1.63,.63,0,WL);B(.2,.1,2.5,sx*1.63,1.22,0,WL2)}pot(-1.25,1.75);pot(1.25,1.75)}
  else{for(const sx of[-1,1]){B(.16,.95,2.44,sx*1.63,.555,0,WL);B(.16,.5,2.44,sx*1.63,2.2,0,WL);B(.05,.92,1.9,sx*1.63,1.49,0,GLS);for(const zz of[-.95,0,.95])B(.08,.95,.08,sx*1.64,1.49,zz,MT);B(.08,.06,1.95,sx*1.64,1.49,0,MT)}
-  B(.55,4.4,.55,-1.15,2.2,-1.62,WL);B(.66,.14,.66,-1.15,4.45,-1.62,MT);for(const sz of[-1,1])B(3.8,.07,.09,0,2.4,sz*1.56,MT);lamp(1.55,2.15,1.46)}
+  B(.55,3.85,.55,-1.15,1.925,-1.62,WL);B(.66,.14,.66,-1.15,3.9,-1.62,MT);for(const sz of[-1,1])B(3.8,.07,.09,0,2.4,sz*1.56,MT);lamp(1.55,2.15,1.46)}
  sign({30:'SCHMIEDE',31:'WEBEREI',32:'GERBEREI',33:'SCHNEIDER'}[t],0,2.25,1.4,0)}
 else if(t==9){recol(hx(0xa83a2a),s==1?L(0xb8402e):L(0x2f6a50));for(const xx of[-1.2,-.4,.4,1.2])B(.42,.13,1.82,xx,2.312,-.2,L(0xf1e9d6));B(3.4,.2,.04,0,2.17,.71,s==1?L(0xb8402e):L(0x2f6a50));
- if(s==1){B(3.06,.9,.08,0,.45,.64,WL);B(3.1,.08,1.26,0,.94,0,WL2);B(.5,.36,.42,-1.82,.18,.25,WD);B(.5,.36,.42,-1.82,.54,.25,WD);for(let k=0;k<5;k++){const a=new THREE.Mesh(new THREE.SphereGeometry(.07,6,5),L(0xc0302a));a.position.set(-1.95+k*.07,.76,.2+(k%2)*.08);G.add(a)}}
+ if(s==1){B(3.06,.36,.1,0,.18,.65,WL);for(const sx of[-1.47,1.47])B(.2,.92,.2,sx,.46,.63,WL2);B(.5,.36,.42,-1.82,.18,.25,WD);B(.5,.36,.42,-1.82,.54,.25,WD);for(let k=0;k<5;k++){const a=new THREE.Mesh(new THREE.SphereGeometry(.07,6,5),L(0xc0302a));a.position.set(-1.95+k*.07,.76,.2+(k%2)*.08);G.add(a)}}
  else{B(2.7,1.3,.06,0,1.6,-.56,L(0x2f6a50));B(2.6,.34,.5,0,1.1,.2,GLS);B(2.62,.04,.52,0,1.28,.2,MT);B(3.06,.9,.08,0,.45,.64,L(0x3d4a52));lamp(-1.4,2.1,.6);lamp(1.4,2.1,.6)}
  sign('MARKT',0,1.93,.74,0)}
 else if(t==19){const fr=(z,a,b)=>B(b-a,.5,.26,(a+b)/2,.25,z,WL);fr(-2.2,-2.3,2.3);B(.26,.5,4.4,-2.2,.25,0,WL);B(.26,.5,4.4,2.2,.25,0,WL);fr(2.2,-2.3,-1.65);fr(2.2,-.35,2.3);
