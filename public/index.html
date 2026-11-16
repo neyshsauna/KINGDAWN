@@ -174,7 +174,7 @@ body.tuton #msg{top:64%!important}
 <div class="tl-row"><div class="go3" id="lwb">🎓 Lernwelt</div><div class="go3" id="mpb">👥 Mehrspieler <span class="tl-soon">bald</span></div></div>
 <div class="tl-row"><div class="go3" id="opb">⚙ Optionen</div><div class="go3" id="hlb">❔ Steuerung</div></div>
 </div>
-<div class="tl-ver">Version 1.9.1</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
+<div class="tl-ver">Version 1.9.2</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
 <div class="tl-pan" id="tlo"><b>⚙ OPTIONEN</b>
 <div class="tl-opt">Grafik <span class="go3 tl-q" data-q="0">Niedrig</span><span class="go3 tl-q" data-q="1">Mittel</span><span class="go3 tl-q" data-q="2">Hoch</span></div>
 <div class="tl-opt">Eigene Welt <input id="sd" placeholder="Seed (leer = Zufall)"></div>
@@ -679,7 +679,7 @@ function stOrig(o){return SG0.get(o.geometry)||o.geometry}
 function stStrip(o,on,D,dX){const G=stOrig(o);if(!on){o.geometry=G;return}if(on===true)on='d';const key=G.uuid+'|'+D+'|'+dX+'|'+on;let G2=SGS.get(key);if(!G2){o.updateMatrix();const P=G.attributes.position,v=new THREE.Vector3(),M=o.matrix,bad=k=>{v.fromBufferAttribute(P,k).applyMatrix4(M);return on.includes('d')&&((v.z>D/2+.005&&Math.abs(v.x-dX)<1.3&&v.y<2.95)||(Math.abs(v.x-dX)<1.28&&v.y<2.95&&v.z>D/2-.3))||on.includes('e')&&v.y>2&&(Math.abs(v.x)>D/2+.12||Math.abs(v.z)>D/2+.12)};const ix=G.index?G.index.array:[...Array(P.count).keys()],keep=[];for(let t=0;t<ix.length;t+=3)if(!(bad(ix[t])&&bad(ix[t+1])&&bad(ix[t+2])))keep.push(ix[t],ix[t+1],ix[t+2]);G2=new THREE.BufferGeometry();for(const k in G.attributes)G2.setAttribute(k,G.attributes[k]);G2.setIndex(keep);SGS.set(key,G2);SG0.set(G2,G)}o.geometry=G2}
 // Haus-Modell m um N Etagen erhöhen: Etagen-Klone (geclippt) in par, Türloch oben mit gespiegelter Rückwand geschlossen. m wird vom Aufrufer um N*FLH angehoben.
 function stackVis(par,m,D,dX,N,out){m.traverse(o=>{if(o.isMesh)stStrip(o,N>0,D,dX)});if(!N)return;par.updateMatrixWorld(true);const gy=par.getWorldPosition(new THREE.Vector3()).y;R.localClippingEnabled=true;
-const cl=(k,planes,strip,vis)=>{const c=m.clone();c.position.set(0,k*FLH,0);c.rotation.set(0,0,0);c.scale.set(1,1,1);c.traverse(o=>{if(o.isMesh){if(vis)o.visible=true;stStrip(o,strip,D,dX);o.material=o.material.clone();o.material.clippingPlanes=planes;o.material.clipShadows=true}});par.add(c);out.push(c);return c};
+const cl=(k,planes,strip,vis)=>{const c=m.clone();c.position.set(0,k*FLH,0);c.rotation.set(0,0,0);c.scale.set(1,1,1);c.traverse(o=>{if(o.isMesh){if(vis){o.visible=true;o.castShadow=false}stStrip(o,strip,D,dX);o.material=o.material.clone();o.material.clippingPlanes=planes;o.material.clipShadows=true}});par.add(c);out.push(c);return c};
 for(let k=0;k<N;k++)cl(k,[new THREE.Plane(new THREE.Vector3(0,-1,0),gy+(k+1)*FLH)],k>0?'de':'e',false);
 for(let k=1;k<=N;k++){const LP=[[1,0,0,-(dX-1.27)],[-1,0,0,dX+1.27],[0,1,0,-(k*FLH)],[0,-1,0,k*FLH+(k==N?2.88:FLH)],[0,0,1,-(D/2-.45)]].map(q=>new THREE.Plane(new THREE.Vector3(q[0],q[1],q[2]),q[3]).applyMatrix4(par.matrixWorld));cl(k,LP,k<N?'e':false,true).scale.z=-1}}
 // Dorfhäuser: eigene Dörfer ab Stufe 3 wachsen pro Zeitalter um ein Stockwerk (max. 2)
