@@ -174,7 +174,7 @@ body.tuton #msg{top:64%!important}
 <div class="tl-row"><div class="go3" id="lwb">🎓 Lernwelt</div><div class="go3" id="mpb">👥 Mehrspieler <span class="tl-soon">bald</span></div></div>
 <div class="tl-row"><div class="go3" id="opb">⚙ Optionen</div><div class="go3" id="hlb">❔ Steuerung</div></div>
 </div>
-<div class="tl-ver">Version 1.41</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
+<div class="tl-ver">Version 1.42</div><div class="tl-ver" id="clst" style="bottom:26px;max-width:80vw"></div>
 <div class="tl-pan" id="tlo"><b>⚙ OPTIONEN</b>
 <div class="tl-opt">Grafik <span class="go3 tl-q" data-q="0">Niedrig</span><span class="go3 tl-q" data-q="1">Mittel</span><span class="go3 tl-q" data-q="2">Hoch</span></div>
 <div class="tl-opt">Eigene Welt <input id="sd" placeholder="Seed (leer = Zufall)"></div>
@@ -197,6 +197,8 @@ body.pnl #info,body.pnl #mm,body.pnl #cmp,body.pnl #tut{visibility:hidden!import
 .ivg{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px;margin-bottom:6px}.ivt{position:relative;height:50px;border-radius:9px;background:#ffffff12;border:1px solid #fff2;display:flex;align-items:center;justify-content:center;font-size:22px}.ivt img{width:30px!important;height:30px!important}.ivt b{position:absolute;right:4px;bottom:2px;font-size:11px;text-shadow:0 1px 2px #000}.ivt.on{outline:2px solid #e8d8b0;background:#ffffff26}.ivt.off{opacity:.4}.ivt.pin::after{content:'';position:absolute;left:4px;top:4px;width:6px;height:6px;border-radius:50%;background:#8bc34a}
 .ivd{background:#ffffff0d;border-radius:9px;padding:7px 9px;margin:0 0 8px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ivd span{flex:1;min-width:150px}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+/* v1.42 Ultra: physikalisch korrekte Materialien – alle einfachen (Lambert) Materialien werden zu Standard-PBR mit Umgebungslicht */
+(function(){try{const pc=matchMedia('(pointer:coarse)').matches,q=localStorage.getItem('rs_q'),u=localStorage.getItem('rs_u'),Qv=q!=null?+q:(pc?1:2),Uv=u!=null?+u:(pc?0:1);if(!(Qv==2&&Uv==1))return;const SM=THREE.MeshStandardMaterial;function PL(p){p=Object.assign({},p||{});delete p.combine;delete p.reflectivity;delete p.refractionRatio;delete p.specularMap;return new SM(Object.assign({roughness:.86,metalness:0},p))}PL.prototype=SM.prototype;THREE.MeshLambertMaterial=PL;window.KD_PBR=1}catch(e){}})();
 if(!window.__KS){const sc=document.currentScript;window.__KS=sc.textContent;sc.textContent='';window.__KB=document.body.innerHTML;window.__KG=0;window.__KI=[];
 for(const n of['setTimeout','setInterval','requestAnimationFrame']){const nat=window[n].bind(window);window[n]=function(f,...a){if(typeof f!='function')return nat(f,...a);const g=window.__KG,id=nat(function(){if(g===window.__KG)return f.apply(this,arguments)},...a);if(n=='setInterval')window.__KI.push(id);return id}}
 const ael=EventTarget.prototype.addEventListener;EventTarget.prototype.addEventListener=function(t,f,o){if((this===window||this===document)&&typeof f=='function'){const g=window.__KG;return ael.call(this,t,function(){if(g===window.__KG)return f.apply(this,arguments)},o)}return ael.call(this,t,f,o)};
