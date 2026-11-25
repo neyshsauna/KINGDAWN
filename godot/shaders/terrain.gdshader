@@ -1,0 +1,35 @@
+// Gelände, stilisiert: Gras / Erde / Fels / Sand nach Hangneigung, Höhe und Rauschen; Poly-Haven-Fotos nur als Detail
+shader_type spatial;
+uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D patch_noise : repeat_enable;
+uniform float water_h = 0.0;
+varying vec3 wp;
+varying vec3 wn;
+void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
+float lum(vec3 c){ return dot(c,vec3(0.333)); }
+void fragment(){
+	float slope=1.0-wn.y;
+	float n=texture(patch_noise,wp.xz*0.006).r;
+	float n2=texture(patch_noise,wp.xz*0.031+vec2(0.3,0.7)).r;
+	float rk=smoothstep(0.2,0.36,slope+n2*0.06);
+	float sd=smoothstep(1.4,0.4,wp.y-water_h)*(1.0-rk);
+	float dt=smoothstep(0.58,0.68,n)*(1.0-rk)*(1.0-sd);
+	float gr=clamp(1.0-rk-sd-dt,0.0,1.0);
+	vec2 uv=UV; vec2 uv2=mat2(vec2(0.8,-0.6),vec2(0.6,0.8))*UV*0.29;
+	float lg=lum(texture(grass_d,uv).rgb*0.7+texture(grass_d,uv2).rgb*0.3)/0.49;
+	float ld=lum(texture(dirt_d,uv).rgb)/0.5;
+	float lr=lum(texture(rock_d,uv*0.6).rgb)/0.25;
+	vec3 cg=mix(vec3(0.20,0.40,0.10),vec3(0.42,0.56,0.16),smoothstep(0.25,0.8,n2))*mix(0.78,1.2,clamp(lg-0.6,0.0,1.0));
+	vec3 cd=vec3(0.42,0.30,0.18)*clamp(ld,0.55,1.5);
+	vec3 cr=mix(vec3(0.40,0.39,0.36),vec3(0.52,0.49,0.44),n2)*clamp(lr,0.5,1.6);
+	vec3 cs=vec3(0.80,0.70,0.50)*clamp(ld,0.7,1.25);
+	ALBEDO=cg*gr+cd*dt+cr*rk+cs*sd;
+	vec3 nm=texture(grass_n,uv).rgb*gr+texture(dirt_n,uv).rgb*(dt+sd)+texture(rock_n,uv*0.6).rgb*rk;
+	NORMAL_MAP=nm; NORMAL_MAP_DEPTH=0.9;
+	ROUGHNESS=0.92-sd*0.1; SPECULAR=0.3;
+}

@@ -1,0 +1,274 @@
+extends Node3D
+## Kingdawn 2.0 – Welt-Prototyp: Gelände, Gras, Bäume, Steine, See, Himmel, Tag/Nacht, Spieler
+
+const SIZE := 320.0         # Weltbreite in m
+const RES := 1.0            # Gitterabstand in m
+const WATER_H := -1.2
+const LAKE := Vector2(48, 36)
+
+var noise := FastNoiseLite.new()
+var detail := FastNoiseLite.new()
+var sun: DirectionalLight3D
+var env: Environment
+var player: CharacterBody3D
+var cam: Camera3D
+var tod := 0.36            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
+var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
+var hud: Label
+var patch_tex: NoiseTexture2D
+var patch_img: Image
+
+func dirt_at(x: float, z: float) -> bool:
+	# gleiche Flecken wie im Gelände-Shader (patch_noise bei wp.xz*0.006)
+	if patch_img == null: return false
+	var u := fposmod(x * 0.006, 1.0) * 511.0; var v := fposmod(z * 0.006, 1.0) * 511.0
+	return patch_img.get_pixel(int(u), int(v)).r > 0.66
+
+func _ready() -> void:
+	noise.seed = 7; noise.frequency = 0.008; noise.fractal_octaves = 4
+	detail.seed = 3; detail.frequency = 0.05
+	patch_tex = _noise_tex(0.004, 5, false)
+	_build_env()
+	_build_terrain()
+	_build_water()
+	await patch_tex.changed
+	patch_img = patch_tex.get_image()
+	_scatter()
+	_build_player()
+	_build_hud()
+	var a := OS.get_cmdline_user_args()
+	for s in a:
+		if s.begins_with("--shot="):
+			_shots(s.substr(7))
+
+# ---------- Höhe ----------
+func h(x: float, z: float) -> float:
+	var v := noise.get_noise_2d(x, z) * 11.0 + detail.get_noise_2d(x, z) * 0.8
+	v += smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.5 + 99.0, z * 0.5) * 0.5 + 0.7)
+	var ld := Vector2(x, z).distance_to(LAKE)
+	v = lerp(v, WATER_H - 3.0, smoothstep(30.0, 12.0, ld))
+	v = lerp(v, 0.6, smoothstep(18.0, 6.0, Vector2(x, z).length()))  # flache Lichtung am Start
+	return v
+
+func _noise_tex(freq: float, oct: int, normal: bool) -> NoiseTexture2D:
+	var t := NoiseTexture2D.new(); t.width = 512; t.height = 512; t.seamless = true; t.as_normal_map = normal
+	var n := FastNoiseLite.new(); n.frequency = freq; n.fractal_octaves = oct; n.seed = randi() % 1000
+	t.noise = n
+	return t
+
+# ---------- Umgebung ----------
+func _build_env() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new(); var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader")
+	sm.set_shader_parameter("cloud_noise", _noise_tex(0.01, 5, false)); sky.sky_material = sm; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.9
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.05
+	env.glow_enabled = true; env.glow_intensity = 0.6; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.2
+	env.ssao_enabled = true; env.ssao_radius = 1.2; env.ssao_intensity = 1.6
+	env.ssil_enabled = true
+	env.fog_enabled = true; env.fog_density = 0.0035; env.fog_light_color = Color(0.72, 0.8, 0.9); env.fog_aerial_perspective = 0.6; env.fog_sky_affect = 0.2
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.12; env.adjustment_contrast = 1.05
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 1.4
+	sun.directional_shadow_max_distance = 90.0; sun.shadow_blur = 1.5
+	add_child(sun)
+	_apply_tod()
+
+func _apply_tod() -> void:
+	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
+	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
+	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
+	var warm: float = clamp(1.0 - abs(sin(ang)) * 3.0, 0.0, 1.0)
+	sun.light_color = Color(1.0, 0.93, 0.82).lerp(Color(1.0, 0.55, 0.3), warm)
+	sun.light_energy = 1.5 * d + 0.03
+	env.ambient_light_energy = 0.25 + 0.75 * d
+	env.fog_light_color = Color(0.1, 0.12, 0.2).lerp(Color(0.72, 0.8, 0.9), d)
+
+# ---------- Gelände ----------
+func _build_terrain() -> void:
+	var n := int(SIZE / RES) + 1
+	var half := SIZE * 0.5
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in n:
+		for i in n:
+			var x := -half + i * RES; var z := -half + j * RES
+			st.set_uv(Vector2(x, z) / 3.0)
+			st.add_vertex(Vector3(x, h(x, z), z))
+	for j in n - 1:
+		for i in n - 1:
+			var a := j * n + i
+			st.add_index(a); st.add_index(a + 1); st.add_index(a + n)
+			st.add_index(a + 1); st.add_index(a + n + 1); st.add_index(a + n)
+	st.generate_normals(); st.generate_tangents()
+	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader")
+	for k in ["grass", "dirt", "rock"]:
+		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
+		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
+	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H)
+	mi.material_override = m
+	add_child(mi)
+	# Kollision
+	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n
+	var data := PackedFloat32Array(); data.resize(n * n)
+	for j in n:
+		for i in n:
+			data[j * n + i] = h(-half + i * RES, -half + j * RES)
+	hs.map_data = data
+	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = hs; sb.add_child(cs); add_child(sb)
+
+func _build_water() -> void:
+	var mi := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(SIZE, SIZE); pm.subdivide_width = 8; pm.subdivide_depth = 8
+	mi.mesh = pm; mi.position.y = WATER_H
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader")
+	m.set_shader_parameter("wave_noise", _noise_tex(0.02, 3, true)); mi.material_override = m
+	add_child(mi)
+
+# ---------- Pflanzen & Steine ----------
+func _grassy(x: float, z: float) -> bool:
+	var y := h(x, z)
+	if y < WATER_H + 0.6: return false
+	var nx := h(x + 1, z) - h(x - 1, z); var nz := h(x, z + 1) - h(x, z - 1)
+	return abs(nx) + abs(nz) < 1.1
+
+func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new(); rng.seed = 5
+	for b in 7:
+		var a := rng.randf() * TAU; var r := rng.randf() * 0.12
+		var o := Vector3(cos(a) * r, 0, sin(a) * r); var hh := rng.randf_range(0.3, 0.6); var w := 0.045
+		var d := Vector3(cos(a + 1.57), 0, sin(a + 1.57)) * w; var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.05, 0.15)
+		st.set_color(Color(rng.randf(), 0, 0))
+		st.add_vertex(o - d); st.add_vertex(o + d); st.add_vertex(o + lean + Vector3(0, hh, 0))
+	return st.commit()
+
+func _blob_crown(rng: RandomNumberGenerator, tall := 1.0) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cnt := rng.randi_range(5, 8)
+	for k in cnt:
+		var sm := SphereMesh.new(); sm.radial_segments = 12; sm.rings = 8
+		var r := rng.randf_range(0.9, 1.6) * (1.0 - float(k) / cnt * 0.35); sm.radius = r; sm.height = r * 1.75
+		var ang := rng.randf() * TAU; var rad := rng.randf_range(0.3, 1.3) * (1.0 - float(k) / cnt * 0.5)
+		var off := Vector3(cos(ang) * rad, 3.0 + float(k) / cnt * 3.2 * tall + rng.randf_range(-0.3, 0.3), sin(ang) * rad)
+		var arr := sm.get_mesh_arrays()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]; var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for i in idx:
+			st.set_normal(nn[i]); st.add_vertex(v[i] + off)
+	return st.commit()
+
+func _pine_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 4:
+		var cm := CylinderMesh.new(); cm.top_radius = 0.0; cm.bottom_radius = 2.0 - k * 0.38; cm.height = 2.6 - k * 0.2; cm.radial_segments = 10; cm.rings = 1
+		var arr := cm.get_mesh_arrays(); var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]; var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for i in idx:
+			st.set_normal(nn[i]); st.add_vertex(v[i] + Vector3(0, 2.6 + k * 1.35, 0))
+	return st.commit()
+
+func _rock_mesh(rng: RandomNumberGenerator) -> ArrayMesh:
+	var sm := SphereMesh.new(); sm.radial_segments = 10; sm.rings = 6
+	var arr := sm.get_mesh_arrays(); var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var sc := Vector3(rng.randf_range(0.8, 1.4), rng.randf_range(0.5, 0.8), rng.randf_range(0.8, 1.3))
+	var nz := FastNoiseLite.new(); nz.seed = rng.randi(); nz.frequency = 1.2
+	for i in v.size():
+		v[i] = v[i] * sc * (1.0 + nz.get_noise_3dv(v[i] * 2.0) * 0.25)
+	arr[Mesh.ARRAY_VERTEX] = v
+	var st := SurfaceTool.new(); st.create_from_arrays(arr); st.generate_normals()
+	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); return am
+
+func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> void:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xs.size()
+	for i in xs.size(): mm.set_instance_transform(i, xs[i])
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+func _scatter() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 42
+	# Gras: dichte Büschel um den Start
+	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader")
+	var gx := []
+	for i in 70000:
+		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * 75.0
+		var x := cos(a) * r; var z := sin(a) * r
+		if not _grassy(x, z) or dirt_at(x, z): continue
+		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), Vector3(x, h(x, z) - 0.02, z))
+		gx.append(t)
+	_mm(_tuft_mesh(), gx, gm, false)
+	# Bäume
+	var fm := ShaderMaterial.new(); fm.shader = load("res://shaders/foliage.gdshader"); fm.set_shader_parameter("patch_noise", patch_tex)
+	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.36, 0.24, 0.15); bark.roughness = 0.9
+	var trunk := CylinderMesh.new(); trunk.top_radius = 0.18; trunk.bottom_radius = 0.32; trunk.height = 3.6; trunk.radial_segments = 8
+	var crowns := [_blob_crown(rng, 0.8), _blob_crown(rng, 1.2), _blob_crown(rng, 1.6)]
+	var tx := [[], [], []]; var tr := []; var px := []
+	var pine := _pine_mesh(); var pm := ShaderMaterial.new(); pm.shader = fm.shader; pm.set_shader_parameter("patch_noise", patch_tex)
+	pm.set_shader_parameter("dark", Color(0.06, 0.2, 0.12)); pm.set_shader_parameter("light", Color(0.22, 0.42, 0.22))
+	var placed := []
+	for i in 2600:
+		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
+		if Vector2(x, z).length() < 20.0 or not _grassy(x, z): continue
+		if detail.get_noise_2d(x * 0.3, z * 0.3) < -0.05: continue
+		var ok := true
+		for p in placed:
+			if p.distance_to(Vector2(x, z)) < 4.5: ok = false; break
+		if not ok: continue
+		placed.append(Vector2(x, z))
+		var s := rng.randf_range(0.75, 1.5); var y := h(x, z)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+		if noise.get_noise_2d(x * 2.0 + 50.0, z * 2.0) > 0.1 or y > 9.0:
+			px.append(Transform3D(b.scaled(Vector3(1.0, 1.25, 1.0)), Vector3(x, y - 0.1, z)))
+		else:
+			tx[i % 3].append(Transform3D(b, Vector3(x, y - 0.1, z)))
+		tr.append(Transform3D(b, Vector3(x, y + 1.7 * s, z)))
+	for k in 3: _mm(crowns[k], tx[k], fm)
+	_mm(pine, px, pm)
+	_mm(trunk, tr, bark)
+	# Steine
+	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.5, 0.48, 0.44); rm.roughness = 0.95
+	rm.albedo_texture = load("res://tex/rock_d.jpg"); rm.uv1_triplanar = true; rm.uv1_scale = Vector3(0.6, 0.6, 0.6)
+	rm.normal_enabled = true; rm.normal_texture = load("res://tex/rock_n.jpg")
+	var rocks := [_rock_mesh(rng), _rock_mesh(rng), _rock_mesh(rng)]
+	var rx := [[], [], []]
+	for i in 500:
+		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
+		if Vector2(x, z).length() < 12.0: continue
+		var y := h(x, z); if y < WATER_H - 0.5: continue
+		var s := rng.randf_range(0.3, 1.6) * (1.6 if rng.randf() < 0.1 else 1.0)
+		rx[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - s * 0.25, z)))
+	for k in 3: _mm(rocks[k], rx[k], rm)
+
+# ---------- Spieler ----------
+func _build_player() -> void:
+	player = CharacterBody3D.new(); player.set_script(load("res://scripts/player.gd"))
+	var cs := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.35; cap.height = 1.8; cs.shape = cap; cs.position.y = 0.9
+	player.add_child(cs)
+	cam = Camera3D.new(); cam.position.y = 1.65; cam.fov = 72.0; cam.far = 600.0; player.add_child(cam)
+	player.position = Vector3(0, h(0, 0) + 0.2, 6)
+	add_child(player)
+
+func _build_hud() -> void:
+	var cl := CanvasLayer.new(); add_child(cl)
+	hud = Label.new(); hud.position = Vector2(16, 12)
+	hud.add_theme_font_size_override("font_size", 18); hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
+	cl.add_child(hud)
+
+func _process(dt: float) -> void:
+	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
+	_apply_tod()
+	if hud:
+		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
+		hud.text = "Kingdawn 2.0 – Welt-Prototyp   %02d:%02d   %d FPS\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second()]
+
+# ---------- Testbilder (nur für Claude) ----------
+func _shots(path: String) -> void:
+	hud.visible = false
+	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)]]
+	player.set_physics_process(false)
+	for i in views.size():
+		var v = views[i]
+		var p: Vector3 = v[0]; p.y += h(p.x, p.z)
+		cam.global_position = p; cam.look_at(v[1] + Vector3(0, h(v[1].x, v[1].z), 0))
+		for f in 8: await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, i])
+	get_tree().quit()
