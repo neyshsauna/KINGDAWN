@@ -180,7 +180,8 @@ func _rock_mesh(rng: RandomNumberGenerator) -> ArrayMesh:
 func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> void:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xs.size()
 	for i in xs.size(): mm.set_instance_transform(i, xs[i])
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm
+	if mat: mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
@@ -196,47 +197,52 @@ func _scatter() -> void:
 		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), Vector3(x, h(x, z) - 0.02, z))
 		gx.append(t)
 	_mm(_tuft_mesh(), gx, gm, false)
-	# Bäume
-	var fm := ShaderMaterial.new(); fm.shader = load("res://shaders/foliage.gdshader"); fm.set_shader_parameter("patch_noise", patch_tex)
-	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.36, 0.24, 0.15); bark.roughness = 0.9
-	var trunk := CylinderMesh.new(); trunk.top_radius = 0.18; trunk.bottom_radius = 0.32; trunk.height = 3.6; trunk.radial_segments = 8
-	var crowns := [_blob_crown(rng, 0.8), _blob_crown(rng, 1.2), _blob_crown(rng, 1.6)]
-	var tx := [[], [], []]; var tr := []; var px := []
-	var pine := _pine_mesh(); var pm := ShaderMaterial.new(); pm.shader = fm.shader; pm.set_shader_parameter("patch_noise", patch_tex)
-	pm.set_shader_parameter("dark", Color(0.06, 0.2, 0.12)); pm.set_shader_parameter("light", Color(0.22, 0.42, 0.22))
+	# Quaternius Stylized Nature MegaKit: Bäume, Büsche, Blumen, Farne, Pilze, Steine
 	var placed := []
-	for i in 2600:
+	var groups := {}  # Pfad -> Array[Transform3D]
+	var add := func(path: String, t: Transform3D) -> void:
+		if not groups.has(path): groups[path] = []
+		groups[path].append(t)
+	var N := "res://assets/nature/%s.gltf"
+	for i in 3200:
 		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
-		if Vector2(x, z).length() < 20.0 or not _grassy(x, z): continue
-		if detail.get_noise_2d(x * 0.3, z * 0.3) < -0.05: continue
+		if Vector2(x, z).length() < 18.0 or not _grassy(x, z): continue
+		var forest := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
+		if forest < -0.12 and rng.randf() < 0.85: continue
 		var ok := true
-		for p in placed:
-			if p.distance_to(Vector2(x, z)) < 4.5: ok = false; break
+		for q in placed:
+			if q.distance_to(Vector2(x, z)) < 4.0: ok = false; break
 		if not ok: continue
 		placed.append(Vector2(x, z))
-		var s := rng.randf_range(0.75, 1.5); var y := h(x, z)
+		var y := h(x, z); var s := rng.randf_range(0.85, 1.35)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
-		if noise.get_noise_2d(x * 2.0 + 50.0, z * 2.0) > 0.1 or y > 9.0:
-			px.append(Transform3D(b.scaled(Vector3(1.0, 1.25, 1.0)), Vector3(x, y - 0.1, z)))
-		else:
-			tx[i % 3].append(Transform3D(b, Vector3(x, y - 0.1, z)))
-		tr.append(Transform3D(b, Vector3(x, y + 1.7 * s, z)))
-	for k in 3: _mm(crowns[k], tx[k], fm)
-	_mm(pine, px, pm)
-	_mm(trunk, tr, bark)
-	# Steine
-	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.5, 0.48, 0.44); rm.roughness = 0.95
-	rm.albedo_texture = load("res://tex/rock_d.jpg"); rm.uv1_triplanar = true; rm.uv1_scale = Vector3(0.6, 0.6, 0.6)
-	rm.normal_enabled = true; rm.normal_texture = load("res://tex/rock_n.jpg")
-	var rocks := [_rock_mesh(rng), _rock_mesh(rng), _rock_mesh(rng)]
-	var rx := [[], [], []]
-	for i in 500:
+		var kind := "Pine_%d" % rng.randi_range(1, 5) if (forest > 0.15 or y > 8.0) else ("CommonTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.8 else "TwistedTree_%d" % rng.randi_range(1, 5))
+		if rng.randf() < 0.01: kind = "DeadTree_%d" % rng.randi_range(1, 5)
+		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
+	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
+	var under := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Plant_7", "Plant_1_Big", "Plant_7_Big", "Flower_3_Group", "Flower_4_Group", "Flower_3_Single", "Flower_4_Single", "Clover_1", "Clover_2", "Mushroom_Common", "Mushroom_Laetiporus", "Grass_Wispy_Tall", "Grass_Common_Tall"]
+	for i in 5000:
+		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * 140.0
+		var x := cos(a) * r; var z := sin(a) * r
+		if Vector2(x, z).length() < 7.0 or not _grassy(x, z): continue
+		var k: String = under[rng.randi() % under.size()]
+		if k.begins_with("Mushroom") and noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7) < 0.1: continue
+		var s := rng.randf_range(0.8, 1.3)
+		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, h(x, z) - 0.05, z)))
+	# Steine und Kiesel
+	for i in 900:
 		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
-		if Vector2(x, z).length() < 12.0: continue
+		if Vector2(x, z).length() < 10.0: continue
 		var y := h(x, z); if y < WATER_H - 0.5: continue
-		var s := rng.randf_range(0.3, 1.6) * (1.6 if rng.randf() < 0.1 else 1.0)
-		rx[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - s * 0.25, z)))
-	for k in 3: _mm(rocks[k], rx[k], rm)
+		var big := rng.randf() < 0.35
+		var k := ("Rock_Medium_%d" % rng.randi_range(1, 3)) if big else ("Pebble_Round_%d" % rng.randi_range(1, 5) if rng.randf() < 0.5 else "Pebble_Square_%d" % rng.randi_range(1, 6))
+		var s := rng.randf_range(0.7, 1.6) * (2.2 if big and rng.randf() < 0.2 else 1.0)
+		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.1 * s, z)))
+	for path in groups:
+		for part in Models.parts(path):
+			var xs := []
+			for t in groups[path]: xs.append(t * (part[1] as Transform3D))
+			_mm(part[0], xs, null, not (path.contains("Flower") or path.contains("Clover") or path.contains("Pebble") or path.contains("Grass")))
 
 # ---------- Spieler ----------
 func _build_player() -> void:

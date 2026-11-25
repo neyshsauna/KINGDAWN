@@ -1,0 +1,48 @@
+extends RefCounted
+class_name Models
+## Lädt glTF-Modelle (Quaternius) als Liste aus [Mesh, lokale Transform]; Blätter bekommen den Wind-Shader,
+## Vertexfarben (Winddaten) werden nicht mehr als Farbe benutzt.
+static var cache := {}
+static var leaf_shader: Shader = preload("res://shaders/leaves.gdshader")
+
+static func parts(path: String) -> Array:
+	if cache.has(path): return cache[path]
+	var root: Node3D = load(path).instantiate()
+	var out := []
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (m as MeshInstance3D).mesh.duplicate()
+		for s in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(s)
+			if mat is BaseMaterial3D:
+				var bm: BaseMaterial3D = mat
+				var n := String(bm.resource_name).to_lower()
+				if n.contains("lea") or n.contains("grass") or n.contains("flower") or n.contains("fern") or n.contains("plant") or n.contains("clover") or n.contains("petal"):
+					var sm := ShaderMaterial.new(); sm.shader = leaf_shader
+					var tx: Texture2D = bm.albedo_texture
+					if tx and tx.resource_path.ends_with("Leaves_TwistedTree_C.png"):
+						# Pack liefert TwistedTree-Blätter rot (Herbst) – weiße Maske + Grün-Tint
+						tx = load("res://assets/nature/Leaves_TwistedTree.png")
+						sm.set_shader_parameter("tint", Color(0.42, 0.62, 0.24))
+					sm.set_shader_parameter("tex", tx)
+					sm.set_shader_parameter("sway", 0.05 if n.contains("lea") else 0.12)
+					mesh.surface_set_material(s, sm)
+				else:
+					var nb: BaseMaterial3D = bm.duplicate(); nb.vertex_color_use_as_albedo = false
+					mesh.surface_set_material(s, nb)
+		out.append([mesh, _global(m, root)])
+	root.free()
+	cache[path] = out
+	return out
+
+static func _global(n: Node3D, root: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY; var c: Node = n
+	while c != root and c != null:
+		t = (c as Node3D).transform * t; c = c.get_parent()
+	return t
+
+static func aabb(path: String) -> AABB:
+	var a := AABB(); var first := true
+	for p in parts(path):
+		var b: AABB = p[1] * (p[0] as Mesh).get_aabb()
+		a = b if first else a.merge(b); first = false
+	return a
