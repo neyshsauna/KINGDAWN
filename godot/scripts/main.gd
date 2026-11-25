@@ -187,16 +187,7 @@ func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> void:
 
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 42
-	# Gras: dichte Büschel um den Start
-	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader")
-	var gx := []
-	for i in 70000:
-		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * 75.0
-		var x := cos(a) * r; var z := sin(a) * r
-		if not _grassy(x, z) or dirt_at(x, z): continue
-		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), Vector3(x, h(x, z) - 0.02, z))
-		gx.append(t)
-	_mm(_tuft_mesh(), gx, gm, false)
+	_build_lawn()
 	# Quaternius Stylized Nature MegaKit: Bäume, Büsche, Blumen, Farne, Pilze, Steine
 	var placed := []
 	var groups := {}  # Pfad -> Array[Transform3D]
@@ -244,6 +235,63 @@ func _scatter() -> void:
 			for t in groups[path]: xs.append(t * (part[1] as Transform3D))
 			_mm(part[0], xs, null, not (path.contains("Flower") or path.contains("Clover") or path.contains("Pebble") or path.contains("Grass")))
 
+# ---------- Rasen (GPU, wandert mit der Kamera) ----------
+var lawns := []  # [MultiMeshInstance3D, ShaderMaterial, snap]
+
+func _blade_mesh() -> ArrayMesh:
+	# 3 Halme je Büschel, je 2 Segmente (gebogen), Höhe 0.3 m (Shader skaliert)
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new(); rng.seed = 11
+	for b in 3:
+		var a := rng.randf() * TAU; var o := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.05)
+		var side := Vector3(cos(a + 1.57), 0, sin(a + 1.57)); var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.03, 0.09)
+		var hb := rng.randf_range(0.75, 1.0) * 0.3; var w := 0.022
+		var p0 := o - side * w; var p1 := o + side * w
+		var m := o + lean * 0.35 + Vector3(0, hb * 0.55, 0)
+		var p2 := m - side * w * 0.7; var p3 := m + side * w * 0.7
+		var tip := o + lean + Vector3(0, hb, 0)
+		for v in [p0, p1, p3, p0, p3, p2, p2, p3, tip]:
+			st.set_normal(Vector3(0, 1, 0)); st.add_vertex(v)
+	return st.commit()
+
+func _build_lawn() -> void:
+	var n := int(SIZE / RES) + 1; var half := SIZE * 0.5
+	var img := Image.create(n, n, false, Image.FORMAT_RF)
+	for j in n:
+		for i in n:
+			img.set_pixel(i, j, Color(h(-half + i * RES, -half + j * RES), 0, 0))
+	var ht := ImageTexture.create_from_image(img)
+	var mesh := _blade_mesh(); var sh: Shader = load("res://shaders/lawn.gdshader")
+	# [Abstand, Radius, Parameter] – Nah-Ring dicht, Fern-Ring 1/4 Dichte mit breiteren Halmen
+	for cfg in [[0.2, 30.0, {"thin0": 16.0, "thin1": 30.0, "thin_to": 0.25, "end0": 28.0, "end1": 30.0}],
+			[0.4, 75.0, {"fade_in0": 28.0, "fade_in1": 30.0, "thin0": 60.0, "thin1": 75.0, "thin_to": 0.0, "end0": 72.0, "end1": 75.0, "wscale": 1.6}]]:
+		var sp: float = cfg[0]; var r: float = cfg[1]; var k := int(r / sp)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
+		mm.instance_count = (2 * k) * (2 * k)
+		var idx := 0
+		for j in range(-k, k):
+			for i in range(-k, k):
+				mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(i * sp, 0, j * sp))); idx += 1
+		var m := ShaderMaterial.new(); m.shader = sh
+		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex)
+		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
+		m.set_shader_parameter("spacing", sp)
+		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-r, -60, -r), Vector3(2 * r, 120, 2 * r))
+		add_child(mi)
+		lawns.append([mi, m, sp * 4.0])
+
+func _lawn_follow() -> void:
+	var c := get_viewport().get_camera_3d()
+	if c == null: return
+	var cp := c.global_position
+	for l in lawns:
+		var s: float = l[2]
+		(l[0] as Node3D).global_position = Vector3(floor(cp.x / s) * s, 0, floor(cp.z / s) * s)
+		(l[1] as ShaderMaterial).set_shader_parameter("cam_pos", cp)
+
 # ---------- Spieler ----------
 func _build_player() -> void:
 	player = CharacterBody3D.new(); player.set_script(load("res://scripts/player.gd"))
@@ -260,6 +308,7 @@ func _build_hud() -> void:
 	cl.add_child(hud)
 
 func _process(dt: float) -> void:
+	_lawn_follow()
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
 	if hud:
@@ -275,6 +324,7 @@ func _shots(path: String) -> void:
 		var v = views[i]
 		var p: Vector3 = v[0]; p.y += h(p.x, p.z)
 		cam.global_position = p; cam.look_at(v[1] + Vector3(0, h(v[1].x, v[1].z), 0))
+		_lawn_follow()
 		for f in 8: await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, i])
 	get_tree().quit()

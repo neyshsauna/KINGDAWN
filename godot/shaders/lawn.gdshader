@@ -1,0 +1,76 @@
+// Rasen um die Kamera: festes Instanz-Raster, das mit der Kamera mitwandert. Höhe aus Heightmap,
+// Dichte/Höhe nach Bodenart (gleiche Formel wie terrain.gdshader) → Gras nur auf Gras-Boden.
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+uniform sampler2D hmap : filter_linear;
+uniform sampler2D patch_noise : repeat_enable, filter_linear;
+uniform float size = 320.0;
+uniform float texn = 321.0;
+uniform float water_h = -1.2;
+uniform float spacing = 0.2;
+uniform float fade_in0 = -1.0;   // Ring blendet ab hier ein (Fern-Ring)
+uniform float fade_in1 = 0.0;
+uniform float thin0 = 18.0;      // ab hier ausdünnen
+uniform float thin1 = 30.0;
+uniform float thin_to = 0.25;    // Rest-Dichte bei thin1
+uniform float end0 = 28.0;       // Ring endet
+uniform float end1 = 30.0;
+uniform float wscale = 1.0;      // Halmbreite
+uniform vec3 cam_pos;
+uniform float wind = 1.0;
+varying float th;
+varying vec3 gcol;
+varying vec3 gn;
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hgt(vec2 p){ vec2 uv = (p + size * 0.5) / size; uv = uv * (texn - 1.0) / texn + 0.5 / texn; return textureLod(hmap, uv, 0.0).r; }
+
+void vertex(){
+	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec2 cell = floor(o.xz / spacing + 0.5);
+	float r1 = hash(cell), r2 = hash(cell + 17.13), r3 = hash(cell + 3.71), r4 = hash(cell + 9.4);
+	vec2 p = o.xz + (vec2(r1, r2) - 0.5) * spacing * 0.95;
+	float d = distance(p, cam_pos.xz);
+	float y = hgt(p);
+	float hx = hgt(p + vec2(1.0, 0.0)) - hgt(p - vec2(1.0, 0.0));
+	float hz = hgt(p + vec2(0.0, 1.0)) - hgt(p - vec2(0.0, 1.0));
+	vec3 nrm = normalize(vec3(-hx, 2.0, -hz));
+	float slope = 1.0 - nrm.y;
+	float n = textureLod(patch_noise, p * 0.006, 0.0).r;
+	float n2 = textureLod(patch_noise, p * 0.031 + vec2(0.3, 0.7), 0.0).r;
+	float n3 = textureLod(patch_noise, p * 0.017 + vec2(0.61, 0.2), 0.0).r;
+	float rk = smoothstep(0.2, 0.36, slope + n2 * 0.06);
+	float sd = smoothstep(1.4, 0.4, y - water_h) * (1.0 - rk);
+	float dt = smoothstep(0.58, 0.68, n) * (1.0 - rk) * (1.0 - sd);
+	float gr = clamp(1.0 - rk - sd - dt, 0.0, 1.0);
+	float inside = step(abs(p.x), size * 0.5 - 1.0) * step(abs(p.y), size * 0.5 - 1.0);
+	// Dichte: Bodenart × Ausdünnen mit Entfernung × Ringgrenzen
+	float keep = mix(1.0, thin_to, smoothstep(thin0, thin1, d));
+	keep *= smoothstep(end1, end0, d);
+	if (fade_in1 > 0.0) keep *= smoothstep(fade_in0, fade_in1, d);
+	float alive = step(r3, gr * keep) * inside;
+	// Höhe: Wiese höher, an Rändern (Erde/Ufer) kurz, weit weg leicht kleiner
+	float tall = mix(0.45, 1.4, smoothstep(0.4, 0.75, n3)) * mix(0.75, 1.25, r4);
+	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
+	tall *= alive;
+	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
+	float ang = r1 * 6.2831;
+	mat2 R = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
+	vec3 v = VERTEX; v.xz = R * v.xz; v.x *= wscale; v.z *= wscale; v.y *= tall;
+	// Wind: Böen über die Wiese + Flattern
+	float g = sin(TIME * 1.1 + p.x * 0.13 + p.y * 0.07) * 0.5 + 0.5;
+	float s = sin(TIME * 2.2 + p.x * 0.9 + p.y * 0.6) * 0.35 + g * 0.9;
+	v.x += s * th * th * 0.09 * wind * tall; v.z += (sin(TIME * 1.7 + p.y * 0.8) * 0.3 + g * 0.4) * th * th * 0.06 * wind * tall;
+	VERTEX = v + vec3(p.x - o.x, y - o.y - 0.02, p.y - o.z);
+	// Farbe passend zum Boden darunter (gleiche Mischung wie Gelände-Gras), trockener auf Wiesen
+	vec3 cg = mix(vec3(0.20, 0.40, 0.10), vec3(0.42, 0.56, 0.16), smoothstep(0.25, 0.8, n2));
+	cg = mix(cg, vec3(0.55, 0.56, 0.22), smoothstep(0.6, 0.85, n3) * 0.35);
+	gcol = cg * mix(0.9, 1.12, r2);
+	gn = nrm;
+	NORMAL = normalize(mix(nrm, NORMAL, 0.25));
+}
+void fragment(){
+	ALBEDO = gcol * mix(0.62, 1.22, th);
+	ROUGHNESS = 0.88; SPECULAR = 0.25;
+	BACKLIGHT = gcol * 0.5 * th;
+}
