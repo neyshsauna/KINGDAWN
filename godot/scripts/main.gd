@@ -71,6 +71,10 @@ func _build_env() -> void:
 	env.ssil_enabled = true
 	env.fog_enabled = true; env.fog_density = 0.006; env.fog_light_color = Color(0.62, 0.74, 0.92); env.fog_aerial_perspective = 0.35; env.fog_sky_affect = 0.15
 	env.fog_sun_scatter = 0.35
+	# Nur Forward+ (PC): Volumen-Nebel → Lichtstrahlen durch die Bäume
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.006; env.volumetric_fog_albedo = Color(0.9, 0.92, 1.0)
+		env.volumetric_fog_anisotropy = 0.6; env.volumetric_fog_length = 80.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.22; env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 1.4
@@ -311,13 +315,22 @@ func _build_hud() -> void:
 	hud.add_theme_font_size_override("font_size", 18); hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
 	cl.add_child(hud)
 
+func _unhandled_input(e: InputEvent) -> void:
+	# F12: Bildschirmfoto in den Bilder-Ordner (für Rückmeldungen an Claude)
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12:
+		var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) + "/Kingdawn"
+		DirAccess.make_dir_recursive_absolute(dir)
+		var f := dir + "/kingdawn_%d.png" % Time.get_unix_time_from_system()
+		get_viewport().get_texture().get_image().save_png(f)
+		hud.text = "Foto gespeichert: " + f
+
 func _process(dt: float) -> void:
 	_lawn_follow()
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
 	if hud:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 – Welt-Prototyp   %02d:%02d   %d FPS\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second()]
+		hud.text = "Kingdawn 2.0 – Welt-Prototyp   %02d:%02d   %d FPS\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second()]
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:
