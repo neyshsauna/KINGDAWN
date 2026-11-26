@@ -21,7 +21,7 @@ void fragment(){
 	c *= mix(0.82, 1.14, v);
 	c = mix(c, c*vec3(1.08,1.0,0.88), vn(wp*0.25));
 	float m = smoothstep(0.45, 0.8, wn.y + (vn(wp*1.7)-0.5)*0.5) * moss;
-	c = mix(c, vec3(0.30,0.46,0.13)*mix(0.8,1.15,v), m);
+	c = mix(c, pow(vec3(0.30,0.46,0.13), vec3(2.2))*mix(0.8,1.15,v), m);
 	ALBEDO = c;
 	if (has_n) { NORMAL_MAP = texture(nmap, UV).rgb; NORMAL_MAP_DEPTH = 0.8; }
 	ROUGHNESS = 0.9; SPECULAR = 0.25;

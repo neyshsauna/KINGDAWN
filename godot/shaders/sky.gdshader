@@ -29,8 +29,8 @@ void sky(){
 	vec3 c = mix(hor, zen, pow(y, 0.5));
 	if (EYEDIR.y < 0.0) c = mix(hor * 0.9, vec3(0.2, 0.32, 0.42) * day + 0.02, clamp(-EYEDIR.y * 4.0, 0.0, 1.0));
 	float sdot = max(dot(EYEDIR, sd), 0.0);
-	c += vec3(1.0, 0.86, 0.62) * (pow(sdot, 900.0) * 12.0 * smoothstep(-0.05, 0.05, sd.y) + pow(sdot, 8.0) * 0.28 * day);
-	if (AT_CUBEMAP_PASS) { COLOR = c; } else {
+	c += vec3(1.0, 0.86, 0.62) * (pow(sdot, 900.0) * 2.4 * smoothstep(-0.05, 0.05, sd.y) + pow(sdot, 8.0) * 0.28 * day);
+	if (AT_CUBEMAP_PASS) { COLOR = pow(max(c, vec3(0.0)), vec3(2.2)); } else {
 	if (EYEDIR.y > 0.0) {
 		vec2 p = EYEDIR.xz / (EYEDIR.y + 0.09);
 		float d0 = thick(p, TIME);
@@ -54,6 +54,6 @@ void sky(){
 		c = mix(c, mix(vec3(1.0), vec3(1.0, 0.75, 0.6), dusk), ci);
 	}
 	if (day < 0.6) { float st = step(0.9986, fract(sin(dot(floor(EYEDIR * 420.0), vec3(12.9898, 78.233, 45.164))) * 43758.5453)); c += st * (1.0 - day / 0.6) * y * 1.5; }
-	COLOR = c;
+	COLOR = pow(max(c, vec3(0.0)), vec3(2.2));   // Farben oben sind sRGB-Werte → linear
 	}
 }

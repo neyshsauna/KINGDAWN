@@ -18,6 +18,7 @@ var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
 var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
 var hud: Label
 var foto_t := 0.0
+var shot_views := []
 var patch_tex: NoiseTexture2D
 var patch_img: Image
 
@@ -41,6 +42,12 @@ func _ready() -> void:
 	_build_hud()
 	_load_quality(); set_quality(quality)
 	var a := OS.get_cmdline_user_args()
+	for s in a:
+		if s.begins_with("--env="):   # Test: --env=fog_enabled:false,glow_enabled:false
+			for kv in s.substr(6).split(","):
+				var k := kv.split(":"); env.set(k[0], str_to_var(k[1]))
+	for s in a:
+		if s.begins_with("--views="): shot_views = Array(s.substr(8).split(",")).map(func(x): return int(x))
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -76,7 +83,7 @@ func _build_env() -> void:
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 45.0; env.fog_depth_end = 320.0; env.fog_depth_curve = 1.6
-	env.fog_density = 0.55; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.25
+	env.fog_density = 0.55; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
 	env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(0.95, 0.9, 0.85)
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.08
@@ -136,7 +143,7 @@ func _apply_tod() -> void:
 	if moon: moon.light_energy = 0.35 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
 	env.ambient_light_color = Color(0.16, 0.2, 0.42).lerp(Color(0.42, 0.48, 0.86).lerp(Color(0.55, 0.45, 0.75), warm * 0.5), d)
-	env.ambient_light_energy = 0.5 + 0.38 * d
+	env.ambient_light_energy = 0.6 + 0.5 * d
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.55, 0.72, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 
 # ---------- Gelände ----------
@@ -405,6 +412,7 @@ func _shots(path: String) -> void:
 	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)]]
 	player.set_physics_process(false)
 	for i in views.size():
+		if not shot_views.is_empty() and not shot_views.has(i): continue
 		var v = views[i]
 		var p: Vector3 = v[0]; p.y += h(p.x, p.z)
 		cam.global_position = p; cam.look_at(v[1] + Vector3(0, h(v[1].x, v[1].z), 0))
