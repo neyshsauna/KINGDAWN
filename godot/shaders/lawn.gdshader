@@ -42,7 +42,7 @@ void vertex(){
 	float n3 = textureLod(patch_noise, p * 0.017 + vec2(0.61, 0.2), 0.0).r;
 	float rk = smoothstep(0.2, 0.36, slope + n2 * 0.06);
 	float sd = smoothstep(1.4, 0.4, y - water_h) * (1.0 - rk);
-	float dt = smoothstep(0.58, 0.68, n) * (1.0 - rk) * (1.0 - sd);
+	float dt = smoothstep(0.58, 0.68, n) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p));
 	float gr = clamp(1.0 - rk - sd - dt, 0.0, 1.0);
 	float inside = step(abs(p.x), size * 0.5 - 1.0) * step(abs(p.y), size * 0.5 - 1.0);
 	// Dichte: Bodenart × Ausdünnen mit Entfernung × Ringgrenzen
@@ -64,14 +64,15 @@ void vertex(){
 	v.x += s * th * th * 0.09 * wind * tall; v.z += (sin(TIME * 1.7 + p.y * 0.8) * 0.3 + g * 0.4) * th * th * 0.06 * wind * tall;
 	VERTEX = v + vec3(p.x - o.x, y - o.y - 0.02, p.y - o.z);
 	// Farbe passend zum Boden darunter (gleiche Mischung wie Gelände-Gras), trockener auf Wiesen
-	vec3 cg = mix(vec3(0.20, 0.40, 0.10), vec3(0.42, 0.56, 0.16), smoothstep(0.25, 0.8, n2));
-	cg = mix(cg, vec3(0.55, 0.56, 0.22), smoothstep(0.6, 0.85, n3) * 0.35);
+	vec3 cg = mix(vec3(0.15, 0.44, 0.08), vec3(0.40, 0.64, 0.12), smoothstep(0.25, 0.8, n2));
+	cg = mix(cg, vec3(0.66, 0.62, 0.18), smoothstep(0.6, 0.85, n3) * 0.3);
 	gcol = cg * mix(0.9, 1.12, r2);
 	gn = nrm;
 	NORMAL = normalize(mix(nrm, NORMAL, 0.25));
 }
 void fragment(){
-	ALBEDO = gcol * mix(0.62, 1.22, th);
+	// dunkler Grund, satte gelbgrüne Spitzen → Tiefe statt milchigem Teppich
+	ALBEDO = mix(gcol * 0.5, gcol * 1.15 + vec3(0.05, 0.04, 0.0), smoothstep(0.0, 1.0, th));
 	ROUGHNESS = 0.88; SPECULAR = 0.25;
 	
 }

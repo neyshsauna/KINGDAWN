@@ -19,7 +19,7 @@ void vertex(){
 void fragment(){
 	vec4 c=texture(tex,UV);
 	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,1.25);
-	a*=mix(0.72,1.18,smoothstep(1.0,7.0,ly)*lift+(1.0-lift)*0.6);
+	a*=mix(0.74,1.08,smoothstep(1.0,7.0,ly)*lift+(1.0-lift)*0.6);
 	ALBEDO=a*vec3(1.02,1.04,0.92); ALPHA=c.a; ALPHA_SCISSOR_THRESHOLD=0.45;
 	ROUGHNESS=0.85; SPECULAR=0.2;
 }

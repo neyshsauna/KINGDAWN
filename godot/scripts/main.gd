@@ -9,12 +9,15 @@ const LAKE := Vector2(48, 36)
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var sun: DirectionalLight3D
+var moon: DirectionalLight3D
+var water_mat: ShaderMaterial
 var env: Environment
 var player: CharacterBody3D
 var cam: Camera3D
 var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
 var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
 var hud: Label
+var foto_t := 0.0
 var patch_tex: NoiseTexture2D
 var patch_img: Image
 
@@ -36,6 +39,7 @@ func _ready() -> void:
 	_scatter()
 	_build_player()
 	_build_hud()
+	_load_quality(); set_quality(quality)
 	var a := OS.get_cmdline_user_args()
 	for s in a:
 		if s.begins_with("--shot="):
@@ -52,7 +56,7 @@ func h(x: float, z: float) -> float:
 
 func _noise_tex(freq: float, oct: int, normal: bool) -> NoiseTexture2D:
 	var t := NoiseTexture2D.new(); t.width = 512; t.height = 512; t.seamless = true; t.as_normal_map = normal
-	var n := FastNoiseLite.new(); n.frequency = freq; n.fractal_octaves = oct; n.seed = randi() % 1000
+	var n := FastNoiseLite.new(); n.frequency = freq; n.fractal_octaves = oct; n.seed = 101 + oct * 7 + int(freq * 10000.0)
 	t.noise = n
 	return t
 
@@ -62,36 +66,78 @@ func _build_env() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new(); var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader")
 	sm.set_shader_parameter("cloud_noise", _noise_tex(0.01, 5, false)); sky.sky_material = sm; env.sky = sky
-	# Schatten kühl lila-blau (Umgebungslicht), Sonne warm → gemalter Look
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.48, 0.52, 0.78); env.ambient_light_energy = 0.9
+	sky.radiance_size = Sky.RADIANCE_SIZE_64; sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	# Sea-of-Thieves-Richtung: warmes Sonnenlicht, kühle lila-blaue Schatten, kräftige Farben, klarer Vordergrund
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
-	env.glow_enabled = true; env.glow_intensity = 0.8; env.glow_bloom = 0.12; env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.ssao_enabled = true; env.ssao_radius = 1.2; env.ssao_intensity = 1.6
-	env.ssil_enabled = true
-	env.fog_enabled = true; env.fog_density = 0.006; env.fog_light_color = Color(0.62, 0.74, 0.92); env.fog_aerial_perspective = 0.35; env.fog_sky_affect = 0.15
-	env.fog_sun_scatter = 0.35
-	# Nur Forward+ (PC): Volumen-Nebel → Lichtstrahlen durch die Bäume
-	if RenderingServer.get_current_rendering_method() == "forward_plus":
-		env.volumetric_fog_enabled = true; env.volumetric_fog_density = 0.006; env.volumetric_fog_albedo = Color(0.9, 0.92, 1.0)
-		env.volumetric_fog_anisotropy = 0.6; env.volumetric_fog_length = 80.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.22; env.adjustment_contrast = 1.06
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.ssao_radius = 1.0; env.ssao_intensity = 1.3; env.ssao_power = 1.4
+	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 45.0; env.fog_depth_end = 320.0; env.fog_depth_curve = 1.6
+	env.fog_density = 0.55; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.25
+	env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(0.95, 0.9, 0.85)
+	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
-	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 1.4
-	sun.directional_shadow_max_distance = 90.0; sun.shadow_blur = 1.5
+	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
+	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
 	add_child(sun)
+	# Mond: kühles blaues Licht ohne Schatten (billig), nur nachts
+	moon = DirectionalLight3D.new(); moon.shadow_enabled = false; moon.light_color = Color(0.55, 0.68, 1.0); moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	moon.rotation = Vector3(deg_to_rad(-55.0), deg_to_rad(-140.0), 0.0); add_child(moon)
 	_apply_tod()
+
+# ---------- Grafikstufen (F1 Niedrig, F2 Mittel, F3 Hoch, F4 Ultra) ----------
+var quality := 1
+const QN := ["Niedrig", "Mittel", "Hoch", "Ultra"]
+
+func _load_quality() -> void:
+	var cf := ConfigFile.new()
+	if cf.load("user://settings.cfg") == OK: quality = int(cf.get_value("gfx", "q", 1))
+
+func set_quality(q: int) -> void:
+	quality = clampi(q, 0, 3)
+	var vp := get_viewport()
+	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 2 and fp else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = [0.67, 0.8, 1.0, 1.0][quality]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	env.ssao_enabled = quality >= 1 and fp
+	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][quality], true, 0.5, 2, 50, 300)
+	env.ssil_enabled = quality >= 3
+	env.volumetric_fog_enabled = quality >= 3 and RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.glow_enabled = quality >= 1
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 4096][quality], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][quality])
+	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][quality]
+	sun.directional_shadow_max_distance = [40.0, 60.0, 80.0, 110.0][quality]
+	# Rasen: Nah-Ring immer, Fern-Ring ab Mittel; Dichte nach Stufe
+	if lawns.size() == 2:
+		(lawns[1][0] as Node3D).visible = quality >= 1
+		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin_to", [0.12, 0.25, 0.35, 0.45][quality])
+		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin0", [8.0, 14.0, 18.0, 22.0][quality])
+	if cam: cam.far = [350.0, 450.0, 600.0, 600.0][quality]
+	var vm: float = [0.6, 0.8, 1.0, 1.3][quality]
+	for v in veg:
+		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm
+	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
+	var cf := ConfigFile.new(); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
 
 func _apply_tod() -> void:
 	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
 	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
-	sun.light_color = Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.6, 0.32), warm)
-	sun.light_energy = 1.9 * d + 0.03
-	env.ambient_light_color = Color(0.12, 0.14, 0.28).lerp(Color(0.5, 0.54, 0.8), d)
-	env.ambient_light_energy = 0.35 + 0.6 * d
-	env.fog_light_color = Color(0.1, 0.12, 0.2).lerp(Color(0.66, 0.74, 0.9).lerp(Color(0.95, 0.75, 0.55), warm * 0.5), d)
+	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
+	sun.light_energy = 2.1 * d
+	if moon: moon.light_energy = 0.35 * (1.0 - d)
+	if water_mat: water_mat.set_shader_parameter("day", d)
+	env.ambient_light_color = Color(0.16, 0.2, 0.42).lerp(Color(0.42, 0.48, 0.86).lerp(Color(0.55, 0.45, 0.75), warm * 0.5), d)
+	env.ambient_light_energy = 0.5 + 0.38 * d
+	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.55, 0.72, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 
 # ---------- Gelände ----------
 func _build_terrain() -> void:
@@ -127,10 +173,10 @@ func _build_terrain() -> void:
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = hs; sb.add_child(cs); add_child(sb)
 
 func _build_water() -> void:
-	var mi := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(SIZE, SIZE); pm.subdivide_width = 8; pm.subdivide_depth = 8
+	var mi := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(SIZE, SIZE); pm.subdivide_width = 160; pm.subdivide_depth = 160
 	mi.mesh = pm; mi.position.y = WATER_H
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader")
-	m.set_shader_parameter("wave_noise", _noise_tex(0.02, 3, true)); mi.material_override = m
+	m.set_shader_parameter("wave_noise", _noise_tex(0.02, 3, true)); mi.material_override = m; water_mat = m
 	add_child(mi)
 
 # ---------- Pflanzen & Steine ----------
@@ -185,13 +231,17 @@ func _rock_mesh(rng: RandomNumberGenerator) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.create_from_arrays(arr); st.generate_normals()
 	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); return am
 
-func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> void:
+const CELL := 32.0
+var veg := []   # [MultiMeshInstance3D, Grund-Sichtweite, klein]
+
+func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xs.size()
 	for i in xs.size(): mm.set_instance_transform(i, xs[i])
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm
 	if mat: mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	return mi
 
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 42
@@ -237,11 +287,23 @@ func _scatter() -> void:
 		var k := ("Rock_Medium_%d" % rng.randi_range(1, 3)) if big else ("Pebble_Round_%d" % rng.randi_range(1, 5) if rng.randf() < 0.5 else "Pebble_Square_%d" % rng.randi_range(1, 6))
 		var s := rng.randf_range(0.7, 1.6) * (2.2 if big and rng.randf() < 0.2 else 1.0)
 		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.1 * s, z)))
+	# In 32-m-Kacheln aufteilen → Kamera-/Schatten-Culling greift, Sichtweite je Art, automatische LOD je Kachel
 	for path in groups:
+		var small: bool = path.contains("Flower") or path.contains("Clover") or path.contains("Pebble") or path.contains("Grass") or path.contains("Mushroom") or path.contains("Fern") or path.contains("Plant_")
+		var mid: bool = path.contains("Bush") or path.contains("Rock")
+		var vis: float = 55.0 if small else (140.0 if mid else 0.0)
+		var cells := {}
+		for t in groups[path]:
+			var key := Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))
+			if not cells.has(key): cells[key] = []
+			cells[key].append(t)
 		for part in Models.parts(path):
-			var xs := []
-			for t in groups[path]: xs.append(t * (part[1] as Transform3D))
-			_mm(part[0], xs, null, not (path.contains("Flower") or path.contains("Clover") or path.contains("Pebble") or path.contains("Grass")))
+			for key in cells:
+				var xs := []
+				for t in cells[key]: xs.append(t * (part[1] as Transform3D))
+				var mi := _mm(part[0], xs, null, not small)
+				if vis > 0.0: mi.visibility_range_end = vis; mi.visibility_range_end_margin = 6.0
+				veg.append([mi, vis, small])
 
 # ---------- Rasen (GPU, wandert mit der Kamera) ----------
 var lawns := []  # [MultiMeshInstance3D, ShaderMaterial, snap]
@@ -283,7 +345,7 @@ func _build_lawn() -> void:
 		var m := ShaderMaterial.new(); m.shader = sh
 		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex)
 		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
-		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("transl", 0.45)
+		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -317,20 +379,25 @@ func _build_hud() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	# F12: Bildschirmfoto in den Bilder-Ordner (für Rückmeldungen an Claude)
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4]:
+		set_quality([KEY_F1, KEY_F2, KEY_F3, KEY_F4].find(e.keycode))
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
+		var w := get_window(); w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12:
 		var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) + "/Kingdawn"
 		DirAccess.make_dir_recursive_absolute(dir)
 		var f := dir + "/kingdawn_%d.png" % Time.get_unix_time_from_system()
 		get_viewport().get_texture().get_image().save_png(f)
-		hud.text = "Foto gespeichert: " + f
+		hud.text = "Foto gespeichert: " + f; foto_t = 3.0
 
 func _process(dt: float) -> void:
 	_lawn_follow()
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
-	if hud:
+	foto_t -= dt
+	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 – Welt-Prototyp   %02d:%02d   %d FPS\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second()]
+		hud.text = "Kingdawn 2.0 v0.5   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:
