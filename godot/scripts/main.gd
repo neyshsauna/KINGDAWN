@@ -18,6 +18,7 @@ var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
 var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
 var hud: Label
 var foto_t := 0.0
+var perf_on := false
 var shot_views := []
 var patch_tex: NoiseTexture2D
 var patch_img: Image
@@ -108,17 +109,17 @@ func set_quality(q: int) -> void:
 	quality = clampi(q, 0, 3)
 	var vp := get_viewport()
 	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 2 and fp else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.67, 0.8, 1.0, 1.0][quality]
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 and fp else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = [0.67, 0.75, 0.88, 1.0][quality]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][quality]
 	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	env.ssao_enabled = quality >= 1 and fp
-	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][quality], true, 0.5, 2, 50, 300)
+	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM][quality], true, 0.5, 2, 50, 300)
 	env.ssil_enabled = quality >= 3
 	env.volumetric_fog_enabled = quality >= 3 and RenderingServer.get_current_rendering_method() == "forward_plus"
 	env.glow_enabled = quality >= 1
-	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 4096][quality], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][quality])
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 4096][quality], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][quality])
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][quality]
 	sun.directional_shadow_max_distance = [40.0, 60.0, 80.0, 110.0][quality]
 	# Rasen: Nah-Ring immer, Fern-Ring ab Mittel; Dichte nach Stufe
@@ -340,25 +341,31 @@ func _build_lawn() -> void:
 	var ht := ImageTexture.create_from_image(img)
 	var mesh := _blade_mesh(); var sh: Shader = load("res://shaders/lawn.gdshader")
 	# [Abstand, Radius, Parameter] – Nah-Ring dicht, Fern-Ring 1/4 Dichte mit breiteren Halmen
-	for cfg in [[0.2, 30.0, {"thin0": 16.0, "thin1": 30.0, "thin_to": 0.25, "end0": 28.0, "end1": 30.0}],
+	for cfg in [[0.24, 30.0, {"thin0": 16.0, "thin1": 30.0, "thin_to": 0.25, "end0": 28.0, "end1": 30.0, "wscale": 1.12}],
 			[0.4, 75.0, {"fade_in0": 28.0, "fade_in1": 30.0, "thin0": 60.0, "thin1": 75.0, "thin_to": 0.0, "end0": 72.0, "end1": 75.0, "wscale": 1.6}]]:
 		var sp: float = cfg[0]; var r: float = cfg[1]; var k := int(r / sp)
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
-		mm.instance_count = (2 * k) * (2 * k)
-		var idx := 0
-		for j in range(-k, k):
-			for i in range(-k, k):
-				mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(i * sp, 0, j * sp))); idx += 1
 		var m := ShaderMaterial.new(); m.shader = sh
 		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex)
 		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
 		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-r, -60, -r), Vector3(2 * r, 120, 2 * r))
-		add_child(mi)
-		lawns.append([mi, m, sp * 4.0])
+		# Ring in 8×8 Kacheln → Gras hinter/neben der Kamera wird gar nicht erst berechnet (Frustum-Culling)
+		var ring := Node3D.new(); add_child(ring)
+		var tn := 8; var tk := 2 * k / tn
+		for ty in tn:
+			for tx in tn:
+				var i0 := -k + tx * tk; var j0 := -k + ty * tk
+				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
+				mm.instance_count = tk * tk
+				var idx := 0
+				for j in range(j0, j0 + tk):
+					for i in range(i0, i0 + tk):
+						mm.set_instance_transform(idx, Transform3D(Basis(), Vector3(i * sp, 0, j * sp))); idx += 1
+				var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.custom_aabb = AABB(Vector3(i0 * sp - 1.0, -60, j0 * sp - 1.0), Vector3(tk * sp + 2.0, 120, tk * sp + 2.0))
+				ring.add_child(mi)
+		lawns.append([ring, m, sp * 4.0])
 
 func _lawn_follow() -> void:
 	var c := get_viewport().get_camera_3d()
@@ -388,6 +395,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	# F12: Bildschirmfoto in den Bilder-Ordner (für Rückmeldungen an Claude)
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4]:
 		set_quality([KEY_F1, KEY_F2, KEY_F3, KEY_F4].find(e.keycode))
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F9: perf_on = not perf_on
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10: get_tree().quit()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		var w := get_window(); w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12:
@@ -404,7 +413,9 @@ func _process(dt: float) -> void:
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 v0.5   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
+		hud.text = "Kingdawn 2.0 v0.6   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
+		if perf_on:
+			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:

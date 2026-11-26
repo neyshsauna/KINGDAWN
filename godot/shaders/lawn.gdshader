@@ -72,7 +72,7 @@ void vertex(){
 }
 void fragment(){
 	// dunkler Grund, satte gelbgrüne Spitzen → Tiefe statt milchigem Teppich
-	ALBEDO = pow(mix(gcol * 0.62, gcol * 1.1 + vec3(0.04, 0.035, 0.0), smoothstep(0.0, 1.0, th)), vec3(2.2));
+	ALBEDO = pow(mix(gcol * 0.72, gcol * 1.1 + vec3(0.04, 0.035, 0.0), smoothstep(0.0, 1.0, th)), vec3(2.2));
 	ROUGHNESS = 0.88; SPECULAR = 0.25;
 	
 }
