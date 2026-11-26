@@ -12,7 +12,7 @@ var sun: DirectionalLight3D
 var env: Environment
 var player: CharacterBody3D
 var cam: Camera3D
-var tod := 0.36            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
+var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
 var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
 var hud: Label
 var patch_tex: NoiseTexture2D
@@ -62,13 +62,16 @@ func _build_env() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new(); var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader")
 	sm.set_shader_parameter("cloud_noise", _noise_tex(0.01, 5, false)); sky.sky_material = sm; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.9
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.05
-	env.glow_enabled = true; env.glow_intensity = 0.6; env.glow_bloom = 0.08; env.glow_hdr_threshold = 1.2
+	# Schatten kühl lila-blau (Umgebungslicht), Sonne warm → gemalter Look
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.48, 0.52, 0.78); env.ambient_light_energy = 0.9
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+	env.glow_enabled = true; env.glow_intensity = 0.8; env.glow_bloom = 0.12; env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.ssao_enabled = true; env.ssao_radius = 1.2; env.ssao_intensity = 1.6
 	env.ssil_enabled = true
-	env.fog_enabled = true; env.fog_density = 0.0035; env.fog_light_color = Color(0.72, 0.8, 0.9); env.fog_aerial_perspective = 0.6; env.fog_sky_affect = 0.2
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.12; env.adjustment_contrast = 1.05
+	env.fog_enabled = true; env.fog_density = 0.006; env.fog_light_color = Color(0.62, 0.74, 0.92); env.fog_aerial_perspective = 0.35; env.fog_sky_affect = 0.15
+	env.fog_sun_scatter = 0.35
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.22; env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 1.4
 	sun.directional_shadow_max_distance = 90.0; sun.shadow_blur = 1.5
@@ -79,11 +82,12 @@ func _apply_tod() -> void:
 	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
 	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
-	var warm: float = clamp(1.0 - abs(sin(ang)) * 3.0, 0.0, 1.0)
-	sun.light_color = Color(1.0, 0.93, 0.82).lerp(Color(1.0, 0.55, 0.3), warm)
-	sun.light_energy = 1.5 * d + 0.03
-	env.ambient_light_energy = 0.25 + 0.75 * d
-	env.fog_light_color = Color(0.1, 0.12, 0.2).lerp(Color(0.72, 0.8, 0.9), d)
+	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
+	sun.light_color = Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.6, 0.32), warm)
+	sun.light_energy = 1.9 * d + 0.03
+	env.ambient_light_color = Color(0.12, 0.14, 0.28).lerp(Color(0.5, 0.54, 0.8), d)
+	env.ambient_light_energy = 0.35 + 0.6 * d
+	env.fog_light_color = Color(0.1, 0.12, 0.2).lerp(Color(0.66, 0.74, 0.9).lerp(Color(0.95, 0.75, 0.55), warm * 0.5), d)
 
 # ---------- Gelände ----------
 func _build_terrain() -> void:
@@ -275,7 +279,7 @@ func _build_lawn() -> void:
 		var m := ShaderMaterial.new(); m.shader = sh
 		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex)
 		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
-		m.set_shader_parameter("spacing", sp)
+		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("transl", 0.45)
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -4,6 +4,7 @@ class_name Models
 ## Vertexfarben (Winddaten) werden nicht mehr als Farbe benutzt.
 static var cache := {}
 static var leaf_shader: Shader = preload("res://shaders/leaves.gdshader")
+static var paint_shader: Shader = preload("res://shaders/paint.gdshader")
 
 static func parts(path: String) -> Array:
 	if cache.has(path): return cache[path]
@@ -25,10 +26,17 @@ static func parts(path: String) -> Array:
 						sm.set_shader_parameter("tint", Color(0.42, 0.62, 0.24))
 					sm.set_shader_parameter("tex", tx)
 					sm.set_shader_parameter("sway", 0.05 if n.contains("lea") else 0.12)
+					sm.set_shader_parameter("transl", 0.55)
+					sm.set_shader_parameter("lift", 1.0 if n.contains("lea") else 0.0)
 					mesh.surface_set_material(s, sm)
 				else:
-					var nb: BaseMaterial3D = bm.duplicate(); nb.vertex_color_use_as_albedo = false
-					mesh.surface_set_material(s, nb)
+					var pm := ShaderMaterial.new(); pm.shader = paint_shader
+					pm.set_shader_parameter("col", bm.albedo_color)
+					if bm.albedo_texture: pm.set_shader_parameter("tex", bm.albedo_texture); pm.set_shader_parameter("has_tex", true)
+					if bm.normal_enabled and bm.normal_texture: pm.set_shader_parameter("nmap", bm.normal_texture); pm.set_shader_parameter("has_n", true)
+					var rocky := n.contains("rock") or n.contains("stone") or n.contains("pebble") or path.contains("Rock")
+					pm.set_shader_parameter("moss", 0.85 if rocky and not path.contains("Pebble") else 0.0)
+					mesh.surface_set_material(s, pm)
 		out.append([mesh, _global(m, root)])
 	root.free()
 	cache[path] = out

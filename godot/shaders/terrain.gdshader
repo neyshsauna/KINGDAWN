@@ -1,5 +1,6 @@
 // Gelände, stilisiert: Gras / Erde / Fels / Sand nach Hangneigung, Höhe und Rauschen; Poly-Haven-Fotos nur als Detail
 shader_type spatial;
+#include "res://shaders/paint.gdshaderinc"
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;

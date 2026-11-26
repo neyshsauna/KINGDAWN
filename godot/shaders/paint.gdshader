@@ -1,0 +1,28 @@
+// Holz, Rinde, Fels der Modelle: Textur + Farbvariation (gemalt), Moos auf Felsoberseiten, gemaltes Licht
+shader_type spatial;
+#include "res://shaders/paint.gdshaderinc"
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D nmap : hint_normal, filter_linear_mipmap_anisotropic;
+uniform bool has_tex = false;
+uniform bool has_n = false;
+uniform vec4 col : source_color = vec4(1.0);
+uniform float moss = 0.0;
+uniform float sat = 1.15;
+varying vec3 wp; varying vec3 wn;
+void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
+float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+float vn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+	return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+	           mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+void fragment(){
+	vec3 c = col.rgb; if (has_tex) c *= texture(tex, UV).rgb;
+	float l = dot(c, vec3(0.333)); c = mix(vec3(l), c, sat);
+	float v = vn(wp*0.9)*0.6 + vn(wp*3.1)*0.4;
+	c *= mix(0.82, 1.14, v);
+	c = mix(c, c*vec3(1.08,1.0,0.88), vn(wp*0.25));
+	float m = smoothstep(0.45, 0.8, wn.y + (vn(wp*1.7)-0.5)*0.5) * moss;
+	c = mix(c, vec3(0.30,0.46,0.13)*mix(0.8,1.15,v), m);
+	ALBEDO = c;
+	if (has_n) { NORMAL_MAP = texture(nmap, UV).rgb; NORMAL_MAP_DEPTH = 0.8; }
+	ROUGHNESS = 0.9; SPECULAR = 0.25;
+}

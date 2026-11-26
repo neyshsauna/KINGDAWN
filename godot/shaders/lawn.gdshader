@@ -1,7 +1,8 @@
 // Rasen um die Kamera: festes Instanz-Raster, das mit der Kamera mitwandert. Höhe aus Heightmap,
 // Dichte/Höhe nach Bodenart (gleiche Formel wie terrain.gdshader) → Gras nur auf Gras-Boden.
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap;
+render_mode cull_disabled;
+#include "res://shaders/paint.gdshaderinc"
 uniform sampler2D hmap : filter_linear;
 uniform sampler2D patch_noise : repeat_enable, filter_linear;
 uniform float size = 320.0;
@@ -72,5 +73,5 @@ void vertex(){
 void fragment(){
 	ALBEDO = gcol * mix(0.62, 1.22, th);
 	ROUGHNESS = 0.88; SPECULAR = 0.25;
-	BACKLIGHT = gcol * 0.5 * th;
+	
 }
