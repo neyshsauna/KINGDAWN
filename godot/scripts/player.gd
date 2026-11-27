@@ -48,6 +48,8 @@ var _just_captured := false
 func _start_chop() -> void:
 	if chop_tree >= 0: return
 	var w := get_parent()
+	if w.hut and global_position.distance_to(w.hut.door_world()) < 2.3:   # Tür geht vor
+		w.hut.toggle_door(); return
 	var fwd := Basis(Vector3.UP, yaw if first_person else model_yaw) * Vector3(0, 0, -1)
 	var i: int = w.tree_in_front(global_position, fwd)
 	if i < 0: i = w.tree_in_front(global_position, Basis(Vector3.UP, yaw) * Vector3(0, 0, -1))

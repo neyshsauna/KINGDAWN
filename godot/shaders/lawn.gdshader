@@ -19,6 +19,8 @@ uniform float end1 = 30.0;
 uniform float wscale = 1.0;      // Halmbreite
 uniform vec3 cam_pos;
 uniform float wind = 1.0;
+uniform vec4 no_grass = vec4(0.0, 0.0, 0.0, 0.0);   // Rechteck ohne Gras (Hütte): Mitte x,z + halbe Größe
+uniform float no_grass_rot = 0.0;
 varying float th;
 varying vec3 gcol;
 varying vec3 gn;
@@ -50,6 +52,8 @@ void vertex(){
 	keep *= smoothstep(end1, end0, d);
 	if (fade_in1 > 0.0) keep *= smoothstep(fade_in0, fade_in1, d);
 	float alive = step(r3, gr * keep) * inside;
+	vec2 hq = p - no_grass.xy; hq = mat2(vec2(cos(no_grass_rot), -sin(no_grass_rot)), vec2(sin(no_grass_rot), cos(no_grass_rot))) * hq;
+	alive *= 1.0 - step(abs(hq.x), no_grass.z) * step(abs(hq.y), no_grass.w);
 	// Höhe: Wiese höher, an Rändern (Erde/Ufer) kurz, weit weg leicht kleiner
 	float tall = mix(0.45, 1.4, smoothstep(0.4, 0.75, n3)) * mix(0.75, 1.25, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));

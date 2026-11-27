@@ -39,6 +39,7 @@ func _ready() -> void:
 	await patch_tex.changed
 	patch_img = patch_tex.get_image()
 	_scatter()
+	_build_hut()
 	_build_player()
 	_build_hud()
 	_load_quality(); set_quality(quality)
@@ -287,6 +288,7 @@ func _scatter() -> void:
 		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * 140.0
 		var x := cos(a) * r; var z := sin(a) * r
 		if Vector2(x, z).length() < 7.0 or not _grassy(x, z): continue
+		if Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 5.5: continue
 		var k: String = under[rng.randi() % under.size()]
 		if k.begins_with("Mushroom") and noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7) < 0.1: continue
 		var s := rng.randf_range(0.8, 1.3)
@@ -430,20 +432,30 @@ func _process(dt: float) -> void:
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 v0.7   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
-		hud.text += "\nHolz: %d   ·   Linksklick / E vor einem Baum = fällen   ·   V = Ego-/Schulterkamera" % wood
+		hud.text = "Kingdawn 2.0 v0.8   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
+		hud.text += "\nHolz: %d   ·   E = Baum fällen / Tür öffnen   ·   V = Ego-/Schulterkamera" % wood
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:
 	hud.visible = false
-	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)], "spieler"]
+	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)], "spieler", "huette", "huette2"]
 	player.set_physics_process(false)
 	for i in views.size():
 		if not shot_views.is_empty() and not shot_views.has(i): continue
 		var v = views[i]
-		if v is String:   # Schulterkamera hinter der Spielerfigur, Figur läuft
+		if v is String and v.begins_with("huette"):
+			var hp: Vector3 = hut.global_position
+			var fwd := hut.global_basis * Vector3(0, 0, 1)
+			var side := hut.global_basis * Vector3(1, 0, 0)
+			if v == "huette":
+				cam.global_position = hp + fwd * 9.5 + side * 3.5 + Vector3(0, 2.6, 0); cam.look_at(hp + Vector3(0, 2.0, 0))
+				player.global_position = hp + fwd * 3.6 + side * -0.3; player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.05
+				player.model_yaw = atan2(fwd.x, fwd.z); player.velocity = Vector3.ZERO; player._animate(0.016, Vector3.ZERO)
+			else:
+				cam.global_position = hp - fwd * 8.0 - side * 6.0 + Vector3(0, 5.0, 0); cam.look_at(hp + Vector3(0, 2.0, 0))
+		elif v is String:   # Schulterkamera hinter der Spielerfigur, Figur läuft
 			player.global_position = Vector3(2, h(2, 2) + 0.05, 2); player.yaw = 0.5; player.pitch = -0.12
 			player.velocity = Vector3(-1.9, 0, -3.3); player.model_yaw = player.yaw; player._animate(0.016, Vector3.ZERO); player.update_cam()
 		else:
@@ -612,3 +624,19 @@ func _chopshots(path: String) -> void:
 
 func _set_parts_hidden(tr: Dictionary) -> void:
 	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+
+
+# ---------- Starthütte ----------
+const HUT_POS := Vector3(-8.0, 0.0, -5.0)
+const HUT_ROT := 35.0                       # Tür zeigt Richtung Startpunkt
+var hut: Hut
+
+func _build_hut() -> void:
+	hut = Hut.new(); add_child(hut)
+	hut.position = Vector3(HUT_POS.x, h(HUT_POS.x, HUT_POS.z) + 0.12, HUT_POS.z)
+	hut.rotation_degrees.y = HUT_ROT
+	hut.build()
+	# kein Gras im Haus
+	for l in lawns:
+		(l[1] as ShaderMaterial).set_shader_parameter("no_grass", Vector4(HUT_POS.x, HUT_POS.z, 2.1, 2.1))
+		(l[1] as ShaderMaterial).set_shader_parameter("no_grass_rot", -deg_to_rad(HUT_ROT))
