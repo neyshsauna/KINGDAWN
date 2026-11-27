@@ -12,7 +12,7 @@ var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var water_mat: ShaderMaterial
 var env: Environment
-var player: CharacterBody3D
+var player   # CharacterBody3D mit player.gd
 var cam: Camera3D
 var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
 var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
@@ -49,6 +49,8 @@ func _ready() -> void:
 				var k := kv.split(":"); env.set(k[0], str_to_var(k[1]))
 	for s in a:
 		if s.begins_with("--views="): shot_views = Array(s.substr(8).split(",")).map(func(x): return int(x))
+	for s in a:
+		if s.begins_with("--chopshots="): _chopshots(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -240,6 +242,9 @@ func _rock_mesh(rng: RandomNumberGenerator) -> ArrayMesh:
 	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); return am
 
 const CELL := 32.0
+var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
+var tree_at := {}
+var wood := 0
 var veg := []   # [MultiMeshInstance3D, Grund-Sichtweite, klein]
 
 func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> MultiMeshInstance3D:
@@ -305,6 +310,7 @@ func _scatter() -> void:
 			var key := Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))
 			if not cells.has(key): cells[key] = []
 			cells[key].append(t)
+		var is_tree: bool = path.contains("Tree_") or path.contains("Pine_")
 		for part in Models.parts(path):
 			for key in cells:
 				var xs := []
@@ -312,6 +318,14 @@ func _scatter() -> void:
 				var mi := _mm(part[0], xs, null, not small)
 				if vis > 0.0: mi.visibility_range_end = vis; mi.visibility_range_end_margin = 6.0
 				veg.append([mi, vis, small])
+				if is_tree:
+					for k in cells[key].size():
+						var t: Transform3D = cells[key][k]
+						if not tree_at.has(t.origin):
+							tree_at[t.origin] = trees.size()
+							trees.append({"t": t, "path": path, "parts": [], "hp": 5, "alive": true})
+						trees[tree_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
+	_tree_bodies()
 
 # ---------- Rasen (GPU, wandert mit der Kamera) ----------
 var lawns := []  # [MultiMeshInstance3D, ShaderMaterial, snap]
@@ -381,9 +395,12 @@ func _build_player() -> void:
 	player = CharacterBody3D.new(); player.set_script(load("res://scripts/player.gd"))
 	var cs := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.35; cap.height = 1.8; cs.shape = cap; cs.position.y = 0.9
 	player.add_child(cs)
-	cam = Camera3D.new(); cam.position.y = 1.65; cam.fov = 72.0; cam.far = 600.0; player.add_child(cam)
+	cam = Camera3D.new(); cam.fov = 70.0; cam.far = 600.0; add_child(cam); cam.current = true
 	player.position = Vector3(0, h(0, 0) + 0.2, 6)
 	add_child(player)
+	# Aussehen (später aus der Charakter-Erstellung)
+	player.setup(cam, {"male": true, "outfit": "Peasant", "hair": "SimpleParted", "beard": true, "hair_color": "dunkelbraun"})
+	player.update_cam()
 
 func _build_hud() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
@@ -413,21 +430,185 @@ func _process(dt: float) -> void:
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 v0.6   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
+		hud.text = "Kingdawn 2.0 v0.7   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
+		hud.text += "\nHolz: %d   ·   Linksklick / E vor einem Baum = fällen   ·   V = Ego-/Schulterkamera" % wood
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:
 	hud.visible = false
-	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)]]
+	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)], "spieler"]
 	player.set_physics_process(false)
 	for i in views.size():
 		if not shot_views.is_empty() and not shot_views.has(i): continue
 		var v = views[i]
-		var p: Vector3 = v[0]; p.y += h(p.x, p.z)
-		cam.global_position = p; cam.look_at(v[1] + Vector3(0, h(v[1].x, v[1].z), 0))
+		if v is String:   # Schulterkamera hinter der Spielerfigur, Figur läuft
+			player.global_position = Vector3(2, h(2, 2) + 0.05, 2); player.yaw = 0.5; player.pitch = -0.12
+			player.velocity = Vector3(-1.9, 0, -3.3); player.model_yaw = player.yaw; player._animate(0.016, Vector3.ZERO); player.update_cam()
+		else:
+			var p: Vector3 = v[0]; p.y += h(p.x, p.z)
+			cam.global_position = p; cam.look_at(v[1] + Vector3(0, h(v[1].x, v[1].z), 0))
 		_lawn_follow()
 		for f in 8: await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, i])
 	get_tree().quit()
+
+
+# ---------- Bäume fällen ----------
+## Jeder Baum bekommt einen Stamm-Zylinder als Kollision (man läuft nicht mehr durch Bäume)
+func _tree_bodies() -> void:
+	var sb := StaticBody3D.new(); add_child(sb)
+	for i in trees.size():
+		var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
+		var sc := t.basis.get_scale().x
+		var cs := CollisionShape3D.new(); var cy := CylinderShape3D.new()
+		cy.radius = 0.28 * sc; cy.height = 4.0; cs.shape = cy
+		cs.position = t.origin + Vector3(0, 2.0, 0); sb.add_child(cs)
+		tr["body"] = cs
+
+## Baum vor dem Spieler (max. 2,4 m, grob in Blickrichtung)
+func tree_in_front(pos: Vector3, fwd: Vector3) -> int:
+	var best := -1; var bd := 2.4
+	for i in trees.size():
+		var tr: Dictionary = trees[i]
+		if not tr["alive"]: continue
+		var o: Vector3 = tr["t"].origin
+		var d := Vector2(o.x - pos.x, o.z - pos.z)
+		var dl := d.length()
+		if dl < bd and (dl < 0.9 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.35):
+			bd = dl; best = i
+	return best
+
+## Ein Axtschlag: Baum wackelt, nach 5 Schlägen fällt er
+func chop_hit(i: int, from: Vector3) -> void:
+	var tr: Dictionary = trees[i]
+	if not tr["alive"]: return
+	tr["hp"] -= 1
+	_chips(tr["t"].origin + Vector3(0, 0.9, 0), from)
+	if tr["hp"] > 0:
+		_shake(tr, from)
+		return
+	tr["alive"] = false
+	(tr["body"] as CollisionShape3D).disabled = true
+	_fell(tr, from)
+
+func _set_parts(tr: Dictionary, extra: Transform3D) -> void:
+	for p in tr["parts"]:
+		var x: Transform3D = p[2]
+		(p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(extra.basis, extra.origin) * x if extra != Transform3D() else x)
+
+func _shake(tr: Dictionary, from: Vector3) -> void:
+	var o: Vector3 = tr["t"].origin
+	var away := (o - from); away.y = 0; away = away.normalized()
+	var axis := away.cross(Vector3.UP).normalized()
+	var tw := create_tween()
+	tw.tween_method(func(a: float) -> void:
+		var r := Basis(axis, -a * 0.05)
+		_set_parts(tr, Transform3D(r, o - r * o)), 1.0, 0.0, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+## Baum kippt weg vom Spieler, schlägt auf, versinkt; Stumpf bleibt, Holz gibt es
+func _fell(tr: Dictionary, from: Vector3) -> void:
+	var t: Transform3D = tr["t"]; var o := t.origin
+	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
+	var pivot := Node3D.new(); pivot.position = o; add_child(pivot)
+	for p in tr["parts"]:
+		var mi := MeshInstance3D.new(); mi.mesh = p[3][0]
+		mi.transform = Transform3D(t.basis, Vector3.ZERO) * (p[3][1] as Transform3D)
+		pivot.add_child(mi)
+	var away := (o - from); away.y = 0; away = away.normalized()
+	var axis := away.cross(Vector3.UP).normalized()
+	_stump(t)
+	var tw := create_tween()
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 0.0, 1.45, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 1.45, 1.38, 0.18).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 1.38, 1.45, 0.25).set_trans(Tween.TRANS_BOUNCE)
+	tw.tween_callback(func() -> void:
+		_chips(o + away * 4.0 + Vector3(0, 0.3, 0), o, 40)
+		var n := 3 + randi() % 3
+		wood += n; toast("+%d Holz" % n))
+	tw.tween_interval(2.0)
+	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(pivot.queue_free)
+
+func _stump(t: Transform3D) -> void:
+	var sc := t.basis.get_scale().x
+	var m := MeshInstance3D.new(); var c := CylinderMesh.new()
+	c.top_radius = 0.26 * sc; c.bottom_radius = 0.34 * sc; c.height = 0.5; c.radial_segments = 10
+	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.36, 0.24, 0.15); bark.roughness = 0.95
+	var top := StandardMaterial3D.new(); top.albedo_color = Color(0.82, 0.66, 0.42); top.roughness = 0.9
+	c.material = bark; m.mesh = c; m.position = t.origin + Vector3(0, 0.2, 0); add_child(m)
+	var cap := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.25 * sc; cm.bottom_radius = 0.25 * sc; cm.height = 0.02; cm.material = top
+	cap.mesh = cm; cap.position = t.origin + Vector3(0, 0.46, 0); add_child(cap)
+
+## Holzsplitter-Partikel
+func _chips(at: Vector3, from: Vector3, n := 14) -> void:
+	var p := CPUParticles3D.new(); p.one_shot = true; p.amount = n; p.lifetime = 0.9; p.explosiveness = 0.95
+	var bm := BoxMesh.new(); bm.size = Vector3(0.06, 0.03, 0.09)
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.85, 0.68, 0.42); bm.material = mat
+	p.mesh = bm; p.position = at
+	var d := (from - at); d.y = 0
+	p.direction = (d.normalized() + Vector3(0, 1.2, 0)).normalized(); p.spread = 40.0
+	p.initial_velocity_min = 2.0; p.initial_velocity_max = 4.5; p.gravity = Vector3(0, -12, 0)
+	p.angular_velocity_min = -400; p.angular_velocity_max = 400
+	add_child(p); p.emitting = true
+	get_tree().create_timer(1.5).timeout.connect(p.queue_free)
+
+var toast_lbl: Label
+func toast(t: String) -> void:
+	if toast_lbl == null:
+		toast_lbl = Label.new(); toast_lbl.add_theme_font_size_override("font_size", 30)
+		toast_lbl.add_theme_color_override("font_outline_color", Color.BLACK); toast_lbl.add_theme_constant_override("outline_size", 8)
+		toast_lbl.set_anchors_preset(Control.PRESET_CENTER); hud.get_parent().add_child(toast_lbl)
+	toast_lbl.text = t; toast_lbl.modulate.a = 1.0
+	toast_lbl.position = get_viewport().get_visible_rect().size * Vector2(0.5, 0.42) - Vector2(toast_lbl.size.x * 0.5, 0)
+	var tw := create_tween(); tw.tween_interval(1.2); tw.tween_property(toast_lbl, "modulate:a", 0.0, 0.6)
+
+
+## Test: Hack-Animation in Phasen fotografieren (Seitenansicht), danach Baum fällen lassen
+func _chopshots(path: String) -> void:
+	hud.visible = false
+	await get_tree().process_frame
+	var best := 0; var bd := 1e9
+	for i in trees.size():
+		var d: float = (trees[i]["t"].origin as Vector3).distance_to(Vector3(22, 0, 8))
+		if d < bd: bd = d; best = i
+	var o: Vector3 = trees[best]["t"].origin
+	var sd := 0.55 * (trees[best]["t"] as Transform3D).basis.get_scale().x + 0.7
+	player.global_position = o + Vector3(0, 0, sd); player.global_position.y = h(o.x, o.z + sd) + 0.02
+	player.yaw = 0.0; player.model_yaw = 0.0
+	player.set_physics_process(false)
+	player.chop_tree = best; player.model.play("TreeChopping", 0.0)
+	player.model.rotation.y = PI
+	var ln: float = player.model.anim.current_animation_length
+	print("TreeChopping Länge ", ln)
+	var k := 0
+	k = 0
+	for ph in []:
+		player.model.anim.seek(ph * ln, true)
+		cam.global_position = player.global_position + Vector3(2.6, 1.3, 0.2); cam.look_at(player.global_position + Vector3(0, 1.0, -0.4))
+		for f in 4: await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, k]); k += 1
+	# Fällen
+	for j in trees.size():
+		if j != best and (trees[j]["t"].origin as Vector3).distance_to(o) < 16.0: _set_parts_hidden(trees[j])
+	cam.global_position = o + Vector3(11, 2.5, -3); cam.look_at(o + Vector3(0, 2.5, -3))
+	for f in 4: await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("%s_fall0.png" % path)
+	print("Baum ", best, " bei ", o, " Teile ", trees[best]["parts"].size(), " Spieler ", player.global_position)
+	for n in 5: chop_hit(best, player.global_position)
+	print("alive ", trees[best]["alive"])
+	# andere Bäume in der Nähe ausblenden, damit man den fallenden sieht
+	for j in trees.size():
+		if j != best and (trees[j]["t"].origin as Vector3).distance_to(o) < 16.0: _set_parts_hidden(trees[j])
+	cam.global_position = o + Vector3(11, 2.5, -3); cam.look_at(o + Vector3(0, 2.5, -3))
+	await get_tree().create_timer(0.9).timeout
+	get_viewport().get_texture().get_image().save_png("%s_fall1.png" % path)
+	await get_tree().create_timer(1.3).timeout
+	get_viewport().get_texture().get_image().save_png("%s_fall2.png" % path)
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png("%s_fall3.png" % path)
+	get_tree().quit()
+
+func _set_parts_hidden(tr: Dictionary) -> void:
+	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))

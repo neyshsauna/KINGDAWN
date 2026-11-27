@@ -1,0 +1,131 @@
+class_name Character
+extends Node3D
+## Figuren-Baukasten: Outfit (Körper) + Kopf vom Grundkörper + Frisur + Augenbrauen auf EINEM Skelett,
+## dazu die Animationen der Universal Animation Library (gleiches 65-Knochen-Skelett).
+##   var c := Character.make({"male": true, "outfit": "Peasant", "hair": "SimpleParted", "skin": "Light"})
+
+const DIR := "res://assets/characters/"
+const HEAD_CUT := {true: 1.47, false: 1.43}   # ab dieser Höhe (Ruhepose) wird der Grundkörper als Kopf+Hals genommen
+## Haarfarben (die Haartextur ist grau und wird eingefärbt)
+const HAIR_COL := {"schwarz": Color(0.09, 0.07, 0.06), "braun": Color(0.32, 0.19, 0.10), "dunkelbraun": Color(0.18, 0.11, 0.07),
+	"blond": Color(0.85, 0.66, 0.38), "rot": Color(0.62, 0.22, 0.09), "grau": Color(0.62, 0.62, 0.6)}
+
+var skel: Skeleton3D
+var anim: AnimationPlayer
+var cur := ""
+
+static var _lib_cache: Array = []
+const LOOP := ["Walk", "Walk_Formal", "Walk_Carry", "Sprint", "Jump", "Dance", "Driving", "TreeChopping", "Farm_Harvest",
+	"Farm_Watering", "Fixing_Kneeling", "Zombie_Scratch", "Sitting_Talking", "Spell_Simple_Idle"]
+static var _head_cache := {}
+
+static func make(o: Dictionary) -> Character:
+	var c := Character.new(); c.build(o); return c
+
+func build(o: Dictionary) -> void:
+	var male: bool = o.get("male", true)
+	var g := "Male" if male else "Female"
+	hair_col = HAIR_COL.get(o.get("hair_color", "braun"), HAIR_COL["braun"])
+	# 1) Outfit-Szene ist die Basis (enthält Armature/Skeleton3D)
+	var body: Node3D = (load(DIR + "%s_%s.gltf" % [g, o.get("outfit", "Peasant")]) as PackedScene).instantiate()
+	add_child(body)
+	skel = body.find_child("Skeleton3D", true, false)
+	# 2) Kopf, Augen, Augenbrauen vom Grundkörper
+	var base: Node3D = (load(DIR + "Superhero_%s_FullBody.gltf" % g) as PackedScene).instantiate()
+	var skin_tex: Texture2D = load(DIR + ("T_Superhero_Male_Ligh.png" if male else "T_Superhero_Female_Light_BaseColor.png")) if o.get("skin", "Light") == "Light" else null
+	for mi in base.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var mesh: Mesh = m.mesh
+		if m.name.to_lower().begins_with("superhero"):
+			mesh = _head_mesh(m.mesh, HEAD_CUT[male], g)
+			if skin_tex:
+				var mat := (m.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+				mat.albedo_texture = skin_tex; mesh.surface_set_material(0, mat)
+		_attach(m, mesh)
+	base.queue_free()
+	# 3) Frisur (an den Kopfknochen gebunden)
+	var hair: String = o.get("hair", "SimpleParted")
+	if hair != "":
+		_attach_file("Hair_" + hair)
+	if o.get("beard", false): _attach_file("Hair_Beard")
+	# 4) Animationen
+	anim = AnimationPlayer.new(); body.add_child(anim)
+	anim.root_node = anim.get_path_to(body)
+	for lib in _libs(): anim.add_animation_library(lib[0], lib[1])
+	play("Idle")
+
+func _attach_file(n: String) -> void:
+	var s: Node3D = (load(DIR + n + ".gltf") as PackedScene).instantiate()
+	for mi in s.find_children("*", "MeshInstance3D", true, false):
+		_attach(mi as MeshInstance3D, (mi as MeshInstance3D).mesh)
+	s.queue_free()
+
+var hair_col := Color(0.32, 0.19, 0.10)
+
+## Mesh mit eigenem Skin an unser Skelett hängen (gleiche Knochen → Skin passt)
+func _attach(src: MeshInstance3D, mesh: Mesh) -> void:
+	var m := MeshInstance3D.new(); m.mesh = mesh; m.skin = src.skin; m.name = src.name
+	skel.add_child(m); m.skeleton = m.get_path_to(skel)
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i) as StandardMaterial3D
+		if mat == null: continue
+		if mat.resource_name.contains("Hair"):        # Haare, Bart, Augenbrauen einfärben
+			var h := mat.duplicate() as StandardMaterial3D; h.albedo_color = hair_col; h.roughness = 0.7
+			m.set_surface_override_material(i, h)
+		elif mat.resource_name.contains("Eye"):       # Augen nicht spiegeln/leuchten lassen
+			var e := mat.duplicate() as StandardMaterial3D; e.roughness = 0.45; e.metallic_specular = 0.25
+			m.set_surface_override_material(i, e)
+
+## Nur Kopf + Hals aus dem Grundkörper (alles oberhalb von cut), Ergebnis wird zwischengespeichert
+static func _head_mesh(src: Mesh, cut: float, key: String) -> ArrayMesh:
+	if _head_cache.has(key): return _head_cache[key]
+	var a: Array = src.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		if v[idx[t]].y > cut and v[idx[t + 1]].y > cut and v[idx[t + 2]].y > cut:
+			keep.append(idx[t]); keep.append(idx[t + 1]); keep.append(idx[t + 2])
+	a[Mesh.ARRAY_INDEX] = keep
+	var flags: int = src.surface_get_format(0) & ~Mesh.ARRAY_FORMAT_INDEX  # Format (inkl. 8 Gewichte) übernehmen
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags | Mesh.ARRAY_FORMAT_INDEX)
+	out.surface_set_material(0, src.surface_get_material(0))
+	_head_cache[key] = out
+	return out
+
+## UAL1 + UAL2 einmal laden (Bibliotheken „ual1“/„ual2“), Spuren auf unseren Pfad umgebogen
+static func _libs() -> Array:
+	if not _lib_cache.is_empty(): return _lib_cache
+	for f in ["UAL1_Standard", "UAL2_Standard"]:
+		var sc: Node = (load("res://assets/anim/%s.glb" % f) as PackedScene).instantiate()
+		var ap: AnimationPlayer = sc.find_child("AnimationPlayer", true, false)
+		var sk: Skeleton3D = sc.find_child("Skeleton3D", true, false)
+		var src_path := String(ap.get_node(ap.root_node).get_path_to(sk))
+		var lib := AnimationLibrary.new()
+		for n in ap.get_animation_list():
+			var an: Animation = ap.get_animation(n).duplicate(true)
+			for t in an.get_track_count():
+				var p := String(an.track_get_path(t))
+				# Pfad „<irgendwas>/Skeleton3D:knochen“ → „Armature/Skeleton3D:knochen“
+				var bone := p.get_slice(":", 1)
+				if p.begins_with(src_path + ":") or p.contains("Skeleton3D:"):
+					an.track_set_path(t, NodePath("Armature/Skeleton3D:" + bone))
+			if LOOP.has(n) or n.begins_with("Idle") or n.ends_with("_Idle") or n.ends_with("_Fwd"):
+				an.loop_mode = Animation.LOOP_LINEAR
+			lib.add_animation(n, an)
+		_lib_cache.append([f.substr(0, 4).to_lower(), lib])
+		sc.queue_free()
+	return _lib_cache
+
+## Animation abspielen, sucht in beiden Bibliotheken; weiche Übergänge
+func play(n: String, blend := 0.2, speed := 1.0) -> void:
+	for lib in ["ual1", "ual2"]:
+		var full: String = lib + "/" + n
+		if anim.has_animation(full):
+			if cur != full: anim.play(full, blend, speed); cur = full
+			else: anim.speed_scale = speed
+			return
+
+func anim_names() -> PackedStringArray:
+	return anim.get_animation_list()
