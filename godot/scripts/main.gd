@@ -596,7 +596,7 @@ func _chopshots(path: String) -> void:
 	print("TreeChopping Länge ", ln)
 	var k := 0
 	k = 0
-	for ph in []:
+	for ph in [0.15, 0.75]:
 		player.model.anim.seek(ph * ln, true)
 		cam.global_position = player.global_position + Vector3(2.6, 1.3, 0.2); cam.look_at(player.global_position + Vector3(0, 1.0, -0.4))
 		for f in 4: await get_tree().process_frame

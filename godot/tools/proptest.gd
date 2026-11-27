@@ -8,12 +8,12 @@ func _ready() -> void:
 	c.position = Vector3(-1.2, 0, 0); add_child(c)
 	var x := 0.0
 	for n in names:
-		var s: Node3D = (load("res://assets/props/" + n) as PackedScene).instantiate()
+		var s: Node3D = preload("res://scripts/axe.gd").make() if n == "axe" else (load("res://assets/props/" + n) as PackedScene).instantiate()
 		add_child(s); var aabb := AABB(); var first := true
 		for mi in s.find_children("*", "MeshInstance3D", true, false):
 			var b: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
 			aabb = b if first else aabb.merge(b); first = false
-			print(n, " Teil ", mi.name, " Dreiecke ", ((mi as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
+			print(n, " Teil ", mi.name, " Dreiecke ", _tris((mi as MeshInstance3D).mesh))
 		print(n, " Größe ", aabb.size)
 		s.position = Vector3(x - aabb.position.x, -aabb.position.y, 0); x += aabb.size.x + 0.4
 	var cam := Camera3D.new(); cam.position = Vector3(x * 0.4, 1.1, 3.2); cam.fov = 45; add_child(cam); cam.look_at(Vector3(x * 0.4, 0.7, 0))
@@ -25,3 +25,10 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/claude-0/godot/props.png")
 	get_tree().quit()
+
+func _tris(m: Mesh) -> int:
+	var t := 0
+	for i in m.get_surface_count():
+		var ix = m.surface_get_arrays(i)[Mesh.ARRAY_INDEX]
+		t += (ix.size() if ix != null else (m.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return t

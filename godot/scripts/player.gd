@@ -62,19 +62,14 @@ func _start_chop() -> void:
 	chop_spot = Vector3(o.x, global_position.y, o.z) + flat.normalized() * sd
 	model.play("TreeChopping", 0.15)
 
-## Einfache Axt (Platzhalter bis zum Survival-Paket): Stiel + Klinge, in der rechten Hand
+## Axt: handgebaut mit Village-Kit-Texturen (scripts/axe.gd)
 func _make_axe() -> Node3D:
-	var n := Node3D.new()
-	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.5, 0.33, 0.18); wood.roughness = 0.85
-	var iron := StandardMaterial3D.new(); iron.albedo_color = Color(0.62, 0.64, 0.68); iron.metallic = 0.7; iron.roughness = 0.35
-	var h := MeshInstance3D.new(); var hc := CylinderMesh.new(); hc.top_radius = 0.018; hc.bottom_radius = 0.022; hc.height = 0.78; hc.material = wood
-	h.mesh = hc; n.add_child(h)
-	var b := MeshInstance3D.new(); var bm := PrismMesh.new(); bm.size = Vector3(0.2, 0.14, 0.025); bm.material = iron
-	b.mesh = bm; b.position = Vector3(0.07, 0.32, 0); b.rotation = Vector3(0, 0, -PI / 2); n.add_child(b)
+	var n: Node3D = AxeScript.make()
 	n.position = AXE_POS; n.rotation_degrees = AXE_ROT
 	return n
 
-const AXE_POS := Vector3(0.0, 0.24, 0.02)   # Hand greift unten am Stiel
+const AxeScript := preload("res://scripts/axe.gd")
+const AXE_POS := Vector3(0.0, -0.09, 0.02)   # Hand greift unten am Stiel
 const AXE_ROT := Vector3(0, 0, 0)            # getestet: Stiel verlängert beim Aufprall die Arme
 
 func set_first_person(on: bool) -> void:
