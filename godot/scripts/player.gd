@@ -21,12 +21,34 @@ const WALK := 1.9
 const JOG := 4.2
 const SPRINT := 7.2
 
-func setup(c: Camera3D, look: Dictionary) -> void:
+const Outfits := preload("res://scripts/outfits.gd")
+var look: Dictionary
+var role_i := 0
+
+func setup(c: Camera3D, lk: Dictionary) -> void:
 	cam = c
-	model = Character.make(look)
+	look = lk
+	_build_model(look)
+
+## Figur (neu) aufbauen – auch zum Durchschalten der Rollen-Outfits (Taste O)
+func _build_model(lk: Dictionary) -> void:
+	var rot := 0.0
+	if model:
+		rot = model.rotation.y
+		model.queue_free()
+	model = Character.make(lk)
+	model.rotation.y = rot
 	add_child(model)
 	axe = _make_axe()
 	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; model.skel.add_child(ba); ba.add_child(axe)
+	if first_person: set_first_person(true)
+
+func cycle_outfit() -> void:
+	var names: Array = Outfits.ROLES.keys()
+	role_i = (role_i + 1) % names.size()
+	_build_model(Outfits.role(names[role_i], look))
+	var w := get_parent()
+	if w and w.has_method("toast"): w.toast("Outfit: " + String(names[role_i]))
 
 func _unhandled_input(e: InputEvent) -> void:
 	_just_captured = false
@@ -35,6 +57,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if e.keycode == KEY_V: set_first_person(not first_person)
+		if e.keycode == KEY_O: cycle_outfit()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _start_chop()
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _just_captured: _start_chop()
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

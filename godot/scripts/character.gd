@@ -30,6 +30,18 @@ func build(o: Dictionary) -> void:
 	var body: Node3D = (load(DIR + "%s_%s.gltf" % [g, o.get("outfit", "Peasant")]) as PackedScene).instantiate()
 	add_child(body)
 	skel = body.find_child("Skeleton3D", true, false)
+	# 1b) Teile tauschen/ausblenden: "mix": {"Feet": "Ranger"}, "hide": ["Hood", "Pauldron"]
+	var mix: Dictionary = o.get("mix", {})
+	var hide: Array = o.get("hide", [])
+	for mi in skel.find_children("*", "MeshInstance3D", true, false):
+		var nm := String(mi.name)
+		for slot in mix:
+			if nm.contains("_" + slot): mi.visible = false
+		for h in hide:
+			if nm.contains(h): mi.visible = false
+	for slot in mix:
+		var f: String = "%s_%s_%s" % [g, mix[slot], slot]
+		_attach_file(PART_FILE.get(f, f))
 	# 2) Kopf, Augen, Augenbrauen vom Grundkörper
 	var base: Node3D = (load(DIR + "Superhero_%s_FullBody.gltf" % g) as PackedScene).instantiate()
 	var skin_tex: Texture2D = load(DIR + ("T_Superhero_Male_Ligh.png" if male else "T_Superhero_Female_Light_BaseColor.png")) if o.get("skin", "Light") == "Light" else null
@@ -48,6 +60,10 @@ func build(o: Dictionary) -> void:
 	if hair != "":
 		_attach_file("Hair_" + hair)
 	if o.get("beard", false): _attach_file("Hair_Beard")
+	# 3b) Umfärben (Stoffbereiche) und Rüstungsteile
+	if o.has("colors"): _recolor(o["colors"])
+	for kind in o.get("armor", []):
+		_add_armor(kind, o, male)
 	# 4) Animationen
 	anim = AnimationPlayer.new(); body.add_child(anim)
 	anim.root_node = anim.get_path_to(body)
@@ -61,6 +77,62 @@ func _attach_file(n: String) -> void:
 	s.queue_free()
 
 var hair_col := Color(0.32, 0.19, 0.10)
+const PART_FILE := {"Male_Ranger_Feet": "Male_Ranger_Feet_Boots", "Male_Ranger_Acc": "Male_Ranger_Acc_Pauldron", "Female_Ranger_Acc": "Female_Ranger_Acc_Pauldrons"}
+const OutfitShader := preload("res://shaders/outfit.gdshader")
+const Armor := preload("res://scripts/armor.gd")
+static var _recolor_cache := {}
+
+## Stoff umfärben: colors = {"a": Color, "b": Color, "c": Color, "leather": Color}
+func _recolor(cols: Dictionary) -> void:
+	for mi in skel.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if mat == null or not (mat.resource_name.begins_with("MI_Peasant") or mat.resource_name.begins_with("MI_Ranger")): continue
+			var key := mat.resource_name + str(cols)
+			if not _recolor_cache.has(key):    # gleiche Farbkombination → gleiches Material (spart Zeichenaufrufe)
+				var sm := ShaderMaterial.new(); sm.shader = OutfitShader
+				sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
+				sm.set_shader_parameter("normal_tex", mat.normal_texture)
+				sm.set_shader_parameter("orm_tex", mat.roughness_texture if mat.roughness_texture else mat.metallic_texture)
+				for k in ["a", "b", "c"]:
+					if cols.has(k): sm.set_shader_parameter("col_" + k, cols[k])
+				if cols.has("leather"): sm.set_shader_parameter("leather_tint", cols["leather"])
+				_recolor_cache[key] = sm
+			m.set_surface_override_material(i, _recolor_cache[key])
+
+var _skin_cache: Skin
+func _bind_skin() -> Skin:
+	if _skin_cache: return _skin_cache
+	_skin_cache = Skin.new()
+	for i in skel.get_bone_count():
+		_skin_cache.add_named_bind(skel.get_bone_name(i), skel.get_bone_global_rest(i).affine_inverse())
+	return _skin_cache
+
+## Rüstungsteil bauen und an seinen Knochen hängen (Teile sind in Ruhepose-Koordinaten gebaut)
+func _add_armor(kind: String, o: Dictionary, male: bool) -> void:
+	var sx := Transform3D()
+	if not male: sx = Transform3D(Basis.from_scale(Vector3(0.93, 0.97, 0.93)), Vector3.ZERO)
+	var to_root := Transform3D()
+	var c: Node = skel
+	while c != null and c != self:
+		if c is Node3D: to_root = (c as Node3D).transform * to_root
+		c = c.get_parent()
+	var bones := {}
+	for i in skel.get_bone_count(): bones[skel.get_bone_name(i)] = i
+	var oo := o.duplicate(); oo["_bones"] = bones; oo["_to_skel"] = to_root.affine_inverse() * sx
+	for piece in Armor.build(kind, oo):
+		if piece[0] == "*skin":   # gewichtetes Tuch: direkt am Skelett mit eigenem Skin
+			var sm := MeshInstance3D.new(); sm.mesh = piece[1]; sm.skin = _bind_skin()
+			skel.add_child(sm); sm.skeleton = sm.get_path_to(skel)
+			continue
+		var bi := skel.find_bone(piece[0])
+		if bi < 0: continue
+		var ba := BoneAttachment3D.new(); ba.bone_name = piece[0]
+		skel.add_child(ba)
+		var mi := MeshInstance3D.new(); mi.mesh = piece[1]
+		mi.transform = (to_root * skel.get_bone_global_rest(bi)).affine_inverse() * sx
+		ba.add_child(mi)
 
 ## Mesh mit eigenem Skin an unser Skelett hängen (gleiche Knochen → Skin passt)
 func _attach(src: MeshInstance3D, mesh: Mesh) -> void:

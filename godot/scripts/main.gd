@@ -432,7 +432,7 @@ func _process(dt: float) -> void:
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 v0.8c   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
+		hud.text = "Kingdawn 2.0 v0.9   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · O Outfit wechseln · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
 		hud.text += "\nHolz: %d   ·   E = Baum fällen / Tür öffnen   ·   V = Ego-/Schulterkamera" % wood
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
