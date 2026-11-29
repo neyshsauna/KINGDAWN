@@ -13,6 +13,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 arm = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
 bodies = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+# Kapuze und Schulterschutz sind eigene Ausrüstungsteile → nicht in die Simulation (sonst verfängt sich der Stoff einseitig)
+for o in list(bodies):
+    if "Hood" in o.name or "Acc" in o.name:
+        bpy.data.objects.remove(o); bodies.remove(o)
 
 # --- Kollisionskörper: alle Outfit-Teile, angewendet in Ruhepose -------------------------
 for b in bodies:
@@ -66,10 +70,12 @@ for f in range(1, 71):
 bpy.context.view_layer.objects.active = cape
 bpy.ops.object.modifier_apply(modifier="cloth")
 
-# Dicke + Glätten
-sol = cape.modifiers.new("sol", 'SOLIDIFY'); sol.thickness = 0.006; sol.offset = 1.0
-sub = cape.modifiers.new("sub", 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
-bpy.ops.object.modifier_apply(modifier="sol"); bpy.ops.object.modifier_apply(modifier="sub")
+# Für das Spiel reduzieren (Simulation fein, Spielmodell schlank), dann Materialstärke
+TARGET = 650
+dec = cape.modifiers.new("dec", 'DECIMATE'); dec.ratio = TARGET / len(cape.data.polygons)
+bpy.ops.object.modifier_apply(modifier="dec")
+sol = cape.modifiers.new("sol", 'SOLIDIFY'); sol.thickness = 0.007; sol.offset = 1.0
+bpy.ops.object.modifier_apply(modifier="sol")
 bpy.ops.object.shade_smooth()
 
 # --- Gewichte vom Körper übertragen (Körper-Teil mit den meisten Gruppen) -----------------

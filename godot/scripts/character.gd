@@ -22,53 +22,117 @@ static var _head_cache := {}
 static func make(o: Dictionary) -> Character:
 	var c := Character.new(); c.build(o); return c
 
+const Gear := preload("res://scripts/gear.gd")
+## Alte Rüstungs-Namen (armor.gd) → Ausrüstungs-IDs
+const LEGACY_ARMOR := {"helm_kettle": "eisenhut", "helm_nasal": "nasalhelm", "helm_great": "topfhelm", "crown": "krone",
+	"breastplate": "brustpanzer", "pauldrons": "schulterplatten", "tabard": "wappenrock", "apron": "schuerze",
+	"belt": "guertel", "scarf": "gesichtstuch", "cape": "umhang_einfach"}
+const SHORT_HAIR := ["Buzzed", "BuzzedFemale"]
+
+var opts: Dictionary
+var male := true
+var gname := "Male"
+var equipment := {}            # Slot → Ausrüstungs-ID (genau ein Teil pro Slot)
+var _gear_nodes: Array = []    # alles, was refresh() neu aufbaut
+var _layered: Array = []       # [MeshInstance3D, Schicht, Original-Mesh, Skin] → für das Verdecken
+var _hair_nodes: Array = []    # [MeshInstance3D, Frisur-Name]
+
 func build(o: Dictionary) -> void:
-	var male: bool = o.get("male", true)
-	var g := "Male" if male else "Female"
+	opts = o
+	male = o.get("male", true)
+	gname = "Male" if male else "Female"
 	hair_col = HAIR_COL.get(o.get("hair_color", "braun"), HAIR_COL["braun"])
-	# 1) Outfit-Szene ist die Basis (enthält Armature/Skeleton3D)
-	var body: Node3D = (load(DIR + "%s_%s.gltf" % [g, o.get("outfit", "Peasant")]) as PackedScene).instantiate()
+	# 1) Skelett aus einer Outfit-Szene; deren Meshes werden entfernt – Kleidung kommt aus dem Ausrüstungssystem
+	var body: Node3D = (load(DIR + "%s_Peasant.gltf" % gname) as PackedScene).instantiate()
 	add_child(body)
 	skel = body.find_child("Skeleton3D", true, false)
-	# 1b) Teile tauschen/ausblenden: "mix": {"Feet": "Ranger"}, "hide": ["Hood", "Pauldron"]
-	var mix: Dictionary = o.get("mix", {})
-	var hide: Array = o.get("hide", [])
-	for mi in skel.find_children("*", "MeshInstance3D", true, false):
-		var nm := String(mi.name)
-		for slot in mix:
-			if nm.contains("_" + slot): mi.visible = false
-		for h in hide:
-			if nm.contains(h): mi.visible = false
-	for slot in mix:
-		var f: String = "%s_%s_%s" % [g, mix[slot], slot]
-		_attach_file(PART_FILE.get(f, f))
-	# 2) Kopf, Augen, Augenbrauen vom Grundkörper
-	var base: Node3D = (load(DIR + "Superhero_%s_FullBody.gltf" % g) as PackedScene).instantiate()
+	for mi in skel.find_children("*", "MeshInstance3D", true, false): mi.free()
+	# 2) Kopf, Augen, Augenbrauen vom Grundkörper (Schicht 0, kann von Helmen verdeckt werden)
+	var base: Node3D = (load(DIR + "Superhero_%s_FullBody.gltf" % gname) as PackedScene).instantiate()
 	var skin_tex: Texture2D = load(DIR + ("T_Superhero_Male_Ligh.png" if male else "T_Superhero_Female_Light_BaseColor.png")) if o.get("skin", "Light") == "Light" else null
 	for mi in base.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		var mesh: Mesh = m.mesh
 		if m.name.to_lower().begins_with("superhero"):
-			mesh = _head_mesh(m.mesh, m.skin, g)
+			mesh = _head_mesh(m.mesh, m.skin, gname)
 			if skin_tex:
 				var mat := (m.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
 				mat.albedo_texture = skin_tex; mesh.surface_set_material(0, mat)
-		_attach(m, mesh)
+		var n := _attach(m, mesh)
+		_head_layer.append([n, 0, mesh, m.skin])
 	base.queue_free()
-	# 3) Frisur (an den Kopfknochen gebunden)
+	# 3) Frisur + Bart
 	var hair: String = o.get("hair", "SimpleParted")
 	if hair != "":
-		_attach_file("Hair_" + hair)
-	if o.get("beard", false): _attach_file("Hair_Beard")
-	# 3b) Umfärben (Stoffbereiche) und Rüstungsteile
-	if o.has("colors"): _recolor(o["colors"])
-	for kind in o.get("armor", []):
-		_add_armor(kind, o, male)
-	# 4) Animationen
+		for n in _attach_file("Hair_" + hair): _hair_nodes.append([n, hair])
+	if o.get("beard", false):
+		for n in _attach_file("Hair_Beard"): _hair_nodes.append([n, "Beard"])
+	# 4) Ausrüstung: neue Form "gear": [...]; ältere Aufrufe ("outfit", "armor", "mix") werden übersetzt
+	var list: Array = []
+	if o.has("gear"): list = o["gear"].duplicate()
+	else:
+		list = Gear.OUTFIT_SETS.get(o.get("outfit", "Peasant"), Gear.OUTFIT_SETS["Peasant"]).duplicate()
+		for slot in o.get("mix", {}):
+			list.append(Gear.OUTFIT_SETS[o["mix"][slot]].filter(func(id): return Gear.ITEMS[id]["file"] is String and (Gear.ITEMS[id]["file"] as String).ends_with(slot)).front())
+		for h in o.get("hide", []):
+			list = list.filter(func(id): return not (Gear.ITEMS[id].get("file", "") is String and (Gear.ITEMS[id].get("file", "") as String).contains(h)) and not (h == "Acc" and Gear.ITEMS[id]["slot"] == "shoulders"))
+		for k in o.get("armor", []): list.append(LEGACY_ARMOR.get(k, k))
+	for id in list:
+		if Gear.ITEMS.has(id): equipment[Gear.ITEMS[id]["slot"]] = id
+	refresh()
+	# 5) Animationen
 	anim = AnimationPlayer.new(); body.add_child(anim)
 	anim.root_node = anim.get_path_to(body)
 	for lib in _libs(): anim.add_animation_library(lib[0], lib[1])
 	play("Idle")
+
+var _head_layer: Array = []
+
+## Teil anlegen: ersetzt, was im selben Slot liegt
+func equip(id: String) -> void:
+	if not Gear.ITEMS.has(id): return
+	equipment[Gear.ITEMS[id]["slot"]] = id
+	refresh()
+
+func unequip(slot: String) -> void:
+	equipment.erase(slot)
+	refresh()
+
+## Ausrüstung neu aufbauen: Teile nach Schicht anlegen, dann verdeckte Flächen tieferer Schichten ausblenden
+func refresh() -> void:
+	for n in _gear_nodes:   # sofort entfernen (nicht verzögert), sonst liegen alte und neue Teile kurz übereinander
+		if is_instance_valid(n):
+			n.get_parent().remove_child(n); n.free()
+	_gear_nodes.clear(); _layered.clear()
+	var items: Array = equipment.values()
+	items.sort_custom(func(x, y): return int(Gear.ITEMS[x]["layer"]) < int(Gear.ITEMS[y]["layer"]))
+	for id in items:
+		var it: Dictionary = Gear.ITEMS[id]
+		var made: Array = []
+		match it["kind"]:
+			"part": made = _attach_file(Gear.file_for(it, gname))
+			"glb": made = attach_gear(Gear.file_for(it, gname), Armor.cloth(opts.get("cloth", Color(0.5, 0.12, 0.1))))
+			"proc": made = _add_armor(it["build"], opts, male)
+		for n in made:
+			_gear_nodes.append(n)
+			if n is MeshInstance3D and (n as MeshInstance3D).skin != null:
+				_layered.append([n, int(it["layer"]), (n as MeshInstance3D).mesh, (n as MeshInstance3D).skin])
+	# Verdecken: jede Schicht verliert die Flächen, die eine höhere Schicht vollständig bedeckt
+	for rec in _layered + _head_layer:
+		var regions := []
+		for id in items:
+			var it: Dictionary = Gear.ITEMS[id]
+			if int(it["layer"]) > int(rec[1]):
+				for r in it.get("covers", []):
+					if not regions.has(r): regions.append(r)
+		(rec[0] as MeshInstance3D).mesh = Gear.filtered(rec[2], rec[3], regions)
+	# Haar-Regel des Kopfteils
+	var rule := "keep"
+	if equipment.has("head"): rule = Gear.ITEMS[equipment["head"]].get("hair", "keep")
+	for h in _hair_nodes:
+		var show: bool = rule == "keep" or (rule == "short" and (SHORT_HAIR.has(h[1]) or h[1] == "Beard")) or (rule == "hide" and h[1] == "Beard")
+		(h[0] as Node3D).visible = show
+	if opts.has("colors"): _recolor(opts["colors"])
 
 ## Ausrüstungsteil aus einer Blender-Datei (gleiches Skelett, eigener Skin) anlegen
 func attach_gear(path: String, mat: Material = null) -> Array:
@@ -82,11 +146,13 @@ func attach_gear(path: String, mat: Material = null) -> Array:
 	s.queue_free()
 	return made
 
-func _attach_file(n: String) -> void:
+func _attach_file(n: String) -> Array:
 	var s: Node3D = (load(DIR + n + ".gltf") as PackedScene).instantiate()
+	var made := []
 	for mi in s.find_children("*", "MeshInstance3D", true, false):
-		_attach(mi as MeshInstance3D, (mi as MeshInstance3D).mesh)
+		made.append(_attach(mi as MeshInstance3D, (mi as MeshInstance3D).mesh))
 	s.queue_free()
+	return made
 
 var hair_col := Color(0.32, 0.19, 0.10)
 const PART_FILE := {"Male_Ranger_Feet": "Male_Ranger_Feet_Boots", "Male_Ranger_Acc": "Male_Ranger_Acc_Pauldron", "Female_Ranger_Acc": "Female_Ranger_Acc_Pauldrons"}
@@ -122,9 +188,10 @@ func _bind_skin() -> Skin:
 	return _skin_cache
 
 ## Rüstungsteil bauen und an seinen Knochen hängen (Teile sind in Ruhepose-Koordinaten gebaut)
-func _add_armor(kind: String, o: Dictionary, male: bool) -> void:
+func _add_armor(kind: String, o: Dictionary, is_male: bool) -> Array:
+	var made := []
 	var sx := Transform3D()
-	if not male: sx = Transform3D(Basis.from_scale(Vector3(0.93, 0.97, 0.93)), Vector3.ZERO)
+	if not is_male: sx = Transform3D(Basis.from_scale(Vector3(0.93, 0.97, 0.93)), Vector3.ZERO)
 	var to_root := Transform3D()
 	var c: Node = skel
 	while c != null and c != self:
@@ -137,6 +204,7 @@ func _add_armor(kind: String, o: Dictionary, male: bool) -> void:
 		if piece[0] == "*skin":   # gewichtetes Tuch: direkt am Skelett mit eigenem Skin
 			var sm := MeshInstance3D.new(); sm.mesh = piece[1]; sm.skin = _bind_skin()
 			skel.add_child(sm); sm.skeleton = sm.get_path_to(skel)
+			made.append(sm)
 			continue
 		var bi := skel.find_bone(piece[0])
 		if bi < 0: continue
@@ -145,9 +213,11 @@ func _add_armor(kind: String, o: Dictionary, male: bool) -> void:
 		var mi := MeshInstance3D.new(); mi.mesh = piece[1]
 		mi.transform = (to_root * skel.get_bone_global_rest(bi)).affine_inverse() * sx
 		ba.add_child(mi)
+		made.append(ba)
+	return made
 
 ## Mesh mit eigenem Skin an unser Skelett hängen (gleiche Knochen → Skin passt)
-func _attach(src: MeshInstance3D, mesh: Mesh) -> void:
+func _attach(src: MeshInstance3D, mesh: Mesh) -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh; m.skin = src.skin; m.name = src.name
 	skel.add_child(m); m.skeleton = m.get_path_to(skel)
 	for i in mesh.get_surface_count():
@@ -159,6 +229,7 @@ func _attach(src: MeshInstance3D, mesh: Mesh) -> void:
 		elif mat.resource_name.contains("Eye"):       # Augen nicht spiegeln/leuchten lassen
 			var e := mat.duplicate() as StandardMaterial3D; e.roughness = 0.45; e.metallic_specular = 0.25
 			m.set_surface_override_material(i, e)
+	return m
 
 ## Nur Kopf + Hals aus dem Grundkörper – ausgewählt nach KNOCHEN-Gewichten (nicht nach Höhe):
 ## ein Dreieck bleibt, wenn alle drei Ecken überwiegend an Kopf/Hals hängen. So kommen keine
