@@ -5,7 +5,7 @@ extends Node3D
 ##   var c := Character.make({"male": true, "outfit": "Peasant", "hair": "SimpleParted", "skin": "Light"})
 
 const DIR := "res://assets/characters/"
-const HEAD_CUT := {true: 1.47, false: 1.43}   # ab dieser Höhe (Ruhepose) wird der Grundkörper als Kopf+Hals genommen
+const HEAD_W := 0.5   # Mindestanteil Kopf/Hals-Gewicht, damit ein Dreieck des Grundkörpers zum Kopf zählt
 ## Haarfarben (die Haartextur ist grau und wird eingefärbt)
 const HAIR_COL := {"schwarz": Color(0.09, 0.07, 0.06), "braun": Color(0.32, 0.19, 0.10), "dunkelbraun": Color(0.18, 0.11, 0.07),
 	"blond": Color(0.85, 0.66, 0.38), "rot": Color(0.62, 0.22, 0.09), "grau": Color(0.62, 0.62, 0.6)}
@@ -49,7 +49,7 @@ func build(o: Dictionary) -> void:
 		var m := mi as MeshInstance3D
 		var mesh: Mesh = m.mesh
 		if m.name.to_lower().begins_with("superhero"):
-			mesh = _head_mesh(m.mesh, HEAD_CUT[male], g)
+			mesh = _head_mesh(m.mesh, m.skin, g)
 			if skin_tex:
 				var mat := (m.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
 				mat.albedo_texture = skin_tex; mesh.surface_set_material(0, mat)
@@ -69,6 +69,18 @@ func build(o: Dictionary) -> void:
 	anim.root_node = anim.get_path_to(body)
 	for lib in _libs(): anim.add_animation_library(lib[0], lib[1])
 	play("Idle")
+
+## Ausrüstungsteil aus einer Blender-Datei (gleiches Skelett, eigener Skin) anlegen
+func attach_gear(path: String, mat: Material = null) -> Array:
+	var s: Node3D = (load(path) as PackedScene).instantiate()
+	var made := []
+	for mi in s.find_children("*", "MeshInstance3D", true, false):
+		var m := MeshInstance3D.new(); m.mesh = (mi as MeshInstance3D).mesh; m.skin = (mi as MeshInstance3D).skin; m.name = mi.name
+		skel.add_child(m); m.skeleton = m.get_path_to(skel)
+		if mat: m.material_override = mat
+		made.append(m)
+	s.queue_free()
+	return made
 
 func _attach_file(n: String) -> void:
 	var s: Node3D = (load(DIR + n + ".gltf") as PackedScene).instantiate()
@@ -148,15 +160,43 @@ func _attach(src: MeshInstance3D, mesh: Mesh) -> void:
 			var e := mat.duplicate() as StandardMaterial3D; e.roughness = 0.45; e.metallic_specular = 0.25
 			m.set_surface_override_material(i, e)
 
-## Nur Kopf + Hals aus dem Grundkörper (alles oberhalb von cut), Ergebnis wird zwischengespeichert
-static func _head_mesh(src: Mesh, cut: float, key: String) -> ArrayMesh:
+## Nur Kopf + Hals aus dem Grundkörper – ausgewählt nach KNOCHEN-Gewichten (nicht nach Höhe):
+## ein Dreieck bleibt, wenn alle drei Ecken überwiegend an Kopf/Hals hängen. So kommen keine
+## Schulter- oder Nackenteile mit, die sonst durch die Kleidung stechen.
+static func _head_mesh(src: Mesh, skin: Skin, key: String) -> ArrayMesh:
 	if _head_cache.has(key): return _head_cache[key]
 	var a: Array = src.surface_get_arrays(0)
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var wts: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / v.size()
+	var headish := {}
+	for i in skin.get_bind_count():
+		var n := String(skin.get_bind_name(i))
+		if n == "Head" or n == "neck_01": headish[i] = true
+	var hw := PackedFloat32Array(); hw.resize(v.size())
+	for vi in v.size():
+		var s := 0.0
+		for k in per:
+			if headish.has(bones[vi * per + k]): s += wts[vi * per + k]
+		hw[vi] = s
+	# Zusätzlich: oberer Brustbereich (füllt Hemd-Ausschnitte). Diese Haut wird 1,8 cm nach innen
+	# versetzt, damit sie unter jedem Kleidungsstück bleibt und nie durch den Stoff sticht.
+	var nrm: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	for vi in v.size():
+		var p := v[vi]
+		var front_v := p.z > 0.0 and absf(p.x) < 0.10 and p.y > 1.405      # Ausschnitt vorn
+		var collar := absf(p.x) < 0.115 and p.y > 1.43                    # Kragenring rundum
+		if hw[vi] <= HEAD_W and (front_v or collar):
+			hw[vi] = 1.0
+			v[vi] = p - nrm[vi] * 0.026
+		elif hw[vi] > HEAD_W and hw[vi] < 0.9:   # Übergangszone am Halsansatz ebenfalls leicht nach innen
+			v[vi] = p - nrm[vi] * 0.006
+	a[Mesh.ARRAY_VERTEX] = v
 	var keep := PackedInt32Array()
 	for t in range(0, idx.size(), 3):
-		if v[idx[t]].y > cut and v[idx[t + 1]].y > cut and v[idx[t + 2]].y > cut:
+		if hw[idx[t]] > HEAD_W and hw[idx[t + 1]] > HEAD_W and hw[idx[t + 2]] > HEAD_W:
 			keep.append(idx[t]); keep.append(idx[t + 1]); keep.append(idx[t + 2])
 	a[Mesh.ARRAY_INDEX] = keep
 	var flags: int = src.surface_get_format(0) & ~Mesh.ARRAY_FORMAT_INDEX  # Format (inkl. 8 Gewichte) übernehmen

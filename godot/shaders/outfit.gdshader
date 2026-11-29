@@ -32,7 +32,9 @@ void fragment() {
 	float l = lum(s);
 	// Masken (weich, damit Übergänge an Nähten sauber bleiben)
 	float m_a = smoothstep(0.15, 0.20, hsv.x) * (1.0 - smoothstep(0.45, 0.50, hsv.x)) * smoothstep(0.18, 0.30, hsv.y);
-	float m_b = (1.0 - smoothstep(0.20, 0.32, hsv.y)) * smoothstep(0.52, 0.64, hsv.z);
+	// Haut ausnehmen: warme Orange-Töne (Farbton 0,0–0,11) mit merklicher Sättigung
+	float skin = (1.0 - smoothstep(0.08, 0.12, hsv.x)) * smoothstep(0.21, 0.28, hsv.y);
+	float m_b = (1.0 - smoothstep(0.17, 0.23, hsv.y)) * smoothstep(0.52, 0.64, hsv.z) * (1.0 - skin);
 	float m_c = (1.0 - smoothstep(0.17, 0.27, hsv.z)) * (1.0 - m_a);
 	float m_l = smoothstep(0.30, 0.45, hsv.y) * (1.0 - m_a) * smoothstep(0.2, 0.3, hsv.z);   // Leder (warm, gesättigt)
 	vec3 o = s;
