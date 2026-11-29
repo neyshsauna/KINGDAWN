@@ -23,6 +23,10 @@ uniform vec4 ref_lum = vec4(0.5, 0.1, 0.22, 0.6);
 uniform float detail_scale = 1.0;
 uniform float dirt = 0.6;           // Schmutz in Vertiefungen (0–1)
 uniform float wear = 0.5;           // Abnutzung: hellere Kanten an Leder/Metall
+// Zustand nach Fortschrittsstufe (0 Gestrandet … 4 Königreich), von character.gd gesetzt
+uniform float grime = 0.0;          // Verschmutzung/Ausbleichen: entsättigt + erdiger Schleier
+uniform float polish = 0.0;         // −1 rostig/stumpf … +1 poliert (Metall), Stoff: samtiger Glanz bei > 0
+uniform float richness = 0.0;       // Farbsättigung für teure Stoffe (0 normal, 1 sehr satt)
 
 float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
@@ -73,14 +77,21 @@ void fragment() {
 	float edge = smoothstep(0.55, 0.9, lum(src) / max(lum(src) + 0.15, 0.01));
 	c = mix(c, c * 1.18 + 0.03, edge * wear * (le + me * 0.6));
 
+	// Zustand: Schmutz/Ausbleichen (frühe Stufen) bzw. satte Farben (späte Stufen)
+	float L = lum(c);
+	vec3 faded = mix(c, vec3(L), 0.55) * vec3(1.0, 0.94, 0.84);
+	c = mix(c, faded * 0.9, grime * (1.0 - skin));
+	c = mix(vec3(lum(c)), c, 1.0 + richness * 0.35 * (s1 + s2));
+	// Rost in Vertiefungen bei stumpfem Metall
+	c = mix(c, vec3(0.36, 0.2, 0.1) * (0.6 + 0.4 * L), me * max(-polish, 0.0) * (0.35 + cavity * 0.65));
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	float r_stoff = 0.96;
 	float r_leder = mix(0.62, 0.8, cavity) - edge * 0.12 * wear;
-	float r_metall = clamp(0.34 + (mr - 0.5) * 0.45 + cavity * 0.3, 0.15, 0.9);
+	float r_metall = clamp(0.34 - polish * 0.2 + (mr - 0.5) * 0.45 * (1.0 - max(polish, 0.0) * 0.6) + cavity * 0.3, 0.1, 0.95);
 	ROUGHNESS = orm.g * skin + r_stoff * (s1 + s2) + r_leder * le + r_metall * me;
-	METALLIC = 0.9 * me;
+	METALLIC = 0.9 * me * (1.0 - max(-polish, 0.0) * 0.5);
 	SPECULAR = 0.5 * skin + 0.25 * (s1 + s2) + 0.45 * le + 0.5 * me;
 	AO = ao;
-	RIM = 0.2 * (s1 + s2);
+	RIM = (0.2 + max(polish, 0.0) * 0.35) * (s1 + s2);
 	RIM_TINT = 0.6;
 }

@@ -113,7 +113,9 @@ func refresh() -> void:
 			"part": made = _attach_file(Gear.file_for(it, gname))
 			"glb": made = attach_gear(Gear.file_for(it, gname), Armor.wool(opts.get("cloth", Color(0.5, 0.12, 0.1))))
 			"proc": made = _add_armor(it["build"], opts, male)
+		var cond: int = int(opts.get("zustand", it.get("tier", 1)))
 		for n in made:
+			n.set_meta("zustand", cond)
 			_gear_nodes.append(n)
 			if n is MeshInstance3D and (n as MeshInstance3D).skin != null:
 				_layered.append([n, int(it["layer"]), (n as MeshInstance3D).mesh, (n as MeshInstance3D).skin])
@@ -161,6 +163,14 @@ const Armor := preload("res://scripts/armor.gd")
 static var _recolor_cache := {}
 
 const MASKS := {"MI_Peasant": "Peasant", "MI_Ranger": "Ranger"}
+## Zustand je Fortschrittsstufe (siehe fortschritt-design.md): Schmutz, Abnutzung, Ausbleichen, Politur, Farbsättigung
+const ZUSTAND := [
+	{"dirt": 1.0, "wear": 0.95, "grime": 0.75, "polish": -0.9, "richness": 0.0},   # 0 Gestrandet: verdreckt, ausgeblichen, Rost
+	{"dirt": 0.8, "wear": 0.7, "grime": 0.35, "polish": -0.35, "richness": 0.0},   # 1 Siedler: abgetragen
+	{"dirt": 0.55, "wear": 0.5, "grime": 0.12, "polish": 0.0, "richness": 0.1},    # 2 Dorf: gebraucht, gepflegt
+	{"dirt": 0.35, "wear": 0.35, "grime": 0.0, "polish": 0.4, "richness": 0.35},   # 3 Herrschaft: sauber, kräftig
+	{"dirt": 0.12, "wear": 0.15, "grime": 0.0, "polish": 0.9, "richness": 0.8},    # 4 Königreich: makellos, satt, poliert
+]
 static var _mask_stats := {}
 static var _details := {}
 
@@ -181,7 +191,8 @@ func _recolor(cols: Dictionary) -> void:
 				if mat.resource_name.begins_with(pre): outfit = MASKS[pre]
 			if outfit == "": continue
 			var c := _map_colors(cols, outfit)
-			var key := outfit + str(c)
+			var z: int = int(m.get_meta("zustand", 1))
+			var key := outfit + str(c) + str(z)
 			if not _recolor_cache.has(key):    # gleiche Kombination → gleiches Material (spart Zeichenaufrufe)
 				var sm := ShaderMaterial.new(); sm.shader = OutfitShader
 				sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
@@ -195,6 +206,8 @@ func _recolor(cols: Dictionary) -> void:
 				var st: Dictionary = _mask_stats[outfit]
 				sm.set_shader_parameter("ref_lum", Vector4(st["stoff1"], st["stoff2"], st["leder"], st["metall"]))
 				for k in c: sm.set_shader_parameter(k, c[k])
+				var Z: Dictionary = ZUSTAND[clampi(z, 0, 4)]
+				for k in Z: sm.set_shader_parameter(k, Z[k])
 				_recolor_cache[key] = sm
 			m.set_surface_override_material(i, _recolor_cache[key])
 

@@ -8,9 +8,12 @@ func _ready() -> void:
 		if a.begins_with("--view="): view = a.substr(7)
 		if a.begins_with("--set="): part = int(a.substr(6))
 	var names: Array = Outfits.ROLES.keys().slice(part * 5, part * 5 + 5)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--roles="): names = Array(a.substr(8).split(","))
 	var n := names.size()
 	for i in n:
 		var male := (i + part) % 3 != 1
+		if Array(OS.get_cmdline_user_args()).any(func(x): return String(x).begins_with("--roles=")): male = true
 		var o := Outfits.role(names[i], {"male": male, "hair": "SimpleParted" if male else "Buns", "hair_color": ["braun", "blond", "schwarz", "rot"][i % 4]})
 		var c := Character.make(o)
 		c.position = Vector3((i - (n - 1) / 2.0) * 0.95, 0, 0)
