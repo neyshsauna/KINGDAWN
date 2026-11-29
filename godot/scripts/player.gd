@@ -9,7 +9,13 @@ var cam: Camera3D
 var model: Character
 var model_yaw := 0.0
 var air_t := 0.0
-var chop_tree := -1                     # Baum, an dem gerade gehackt wird
+var chop_tree := -1                     # Baum/Felsen, an dem gerade geschlagen wird
+var chop_kind := "tree"                 # "tree" | "rock"
+var gather_t := 0.0                     # Sammeln mit der Hand läuft
+var gather_kind := ""
+var gather_i := -1
+var tool_kind := ""
+var _tool_node: Node3D
 var chop_phase := 0.0
 var chop_spot := Vector3.ZERO
 var axe: Node3D
@@ -39,9 +45,23 @@ func _build_model(lk: Dictionary) -> void:
 	model = Character.make(lk)
 	model.rotation.y = rot
 	add_child(model)
-	axe = _make_axe()
-	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; model.skel.add_child(ba); ba.add_child(axe)
+	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "Hand"; model.skel.add_child(ba)
+	var t := tool_kind; tool_kind = "-"; set_tool(t)
 	if first_person: set_first_person(true)
+
+## Werkzeug in der Hand zeigen (Axt, Spitzhacke; Hand/Hammer vorerst ohne Modell)
+func set_tool(t: String) -> void:
+	if t == tool_kind: return
+	tool_kind = t
+	if _tool_node and is_instance_valid(_tool_node): _tool_node.queue_free()
+	_tool_node = null
+	var ba := model.skel.get_node_or_null("Hand")
+	if ba == null: return
+	if t == "axe": _tool_node = AxeScript.make()
+	elif t == "pick": _tool_node = AxeScript.make_pick()
+	if _tool_node:
+		_tool_node.position = AXE_POS; _tool_node.rotation_degrees = AXE_ROT; ba.add_child(_tool_node)
+		if first_person: set_first_person(true)
 
 func cycle_outfit() -> void:
 	var names: Array = Outfits.ROLES.keys()
@@ -52,14 +72,15 @@ func cycle_outfit() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	_just_captured = false
+	if get_parent().ui and get_parent().ui.open: return
 	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; _just_captured = true
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if e.keycode == KEY_V: set_first_person(not first_person)
 		if e.keycode == KEY_O: cycle_outfit()
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _start_chop()
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _just_captured: _start_chop()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _act()
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _just_captured: _act()
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= e.relative.x * 0.0025; pitch = clamp(pitch - e.relative.y * 0.0025, -1.35, 1.2)
 	if e is InputEventMouseButton and e.pressed and not first_person:
@@ -68,22 +89,29 @@ func _unhandled_input(e: InputEvent) -> void:
 
 var _just_captured := false
 
-func _start_chop() -> void:
-	if chop_tree >= 0: return
-	var w := get_parent()
-	if w.hut and global_position.distance_to(w.hut.door_world()) < 2.3:   # Tür geht vor
-		w.hut.toggle_door(); return
-	var fwd := Basis(Vector3.UP, yaw if first_person else model_yaw) * Vector3(0, 0, -1)
-	var i: int = w.tree_in_front(global_position, fwd)
-	if i < 0: i = w.tree_in_front(global_position, Basis(Vector3.UP, yaw) * Vector3(0, 0, -1))
-	if i < 0: return
-	chop_tree = i; chop_phase = 0.0
-	var o: Vector3 = w.trees[i]["t"].origin
+func _act() -> void:
+	if chop_tree >= 0 or gather_t > 0.0: return
+	get_parent().interact(self)
+
+## Schlagen (Baum mit Axt, Felsen mit Spitzhacke): an die Trefferstelle rücken, Animation, Treffer bei 75 %
+func start_swing(kind: String, i: int, t: Transform3D) -> void:
+	chop_tree = i; chop_kind = kind; chop_phase = 0.0
+	var o := t.origin
 	model_yaw = atan2(-(o.x - global_position.x), -(o.z - global_position.z))
-	var sd: float = 0.55 * (w.trees[i]["t"] as Transform3D).basis.get_scale().x + 0.7   # Abstand, bei dem die Klinge trifft
+	var sc := t.basis.get_scale().x
+	var sd: float = (0.55 * sc + 0.7) if kind == "tree" else (0.45 * sc + 0.75)
 	var flat := Vector3(global_position.x - o.x, 0, global_position.z - o.z)
 	chop_spot = Vector3(o.x, global_position.y, o.z) + flat.normalized() * sd
 	model.play("TreeChopping", 0.15)
+
+## Sammeln mit der Hand (Kiesel, Pilze, Beeren, Gras) oder Trinken am Ufer
+func start_gather(kind: String, i: int) -> void:
+	gather_kind = kind; gather_i = i; gather_t = 1.1
+	var w := get_parent()
+	if i >= 0:
+		var o: Vector3 = w.res[i]["t"].origin
+		model_yaw = atan2(-(o.x - global_position.x), -(o.z - global_position.z))
+	model.play("Farm_Harvest" if kind != "water" else "Crouch_Idle", 0.15)
 
 ## Axt: handgebaut mit Village-Kit-Texturen (scripts/axe.gd)
 func _make_axe() -> Node3D:
@@ -107,9 +135,20 @@ func _physics_process(dt: float) -> void:
 	var basis_y := Basis(Vector3.UP, yaw)
 	var dir := (basis_y * Vector3(inp.x, 0, inp.y))
 	if dir.length() > 1.0: dir = dir.normalized()
+	var w := get_parent()
+	if w.ui and w.ui.open: inp = Vector2.ZERO; dir = Vector3.ZERO
 	var spd := JOG
-	if Input.is_key_pressed(KEY_SHIFT): spd = SPRINT
+	var sv = w.surv
+	var sprinting: bool = Input.is_key_pressed(KEY_SHIFT) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
+	if sprinting: spd = SPRINT
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
+	if sv: sv.sta = clampf(sv.sta + (-14.0 if sprinting else 9.0) * dt, 0.0, 100.0)
+	if gather_t > 0.0:
+		spd = 0.0
+		var before := gather_t
+		gather_t -= dt
+		if before > 0.45 and gather_t <= 0.45: w.gather_done(gather_kind, gather_i)
+		if gather_t <= 0.0: gather_t = 0.0
 	velocity.x = move_toward(velocity.x, dir.x * spd, 30.0 * dt)
 	velocity.z = move_toward(velocity.z, dir.z * spd, 30.0 * dt)
 	if is_on_floor():
@@ -125,8 +164,13 @@ func _physics_process(dt: float) -> void:
 			var ln := model.anim.current_animation_length
 			var ph := model.anim.current_animation_position / maxf(ln, 0.01)
 			if chop_phase < 0.75 and ph >= 0.75:                          # Moment des Aufpralls (getestet)
-				var w := get_parent(); w.chop_hit(chop_tree, global_position)
-				if not w.trees[chop_tree]["alive"]: chop_tree = -1
+				if chop_kind == "tree":
+					w.chop_hit(chop_tree, global_position)
+					if not w.trees[chop_tree]["alive"]: chop_tree = -1
+				else:
+					w.rock_hit(chop_tree, global_position)
+					if not w.res[chop_tree]["alive"]: chop_tree = -1
+				if chop_tree >= 0 and not w.surv.owns("axe" if chop_kind == "tree" else "pick"): chop_tree = -1   # Werkzeug zerbrochen
 			chop_phase = ph
 	move_and_slide()
 	_animate(dt, dir)
@@ -138,7 +182,7 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if first_person: model_yaw = yaw
 	elif hs > 0.3: model_yaw = lerp_angle(model_yaw, atan2(-velocity.x, -velocity.z), clampf(dt * 10.0, 0.0, 1.0))
 	model.rotation.y = model_yaw + PI       # Quaternius-Figuren schauen nach +Z
-	if chop_tree >= 0: model.rotation.y = model_yaw + PI; return
+	if chop_tree >= 0 or gather_t > 0.0: model.rotation.y = model_yaw + PI; return
 	if air_t > 0.15: model.play("Jump", 0.15)
 	elif hs < 0.3: model.play("Idle", 0.25)
 	elif hs < 2.6: model.play("Walk", 0.2, hs / 1.5)

@@ -42,6 +42,13 @@ func _ready() -> void:
 	_build_hut()
 	_build_player()
 	_build_hud()
+	surv = load("res://scripts/survival.gd").new(); surv.name = "Surv"; surv.world = self; add_child(surv)
+	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
+	if not surv.load_game():
+		# Neues Spiel – wie im Original liegen Axt und Hammer in der Starthütte
+		surv.give_tool("axe"); surv.give_tool("ham")
+		get_tree().create_timer(1.5).timeout.connect(func(): toast("In der Hütte: Steinaxt und Hammer gefunden!"))
+	on_equip(surv.equipped())
 	_load_quality(); set_quality(quality)
 	var a := OS.get_cmdline_user_args()
 	for s in a:
@@ -52,6 +59,8 @@ func _ready() -> void:
 		if s.begins_with("--views="): shot_views = Array(s.substr(8).split(",")).map(func(x): return int(x))
 	for s in a:
 		if s.begins_with("--chopshots="): _chopshots(s.substr(12)); return
+	for s in a:
+		if s.begins_with("--e1test="): _e1test(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -243,6 +252,144 @@ func _rock_mesh(rng: RandomNumberGenerator) -> ArrayMesh:
 	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); return am
 
 const CELL := 32.0
+# ---------- Sammelbares (Etappe 1) ----------
+var res := []            # {t, kind, parts, alive, hp, back(Zeitpunkt der Rückkehr)}
+var res_at := {}
+var res_grid := {}       # 4-m-Raster → Indizes
+var surv                 # survival.gd
+var ui                   # ui.gd
+var target := {}         # aktuelles Ziel vor dem Spieler
+var clock := 0.0         # Spielzeit in s (für Nachwachsen)
+const RES_TXT := {"kiesel": "Steine aufheben", "pilz": "Pilze sammeln", "busch": "Beeren pflücken", "gras": "Fasern rupfen", "fels": "Stein abbauen (Spitzhacke)"}
+const RES_BACK := {"kiesel": 300.0, "pilz": 300.0, "gras": 180.0, "fels": 900.0}
+
+func _res_kind(path: String) -> String:
+	if path.contains("Pebble_"): return "kiesel"
+	if path.contains("Mushroom_"): return "pilz"
+	if path.contains("Bush_Common"): return "busch"
+	if path.contains("Grass_Wispy_Tall") or path.contains("Grass_Common_Tall"): return "gras"
+	if path.contains("Rock_Medium"): return "fels"
+	return ""
+
+func _res_show(r: Dictionary, on: bool) -> void:
+	for p in r["parts"]:
+		(p[0] as MultiMesh).set_instance_transform(p[1], p[2] if on else Transform3D(Basis().scaled(Vector3.ZERO), (p[2] as Transform3D).origin))
+
+## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
+func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
+	if hut and pos.distance_to(hut.door_world()) < 2.3: return {"k": "door"}
+	var ti := tree_in_front(pos, fwd)
+	if ti >= 0: return {"k": "tree", "i": ti}
+	var best := -1; var bd := 2.1
+	var g := Vector2i(floori(pos.x / 4.0), floori(pos.z / 4.0))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for i in res_grid.get(g + Vector2i(dx, dz), []):
+				var r: Dictionary = res[i]
+				if not r["alive"]: continue
+				var o: Vector3 = r["t"].origin
+				var d := Vector2(o.x - pos.x, o.z - pos.z)
+				var reach := 2.6 if r["kind"] == "fels" else 2.1
+				var dl := d.length()
+				if dl < minf(bd, reach) and (dl < 0.8 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.3):
+					bd = dl; best = i
+	if best >= 0: return {"k": "res", "i": best}
+	var ahead := pos + fwd * 1.6
+	if h(ahead.x, ahead.z) < WATER_H - 0.05: return {"k": "water"}
+	return {}
+
+func target_text(tg: Dictionary) -> String:
+	match tg.get("k", ""):
+		"door": return "E  Tür öffnen / schließen"
+		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
+		"water": return "E  Trinken"
+		"res":
+			var r: Dictionary = res[tg["i"]]
+			if r["kind"] == "busch" and r["back"] > clock: return "Hier wachsen gerade keine Beeren – gleich wieder"
+			if r["kind"] == "fels" and not surv.owns("pick"): return "Felsen: du brauchst eine Spitzhacke (Tab → Herstellen)"
+			return "E  " + RES_TXT[r["kind"]]
+	return ""
+
+## E/Linksklick: passende Handlung starten (vom Spieler aufgerufen)
+func interact(pl) -> void:
+	var tg := target
+	match tg.get("k", ""):
+		"door": hut.toggle_door()
+		"tree":
+			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
+			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
+		"water": pl.start_gather("water", -1)
+		"res":
+			var r: Dictionary = res[tg["i"]]
+			if r["kind"] == "fels":
+				if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
+				pl.start_swing("rock", tg["i"], r["t"])
+			elif r["kind"] == "busch" and r["back"] > clock:
+				toast("Hier wachsen gerade keine Beeren – komm gleich wieder.")
+			else:
+				pl.start_gather(r["kind"], tg["i"])
+
+## Sammeln abgeschlossen (Hand)
+func gather_done(kind: String, i: int) -> void:
+	if kind == "water": surv.drink(); return
+	var r: Dictionary = res[i]
+	if not r["alive"]: return
+	match kind:
+		"kiesel": surv.add("stone", 1)
+		"pilz": surv.add("mush", 1)
+		"gras": surv.add("fiber", 1)
+		"busch":
+			surv.add("berry", 2); surv.add("fiber", 1)
+			r["back"] = clock + 40.0
+			return
+	r["alive"] = false; r["back"] = clock + RES_BACK[kind]; _res_show(r, false)
+
+## Spitzhacke trifft Felsen: je Schlag 1 Stein, nach 6 Schlägen ist er weg
+func rock_hit(i: int, from: Vector3) -> void:
+	var r: Dictionary = res[i]
+	if not r["alive"]: return
+	surv.wear("pick")
+	r["hp"] -= 1
+	surv.add("stone", 1 if r["hp"] > 0 else 2)
+	_chips(r["t"].origin + Vector3(0, 0.5, 0), from, 10, Color(0.6, 0.58, 0.55))
+	if r["hp"] <= 0:
+		r["alive"] = false; r["hp"] = 6; r["back"] = clock + RES_BACK["fels"]; _res_show(r, false)
+
+func _res_regrow() -> void:
+	for r in res:
+		if not r["alive"] and r["back"] <= clock:
+			r["alive"] = true; _res_show(r, true)
+
+func pickup_note(k: String, n: int) -> void:
+	if ui: ui.note(surv.NM.get(k, k), n)
+
+func on_equip(t: String) -> void:
+	if player: player.set_tool(t)
+
+## Spielstand der Welt
+func save_state() -> Dictionary:
+	var felled := []
+	for i in trees.size():
+		if not trees[i]["alive"]: felled.append(i)
+	var gone := []
+	for i in res.size():
+		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
+	var p: Vector3 = player.global_position
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone}
+
+func load_state(d: Dictionary) -> void:
+	if d.has("pos"):
+		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
+	tod = float(d.get("tod", tod))
+	for i in d.get("felled", []):
+		var tr: Dictionary = trees[int(i)]
+		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
+		_stump(tr["t"])
+	for e in d.get("res", []):
+		var r: Dictionary = res[int(e[0])]
+		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
+		if not r["alive"]: _res_show(r, false)
 var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
 var tree_at := {}
 var wood := 0
@@ -313,6 +460,7 @@ func _scatter() -> void:
 			if not cells.has(key): cells[key] = []
 			cells[key].append(t)
 		var is_tree: bool = path.contains("Tree_") or path.contains("Pine_")
+		var rkind := _res_kind(path)
 		for part in Models.parts(path):
 			for key in cells:
 				var xs := []
@@ -327,6 +475,16 @@ func _scatter() -> void:
 							tree_at[t.origin] = trees.size()
 							trees.append({"t": t, "path": path, "parts": [], "hp": 5, "alive": true})
 						trees[tree_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
+				if rkind != "":
+					for k in cells[key].size():
+						var t: Transform3D = cells[key][k]
+						if not res_at.has(t.origin):
+							res_at[t.origin] = res.size()
+							res.append({"t": t, "kind": rkind, "parts": [], "alive": true, "hp": 6, "back": 0.0})
+							var gk := Vector2i(floori(t.origin.x / 4.0), floori(t.origin.z / 4.0))
+							if not res_grid.has(gk): res_grid[gk] = []
+							res_grid[gk].append(res_at[t.origin])
+						res[res_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
 	_tree_bodies()
 
 # ---------- Rasen (GPU, wandert mit der Kamera) ----------
@@ -406,8 +564,8 @@ func _build_player() -> void:
 
 func _build_hud() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
-	hud = Label.new(); hud.position = Vector2(16, 12)
-	hud.add_theme_font_size_override("font_size", 18); hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
+	hud = Label.new(); hud.position = Vector2(16, 118)
+	hud.add_theme_font_size_override("font_size", 14); hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
 	cl.add_child(hud)
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -415,7 +573,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4]:
 		set_quality([KEY_F1, KEY_F2, KEY_F3, KEY_F4].find(e.keycode))
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F9: perf_on = not perf_on
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10: get_tree().quit()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10:
+		surv.save_game(); get_tree().quit()
+	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_TAB or e.keycode == KEY_I): ui.toggle()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode >= KEY_1 and e.keycode <= KEY_9: surv.select(e.keycode - KEY_1)
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		var w := get_window(); w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12:
@@ -425,15 +586,25 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().get_texture().get_image().save_png(f)
 		hud.text = "Foto gespeichert: " + f; foto_t = 3.0
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and surv: surv.save_game()
+
 func _process(dt: float) -> void:
 	_lawn_follow()
+	clock += dt
+	if int(clock * 2.0) != int((clock - dt) * 2.0): _res_regrow()
+	if player and surv:
+		var fwd := Basis(Vector3.UP, player.yaw if player.first_person else player.model_yaw) * Vector3(0, 0, -1)
+		target = find_target(player.global_position, fwd)
+		if target.is_empty(): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
+		ui.set_prompt("" if ui.open else target_text(target))
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 v0.9   %02d:%02d   %d FPS   Grafik: %s (F1–F4)   %s\nWASD laufen · Maus umsehen · Shift rennen · Leertaste springen · T Zeit vorspulen · O Outfit wechseln · F9 Leistung · F10 Beenden · F11 Vollbild · F12 Foto · Esc Maus frei" % [hh, mn, Engine.get_frames_per_second(), QN[quality], RenderingServer.get_video_adapter_name()]
-		hud.text += "\nHolz: %d   ·   E = Baum fällen / Tür öffnen   ·   V = Ego-/Schulterkamera" % wood
+		hud.text = "Kingdawn 2.0 · Etappe 1   %02d:%02d   %d FPS   Grafik %s (F1–F4)" % [hh, mn, Engine.get_frames_per_second(), QN[quality]]
+		hud.text += "\nWASD · Shift rennen · E/Linksklick benutzen · 1–9 Werkzeug · Tab Inventar & Herstellen · V Kamera · F10 Speichern & Beenden"
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
@@ -496,6 +667,7 @@ func tree_in_front(pos: Vector3, fwd: Vector3) -> int:
 func chop_hit(i: int, from: Vector3) -> void:
 	var tr: Dictionary = trees[i]
 	if not tr["alive"]: return
+	surv.wear("axe")
 	tr["hp"] -= 1
 	_chips(tr["t"].origin + Vector3(0, 0.9, 0), from)
 	if tr["hp"] > 0:
@@ -538,7 +710,7 @@ func _fell(tr: Dictionary, from: Vector3) -> void:
 	tw.tween_callback(func() -> void:
 		_chips(o + away * 4.0 + Vector3(0, 0.3, 0), o, 40)
 		var n := 3 + randi() % 3
-		wood += n; toast("+%d Holz" % n))
+		surv.add("wood", n))
 	tw.tween_interval(2.0)
 	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.tween_callback(pivot.queue_free)
@@ -554,10 +726,10 @@ func _stump(t: Transform3D) -> void:
 	cap.mesh = cm; cap.position = t.origin + Vector3(0, 0.46, 0); add_child(cap)
 
 ## Holzsplitter-Partikel
-func _chips(at: Vector3, from: Vector3, n := 14) -> void:
+func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42)) -> void:
 	var p := CPUParticles3D.new(); p.one_shot = true; p.amount = n; p.lifetime = 0.9; p.explosiveness = 0.95
 	var bm := BoxMesh.new(); bm.size = Vector3(0.06, 0.03, 0.09)
-	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.85, 0.68, 0.42); bm.material = mat
+	var mat := StandardMaterial3D.new(); mat.albedo_color = col; bm.material = mat
 	p.mesh = bm; p.position = at
 	var d := (from - at); d.y = 0
 	p.direction = (d.normalized() + Vector3(0, 1.2, 0)).normalized(); p.spread = 40.0
@@ -640,3 +812,54 @@ func _build_hut() -> void:
 	for l in lawns:
 		(l[1] as ShaderMaterial).set_shader_parameter("no_grass", Vector4(HUT_POS.x, HUT_POS.z, 2.1, 2.1))
 		(l[1] as ShaderMaterial).set_shader_parameter("no_grass_rot", -deg_to_rad(HUT_ROT))
+
+
+## Test Etappe 1 (nur für Claude): sammeln, herstellen, abbauen, Inventar, speichern/laden
+func _e1test(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var near := func(kind: String) -> int:
+		var b := -1; var bd := 1e9
+		for i in res.size():
+			if res[i]["kind"] == kind and res[i]["alive"]:
+				var d: float = (res[i]["t"].origin as Vector3).distance_to(player.global_position)
+				if d < bd: bd = d; b = i
+		return b
+	var go := func(i: int) -> void:
+		var o: Vector3 = res[i]["t"].origin
+		player.global_position = Vector3(o.x, h(o.x, o.z + 1.4) + 0.05, o.z + 1.4)
+		player.yaw = 0.0; player.model_yaw = 0.0; player.velocity = Vector3.ZERO
+	print("E1 Start Inventar ", surv.inv, " Werkzeuge ", surv.tools)
+	for kind in ["busch", "kiesel", "kiesel", "kiesel", "pilz", "gras"]:
+		var i: int = near.call(kind)
+		go.call(i)
+		await get_tree().create_timer(0.3).timeout
+		print("E1 Ziel bei ", kind, ": ", target, " → ", target_text(target))
+		interact(player)
+		await get_tree().create_timer(1.4).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_1_sammeln.png")
+	print("E1 nach Sammeln ", surv.inv)
+	surv.add("wood", 3, false); surv.add("stone", 3, false)
+	for r in surv.recipes:
+		if r.get("id", "") == "pick": surv.craft(r)
+	print("E1 Werkzeuge ", surv.tools, " Leiste ", surv.hotbar)
+	var fi: int = near.call("fels")
+	var o: Vector3 = res[fi]["t"].origin
+	player.global_position = Vector3(o.x, h(o.x, o.z + 2.0) + 0.05, o.z + 2.0); player.yaw = 0.0; player.model_yaw = 0.0
+	await get_tree().create_timer(0.4).timeout
+	print("E1 Ziel Felsen: ", target_text(target))
+	for k in 8:
+		if res[fi]["alive"]:
+			interact(player)
+			await get_tree().create_timer(0.2).timeout
+			if k == 2: get_viewport().get_texture().get_image().save_png(path + "_2_fels.png")
+			while player.chop_tree >= 0: await get_tree().create_timer(0.1).timeout
+	print("E1 Felsen weg: ", not res[fi]["alive"], " Stein ", surv.count("stone"), " Haltbarkeit Spitzhacke ", surv.tools.get("pick"))
+	ui.toggle()
+	await get_tree().create_timer(0.5).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_3_inventar.png")
+	ui.toggle()
+	surv.save_game()
+	var before: Dictionary = surv.inv.duplicate()
+	surv.inv = {}; surv.load_game()
+	print("E1 Laden gleich: ", before == surv.inv, " Felsen nach Laden weg: ", not res[fi]["alive"])
+	get_tree().quit()

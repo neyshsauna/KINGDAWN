@@ -1,0 +1,178 @@
+extends Node
+## Überleben: Inventar, Werkzeuge mit Haltbarkeit, Hunger/Durst/Leben/Ausdauer, Herstellen, Speichern.
+## Regeln und Rezepte 1:1 aus der Browser-Version (Kingdawn 1.43):
+##   alle 10 s Hunger −1,6 und Durst −2,2; Hunger < 40 → isst automatisch; Leben +4 wenn beides > 30, −4 wenn eins leer
+##   Steinwerkzeuge halten 60 Schläge; Beerenbusch +2 Beeren +1 Faser (40 s Pause); Kiesel +1 Stein; Pilze +1
+
+signal changed
+const SAVE := "user://kingdawn_save.json"
+const SAVE_VERSION := 1
+
+## Namen (Deutsch) für Rohstoffe und Gegenstände
+const NM := {
+	"wood": "Holz", "stone": "Stein", "fiber": "Fasern", "berry": "Beeren", "mush": "Pilze", "meat": "Rohes Fleisch",
+	"cmeat": "Gegrilltes Fleisch", "fish": "Fisch", "cfish": "Bratfisch", "hide": "Fell", "ore": "Eisenerz", "coal": "Kohle",
+	"gold": "Golderz", "ibar": "Eisenbarren", "gbar": "Goldbarren", "obs": "Obsidian", "wool": "Wolle", "potato": "Rüben",
+	"bpot": "Gebratene Rüben", "carrot": "Karotten", "wheat": "Weizen", "flour": "Mehl", "bread": "Brot", "egg": "Eier",
+	"milk": "Milch", "arw": "Pfeile", "ration": "Dörrfleisch", "soup": "Gemüsesuppe", "roast": "Braten", "omelet": "Omelett",
+	"cake": "Kürbiskuchen", "pumpkin": "Kürbis", "honey": "Honig", "met": "Met", "bone": "Knochen",
+	"hand": "Hand", "axe": "Steinaxt", "pick": "Steinspitzhacke", "ham": "Hammer", "knife": "Jagdmesser", "rod": "Angel",
+	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
+}
+## Nährwerte (Original EAT)
+var EAT := {}
+var recipes: Array = []
+
+var inv := {}            # Rohstoffe und Essen: Schlüssel → Anzahl
+var tools := {"hand": 0} # Werkzeuge/Waffen: Schlüssel → Haltbarkeit (0 = unbegrenzt)
+var hotbar: Array = ["hand", "", "", "", "", "", "", "", ""]
+var sel := 0
+var hp := 100.0
+var hun := 100.0
+var thr := 100.0
+var sta := 100.0
+var _tick := 0.0
+var _save_t := 0.0
+var world   # main.gd
+
+const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod": 80, "wsword": 80, "club": 90}
+
+func _ready() -> void:
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_rezepte.json"))
+	recipes = d["CRR"]; EAT = d["EAT"]
+
+func _process(dt: float) -> void:
+	_tick += dt; _save_t += dt
+	if _tick >= 10.0:
+		_tick -= 10.0; _tick10()
+	if _save_t >= 60.0:
+		_save_t = 0.0; save_game()
+
+## Alle 10 Sekunden (wie im Original)
+func _tick10() -> void:
+	hun = maxf(0.0, hun - 1.6)
+	if hun < 40.0:
+		for k in ["berry", "mush", "carrot", "milk", "ration", "cfish", "cmeat", "bpot", "bread"]:
+			if int(inv.get(k, 0)) > 0:
+				eat(k, true); break
+	thr = maxf(0.0, thr - 2.2)
+	if hun <= 0.0: _msg("Du verhungerst! Such Nahrung – Beeren und Pilze wachsen überall.")
+	if thr <= 0.0: _msg("Du verdurstest! Trink am See (E am Ufer).")
+	var d := 0.0
+	if hun > 30.0 and thr > 30.0: d = 4.0
+	elif hun <= 0.0 or thr <= 0.0: d = -4.0
+	hp = clampf(hp + d, 1.0, 100.0)
+	changed.emit()
+
+# ---------- Inventar ----------
+func count(k: String) -> int: return int(inv.get(k, 0))
+
+func add(k: String, n: int, show := true) -> void:
+	inv[k] = count(k) + n
+	if show and n > 0 and world: world.pickup_note(k, n)
+	changed.emit()
+
+func has_cost(c: Dictionary) -> bool:
+	for k in c:
+		if count(k) < int(c[k]): return false
+	return true
+
+func pay(c: Dictionary) -> void:
+	for k in c: inv[k] = count(k) - int(c[k])
+
+func owns(t: String) -> bool: return tools.has(t)
+
+func equipped() -> String: return String(hotbar[sel]) if String(hotbar[sel]) != "" else "hand"
+
+func select(i: int) -> void:
+	sel = clampi(i, 0, hotbar.size() - 1); changed.emit()
+	if world: world.on_equip(equipped())
+
+## Werkzeug in die Hand nehmen, falls vorhanden (wie autoT im Original)
+func auto_tool(t: String) -> bool:
+	var i := hotbar.find(t)
+	if i < 0: return false
+	if sel != i: select(i)
+	return true
+
+## Abnutzung: 1 Schlag
+func wear(t: String) -> void:
+	if not tools.has(t) or int(tools[t]) <= 0: return
+	tools[t] = int(tools[t]) - 1
+	if int(tools[t]) == 8: _msg("%s ist fast kaputt." % NM.get(t, t))
+	if int(tools[t]) <= 0:
+		tools.erase(t)
+		var i := hotbar.find(t)
+		if i >= 0: hotbar[i] = ""
+		_msg("%s ist zerbrochen! Stell eine neue her (Tab → Herstellen)." % NM.get(t, t))
+		select(0)
+	changed.emit()
+
+func give_tool(t: String) -> void:
+	tools[t] = DUR.get(t, 0)
+	if hotbar.find(t) < 0:
+		var free := hotbar.find("")
+		if free >= 0: hotbar[free] = t
+	changed.emit()
+
+# ---------- Essen & Trinken ----------
+func eat(k: String, auto := false) -> void:
+	if count(k) <= 0 or not EAT.has(k): return
+	if not auto and hun >= 99.0:
+		_msg("Du bist satt."); return
+	inv[k] = count(k) - 1
+	hun = minf(100.0, hun + float(EAT[k]))
+	_msg(("Du isst: " if auto else "Gegessen: ") + NM.get(k, k) + ".")
+	changed.emit()
+
+func drink() -> void:
+	if thr >= 97.0:
+		_msg("Du hast gerade keinen Durst."); return
+	thr = minf(100.0, thr + 35.0)
+	_msg("Frisches Wasser – Durst gestillt.")
+	changed.emit()
+
+# ---------- Herstellen ----------
+## Ohne Werkbank/Ofen/Forschung nur die einfachen Rezepte; Kochen erst am Lagerfeuer (Etappe 2)
+func recipe_ok(r: Dictionary) -> String:
+	if r.get("wb", 0): return "braucht Werkbank"
+	if r.get("furn", 0): return "braucht Schmelzofen"
+	if r.has("need"): return "braucht Forschung"
+	if r.get("cat", "") == "food": return "braucht Lagerfeuer"
+	if r.has("up"): return "Verbesserung"
+	return ""
+
+func craft(r: Dictionary) -> void:
+	if recipe_ok(r) != "": return
+	if not has_cost(r["c"]): return _msg("Dafür fehlt Material.")
+	if r.has("id") and owns(String(r["id"])) and DUR.has(String(r["id"])) == false: return _msg("Hast du schon.")
+	pay(r["c"])
+	if r.has("out"):
+		for k in r["out"]: add(String(k), int(r["out"][k]), false)
+	elif r.has("id"):
+		give_tool(String(r["id"]))
+	_msg("Hergestellt: " + String(r["nm"]))
+	changed.emit()
+
+func _msg(t: String) -> void:
+	if world: world.toast(t)
+
+# ---------- Speichern / Laden ----------
+func save_game() -> void:
+	if not world: return
+	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
+		"world": world.save_state()}
+	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(d))
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE): return false
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if typeof(d) != TYPE_DICTIONARY: return false
+	inv = d.get("inv", {}); tools = d.get("tools", {"hand": 0}); hotbar = d.get("hotbar", hotbar)
+	for k in inv: inv[k] = int(inv[k])
+	for k in tools: tools[k] = int(tools[k])
+	sel = int(d.get("sel", 0)); hp = float(d.get("hp", 100)); hun = float(d.get("hun", 100)); thr = float(d.get("thr", 100))
+	if world: world.load_state(d.get("world", {}))
+	changed.emit()
+	return true

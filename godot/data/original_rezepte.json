@@ -1,0 +1,666 @@
+{
+ "CRR": [
+  {
+   "id": "axe",
+   "ic": "🪓",
+   "nm": "Steinaxt",
+   "ds": "Bäume fällen · hält 60 Schläge",
+   "c": {
+    "wood": 3,
+    "stone": 2
+   },
+   "cat": "tool"
+  },
+  {
+   "id": "pick",
+   "ic": "⛏",
+   "nm": "Steinspitzhacke",
+   "ds": "Stein und Eisenerz abbauen · hält 60 Schläge",
+   "c": {
+    "wood": 3,
+    "stone": 3
+   },
+   "cat": "tool"
+  },
+  {
+   "up": "axe",
+   "t": 2,
+   "ic": "🪓",
+   "nm": "Eisenaxt",
+   "ds": "Doppelt so schnell, doppelt Holz · hält 160 Schläge",
+   "c": {
+    "ibar": 3,
+    "wood": 3
+   },
+   "cat": "tool",
+   "wb": 1,
+   "need": "iron"
+  },
+  {
+   "up": "pick",
+   "t": 2,
+   "ic": "⛏",
+   "nm": "Eisenspitzhacke",
+   "ds": "Doppelt so schnell · baut Gold & Obsidian ab · hält 160 Schläge",
+   "c": {
+    "ibar": 3,
+    "wood": 3
+   },
+   "cat": "tool",
+   "wb": 1,
+   "need": "iron"
+  },
+  {
+   "up": "axe",
+   "t": 3,
+   "ic": "🪓",
+   "nm": "Obsidianaxt",
+   "ds": "Dreifach schnell · hält 420 Schläge",
+   "c": {
+    "obs": 3,
+    "gbar": 1,
+    "wood": 3
+   },
+   "cat": "tool",
+   "wb": 1,
+   "need": "smith"
+  },
+  {
+   "up": "pick",
+   "t": 3,
+   "ic": "⛏",
+   "nm": "Obsidianspitzhacke",
+   "ds": "Dreifach schnell · hält 420 Schläge",
+   "c": {
+    "obs": 3,
+    "gbar": 1,
+    "wood": 3
+   },
+   "cat": "tool",
+   "wb": 1,
+   "need": "smith"
+  },
+  {
+   "id": "ham",
+   "ic": "🔨",
+   "nm": "Hammer",
+   "ds": "Bauen und Abreißen",
+   "c": {
+    "wood": 2,
+    "stone": 2
+   },
+   "cat": "tool"
+  },
+  {
+   "id": "knife",
+   "ic": "🔪",
+   "nm": "Jagdmesser",
+   "ds": "Erlegte Tiere direkt vor Ort ausnehmen – kein Schleppen mehr",
+   "c": {
+    "stone": 2,
+    "wood": 2
+   },
+   "cat": "tool"
+  },
+  {
+   "id": "rod",
+   "ic": "🎣",
+   "nm": "Angel",
+   "ds": "Am Wasser auswerfen, beim Biss schnell ✋ – fängt Fische",
+   "c": {
+    "wood": 3,
+    "fiber": 2
+   },
+   "cat": "tool"
+  },
+  {
+   "id": "scar",
+   "ic": "🚂",
+   "nm": "Dampfwagen",
+   "ds": "Fahrbar wie ein Boot an Land – fast dreimal so schnell wie zu Fuß · verbrennt Kohle (1 Kohle = 45 s)",
+   "c": {
+    "steel": 6,
+    "plank": 12,
+    "ibar": 4,
+    "coal": 5
+   },
+   "cat": "tool",
+   "wb": 1,
+   "need": "stw"
+  },
+  {
+   "id": "spade",
+   "ic": "🪏",
+   "nm": "Spaten",
+   "ds": "Büsche ausgraben und umpflanzen · Gelände ebnen: ✋ auf freien Boden vor dir – der Fleck (2,4 m) bekommt die Höhe, auf der du stehst",
+   "c": {
+    "wood": 3,
+    "stone": 2
+   },
+   "cat": "tool"
+  },
+  {
+   "id": "sword",
+   "ic": "⚔",
+   "nm": "Eisenschwert",
+   "ds": "Doppelte Schlagkraft",
+   "c": {
+    "wood": 4,
+    "ibar": 2
+   },
+   "cat": "war",
+   "wb": 1
+  },
+  {
+   "id": "sword2",
+   "ic": "🗡",
+   "nm": "Obsidianschwert",
+   "ds": "Rasiermesserscharf: vierfache Schlagkraft",
+   "c": {
+    "obs": 3,
+    "ibar": 1,
+    "wood": 2
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "smith"
+  },
+  {
+   "id": "bow",
+   "ic": "🏹",
+   "nm": "Bogen",
+   "ds": "Fernkampf und Jagd bis 24 m · braucht Pfeile",
+   "c": {
+    "wood": 5,
+    "fiber": 3
+   },
+   "cat": "war",
+   "wb": 1
+  },
+  {
+   "ic": "🏹",
+   "nm": "Pfeile",
+   "ds": "8 Pfeile für Bogen und Armbrust",
+   "c": {
+    "wood": 1,
+    "stone": 1,
+    "fiber": 1
+   },
+   "out": {
+    "arw": 8
+   },
+   "cat": "war"
+  },
+  {
+   "id": "wsword",
+   "ic": "🤺",
+   "nm": "Holzschwert",
+   "ds": "Einfache Übungswaffe für den Anfang · hält 80 Schläge",
+   "c": {
+    "wood": 5
+   },
+   "cat": "war"
+  },
+  {
+   "id": "club",
+   "ic": "🏏",
+   "nm": "Stachelkeule",
+   "ds": "Erste Waffe der Steinzeit · hält 90 Schläge",
+   "c": {
+    "wood": 6,
+    "stone": 3
+   },
+   "cat": "war"
+  },
+  {
+   "id": "spear",
+   "ic": "🔱",
+   "nm": "Speer",
+   "ds": "Große Reichweite – halte Gegner auf Abstand · hält 170 Schläge",
+   "c": {
+    "wood": 5,
+    "ibar": 1
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "iron"
+  },
+  {
+   "id": "whammer",
+   "ic": "⚒",
+   "nm": "Kriegshammer",
+   "ds": "Langsam, aber verheerend · hält 220 Schläge",
+   "c": {
+    "ibar": 4,
+    "stone": 4,
+    "wood": 3
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "smith"
+  },
+  {
+   "id": "gsword",
+   "ic": "⚜",
+   "nm": "Zweihänder",
+   "ds": "Riesiger Schaden, kein Schild möglich · hält 260 Schläge",
+   "c": {
+    "ibar": 5,
+    "gbar": 1,
+    "wood": 2
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "smith"
+  },
+  {
+   "id": "repeat",
+   "ic": "🔁",
+   "nm": "Repetiergewehr",
+   "ds": "8 Schuss im Magazin, feuert sehr schnell, bis 60 m · braucht Patronen · kein Schild",
+   "c": {
+    "ibar": 8,
+    "wood": 3,
+    "coal": 4,
+    "gbar": 1
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "repeat"
+  },
+  {
+   "id": "rifle",
+   "ic": "🎯",
+   "nm": "Gewehr",
+   "ds": "Hinterlader der Industriezeit: großer Schaden bis 60 m, lädt in 1,3 s nach, braucht Patronen · kein Schild",
+   "c": {
+    "ibar": 6,
+    "wood": 3,
+    "coal": 4
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "rifle"
+  },
+  {
+   "ic": "🎯",
+   "nm": "Patronen",
+   "ds": "10 Patronen für das Gewehr",
+   "c": {
+    "ibar": 1,
+    "coal": 1
+   },
+   "out": {
+    "patr": 10
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "rifle"
+  },
+  {
+   "id": "musket",
+   "ic": "🔫",
+   "nm": "Muskete",
+   "ds": "Feuerwaffe der Renaissance: großer Schaden auf bis zu 40 m, lädt 3,5 s nach, braucht Schwarzpulver · kein Schild",
+   "c": {
+    "ibar": 4,
+    "wood": 4,
+    "coal": 2
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "powder"
+  },
+  {
+   "ic": "💥",
+   "nm": "Schwarzpulver",
+   "ds": "5 Schuss für die Muskete",
+   "c": {
+    "coal": 2,
+    "stone": 1
+   },
+   "out": {
+    "pulver": 5
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "powder"
+  },
+  {
+   "id": "xbow",
+   "ic": "🎯",
+   "nm": "Armbrust",
+   "ds": "Schießt sofort mit voller Kraft, lädt 1,8 s nach · kein Schild",
+   "c": {
+    "wood": 6,
+    "ibar": 2,
+    "fiber": 3
+   },
+   "cat": "war",
+   "wb": 1,
+   "need": "arch"
+  },
+  {
+   "id": "hat",
+   "ic": "👒",
+   "nm": "Strohhut",
+   "ds": "Sonnenschutz: in der Wüste deutlich weniger Durst",
+   "c": {
+    "fiber": 5
+   },
+   "cat": "armor"
+  },
+  {
+   "id": "coat",
+   "ic": "🧥",
+   "nm": "Wollmantel",
+   "ds": "Hält warm – schützt im Winter vor Kälte",
+   "c": {
+    "wool": 4,
+    "hide": 2
+   },
+   "cat": "armor"
+  },
+  {
+   "id": "shield",
+   "ic": "🛡",
+   "nm": "Holzschild",
+   "ds": "In der Nebenhand (nicht mit Bogen) · 🛡 halten = blocken: −60 % Schaden",
+   "c": {
+    "wood": 8,
+    "hide": 2
+   },
+   "cat": "armor",
+   "wb": 1
+  },
+  {
+   "id": "shield2",
+   "ic": "🛡",
+   "nm": "Eisenschild",
+   "ds": "Blocken: −80 % Schaden",
+   "c": {
+    "ibar": 4,
+    "wood": 2
+   },
+   "cat": "armor",
+   "wb": 1,
+   "need": "iron"
+  },
+  {
+   "id": "arm",
+   "ic": "🦺",
+   "nm": "Lederrüstung",
+   "ds": "−45 % Schaden",
+   "c": {
+    "hide": 6,
+    "fiber": 2
+   },
+   "cat": "armor",
+   "wb": 1
+  },
+  {
+   "id": "arm2",
+   "ic": "🛡",
+   "nm": "Eisenrüstung",
+   "ds": "−65 % Schaden (10 kg)",
+   "c": {
+    "ibar": 5,
+    "hide": 2
+   },
+   "cat": "armor",
+   "wb": 1,
+   "need": "iron"
+  },
+  {
+   "ic": "ibar",
+   "nm": "Eisenbarren",
+   "ds": "2 Eisenerz + 1 Kohle schmelzen",
+   "c": {
+    "ore": 2,
+    "coal": 1
+   },
+   "out": {
+    "ibar": 1
+   },
+   "cat": "smelt",
+   "furn": 1
+  },
+  {
+   "ic": "gbar",
+   "nm": "Goldbarren",
+   "ds": "2 Golderz + 1 Kohle schmelzen",
+   "c": {
+    "gold": 2,
+    "coal": 1
+   },
+   "out": {
+    "gbar": 1
+   },
+   "cat": "smelt",
+   "furn": 1
+  },
+  {
+   "ic": "coal",
+   "nm": "Holzkohle",
+   "ds": "3 Holz zu Kohle verkohlen",
+   "c": {
+    "wood": 3
+   },
+   "out": {
+    "coal": 1
+   },
+   "cat": "smelt",
+   "furn": 1
+  },
+  {
+   "id": "torch",
+   "ic": "🔥",
+   "nm": "Fackel",
+   "ds": "Licht in der Hand",
+   "c": {
+    "wood": 1,
+    "coal": 1
+   },
+   "cat": "light"
+  },
+  {
+   "id": "wsk",
+   "ic": "💧",
+   "nm": "Wasserschlauch",
+   "ds": "Leder-Schlauch für unterwegs: 5 Schlucke (je +30 Durst) · füllt sich im Wasser und am Brunnen · trinken mit 💧",
+   "c": {
+    "hide": 2,
+    "fiber": 1
+   },
+   "cat": "misc"
+  },
+  {
+   "id": "wsk2",
+   "ic": "💧",
+   "nm": "Großer Wasserschlauch",
+   "ds": "Mit Wolle gefüttert, fasst 10 Schlucke",
+   "c": {
+    "hide": 3,
+    "wool": 3
+   },
+   "cat": "misc",
+   "wb": 1
+  },
+  {
+   "id": "saddle",
+   "ic": "🐎",
+   "nm": "Sattel",
+   "ds": "Pferde, Esel, Kamele reiten",
+   "c": {
+    "hide": 5,
+    "wood": 3
+   },
+   "cat": "misc",
+   "wb": 1
+  },
+  {
+   "id": "bnd",
+   "ic": "🩹",
+   "nm": "Verband",
+   "ds": "Heilt sofort 35 ❤",
+   "c": {
+    "fiber": 2,
+    "mush": 1
+   },
+   "cat": "misc",
+   "cons": 1
+  },
+  {
+   "id": "meal",
+   "ic": "🍲",
+   "nm": "Eintopf",
+   "ds": "Sofort essen: stillt Hunger, löscht Durst",
+   "c": {
+    "meat": 2,
+    "potato": 1
+   },
+   "cat": "food",
+   "cons": 1,
+   "fire": 1
+  },
+  {
+   "ic": "🍖",
+   "nm": "Gegrilltes Fleisch",
+   "ds": "Rohes Fleisch über dem Feuer braten · Hunger +45",
+   "c": {
+    "meat": 1
+   },
+   "out": {
+    "cmeat": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🍤",
+   "nm": "Bratfisch",
+   "ds": "Fisch über dem Feuer braten · Hunger +35",
+   "c": {
+    "fish": 1
+   },
+   "out": {
+    "cfish": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🍟",
+   "nm": "Gebratene Rüben",
+   "ds": "Rüben in der Pfanne braten · Hunger +40",
+   "c": {
+    "potato": 1
+   },
+   "out": {
+    "bpot": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🍞",
+   "nm": "Brot",
+   "ds": "Hunger +60 · im 🎒 Inventar essen",
+   "c": {
+    "flour": 2
+   },
+   "out": {
+    "bread": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🍲",
+   "nm": "Gemüsesuppe",
+   "ds": "Hunger voll, Durst +50",
+   "c": {
+    "carrot": 2,
+    "potato": 2
+   },
+   "out": {
+    "soup": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🥘",
+   "nm": "Braten",
+   "ds": "Hunger voll + 5 Min Stärke (+50 % Schaden)",
+   "c": {
+    "meat": 3,
+    "potato": 2
+   },
+   "out": {
+    "roast": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🍳",
+   "nm": "Omelett",
+   "ds": "Hunger +70, heilt 30 ❤",
+   "c": {
+    "egg": 3,
+    "milk": 1
+   },
+   "out": {
+    "omelet": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🥧",
+   "nm": "Kürbiskuchen",
+   "ds": "Hunger voll + 8 Min +60 kg Tragkraft",
+   "c": {
+    "pumpkin": 1,
+    "flour": 2,
+    "egg": 2,
+    "milk": 1
+   },
+   "out": {
+    "cake": 1
+   },
+   "cat": "food",
+   "fire": 1
+  },
+  {
+   "ic": "🥣",
+   "nm": "Mehl",
+   "ds": "3 Weizen zu 2 Mehl mahlen",
+   "c": {
+    "wheat": 3
+   },
+   "out": {
+    "flour": 2
+   },
+   "cat": "mill",
+   "mill": 1
+  }
+ ],
+ "EAT": {
+  "berry": 8,
+  "mush": 6,
+  "ration": 28,
+  "cmeat": 45,
+  "cfish": 35,
+  "bpot": 40,
+  "carrot": 15,
+  "milk": 12,
+  "bread": 60,
+  "soup": 100,
+  "roast": 100,
+  "cake": 100,
+  "omelet": 70,
+  "met": 10
+ }
+}

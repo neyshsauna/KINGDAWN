@@ -119,3 +119,35 @@ static func _ring(st: SurfaceTool, y: float, h: float, r: float) -> void:
 
 static func _muv(p: Vector2) -> Vector2:
 	return Vector2(p.x * 2.0, clampf(0.81 + (p.y - 0.59) / 0.13 * 0.10, 0.815, 0.915))
+
+## Spitzhacke: gleicher Stiel, gebogener Eisenkopf mit zwei Spitzen (quer zur Schlagrichtung +X)
+static func make_pick() -> Node3D:
+	var n := Node3D.new(); n.name = "Pick"
+	var mi := MeshInstance3D.new(); var am := ArrayMesh.new()
+	_handle(am)
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SEG := 14
+	const SIDES := 7
+	var pts := []
+	for i in SEG + 1:
+		var t := float(i) / SEG * 2.0 - 1.0           # −1 … 1
+		var x := t * 0.25
+		var y := 0.66 - 0.07 * t * t                  # Bogen nach unten zu den Spitzen
+		var r := lerpf(0.026, 0.003, pow(absf(t), 1.3))
+		pts.append([Vector3(x, y, 0), r])
+	for i in SEG:
+		var a: Array = pts[i]; var b: Array = pts[i + 1]
+		var ta: Vector3 = ((b[0] as Vector3) - (a[0] as Vector3)).normalized()
+		var na := ta.cross(Vector3.BACK).normalized()
+		for k in SIDES:
+			var a0 := TAU * k / SIDES; var a1 := TAU * (k + 1) / SIDES
+			var ring := func(c: Array, ang: float) -> Vector3:
+				return (c[0] as Vector3) + (na * cos(ang) + Vector3.BACK * sin(ang)) * float(c[1])
+			var q := [ring.call(a, a0), ring.call(a, a1), ring.call(b, a1), ring.call(b, a0)]
+			for j in [0, 1, 2, 0, 2, 3]:
+				var col := Color(0.5, 0.5, 0.52).lerp(Color(0.92, 0.92, 0.94), clampf(absf(float(i) / SEG * 2.0 - 1.0) * 1.4 - 0.4, 0.0, 1.0))
+				st.set_color(col); st.set_uv(Vector2(0.2 + float(k) / SIDES * 0.2, 0.86)); st.add_vertex(q[j])
+	_ring(st, 0.585, 0.06, 0.024)
+	st.generate_normals(); st.set_material(_iron()); st.commit(am)
+	mi.mesh = am; n.add_child(mi)
+	return n
