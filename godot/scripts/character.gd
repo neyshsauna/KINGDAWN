@@ -111,7 +111,7 @@ func refresh() -> void:
 		var made: Array = []
 		match it["kind"]:
 			"part": made = _attach_file(Gear.file_for(it, gname))
-			"glb": made = attach_gear(Gear.file_for(it, gname), Armor.cloth(opts.get("cloth", Color(0.5, 0.12, 0.1))))
+			"glb": made = attach_gear(Gear.file_for(it, gname), Armor.wool(opts.get("cloth", Color(0.5, 0.12, 0.1))))
 			"proc": made = _add_armor(it["build"], opts, male)
 		for n in made:
 			_gear_nodes.append(n)
@@ -132,7 +132,7 @@ func refresh() -> void:
 	for h in _hair_nodes:
 		var show: bool = rule == "keep" or (rule == "short" and (SHORT_HAIR.has(h[1]) or h[1] == "Beard")) or (rule == "hide" and h[1] == "Beard")
 		(h[0] as Node3D).visible = show
-	if opts.has("colors"): _recolor(opts["colors"])
+	_recolor(opts.get("colors", {}))
 
 ## Ausrüstungsteil aus einer Blender-Datei (gleiches Skelett, eigener Skin) anlegen
 func attach_gear(path: String, mat: Material = null) -> Array:
@@ -160,24 +160,58 @@ const OutfitShader := preload("res://shaders/outfit.gdshader")
 const Armor := preload("res://scripts/armor.gd")
 static var _recolor_cache := {}
 
-## Stoff umfärben: colors = {"a": Color, "b": Color, "c": Color, "leather": Color}
+const MASKS := {"MI_Peasant": "Peasant", "MI_Ranger": "Ranger"}
+static var _mask_stats := {}
+static var _details := {}
+
+## Material je Outfit-Teil: Masken-Shader (Stoff/Leder/Metall getrennt) + Farben der Rolle.
+## colors: {"stoff1", "stoff2", "leder", "metall"} – ältere Schlüssel a/b/c/leather werden übersetzt.
 func _recolor(cols: Dictionary) -> void:
+	if _mask_stats.is_empty():
+		_mask_stats = JSON.parse_string(FileAccess.get_file_as_string("res://assets/materials/mask_stats.json"))
+		for k in ["D_Stoff_Normal", "D_Leder_Normal", "D_Metall_Normal", "D_Metall_Rauheit"]:
+			_details[k] = load("res://assets/materials/%s.png" % k)
 	for mi in skel.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		for i in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(i) as BaseMaterial3D
-			if mat == null or not (mat.resource_name.begins_with("MI_Peasant") or mat.resource_name.begins_with("MI_Ranger")): continue
-			var key := mat.resource_name + str(cols)
-			if not _recolor_cache.has(key):    # gleiche Farbkombination → gleiches Material (spart Zeichenaufrufe)
+			if mat == null: continue
+			var outfit := ""
+			for pre in MASKS:
+				if mat.resource_name.begins_with(pre): outfit = MASKS[pre]
+			if outfit == "": continue
+			var c := _map_colors(cols, outfit)
+			var key := outfit + str(c)
+			if not _recolor_cache.has(key):    # gleiche Kombination → gleiches Material (spart Zeichenaufrufe)
 				var sm := ShaderMaterial.new(); sm.shader = OutfitShader
 				sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
 				sm.set_shader_parameter("normal_tex", mat.normal_texture)
 				sm.set_shader_parameter("orm_tex", mat.roughness_texture if mat.roughness_texture else mat.metallic_texture)
-				for k in ["a", "b", "c"]:
-					if cols.has(k): sm.set_shader_parameter("col_" + k, cols[k])
-				if cols.has("leather"): sm.set_shader_parameter("leather_tint", cols["leather"])
+				sm.set_shader_parameter("mask_tex", load("res://assets/materials/M_%s_Mask.png" % outfit))
+				sm.set_shader_parameter("d_stoff", _details["D_Stoff_Normal"])
+				sm.set_shader_parameter("d_leder", _details["D_Leder_Normal"])
+				sm.set_shader_parameter("d_metall", _details["D_Metall_Normal"])
+				sm.set_shader_parameter("d_metall_rau", _details["D_Metall_Rauheit"])
+				var st: Dictionary = _mask_stats[outfit]
+				sm.set_shader_parameter("ref_lum", Vector4(st["stoff1"], st["stoff2"], st["leder"], st["metall"]))
+				for k in c: sm.set_shader_parameter(k, c[k])
 				_recolor_cache[key] = sm
 			m.set_surface_override_material(i, _recolor_cache[key])
+
+static func _map_colors(cols: Dictionary, outfit: String) -> Dictionary:
+	var c := {}
+	for k in ["stoff1", "stoff2", "leder", "metall"]:
+		if cols.has(k): c[k] = cols[k]
+	if outfit == "Peasant":
+		if cols.has("b") and not c.has("stoff1"): c["stoff1"] = cols["b"]
+		if cols.has("c") and not c.has("stoff2"): c["stoff2"] = cols["c"]
+	else:
+		if cols.has("a") and not c.has("stoff1"): c["stoff1"] = cols["a"]
+		if cols.has("a") and not c.has("stoff2"):
+			var d: Color = (cols["a"] as Color).darkened(0.45); d.a = (cols["a"] as Color).a; c["stoff2"] = d
+	if cols.has("leather") and not c.has("leder"):
+		var l: Color = cols["leather"]; c["leder"] = Color(l.r * 0.45, l.g * 0.45, l.b * 0.45, l.a)
+	return c
 
 var _skin_cache: Skin
 func _bind_skin() -> Skin:

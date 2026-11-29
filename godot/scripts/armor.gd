@@ -39,6 +39,18 @@ static func cloth(c: Color) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats[k] = m; return m
 
+## Wollstoff für Blender-Teile (UV in Metern): feines Gewebe, matt, weicher Randglanz
+static func wool(c: Color) -> StandardMaterial3D:
+	var k := "w" + c.to_html()
+	if _mats.has(k): return _mats[k]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c; m.roughness = 0.95
+	m.normal_enabled = true; m.normal_texture = load("res://assets/materials/D_Stoff_Normal.png"); m.normal_scale = 0.6
+	m.uv1_scale = Vector3(16, 16, 1)
+	m.rim_enabled = true; m.rim = 0.25; m.rim_tint = 0.6
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats[k] = m; return m
+
 static func fur(c := Color(0.93, 0.9, 0.84)) -> StandardMaterial3D:
 	var k := "f" + c.to_html()
 	if _mats.has(k): return _mats[k]
