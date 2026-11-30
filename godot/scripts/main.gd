@@ -47,6 +47,7 @@ func _ready() -> void:
 	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
 	touch = load("res://scripts/touch.gd").new(); add_child(touch); touch.setup(self)
 	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
+	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	if not surv.load_game():
 		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
 		var ht: Transform3D = hut.global_transform
@@ -78,6 +79,8 @@ func _ready() -> void:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--bautest="): _bautest(s.substr(10)); return
+	for s in a:
+		if s.begins_with("--sttest="): _sttest(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -280,6 +283,7 @@ var build                # build.gd
 var ui                   # ui.gd
 var touch                # touch.gd (Handy/Tablet)
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
+var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
@@ -306,6 +310,11 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 		if c: return {"k": "creature", "c": c}
 		c = creatures.in_front(pos, fwd, 2.0, true)
 		if c: return {"k": "carcass", "c": c}
+	if settlers:
+		for s in settlers.list:
+			var d := Vector2(s.position.x - pos.x, s.position.z - pos.z)
+			if s.visible and d.length() < 2.2 and (d.length() < 0.8 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.4):
+				return {"k": "settler", "s": s}
 	var pi: int = build.in_front(pos, fwd) if build else -1
 	if pi >= 0: return {"k": "piece", "i": pi}
 	if hut and pos.distance_to(hut.door_world()) < 2.3: return {"k": "door"}
@@ -337,6 +346,12 @@ func target_text(tg: Dictionary) -> String:
 		"creature":
 			var c = tg["c"]
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
+		"settler":
+			var s = tg["s"]
+			if not s.recruited:
+				var why: String = settlers.recruit_cost_ok()
+				return "E  %s anwerben (3 Essen)%s" % [s.nm, ("  – " + why) if why != "" else ""]
+			return "%s · %s · Laune %d  (Tab → Siedlung)" % [s.nm, settlers.JOBS[s.job], int(s.mood)]
 		"carcass":
 			var c = tg["c"]
 			return "E  %s ausnehmen%s" % [c.spec.get("nm", c.kind), "" if surv.owns("knife") else "  (mit Jagdmesser doppelter Ertrag)"]
@@ -396,6 +411,10 @@ func interact(pl) -> void:
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
 		"water": pl.start_gather("water", -1)
 		"creature": pl.start_attack()
+		"settler":
+			if not tg["s"].recruited: settlers.recruit(tg["s"])
+			else:
+				ui.tab = 3; ui.toggle()
 		"carcass":
 			pl.start_gather("carcass", -1)
 			tg["c"].gut(surv.owns("knife"))
@@ -431,12 +450,12 @@ func gather_done(kind: String, i: int) -> void:
 	r["alive"] = false; r["back"] = clock + RES_BACK[kind]; _res_show(r, false)
 
 ## Spitzhacke trifft Felsen: je Schlag 1 Stein, nach 6 Schlägen ist er weg
-func rock_hit(i: int, from: Vector3) -> void:
+func rock_hit(i: int, from: Vector3, npc = null) -> void:
 	var r: Dictionary = res[i]
 	if not r["alive"]: return
-	surv.wear("pick")
+	if npc == null: surv.wear("pick")
 	r["hp"] -= 1
-	surv.add("stone", 1 if r["hp"] > 0 else 2)
+	if npc == null: surv.add("stone", 1 if r["hp"] > 0 else 2)
 	_chips(r["t"].origin + Vector3(0, 0.5, 0), from, 10, Color(0.6, 0.58, 0.55))
 	if r["hp"] <= 0:
 		r["alive"] = false; r["hp"] = 6; r["back"] = clock + RES_BACK["fels"]; _res_show(r, false)
@@ -445,6 +464,14 @@ func _res_regrow() -> void:
 	for r in res:
 		if not r["alive"] and r["back"] <= clock:
 			r["alive"] = true; _res_show(r, true)
+	# Bäume wachsen nach (15 Min), nicht direkt neben dem Spieler
+	for tr in trees:
+		if not tr["alive"] and float(tr.get("back", 1e12)) <= clock and player.global_position.distance_to(tr["t"].origin) > 25.0:
+			if build and build.blocked(tr["t"].origin): tr["back"] = clock + 600.0; continue
+			tr["alive"] = true; tr["hp"] = int(tr.get("hp0", 5))
+			(tr["body"] as CollisionShape3D).disabled = false
+			_set_parts(tr, Transform3D.IDENTITY)
+			for n in tr.get("stump", []): if is_instance_valid(n): n.queue_free()
 
 func pickup_note(k: String, n: int) -> void:
 	if ui: ui.note(surv.NM.get(k, k), n)
@@ -461,7 +488,7 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z]}
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z]}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -469,12 +496,13 @@ func load_state(d: Dictionary) -> void:
 	tod = float(d.get("tod", tod))
 	build.load_state(d.get("build", []))
 	creatures.load_state(d.get("cr", {}))
+	settlers.load_state(d.get("st", {}))
 	if d.has("spawn"): spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	for i in d.get("felled", []):
 		var tr: Dictionary = trees[int(i)]
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
 		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
-		_stump(tr["t"])
+		tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
 	for e in d.get("res", []):
 		var r: Dictionary = res[int(e[0])]
 		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
@@ -756,18 +784,18 @@ func tree_in_front(pos: Vector3, fwd: Vector3) -> int:
 	return best
 
 ## Ein Axtschlag: Baum wackelt, nach 5 Schlägen fällt er
-func chop_hit(i: int, from: Vector3) -> void:
+func chop_hit(i: int, from: Vector3, npc = null) -> void:
 	var tr: Dictionary = trees[i]
 	if not tr["alive"]: return
-	surv.wear("axe")
+	if npc == null: surv.wear("axe")
 	tr["hp"] -= 1
 	_chips(tr["t"].origin + Vector3(0, 0.9, 0), from)
 	if tr["hp"] > 0:
 		_shake(tr, from)
 		return
-	tr["alive"] = false
+	tr["alive"] = false; tr["back"] = clock + 900.0
 	(tr["body"] as CollisionShape3D).disabled = true
-	_fell(tr, from)
+	_fell(tr, from, npc == null)
 
 func _set_parts(tr: Dictionary, extra: Transform3D) -> void:
 	for p in tr["parts"]:
@@ -784,7 +812,7 @@ func _shake(tr: Dictionary, from: Vector3) -> void:
 		_set_parts(tr, Transform3D(r, o - r * o)), 1.0, 0.0, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 ## Baum kippt weg vom Spieler, schlägt auf, versinkt; Stumpf bleibt, Holz gibt es
-func _fell(tr: Dictionary, from: Vector3) -> void:
+func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 	var t: Transform3D = tr["t"]; var o := t.origin
 	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
 	var pivot := Node3D.new(); pivot.position = o; add_child(pivot)
@@ -794,7 +822,7 @@ func _fell(tr: Dictionary, from: Vector3) -> void:
 		pivot.add_child(mi)
 	var away := (o - from); away.y = 0; away = away.normalized()
 	var axis := away.cross(Vector3.UP).normalized()
-	_stump(t)
+	tr["stump"] = _stump(t)
 	var tw := create_tween()
 	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 0.0, 1.45, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 1.45, 1.38, 0.18).set_trans(Tween.TRANS_SINE)
@@ -802,12 +830,12 @@ func _fell(tr: Dictionary, from: Vector3) -> void:
 	tw.tween_callback(func() -> void:
 		_chips(o + away * 4.0 + Vector3(0, 0.3, 0), o, 40)
 		var n := 3 + randi() % 3
-		surv.add("wood", n))
+		if to_player: surv.add("wood", n))
 	tw.tween_interval(2.0)
 	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.tween_callback(pivot.queue_free)
 
-func _stump(t: Transform3D) -> void:
+func _stump(t: Transform3D) -> Array:
 	var sc := t.basis.get_scale().x
 	var m := MeshInstance3D.new(); var c := CylinderMesh.new()
 	c.top_radius = 0.26 * sc; c.bottom_radius = 0.34 * sc; c.height = 0.5; c.radial_segments = 10
@@ -816,6 +844,7 @@ func _stump(t: Transform3D) -> void:
 	c.material = bark; m.mesh = c; m.position = t.origin + Vector3(0, 0.2, 0); add_child(m)
 	var cap := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.25 * sc; cm.bottom_radius = 0.25 * sc; cm.height = 0.02; cm.material = top
 	cap.mesh = cm; cap.position = t.origin + Vector3(0, 0.46, 0); add_child(cap)
+	return [m, cap]
 
 ## Holzsplitter-Partikel
 func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42)) -> void:
@@ -1266,4 +1295,52 @@ func _bautest(path: String) -> void:
 	get_viewport().get_texture().get_image().save_png(path + "_innen.png")
 	var fs: Array = build.placed.filter(func(q): return int(q["id"]) == 3)
 	print("BAU Teile ", build.placed.size(), " Felder: ", fs.map(func(q): return [q["store"].get("c", ""), build.field_stage(q)]))
+	get_tree().quit()
+
+
+func fill_settlement(box: VBoxContainer) -> void: settlers.fill(box)
+
+
+## Test Siedler: Siedlung bauen, Wanderer anwerben, Berufe, 4-fache Zeit
+func _shot(path: String) -> void:
+	if DisplayServer.get_name() != "headless": get_viewport().get_texture().get_image().save_png(path)
+
+func _sttest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate():
+		if c.spec.get("ai", "") == "hostile": creatures.remove(c)
+	tod = 0.3
+	var b := HUT_POS + Vector3(14, 0, 10)
+	var items := [[2, Vector3(0, 0, 0)], [19, Vector3(9, 0, -2)], [22, Vector3(-5, 0, 5)], [3, Vector3(-6, 0, -7)], [3, Vector3(-1, 0, -7)], [55, Vector3(6, 0, 10)], [54, Vector3(-4, 0, 13)]]
+	for e in items:
+		var p: Vector3 = b + e[1]; p.y = h(p.x, p.z)
+		build.add(e[0], p, 0.0)
+	surv.add("cmeat", 20, false); surv.add("wheat", 6, false); surv.add("meat", 4, false)
+	var wl: Array = settlers.list.filter(func(x): return not x.recruited)
+	while wl.size() < 6:
+		settlers._spawn_wanderer(); wl = settlers.list.filter(func(x): return not x.recruited)
+	var jobs := [1, 2, 7, 3, 4, 5]
+	for i in 6:
+		var w = wl[i]
+		w.position = b + Vector3(randf_range(-3, 3), 0, randf_range(2, 5)); w.position.y = h(w.position.x, w.position.z)
+		settlers.recruit(w)
+		w.set_job(jobs[i])
+	# Saat ins Lager
+	settlers.put("wheat", 4); settlers.put("meat", 3)
+	print("ST Kapazität ", settlers.capacity(), " Siedler ", settlers.settlers().size(), " Lager ", settlers.stock())
+	player.global_position = b + Vector3(0, 0, 16); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3
+	player.yaw = 0.0; player.pitch = -0.4; player.cam_dist = 7.0
+	var fast: bool = DisplayServer.get_name() == "headless"
+	Engine.time_scale = 4.0 if fast else 1.0
+	await get_tree().create_timer(25.0 * (4.0 if fast else 0.1), true, false, false).timeout
+	_shot(path + "_a.png")
+	if not fast: get_tree().quit(); return
+	await get_tree().create_timer(95.0 * 4.0, true, false, false).timeout
+	Engine.time_scale = 1.0
+	print("ST nach 120 s: Lager ", settlers.stock(), " Stufe ", settlers.STAGES[settlers.stage])
+	for x in settlers.settlers(): print("ST  ", x.nm, " ", settlers.JOBS[x.job], " Zustand ", x.state, " Hunger ", int(x.hun), " Laune ", int(x.mood), " trägt ", x.carry)
+	_shot(path + "_b.png")
+	ui.tab = 3; ui.toggle()
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_menu.png")
 	get_tree().quit()

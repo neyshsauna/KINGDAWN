@@ -1,0 +1,359 @@
+extends Node3D
+## Ein Siedler (oder Wanderer, solange nicht angeworben). Arbeitet nach Beruf, trägt Waren ins Lager,
+## isst aus dem Lager, schläft nachts, flieht vor Gegnern (Wachen kämpfen). Regeln nach Kingdawn 1.43.
+
+const Outfits := preload("res://scripts/outfits.gd")
+
+var world
+var mgr
+var nm := ""
+var male := true
+var look := {}
+var job := 0
+var recruited := false
+var hp := 60.0
+var hun := 100.0
+var mood := 60.0
+var low_mood_ticks := 0
+var model
+var yaw := 0.0
+var speed := 0.0
+var state := "idle"        # idle, go, work, carry, sleep, flee, fight
+var goal := Vector3.ZERO
+var t := 0.0
+var task := {}             # aktueller Auftrag: {k, i, node, ...}
+var carry := {}            # getragene Waren
+var anim := ""
+var asleep := false
+var wander_home := Vector3.ZERO
+var atk_cd := 0.0
+var hit_flash := 0.0
+var _tool: Node3D
+var _tool_k := ""
+
+const WALK := 1.7
+const RUN := 4.4
+
+func setup(w, m, d: Dictionary, pos: Vector3) -> void:
+	world = w; mgr = m
+	nm = d.get("nm", "Siedler"); male = d.get("male", true); job = int(d.get("job", 0)); recruited = d.get("rec", false)
+	hun = float(d.get("hun", 100.0)); mood = float(d.get("mood", 60.0))
+	look = d.get("look", {})
+	if look.is_empty():
+		look = {"male": male, "hair": (["Buzzed", "SimpleParted", "Long"] if male else ["Buns", "Long", "BuzzedFemale"]).pick_random(),
+			"hair_color": ["braun", "schwarz", "dunkelbraun", "blond", "rot"].pick_random(), "skin": "Light",
+			"role": ["bauer", "baeuerin_rot", "gestrandet"].pick_random() if not male else ["bauer", "gestrandet"].pick_random()}
+		if not male and look["role"] == "gestrandet": look["role"] = "bauer"
+	position = pos; wander_home = pos
+	_build_model()
+	yaw = randf() * TAU
+
+func _build_model() -> void:
+	if model: model.queue_free()
+	var role: String = mgr.JOB_ROLE.get(job, look.get("role", "bauer")) if recruited else String(look.get("role", "gestrandet"))
+	var o := Outfits.role(role, {"male": male, "hair": look["hair"], "hair_color": look["hair_color"], "skin": "Light"})
+	if not male: o.erase("beard")
+	model = Character.make(o)
+	add_child(model)
+	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "Hand"; model.skel.add_child(ba)
+	_tool_k = ""
+	_show_tool(mgr.JOB_TOOL.get(job, "") if recruited else "")
+
+func _show_tool(k: String) -> void:
+	if k == _tool_k: return
+	_tool_k = k
+	if _tool: _tool.queue_free(); _tool = null
+	var ba = model.skel.get_node_or_null("Hand")
+	if ba == null or k == "": return
+	match k:
+		"axe": _tool = load("res://scripts/axe.gd").make()
+		"pick": _tool = load("res://scripts/axe.gd").make_pick()
+		"sword":
+			_tool = (load("res://assets/props/Sword_Bronze.gltf") as PackedScene).instantiate()
+			_tool.rotation_degrees = Vector3(180, 0, 0)
+		"bow": _tool = world.player._bow()
+	if _tool:
+		if k in ["axe", "pick"]: _tool.position = Vector3(0.0, -0.09, 0.02)
+		ba.add_child(_tool)
+
+func set_job(j: int) -> void:
+	job = j; task = {}; carry = {}; state = "idle"
+	_build_model()
+
+func _play(n: String, blend := 0.2, spd := 1.0) -> void:
+	if anim == n and model.cur != "": model.anim.speed_scale = spd; return
+	anim = n; model.play(n, blend, spd)
+
+# ---------------- Steuerung ----------------
+func tick(dt: float) -> void:
+	t -= dt; atk_cd -= dt
+	if not recruited:
+		_wanderer(dt); _move(dt); return
+	# Gefahr: Nicht-Wachen fliehen zur Siedlungsmitte
+	var foe = world.creatures.nearest_hostile(position, 9.0 if job != 5 else 22.0)
+	if foe and job != 5 and state != "flee" and not asleep:
+		state = "flee"; t = 6.0; carry = carry
+	if job == 5 and foe:
+		_fight(foe, dt); _move(dt); return
+	# Nachts schlafen (Wachen halten Wache)
+	if not world.is_day() and job != 5:
+		_sleep(dt); return
+	if asleep: _wake()
+	if state == "flee":
+		var away := Vector3(position.x - (foe.position.x if foe else position.x), 0, position.z - (foe.position.z if foe else position.z))
+		var home: Vector3 = mgr.base()
+		var dir := (home - position).normalized() if position.distance_to(home) > 4.0 else away.normalized()
+		_steer_dir(dir, RUN)
+		if t <= 0.0 and foe == null: state = "idle"
+		_move(dt); return
+	if not carry.is_empty():
+		_deliver(dt); _move(dt); return
+	match job:
+		0: _idle_near_base()
+		1: _job_wood(dt)
+		2: _job_stone(dt)
+		3: _job_farm(dt)
+		4: _job_cook(dt)
+		5: _job_guard(dt)
+		6: _job_hunt(dt)
+		7: _job_gather(dt)
+		8: _job_mill(dt)
+	_move(dt)
+
+func _wanderer(_dt: float) -> void:
+	if t <= 0.0:
+		t = randf_range(4.0, 9.0)
+		if randf() < 0.4: state = "idle"; speed = 0.0
+		else:
+			state = "go"
+			for i in 6:
+				var g := wander_home + Vector3(randf_range(-10, 10), 0, randf_range(-10, 10))
+				if world.walkable(g): goal = g; break
+	if state == "go": _steer_to(goal, WALK * 0.8)
+
+func _idle_near_base() -> void:
+	if t <= 0.0:
+		t = randf_range(5.0, 10.0)
+		var b: Vector3 = mgr.base()
+		for i in 6:
+			var g := b + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+			if world.walkable(g): goal = g; break
+		state = "go" if randf() < 0.6 else "idle"
+	if state == "go": _steer_to(goal, WALK)
+	else: speed = 0.0
+
+# ---------- Berufe ----------
+func _arrive(p: Vector3, r := 1.3) -> bool:
+	var d := Vector2(p.x - position.x, p.z - position.z).length()
+	if d <= r: speed = 0.0; yaw = atan2(p.x - position.x, p.z - position.z); return true
+	_steer_to(p, WALK); return false
+
+func _job_wood(dt: float) -> void:
+	if task.is_empty() or not world.trees[task["i"]]["alive"]:
+		var i: int = mgr.find_tree(self)
+		if i < 0: _idle_near_base(); return
+		task = {"k": "tree", "i": i, "hits": 0}
+	var tp: Vector3 = world.trees[task["i"]]["t"].origin
+	if not _arrive(tp, 1.4): return
+	_play("TreeChopping", 0.2)
+	if t <= 0.0:
+		t = 1.6
+		world.chop_hit(task["i"], position, self)
+		if not world.trees[task["i"]]["alive"]:
+			carry = {"wood": 4}; task = {}
+
+func _job_stone(dt: float) -> void:
+	if task.is_empty() or not world.res[task["i"]]["alive"]:
+		var i: int = mgr.find_res(self, ["fels"])
+		if i < 0: _idle_near_base(); return
+		task = {"k": "rock", "i": i, "n": 0}
+	var rp: Vector3 = world.res[task["i"]]["t"].origin
+	if not _arrive(rp, 1.6): return
+	_play("TreeChopping", 0.2)
+	if t <= 0.0:
+		t = 1.6
+		world.rock_hit(task["i"], position, self)
+		task["n"] += 1
+		if not world.res[task["i"]]["alive"] or task["n"] >= 6:
+			carry = {"stone": task["n"] + 1}; task = {}
+
+func _job_gather(dt: float) -> void:
+	if task.is_empty() or not world.res[task["i"]]["alive"] or (world.res[task["i"]]["kind"] == "busch" and world.res[task["i"]]["back"] > world.clock):
+		var i: int = mgr.find_res(self, ["busch", "pilz", "gras", "kiesel"])
+		if i < 0: _idle_near_base(); return
+		task = {"k": "res", "i": i}
+	var r: Dictionary = world.res[task["i"]]
+	if not _arrive(r["t"].origin, 1.2): return
+	_play("Farm_Harvest", 0.2)
+	if t <= 0.0:
+		t = 2.4
+		match r["kind"]:
+			"busch": carry = {"berry": 2, "fiber": 1}; r["back"] = world.clock + 40.0
+			"pilz": carry = {"mush": 1}; r["alive"] = false; r["back"] = world.clock + 300.0; world._res_show(r, false)
+			"gras": carry = {"fiber": 1}; r["alive"] = false; r["back"] = world.clock + 180.0; world._res_show(r, false)
+			"kiesel": carry = {"stone": 1}; r["alive"] = false; r["back"] = world.clock + 300.0; world._res_show(r, false)
+		if randf() < 0.2 and r["kind"] == "gras": carry["wheat"] = 1
+		task = {}
+
+func _job_farm(dt: float) -> void:
+	var bd = world.build
+	if task.is_empty() or not is_instance_valid(task.get("node")):
+		var p = mgr.find_field(self)
+		if p == null: _idle_near_base(); return
+		task = {"k": "field", "p": p, "node": p["node"]}
+	var p: Dictionary = task["p"]
+	if not _arrive(p["pos"], 2.4): return
+	_play("Farm_Harvest" if bd.field_ripe(p) else "Farm_PlantSeed", 0.2)
+	if t <= 0.0:
+		t = 3.0
+		var c: String = p["store"].get("c", "")
+		if c == "":
+			var st: Dictionary = mgr.stock()
+			var seed := ""
+			for k in bd.SEED_ORDER:
+				if int(st.get(k, 0)) > 0: seed = k; break
+			if seed == "": task = {}; t = 8.0; return
+			mgr.take(seed, 1)
+			p["store"] = {"c": seed, "t": world.clock}
+			bd._field_show(p)
+		elif bd.field_ripe(p):
+			carry = bd.YIELD[c].duplicate(); carry[c] = int(carry.get(c, 0))
+			p["store"] = {}; bd._field_show(p)
+		task = {}
+
+func _job_cook(dt: float) -> void:
+	var fire = mgr.find_piece(2)
+	if fire == null: _idle_near_base(); return
+	if not _arrive(fire["pos"], 1.8): return
+	var st: Dictionary = mgr.stock()
+	var rec := ""
+	if int(st.get("meat", 0)) > 0: rec = "meat"
+	elif int(st.get("fish", 0)) > 0: rec = "fish"
+	elif int(st.get("potato", 0)) > 2: rec = "potato"
+	elif int(st.get("flour", 0)) >= 2: rec = "flour"
+	if rec == "": _play("Idle", 0.3); speed = 0.0; return
+	_play("Interact", 0.2)
+	if t <= 0.0:
+		t = 5.0
+		match rec:
+			"meat": mgr.take("meat", 1); mgr.put("cmeat", 1)
+			"fish": mgr.take("fish", 1); mgr.put("cfish", 1)
+			"potato": mgr.take("potato", 1); mgr.put("bpot", 1)
+			"flour": mgr.take("flour", 2); mgr.put("bread", 1)
+
+func _job_mill(dt: float) -> void:
+	var mill = mgr.find_piece(21)
+	if mill == null: _idle_near_base(); return
+	if not _arrive(mill["pos"] + Vector3(0, 0, 2.0).rotated(Vector3.UP, mill["rot"]), 1.2): return
+	if int(mgr.stock().get("wheat", 0)) < 3: _play("Idle", 0.3); return
+	_play("Interact", 0.2)
+	if t <= 0.0:
+		t = 8.0; mgr.take("wheat", 3); mgr.put("flour", 2)
+
+func _job_hunt(dt: float) -> void:
+	if task.is_empty() or not is_instance_valid(task.get("c")) or (not task["c"].alive() and task["c"].state != "carcass"):
+		var c = world.creatures.find_game(mgr.base(), 70.0, self)
+		if c == null: _idle_near_base(); return
+		task = {"k": "hunt", "c": c, "aim": 0.0}
+	var c = task["c"]
+	if c.state == "carcass":
+		if _arrive(c.position, 1.4):
+			_play("Farm_Harvest", 0.2)
+			if t <= 0.0:
+				carry = {}
+				for k in c.spec.get("loot", {}):
+					var v = c.spec["loot"][k]; carry[k] = int(v[1]) if v is Array else int(v)
+				world.creatures.remove(c); task = {}
+		else: t = 3.0
+		return
+	var d: float = position.distance_to(c.position)
+	if d > 13.0: _steer_to(c.position, WALK * 1.2); return
+	speed = 0.0; yaw = atan2(c.position.x - position.x, c.position.z - position.z)
+	_play("Spell_Simple_Shoot", 0.2)
+	if t <= 0.0:
+		t = 1.8
+		if randf() < 0.6: c.take_damage(18.0, self)
+		else: c.state = "flee"; c.t_state = 6.0
+
+func _job_guard(dt: float) -> void:
+	if t <= 0.0:
+		t = randf_range(6.0, 12.0)
+		var a := randf() * TAU
+		goal = mgr.base() + Vector3(cos(a), 0, sin(a)) * randf_range(6.0, 12.0)
+		if not world.walkable(goal): goal = mgr.base() + Vector3(3, 0, 3)
+	_steer_to(goal, WALK)
+
+func _fight(foe, dt: float) -> void:
+	var d: float = position.distance_to(foe.position)
+	if d > 1.8: _steer_to(foe.position, RUN); return
+	speed = 0.0; yaw = atan2(foe.position.x - position.x, foe.position.z - position.z)
+	if atk_cd <= 0.0:
+		atk_cd = 1.5
+		model.cur = ""; model.play("Sword_Attack", 0.1, 1.2); anim = "Sword_Attack"
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if is_instance_valid(foe) and foe.alive() and position.distance_to(foe.position) < 2.6: foe.take_damage(11.0, self))
+
+# ---------- Lager ----------
+func _deliver(dt: float) -> void:
+	var sp: Vector3 = mgr.stock_pos()
+	if not _arrive(sp, 2.2):
+		return
+	for k in carry: mgr.put(k, int(carry[k]))
+	carry = {}
+	t = 0.5
+
+# ---------- Schlafen ----------
+func _sleep(dt: float) -> void:
+	if asleep: return
+	var bed: Vector3 = mgr.bed_for(self)
+	if _arrive(bed, 1.4):
+		asleep = true; visible = false
+	_move(dt)
+
+func _wake() -> void:
+	asleep = false; visible = true; state = "idle"; t = 0.0
+
+# ---------- Bewegung ----------
+func _steer_to(p: Vector3, spd: float) -> void:
+	var d := Vector3(p.x - position.x, 0, p.z - position.z)
+	if d.length() < 0.5: speed = 0.0; return
+	_steer_dir(d.normalized(), spd)
+
+func _steer_dir(dir: Vector3, spd: float) -> void:
+	for a in [0.0, 0.5, -0.5, 1.0, -1.0, 1.7, -1.7, 2.5, -2.5]:
+		var dd := dir.rotated(Vector3.UP, a)
+		if world.walkable(position + dd * 1.4, position):
+			yaw = lerp_angle(yaw, atan2(dd.x, dd.z), 0.3); speed = spd; return
+	speed = 0.0
+
+func _move(dt: float) -> void:
+	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
+	var np := position + v * dt
+	if speed > 0.0 and not world.walkable(np, position): np = position; t = minf(t, 0.3)
+	np = world.creatures.separate(self, np)
+	np.y = world.h(np.x, np.z)
+	position = np
+	model.rotation.y = yaw
+	if state == "work" or anim in ["TreeChopping", "Farm_Harvest", "Farm_PlantSeed", "Interact", "Spell_Simple_Shoot", "Sword_Attack"] and speed == 0.0:
+		pass
+	if speed < 0.1:
+		if not (anim in ["TreeChopping", "Farm_Harvest", "Farm_PlantSeed", "Interact", "Spell_Simple_Shoot", "Sword_Attack"]): _play("Idle", 0.25)
+	elif not carry.is_empty(): _play("Walk_Carry", 0.2, speed / 1.5)
+	elif speed < 2.6: _play("Walk", 0.2, speed / 1.5)
+	else: _play("Jog_Fwd", 0.2, speed / 4.0)
+	if speed > 0.1 and anim in ["TreeChopping", "Farm_Harvest", "Farm_PlantSeed", "Interact", "Spell_Simple_Shoot", "Sword_Attack"]:
+		_play("Walk", 0.2, speed / 1.5)
+
+func take_damage(dmg: float, from) -> void:
+	hp -= dmg
+	world.fx_hit(position + Vector3(0, 1.2, 0), Color(0.55, 0.05, 0.05))
+	if hp <= 0.0:
+		mgr.settler_died(self)
+	elif job != 5:
+		state = "flee"; t = 6.0
+
+func alive() -> bool: return hp > 0.0
+
+func save() -> Dictionary:
+	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look,
+		"pos": [position.x, position.z]}

@@ -1,0 +1,315 @@
+extends Node3D
+## Siedlung: Wanderer anwerben, Berufe, Lager, Essen, Zufriedenheit, Siedlungsstufen (Kingdawn 1.43, vereinfacht).
+
+const Settler := preload("res://scripts/settler.gd")
+
+const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller"]
+const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut Felsen ab → Stein", "sät und erntet auf Feldern",
+	"kocht am Lagerfeuer (Fleisch, Fisch, Rüben, Brot)", "bewacht die Siedlung, kämpft gegen Feinde", "jagt Wild → Fleisch, Fell",
+	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)"]
+const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter"}
+const JOB_TOOL := {1: "axe", 2: "pick", 5: "sword", 6: "bow"}
+const NAMES_M := ["Konrad", "Ulrich", "Heinrich", "Otto", "Walther", "Gottfried", "Bernhard", "Dietrich", "Lothar", "Ruprecht", "Eckhart", "Albrecht", "Wolfram", "Hartmut", "Siegfried", "Leopold"]
+const NAMES_F := ["Adelheid", "Gertrud", "Mechthild", "Hildegard", "Kunigunde", "Irmgard", "Agnes", "Elisabeth", "Margarete", "Richardis", "Gisela", "Brunhild"]
+const STAGES := ["Lager", "Weiler", "Dorf", "Kleinstadt", "Stadt"]
+const FOODS := ["bread", "cmeat", "cfish", "bpot", "soup", "roast", "ration", "carrot", "berry", "mush"]
+
+var world
+var list: Array = []          # alle (Wanderer + Siedler)
+var stage := 0
+var _eat_t := 0.0
+var _stage_t := 0.0
+var _wan_t := 0.0
+var claimed := {}             # Ziel-Schlüssel → Siedler (Arbeitsteilung)
+
+func setup(w) -> void:
+	world = w
+	for i in 3: _spawn_wanderer()
+
+func settlers() -> Array: return list.filter(func(s): return s.recruited)
+
+func _spawn_wanderer() -> void:
+	var p: Vector3 = world.creatures._rand_spot(35.0, 120.0, world.HUT_POS)
+	if p == Vector3.INF: return
+	var male := randf() < 0.55
+	var nm: String = (NAMES_M if male else NAMES_F).pick_random()
+	spawn({"nm": nm, "male": male, "rec": false}, p)
+
+func spawn(d: Dictionary, p: Vector3) -> Node3D:
+	var s := Node3D.new(); s.set_script(Settler); add_child(s)
+	s.setup(world, self, d, Vector3(p.x, world.h(p.x, p.z), p.z))
+	list.append(s)
+	return s
+
+# ---------------- Siedlungsmitte, Lager, Betten ----------------
+func base() -> Vector3:
+	var f = find_piece(2)
+	if f: return f["pos"]
+	return world.HUT_POS + Vector3(4.5, 0, 3.0)
+
+func find_piece(id: int) -> Variant:
+	var best = null; var bd := 1e9
+	for p in world.build.placed:
+		if int(p["id"]) == id:
+			var d: float = p["pos"].distance_to(world.HUT_POS)
+			if d < bd: bd = d; best = p
+	return best
+
+## Lager der Siedlung: Lagerhaus → eigene Truhe → Inventar des Spielers
+func _stock_piece() -> Variant:
+	var w = find_piece(19)
+	if w: return w
+	for p in world.build.placed:
+		if int(p["id"]) == 14 and int(p["start"]) == 0: return p
+	return null
+
+func stock() -> Dictionary:
+	var p = _stock_piece()
+	return p["store"] if p else world.surv.inv
+
+func stock_pos() -> Vector3:
+	var p = _stock_piece()
+	if p == null: return world.player.global_position
+	if int(p["id"]) == 19: return p["pos"] + Vector3(-1.3, 0, 4.6).rotated(Vector3.UP, p["rot"])
+	return p["pos"] + Vector3(0, 0, 1.2).rotated(Vector3.UP, p["rot"])
+
+func put(k: String, n: int) -> void:
+	var p = _stock_piece()
+	if p: p["store"][k] = int(p["store"].get(k, 0)) + n
+	else: world.surv.add(k, n)
+
+func take(k: String, n: int) -> bool:
+	var st := stock()
+	if int(st.get(k, 0)) < n: return false
+	st[k] = int(st[k]) - n
+	if st == world.surv.inv: world.surv.changed.emit()
+	return true
+
+## Schlafplätze: Starthütte 2, Bett 1, Hütte 2, Wohnhaus 3, Steinhaus 4
+const BEDS := {18: 1, 54: 2, 55: 3, 56: 4}
+func capacity() -> int:
+	var c := 2
+	for p in world.build.placed: c += int(BEDS.get(int(p["id"]), 0))
+	return c
+
+func bed_for(s) -> Vector3:
+	var i := settlers().find(s)
+	var k := 0
+	for p in world.build.placed:
+		var n: int = int(BEDS.get(int(p["id"]), 0))
+		if i < k + n:
+			if int(p["id"]) == 18: return p["pos"]
+			return p["pos"] + Vector3(-1.3, 0, 3.6).rotated(Vector3.UP, p["rot"])
+		k += n
+	return world.HUT_POS + Vector3(-0.3, 0, 3.2).rotated(Vector3.UP, deg_to_rad(world.HUT_ROT))
+
+# ---------------- Arbeitsteilung ----------------
+func _claim(key: String, s) -> bool:
+	var o = claimed.get(key)
+	if o != null and o != s and is_instance_valid(o) and o.task.get("key", "") == key: return false
+	claimed[key] = s
+	return true
+
+func find_tree(s) -> int:
+	var b := base(); var best := -1; var bd := 48.0
+	for i in world.trees.size():
+		var tr: Dictionary = world.trees[i]
+		if not tr["alive"]: continue
+		var d: float = Vector2(tr["t"].origin.x - b.x, tr["t"].origin.z - b.z).length()
+		if d < bd and d > 6.0 and _claim("t%d" % i, s): bd = d; best = i
+	if best >= 0: s.task["key"] = "t%d" % best; claimed["t%d" % best] = s
+	return best
+
+func find_res(s, kinds: Array) -> int:
+	var b := base(); var best := -1; var bd := 50.0
+	for i in world.res.size():
+		var r: Dictionary = world.res[i]
+		if not r["alive"] or not (r["kind"] in kinds): continue
+		if r["kind"] == "busch" and r["back"] > world.clock: continue
+		var d: float = Vector2(r["t"].origin.x - b.x, r["t"].origin.z - b.z).length()
+		if d < bd:
+			var o = claimed.get("r%d" % i)
+			if o != null and o != s and is_instance_valid(o): continue
+			bd = d; best = i
+	if best >= 0: claimed["r%d" % best] = s
+	return best
+
+func find_field(s) -> Variant:
+	var bd = world.build
+	var best = null; var score := -1
+	for p in bd.placed:
+		if int(p["id"]) != 3: continue
+		var o = claimed.get("f%d" % p["node"].get_instance_id())
+		if o != null and o != s and is_instance_valid(o): continue
+		var sc := 0
+		if bd.field_ripe(p): sc = 3
+		elif p["store"].get("c", "") == "": sc = 2 if _has_seed() else 0
+		if sc > score: score = sc; best = p
+	if best and score > 0:
+		claimed["f%d" % best["node"].get_instance_id()] = s
+		return best
+	return null
+
+func _has_seed() -> bool:
+	var st := stock()
+	for k in ["wheat", "carrot", "potato", "pumpkin"]:
+		if int(st.get(k, 0)) > 0: return true
+	return false
+
+# ---------------- Anwerben ----------------
+func recruit_cost_ok() -> String:
+	if settlers().size() >= capacity(): return "Kein Schlafplatz frei – bau ein Bett oder ein Haus."
+	var n := 0
+	for k in FOODS: n += world.surv.count(k)
+	if n < 3: return "Du brauchst 3 Essen, um jemanden anzuwerben."
+	return ""
+
+func recruit(s) -> void:
+	var why := recruit_cost_ok()
+	if why != "": return world.toast(why)
+	var need := 3
+	for k in FOODS:
+		while need > 0 and world.surv.count(k) > 0:
+			world.surv.inv[k] -= 1; need -= 1
+	world.surv.changed.emit()
+	s.recruited = true
+	s.set_job(0)
+	world.toast("%s gehört jetzt zu deiner Siedlung! Gib %s einen Beruf: Tab → Siedlung." % [s.nm, "ihm" if s.male else "ihr"])
+	world.surv.save_game()
+
+func settler_died(s) -> void:
+	world.toast("%s ist gestorben." % s.nm)
+	list.erase(s); s.queue_free()
+
+# ---------------- Laufzeit ----------------
+var _far := 0.0
+func _process(dt: float) -> void:
+	if world.player == null: return
+	var pp: Vector3 = world.player.global_position
+	_far += dt
+	var ft := _far > 0.4
+	if ft: _far = 0.0
+	for s in list.duplicate():
+		if not is_instance_valid(s): continue
+		var d: float = s.position.distance_to(pp)
+		if s.asleep:
+			if ft: s.tick(0.4)
+			continue
+		if d < 110.0: s.tick(dt)
+		elif ft: s.tick(0.4)
+		s.visible = d < 150.0 and not s.asleep
+	_eat_t += dt
+	if _eat_t > 14.0: _eat_t = 0.0; _eat_tick()
+	_stage_t += dt
+	if _stage_t > 5.0: _stage_t = 0.0; _stage_check()
+	_wan_t += dt
+	if _wan_t > 60.0:
+		_wan_t = 0.0
+		if list.filter(func(s): return not s.recruited).size() < 2: _spawn_wanderer()
+
+## Essen (alle 14 s) und Zufriedenheit
+func _eat_tick() -> void:
+	var st := stock()
+	var mt := mood_target()
+	for s in settlers():
+		s.hun = maxf(0.0, s.hun - 2.0)
+		if s.hun < 55.0:
+			for k in FOODS:
+				if int(st.get(k, 0)) > 0:
+					st[k] = int(st[k]) - 1
+					s.hun = minf(100.0, s.hun + float(world.surv.EAT.get(k, 10)))
+					break
+		var target: float = mt - (25.0 if s.hun < 15.0 else 0.0)
+		s.mood = move_toward(s.mood, target, 2.0)
+		if s.mood < 20.0: s.low_mood_ticks += 1
+		else: s.low_mood_ticks = 0
+		if s.low_mood_ticks == 3: world.toast("%s ist unzufrieden (Essen, Schlafplatz, Brunnen?)." % s.nm)
+		if s.low_mood_ticks >= 8:
+			world.toast("%s hat die Siedlung verlassen." % s.nm)
+			s.recruited = false; s.wander_home = s.position + Vector3(40, 0, 0); s.set_job(0)
+	if st == world.surv.inv: world.surv.changed.emit()
+
+func mood_target() -> float:
+	var m := 50.0
+	if find_piece(22): m += 8.0          # Brunnen
+	if find_piece(24): m += 10.0         # Taverne
+	if find_piece(2): m += 4.0
+	var food_kinds := 0
+	var st := stock()
+	for k in FOODS:
+		if int(st.get(k, 0)) > 0: food_kinds += 1
+	m += minf(food_kinds * 3.0, 12.0)
+	if settlers().size() > capacity(): m -= 20.0
+	for p in world.build.placed:
+		if int(p["id"]) in [40, 41, 42, 43, 44, 45]: m += 1.0
+	return clampf(m, 0.0, 100.0)
+
+## Siedlungsstufen (Bedingungen wie im Original, vereinfacht)
+func stage_need(s: int) -> Array:
+	match s:
+		1: return [["2 Siedler", settlers().size() >= 2], ["Lagerfeuer", find_piece(2) != null]]
+		2: return [["5 Siedler", settlers().size() >= 5], ["Lagerhaus", find_piece(19) != null], ["Brunnen", find_piece(22) != null], ["2 Häuser", _count_houses() >= 2]]
+		3: return [["9 Siedler", settlers().size() >= 9], ["Taverne", find_piece(24) != null], ["Schmiede", find_piece(30) != null], ["4 Häuser", _count_houses() >= 4]]
+		4: return [["14 Siedler", settlers().size() >= 14], ["Marktstand", find_piece(9) != null], ["Mühle", find_piece(21) != null], ["7 Häuser", _count_houses() >= 7]]
+	return []
+
+func _count_houses() -> int:
+	var n := 0
+	for p in world.build.placed:
+		if int(p["id"]) in [54, 55, 56]: n += 1
+	return n
+
+func _stage_check() -> void:
+	while stage < 4:
+		var ok := true
+		for r in stage_need(stage + 1): ok = ok and r[1]
+		if not ok: break
+		stage += 1
+		world.build.stage = stage
+		var coins: int = [0, 20, 50, 100, 200][stage]
+		world.surv.add("coin", coins)
+		world.toast("Deine Siedlung ist jetzt ein %s! (+%d Münzen, neue Bauteile frei)" % [STAGES[stage], coins])
+
+# ---------------- Menü „Siedlung“ ----------------
+func fill(box: VBoxContainer) -> void:
+	for c in box.get_children(): c.queue_free()
+	var ui = world.ui
+	box.add_child(ui.lbl("%s  ·  %d / %d Siedler  ·  Zufriedenheit %d %%" % [STAGES[stage], settlers().size(), capacity(), int(_avg_mood())], 22, Color(1, 0.86, 0.55)))
+	if stage < 4:
+		var need := stage_need(stage + 1)
+		box.add_child(ui.lbl("Nächste Stufe – %s: %s" % [STAGES[stage + 1], ", ".join(need.map(func(r): return ("✓ " if r[1] else "✗ ") + r[0]))], 15))
+	var st := stock()
+	var keys: Array = st.keys().filter(func(k): return typeof(st[k]) in [TYPE_INT, TYPE_FLOAT] and int(st[k]) > 0 and k != "t")
+	keys.sort()
+	box.add_child(ui.lbl("Lager (%s): %s" % ["Lagerhaus" if find_piece(19) else ("Truhe" if _stock_piece() else "dein Inventar"),
+		", ".join(keys.map(func(k): return "%d %s" % [int(st[k]), world.surv.NM.get(k, k)])) if not keys.is_empty() else "leer"], 14, Color(0.85, 0.8, 0.7)))
+	if settlers().is_empty():
+		box.add_child(ui.lbl("Noch keine Siedler. Wanderer findest du in der Wildnis – sprich sie an (E) und wirb sie mit 3 Essen an.", 16))
+	for s in settlers():
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); box.add_child(row)
+		var l = ui.lbl("%s   ·   Hunger %d   ·   Laune %d" % [s.nm, int(s.hun), int(s.mood)], 16); l.custom_minimum_size.x = 340; row.add_child(l)
+		var ob := OptionButton.new(); ob.custom_minimum_size = Vector2(200, 38)
+		for j in JOBS.size(): ob.add_item(JOBS[j], j)
+		ob.selected = s.job
+		ob.item_selected.connect(func(j): s.set_job(j); world.toast("%s: %s – %s" % [s.nm, JOBS[j], JOB_DS[j]]))
+		row.add_child(ob)
+		row.add_child(ui.lbl(JOB_DS[s.job], 13, Color(0.7, 0.65, 0.58)))
+
+func _avg_mood() -> float:
+	var ss := settlers()
+	if ss.is_empty(): return mood_target()
+	var m := 0.0
+	for s in ss: m += s.mood
+	return m / ss.size()
+
+# ---------------- Speichern ----------------
+func save_state() -> Dictionary:
+	return {"stage": stage, "s": settlers().map(func(s): return s.save())}
+
+func load_state(d: Dictionary) -> void:
+	stage = int(d.get("stage", 0)); world.build.stage = stage
+	for e in d.get("s", []):
+		var p: Vector3 = base() + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+		if e.has("pos"): p = Vector3(e["pos"][0], 0, e["pos"][1])
+		var s = spawn(e, p)
+		s.recruited = true; s.set_job(int(e.get("job", 0)))

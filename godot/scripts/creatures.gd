@@ -216,10 +216,17 @@ func separate(c, np: Vector3) -> Vector3:
 	if dp.length() < 0.8 and dp.length() > 0.001: np += Vector3(dp.x, 0, dp.y) / dp.length() * (0.8 - dp.length())
 	return np
 
-func near_prey(c, r: float):
+func near_prey(c, r: float) -> Variant:
 	var hunts: Array = c.spec.get("hunts", [])
-	if hunts.is_empty(): return null
 	var best = null; var bd := r
+	# Feinde greifen auch Siedler an
+	if world.settlers:
+		for s in world.settlers.settlers():
+			if s.asleep or not s.alive(): continue
+			var d: float = c.position.distance_to(s.position)
+			if d < bd: bd = d; best = s
+	if best: return best
+	if hunts.is_empty(): return null
 	for o in list:
 		if o == c or not o.alive() or not (o.kind in hunts): continue
 		var d: float = c.position.distance_to(o.position)
@@ -251,7 +258,7 @@ func remove(c) -> void:
 	c.queue_free()
 
 ## Lebewesen direkt vor dem Spieler (für Angriff/Ausnehmen)
-func in_front(pos: Vector3, fwd: Vector3, reach: float, want_dead := false):
+func in_front(pos: Vector3, fwd: Vector3, reach: float, want_dead := false) -> Variant:
 	var best = null; var bs := -1e9
 	for c in list:
 		if not is_instance_valid(c): continue
@@ -279,7 +286,7 @@ func hit_cone(pos: Vector3, fwd: Vector3, reach: float, dmg: float, by) -> int:
 	return n
 
 ## Pfeil: erstes Lebewesen nahe der Flugbahn
-func hit_point(p: Vector3, r: float):
+func hit_point(p: Vector3, r: float) -> Variant:
 	for c in list:
 		if not is_instance_valid(c) or not c.alive(): continue
 		var hgt: float = float(c.spec.get("height", 1.0))
@@ -287,6 +294,25 @@ func hit_point(p: Vector3, r: float):
 		if Vector2(p.x - cp.x, p.z - cp.z).length() < r + hgt * 0.25 and p.y > cp.y - 0.2 and p.y < cp.y + hgt + 0.2:
 			return c
 	return null
+
+func nearest_hostile(p: Vector3, r: float) -> Variant:
+	var best = null; var bd := r
+	for c in list:
+		if c.alive() and c.spec.get("ai", "") == "hostile":
+			var d: float = c.position.distance_to(p)
+			if d < bd: bd = d; best = c
+	return best
+
+## Wild für Jäger-Siedler (nicht schon von einem anderen Jäger verfolgt)
+func find_game(center: Vector3, r: float, hunter) -> Variant:
+	var best = null; var bd := r
+	for c in list:
+		if not (c.alive() or c.state == "carcass") or c.spec.get("ai", "") == "hostile": continue
+		if c.get_meta("hunter", null) != null and c.get_meta("hunter") != hunter and is_instance_valid(c.get_meta("hunter")): continue
+		var d: float = c.position.distance_to(center)
+		if d < bd: bd = d; best = c
+	if best: best.set_meta("hunter", hunter)
+	return best
 
 func hostile_near(p: Vector3, r: float) -> bool:
 	for c in list:
