@@ -1,3 +1,5 @@
 Alle Modelle in assets/animals, npc, crops, furniture, props, nature, village, characters, anim:
 von Quaternius (quaternius.com), Lizenz CC0 1.0 (Public Domain) – frei nutzbar, auch kommerziell.
 Hirsch (Doe, Stag) und Huhn (Chicken): CC0 von OpenGameArt.org (deer-female, old-deer-male, chicken-animated).
+Sounds (assets/sound): CC0 von OpenGameArt.org – Kenney „RPG Audio“ + „Interface Sounds“, StarNinjas „16 Monster Growls“,
+„Tree chop fall thud“, „Fireplace sound loop“, Musik: „Medieval: Kings Feast“ und „Forest Exploration“ (alle CC0).

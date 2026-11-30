@@ -203,6 +203,7 @@ func _chase(tgt, d: float, tp: Vector3) -> void:
 		if atk_cd <= 0.0 and atk_t < 0.0:
 			atk_t = 0.0; atk_cd = float(spec.get("atk_cd", 1.6))
 			_play("attack", 0.1, float(spec.get("atk_speed", 1.0)), true)
+			if kind in ["untoter", "goblin", "wolf", "wildschwein"] and randf() < 0.5: world.sound.play("growl", global_position + Vector3(0, 1, 0), -4.0, 0.8 if kind == "untoter" else 1.3)
 			if spec.has("warn") and tgt == world.player: world.creature_warn(self)
 
 func _attack_step(dt: float) -> void:
@@ -267,6 +268,7 @@ func take_damage(dmg: float, from) -> void:
 	if state in ["dead", "carcass"]: return
 	hp -= dmg
 	hit_t = 0.25
+	world.sound.play("hit", global_position + Vector3(0, 1, 0), -3.0)
 	world.fx_hit(global_position + Vector3(0, float(spec.get("height", 1.0)) * 0.6, 0), spec.get("blood", Color(0.55, 0.05, 0.05)))
 	if from == world.player:
 		aggro = true

@@ -78,6 +78,7 @@ func count(k: String) -> int: return int(inv.get(k, 0))
 func add(k: String, n: int, show := true) -> void:
 	inv[k] = count(k) + n
 	if show and n > 0 and world: world.pickup_note(k, n)
+	if k == "coin" and n > 0 and world and world.sound: world.sound.play("coin", null, -6.0)
 	changed.emit()
 
 func has_cost(c: Dictionary) -> bool:
@@ -170,6 +171,7 @@ func craft(r: Dictionary) -> void:
 	elif r.has("id"):
 		give_tool(String(r["id"]))
 	_msg("Hergestellt: " + String(r["nm"]))
+	if world and world.sound: world.sound.ui("ok")
 	changed.emit()
 
 func _msg(t: String) -> void:
@@ -179,7 +181,7 @@ func _msg(t: String) -> void:
 func save_game() -> void:
 	if not world: return
 	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
-		"world": world.save_state()}
+		"world": world.save_state(), "look": world.player_look}
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 

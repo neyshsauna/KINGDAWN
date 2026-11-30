@@ -144,6 +144,7 @@ func start_attack() -> void:
 		var d: Vector3 = tg.global_position - global_position
 		model_yaw = atan2(-d.x, -d.z)
 	model.cur = ""; model.play(String(atk_w[2]), 0.08, float(atk_w[5]))
+	w.sound.play("swing", global_position + Vector3(0, 1.3, 0), -6.0)
 
 func _attack_tick(dt: float) -> void:
 	var w := get_parent()
@@ -170,6 +171,7 @@ func shoot() -> void:
 	var dir: Vector3 = -cam.global_transform.basis.z
 	model_yaw = atan2(-dir.x, -dir.z)
 	model.cur = ""; model.play("Spell_Simple_Shoot", 0.08, 1.4)
+	w.sound.play("cloth", global_position + Vector3(0, 1.4, 0), -3.0, 1.6)
 	var a := Arrow.new()
 	a.world = w
 	w.add_child(a)

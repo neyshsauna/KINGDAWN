@@ -50,6 +50,9 @@ func _ready() -> void:
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
+	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
+	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
+	sound.process_mode = Node.PROCESS_MODE_ALWAYS
 	map = load("res://scripts/map.gd").new(); ui.add_child(map); map.set_anchors_preset(Control.PRESET_FULL_RECT); map.setup(self)
 	if not surv.load_game():
 		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
@@ -58,7 +61,7 @@ func _ready() -> void:
 			var lp := Vector3(1.15 if k == 0 else -1.15, 0.0, -1.2)
 			var p: Dictionary = build.add(14, ht * lp, ht.basis.get_euler().y, {}, 1)
 			p["tag"] = k
-		get_tree().create_timer(1.5).timeout.connect(func(): toast("Schau dich in der Hütte um – dort stehen zwei Truhen."))
+		pass
 	on_equip(surv.equipped())
 	_load_quality(); set_quality(quality)
 	var a := OS.get_cmdline_user_args()
@@ -89,6 +92,16 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
+	var testing := false
+	for s in a:
+		if s.contains("test") or s.begins_with("--shot") or s.begins_with("--chopshots"): testing = true
+	if not testing and not Engine.get_meta("skip_title", false): title.show_title()
+	elif not testing and FileAccess.file_exists("user://kingdawn_save.json") == false: pass
+	Engine.set_meta("skip_title", false)
+	for s in a:
+		if s.begins_with("--titleshot="): _titleshot(s.substr(12))
+	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
+		get_tree().create_timer(2.0).timeout.connect(func(): toast("Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." % player_look.get("name", "")))
 
 # ---------- Höhe ----------
 func h(x: float, z: float) -> float:
@@ -292,6 +305,9 @@ var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
 var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
 var realm                # realm.gd (Dörfer, Festungen, Titel, Handel, Belagerung)
 var map                  # map.gd
+var sound                # sound.gd
+var title                # title.gd (Titel, Pause, Optionen)
+var player_look := {}
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
@@ -470,6 +486,7 @@ func rock_hit(i: int, from: Vector3, npc = null) -> void:
 	var r: Dictionary = res[i]
 	if not r["alive"]: return
 	if npc == null: surv.wear("pick")
+	if sound: sound.play("chop", r["t"].origin, -3.0 if npc == null else -9.0, 1.5)
 	r["hp"] -= 1
 	if npc == null: surv.add("stone", (1 if r["hp"] > 0 else 2) * (2 if research.has("iron") else 1))
 	_chips(r["t"].origin + Vector3(0, 0.5, 0), from, 10, Color(0.6, 0.58, 0.55))
@@ -693,8 +710,17 @@ func _build_player() -> void:
 	cam = Camera3D.new(); cam.fov = 70.0; cam.far = 600.0; add_child(cam); cam.current = true
 	player.position = Vector3(0, h(0, 0) + 0.2, 6)
 	add_child(player)
-	# Aussehen (später aus der Charakter-Erstellung)
-	player.setup(cam, {"male": true, "outfit": "Peasant", "hair": "SimpleParted", "beard": true, "hair_color": "dunkelbraun"})
+	# Aussehen aus der Charakter-Erstellung (neues Spiel) bzw. aus dem Spielstand
+	player_look = {"male": true, "hair": "SimpleParted", "beard": true, "hair_color": "dunkelbraun", "name": "Ansgar"}
+	if FileAccess.file_exists("user://new_look.json"):
+		var nl = JSON.parse_string(FileAccess.get_file_as_string("user://new_look.json"))
+		if typeof(nl) == TYPE_DICTIONARY: player_look = nl
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://new_look.json"))
+	elif FileAccess.file_exists("user://kingdawn_save.json"):
+		var sv = JSON.parse_string(FileAccess.get_file_as_string("user://kingdawn_save.json"))
+		if typeof(sv) == TYPE_DICTIONARY and sv.has("look"): player_look = sv["look"]
+	var lk: Dictionary = player_look.duplicate(); lk["outfit"] = "Peasant"
+	player.setup(cam, lk)
 	player.update_cam()
 
 func _build_hud() -> void:
@@ -807,6 +833,7 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 	var tr: Dictionary = trees[i]
 	if not tr["alive"]: return
 	if npc == null: surv.wear("axe")
+	if sound: sound.play("chop", tr["t"].origin + Vector3(0, 1, 0), -2.0 if npc == null else -8.0)
 	tr["hp"] -= 1
 	_chips(tr["t"].origin + Vector3(0, 0.9, 0), from)
 	if tr["hp"] > 0:
@@ -848,6 +875,7 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 1.38, 1.45, 0.25).set_trans(Tween.TRANS_BOUNCE)
 	tw.tween_callback(func() -> void:
 		_chips(o + away * 4.0 + Vector3(0, 0.3, 0), o, 40)
+		if sound: sound.play("treefall", o + away * 3.0, -2.0)
 		var n := 3 + randi() % 3
 		if research.has("axe2"): n *= 2
 		if to_player: surv.add("wood", n))
@@ -1153,6 +1181,7 @@ func damage_player(dmg: float, from) -> void:
 			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
 	surv.hp -= dmg * f
 	ui.hurt()
+	sound.play("hit", player.global_position + Vector3(0, 1.2, 0), -2.0, 0.85)
 	player.shake(0.25)
 	if surv.hp <= 0.0: player_die()
 	surv.changed.emit()
@@ -1396,4 +1425,16 @@ func _realmtest(path: String) -> void:
 	var tp := HUT_POS + Vector3(10, 0, 8); tp.y = h(tp.x, tp.z)
 	build.add(35, tp, 0.0)
 	print("RT Titel-Bedingungen Häuptling: ", realm.need(1))
+	get_tree().quit()
+
+
+func _titleshot(path: String) -> void:
+	await get_tree().create_timer(2.0, true).timeout
+	_shot(path + "_titel.png")
+	title.show_create()
+	await get_tree().create_timer(1.0, true).timeout
+	_shot(path + "_figur.png")
+	title.show_options("title")
+	await get_tree().create_timer(1.0, true).timeout
+	_shot(path + "_optionen.png")
 	get_tree().quit()

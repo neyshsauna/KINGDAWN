@@ -76,6 +76,8 @@ var door_body: CollisionShape3D
 ## Tür öffnen/schließen (E in der Nähe)
 func toggle_door() -> void:
 	door_open = not door_open
+	var w = get_parent()
+	if w and w.get("sound"): w.sound.play("door" if door_open else "doorclose", global_position, -4.0)
 	var tw := create_tween()
 	tw.tween_property(door, "rotation_degrees:y", -100.0 if door_open else 0.0, 0.45).set_trans(Tween.TRANS_SINE)
 	door_body.disabled = door_open

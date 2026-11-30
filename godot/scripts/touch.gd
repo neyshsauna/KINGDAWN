@@ -45,6 +45,7 @@ func _layout() -> void:
 	btns["cam"] = [Vector2(vs.x - 190, 80), 40.0, "Kamera"]
 	btns["gfx"] = [Vector2(vs.x - 290, 80), 36.0, "Grafik"]
 	btns["map"] = [Vector2(vs.x - 380, 80), 36.0, "Karte"]
+	btns["menu"] = [Vector2(vs.x - 470, 80), 36.0, "Menü"]
 	var b = world.build
 	if b and b.ghost:
 		btns["place"] = [Vector2(vs.x - 150, vs.y - 240), 74.0, "Setzen"]
@@ -102,6 +103,7 @@ func _press(k: String) -> void:
 		"inv": world.build.cancel(); world.ui.toggle()
 		"cam": p.set_first_person(not p.first_person)
 		"map": world.map.toggle()
+		"menu": world.title.show_pause()
 		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])
 		"use": p._act()
 		"jump": jump = true

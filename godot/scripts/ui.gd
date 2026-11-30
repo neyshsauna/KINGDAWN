@@ -97,6 +97,7 @@ func toggle() -> void:
 	if chest_panel and chest_panel.visible: return close_chest()
 	open = not open
 	panel.visible = open
+	if surv.world.sound: surv.world.sound.ui("open" if open else "close")
 	_cap(not open)
 	refresh()
 	panel.position = (get_viewport().get_visible_rect().size - panel.size) / 2.0
