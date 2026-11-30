@@ -1,0 +1,310 @@
+extends Node3D
+## Ein Lebewesen: Wildtier, Wolf, Bandit, Untoter, Goblin.
+## Steuerung (wandern, fliehen, jagen, angreifen), Animation, Leben, Tod, Beute.
+## Die Arten stehen in creatures.gd (SPEC). Menschen nutzen den Figuren-Baukasten (character.gd).
+
+const Outfits := preload("res://scripts/outfits.gd")
+
+var world
+var mgr
+var kind := ""
+var spec: Dictionary
+var hp := 10.0
+var max_hp := 10.0
+var state := "idle"       # idle, wander, flee, chase, attack, return, dead, carcass
+var yaw := 0.0
+var speed := 0.0
+var home := Vector3.ZERO
+var goal := Vector3.ZERO
+var t_state := 0.0
+var atk_cd := 0.0
+var atk_t := -1.0         # läuft ein Angriff: Zeit seit Beginn
+var aggro := false        # (Wildschwein) wurde angegriffen
+var foe = null            # aktuelles Ziel (Spieler oder Siedler mit take_damage)
+var dead_t := 0.0
+var hit_t := 0.0
+var camp := -1            # Banditenlager-Nummer
+var raid := false         # Überfall (keine Leine)
+var burn := false         # Untote verbrennen bei Tag
+var looted := false
+
+var model: Node3D
+var ap: AnimationPlayer
+var human = null          # Character bei Menschen
+var amap := {}
+var cur_anim := ""
+var base_scale := 1.0
+
+func setup(w, m, k: String, s: Dictionary, pos: Vector3) -> void:
+	world = w; mgr = m; kind = k; spec = s
+	max_hp = float(s.get("hp", 20)); hp = max_hp
+	home = pos; goal = pos
+	position = pos
+	yaw = randf() * TAU
+	_build_model()
+	state = "wander"; t_state = randf() * 3.0
+
+func _build_model() -> void:
+	if spec.has("role"):
+		var lk := {"male": randf() < 0.8, "hair": ["Buzzed", "SimpleParted", "Long"].pick_random(), "skin": "Light",
+			"hair_color": ["braun", "schwarz", "dunkelbraun", "rot"].pick_random()}
+		human = Character.make(Outfits.role(String(spec["role"]), lk))
+		model = human
+		add_child(model)
+		ap = human.anim
+		if spec.has("weapon"):
+			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
+			var wpn: Node3D = (load(String(spec["weapon"])) as PackedScene).instantiate()
+			wpn.scale = Vector3.ONE * float(spec.get("weapon_scale", 1.0))
+			wpn.rotation_degrees = spec.get("weapon_rot", Vector3(0, 0, 0))
+			wpn.position = spec.get("weapon_pos", Vector3(0, 0, 0))
+			ba.add_child(wpn)
+		for r in ["idle", "walk", "run", "attack", "die", "hit"]:
+			amap[r] = String(spec.get("h_" + r, {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "die": "Death01", "hit": "Hit_Chest"}[r]))
+	else:
+		var path: String = String(spec["model"]) if not spec.has("models") else String((spec["models"] as Array).pick_random())
+		model = (load(path) as PackedScene).instantiate()
+		add_child(model)
+		ap = model.find_child("AnimationPlayer", true, false)
+		_map_anims()
+		if spec.has("skin_fix"): _recolor_skin()
+	base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
+	model.scale = Vector3.ONE * base_scale
+	model.rotation.y = deg_to_rad(float(spec.get("rot", 0.0)))
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+## Animationsnamen der Pakete auf Rollen abbilden (Idle/Walk/Run/Attack/Die/Hit)
+func _map_anims() -> void:
+	if ap == null: return
+	var names := ap.get_animation_list()
+	var want := {"idle": ["Idle", "Stand", "Idle.000"], "walk": ["Walk", "Walking", "WalkSlow"], "run": ["Run", "Run_Weapon", "Walking", "Walk"],
+		"attack": ["SwordSlash", "Sword_Attack", "Punch", "Attack", "Jump"], "die": ["Death", "Die.000", "Dying", "Defeat"], "hit": ["RecieveHit", "Hit"]}
+	for r in want:
+		for w in want[r]:
+			for n in names:
+				var short := String(n).get_slice("/", 1) if String(n).contains("/") else String(n)
+				if short.get_slice("|", short.get_slice_count("|") - 1) == w:
+					amap[r] = n; break
+			if amap.has(r): break
+	if not amap.has("idle") and names.size() > 0: amap["idle"] = names[0]
+	for r in ["walk", "run"]:
+		if not amap.has(r): amap[r] = amap.get("walk", amap["idle"])
+	for k in amap:
+		var a: Animation = ap.get_animation(amap[k])
+		if a and k in ["idle", "walk", "run"]: a.loop_mode = Animation.LOOP_LINEAR
+	for k in spec.get("anims", {}): amap[k] = spec["anims"][k]
+
+## Menschen-Haut im Charakterpaket ist schwarz (Stil des Pakets) – für Goblins/Untote eigene Hautfarbe
+func _recolor_skin() -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for s in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
+			if mat and String(mat.resource_name) == "Skin":
+				var nm := mat.duplicate() as StandardMaterial3D
+				nm.albedo_color = spec["skin_fix"]
+				m.set_surface_override_material(s, nm)
+
+func _play(role: String, blend := 0.2, spd := 1.0, restart := false) -> void:
+	var n: String = amap.get(role, "")
+	if n == "": return
+	if human:
+		if restart: human.cur = ""
+		human.play(n, blend, spd); return
+	if ap == null: return
+	if cur_anim != n or restart:
+		ap.play(n, blend, spd); cur_anim = n
+	else:
+		ap.speed_scale = spd
+
+# ---------------- Verhalten ----------------
+func tick(dt: float, near: bool) -> void:
+	if state == "carcass":
+		dead_t += dt
+		if dead_t > float(spec.get("rot_time", 180.0)): mgr.remove(self)
+		return
+	if state == "dead":
+		dead_t += dt
+		if dead_t > 1.6:
+			if spec.get("carcass", false): state = "carcass"; dead_t = 0.0
+			elif dead_t > 6.0: mgr.remove(self)
+		return
+	atk_cd -= dt; t_state -= dt; hit_t = maxf(0.0, hit_t - dt)
+	if burn and world.is_day():
+		hp -= 6.0 * dt
+		if randf() < dt * 6.0: world.fx_smoke(global_position + Vector3(0, 1.0, 0))
+		if hp <= 0.0: die(null); return
+	var pl = world.player
+	var pp: Vector3 = pl.global_position
+	var dpl := Vector2(pp.x - position.x, pp.z - position.z).length()
+	var b: String = spec.get("ai", "passive")
+	match b:
+		"passive": _passive(dpl, pp)
+		"defensive": _defensive(dpl, pp)
+		"hostile": _hostile(dpl, pp, dt)
+	_move(dt)
+	if atk_t >= 0.0: _attack_step(dt)
+
+func _passive(dpl: float, pp: Vector3) -> void:
+	var fr: float = float(spec.get("flee_r", 12.0)) * (1.6 if world.player.velocity.length() > 5.0 else 1.0)
+	if dpl < fr and state != "flee":
+		state = "flee"; t_state = randf_range(5.0, 9.0)
+	if state == "flee":
+		var away := Vector3(position.x - pp.x, 0, position.z - pp.z).normalized()
+		_steer_dir(away, float(spec.get("run", 6.0)))
+		if t_state <= 0.0 and dpl > fr * 1.4: state = "wander"; t_state = 1.0
+		return
+	_wander()
+
+func _defensive(dpl: float, pp: Vector3) -> void:
+	if aggro:
+		_chase(world.player, dpl, pp)
+		if position.distance_to(home) > float(spec.get("leash", 35.0)) or dpl > 30.0: aggro = false; state = "return"
+		return
+	if state == "return":
+		_steer_to(home, float(spec.get("walk", 1.5)))
+		if position.distance_to(home) < 3.0: state = "wander"
+		return
+	_wander()
+
+func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
+	var ar: float = float(spec.get("aggro_r", 14.0)) * (1.5 if not world.is_day() else 1.0)
+	if world.player_dead: ar = 0.0
+	# Ziel wählen: Spieler, sonst nächster Siedler/Tier in Reichweite (Wölfe jagen auch Wild)
+	var tgt = null; var td := 1e9
+	if dpl < ar or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl
+	if tgt == null and mgr.has_method("near_prey"):
+		var pr = mgr.near_prey(self, ar)
+		if pr: tgt = pr; td = Vector2(pr.global_position.x - position.x, pr.global_position.z - position.z).length()
+	if tgt != null and (raid or position.distance_to(home) < float(spec.get("leash", 40.0)) or aggro):
+		_chase(tgt, td, tgt.global_position)
+		return
+	if raid and mgr.raid_goal(self) != Vector3.INF:
+		_steer_to(mgr.raid_goal(self), float(spec.get("walk", 1.5)) * 1.3)
+		return
+	if position.distance_to(home) > float(spec.get("leash", 40.0)) * 0.8:
+		_steer_to(home, float(spec.get("walk", 1.5)))
+		aggro = false
+		return
+	_wander()
+
+func _chase(tgt, d: float, tp: Vector3) -> void:
+	foe = tgt
+	var reach: float = float(spec.get("reach", 1.6))
+	if d > reach:
+		_steer_to(tp, float(spec.get("run", 5.0)))
+		state = "chase"
+	else:
+		speed = 0.0
+		yaw = atan2(tp.x - position.x, tp.z - position.z)
+		state = "attack"
+		if atk_cd <= 0.0 and atk_t < 0.0:
+			atk_t = 0.0; atk_cd = float(spec.get("atk_cd", 1.6))
+			_play("attack", 0.1, float(spec.get("atk_speed", 1.0)), true)
+			if spec.has("warn") and tgt == world.player: world.creature_warn(self)
+
+func _attack_step(dt: float) -> void:
+	var before := atk_t
+	atk_t += dt
+	var hit_at: float = float(spec.get("hit_at", 0.45))
+	if before < hit_at and atk_t >= hit_at and foe and is_instance_valid(foe) and state != "dead":
+		var fp: Vector3 = foe.global_position
+		if Vector2(fp.x - position.x, fp.z - position.z).length() < float(spec.get("reach", 1.6)) + 0.7:
+			if foe == world.player: world.damage_player(float(spec.get("dmg", 5)), self)
+			elif foe.has_method("take_damage"): foe.take_damage(float(spec.get("dmg", 5)), self)
+	if atk_t > float(spec.get("atk_len", 0.9)): atk_t = -1.0
+
+func _wander() -> void:
+	if state != "wander" and state != "idle": state = "wander"
+	if t_state <= 0.0:
+		if randf() < 0.45:
+			state = "idle"; t_state = randf_range(2.0, 6.0); speed = 0.0
+		else:
+			state = "wander"; t_state = randf_range(4.0, 9.0)
+			var r: float = float(spec.get("roam", 18.0))
+			for i in 6:
+				var g := home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
+				if world.walkable(g): goal = g; break
+	if state == "wander": _steer_to(goal, float(spec.get("walk", 1.4)))
+	else: speed = 0.0
+
+func _steer_to(p: Vector3, spd: float) -> void:
+	var d := Vector3(p.x - position.x, 0, p.z - position.z)
+	if d.length() < 0.6: speed = 0.0; return
+	_steer_dir(d.normalized(), spd)
+
+func _steer_dir(dir: Vector3, spd: float) -> void:
+	# Hindernisse: Wasser, steiler Hang, Gebäude – seitlich ausweichen
+	var ok := false
+	for a in [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0]:
+		var dd := dir.rotated(Vector3.UP, a)
+		if world.walkable(position + dd * 1.6, position):
+			dir = dd; ok = true; break
+	if not ok: speed = 0.0; return
+	var ty := atan2(dir.x, dir.z)
+	yaw = lerp_angle(yaw, ty, 0.25)
+	speed = spd
+
+func _move(dt: float) -> void:
+	if state in ["attack", "dead", "carcass"] or atk_t >= 0.0: speed = 0.0
+	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
+	var np := position + v * dt
+	if speed > 0.0 and not world.walkable(np, position): np = position
+	np = mgr.separate(self, np)
+	np.y = world.h(np.x, np.z)
+	position = np
+	rotation.y = yaw
+	# Animation
+	if atk_t >= 0.0: pass
+	elif speed < 0.1: _play("idle", 0.25)
+	elif speed < float(spec.get("walk", 1.5)) + 0.6: _play("walk", 0.2, speed / maxf(float(spec.get("walk", 1.5)), 0.1) * float(spec.get("walk_anim", 1.0)))
+	else: _play("run", 0.2, speed / maxf(float(spec.get("run", 5.0)), 0.1) * float(spec.get("run_anim", 1.0)))
+
+# ---------------- Schaden ----------------
+func take_damage(dmg: float, from) -> void:
+	if state in ["dead", "carcass"]: return
+	hp -= dmg
+	hit_t = 0.25
+	world.fx_hit(global_position + Vector3(0, float(spec.get("height", 1.0)) * 0.6, 0), spec.get("blood", Color(0.55, 0.05, 0.05)))
+	if from == world.player:
+		aggro = true
+		if spec.get("ai", "") == "passive": state = "flee"; t_state = 8.0
+		mgr.alarm(self)
+	# kurzer Rückstoß
+	if from and is_instance_valid(from):
+		var away := Vector3(position.x - from.global_position.x, 0, position.z - from.global_position.z).normalized()
+		var np := position + away * 0.35
+		if world.walkable(np, position): position = np
+	if hp <= 0.0: die(from)
+	elif atk_t < 0.0 and randf() < 0.5: _play("hit", 0.05, 1.3, true)
+
+func die(by) -> void:
+	state = "dead"; dead_t = 0.0; speed = 0.0; atk_t = -1.0
+	_play("die", 0.1, 1.0, true)
+	if not spec.get("carcass", false): _drop_loot(by == world.player)
+	mgr.died(self, by)
+
+## Beute: Tiere ausnehmen (Kadaver), Menschen/Untote lassen Beute fallen
+func _drop_loot(to_player: bool) -> void:
+	if looted: return
+	looted = true
+	if not to_player: return
+	var loot: Dictionary = spec.get("loot", {})
+	for k in loot:
+		var v = loot[k]
+		var n: int = randi_range(int(v[0]), int(v[1])) if v is Array else int(v)
+		if n > 0: world.surv.add(String(k), n)
+
+func gut(with_knife: bool) -> void:
+	if looted: return
+	looted = true
+	var loot: Dictionary = spec.get("loot", {})
+	for k in loot:
+		var v = loot[k]
+		var n: int = randi_range(int(v[0]), int(v[1])) if v is Array else int(v)
+		if not with_knife: n = maxi(1, n / 2) if n > 0 else 0
+		if n > 0: world.surv.add(String(k), n)
+	mgr.remove(self)
+
+func alive() -> bool: return state != "dead" and state != "carcass"

@@ -217,3 +217,20 @@ func _move(k: String, n: int, side: int) -> void:
 func _move_all(side: int) -> void:
 	var src: Dictionary = surv.inv if side == 0 else chest_p["store"]
 	for k in src.keys(): _move(k, 999, side)
+
+## Treffer: roter Rand blitzt auf
+var _hurt: ColorRect
+func hurt() -> void:
+	if _hurt == null:
+		_hurt = ColorRect.new(); _hurt.color = Color(0.7, 0.0, 0.0, 0.0); _hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hurt.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_hurt); move_child(_hurt, 0)
+	_hurt.color.a = 0.35
+	var tw := create_tween(); tw.tween_property(_hurt, "color:a", 0.0, 0.45)
+
+## Bildschirm abdunkeln und wieder aufhellen (Schlafen)
+var _fade: ColorRect
+func fade(t: float) -> void:
+	if _fade == null:
+		_fade = ColorRect.new(); _fade.color = Color(0, 0, 0, 0); _fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fade.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_fade)
+	var tw := create_tween(); tw.tween_property(_fade, "color:a", 1.0, t); tw.tween_interval(0.6); tw.tween_property(_fade, "color:a", 0.0, t)

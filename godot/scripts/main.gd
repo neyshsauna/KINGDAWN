@@ -46,6 +46,7 @@ func _ready() -> void:
 	build = load("res://scripts/build.gd").new(); build.name = "Build"; build.world = self; add_child(build)
 	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
 	touch = load("res://scripts/touch.gd").new(); add_child(touch); touch.setup(self)
+	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
 	if not surv.load_game():
 		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
 		var ht: Transform3D = hut.global_transform
@@ -71,6 +72,10 @@ func _ready() -> void:
 		if s.begins_with("--e1btest="): _e1btest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--touchtest="): _touchtest(s.substr(12)); return
+	for s in a:
+		if s.begins_with("--crtest="): _crtest(s.substr(9)); return
+	for s in a:
+		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -272,6 +277,9 @@ var surv                 # survival.gd
 var build                # build.gd
 var ui                   # ui.gd
 var touch                # touch.gd (Handy/Tablet)
+var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
+var player_dead := false
+var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
 var clock := 0.0         # Spielzeit in s (für Nachwachsen)
 const RES_TXT := {"kiesel": "Steine aufheben", "pilz": "Pilze sammeln", "busch": "Beeren pflücken", "gras": "Fasern rupfen", "fels": "Stein abbauen (Spitzhacke)"}
@@ -291,6 +299,11 @@ func _res_show(r: Dictionary, on: bool) -> void:
 
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
+	if creatures:
+		var c = creatures.in_front(pos, fwd, 2.4)
+		if c: return {"k": "creature", "c": c}
+		c = creatures.in_front(pos, fwd, 2.0, true)
+		if c: return {"k": "carcass", "c": c}
 	var pi: int = build.in_front(pos, fwd) if build else -1
 	if pi >= 0: return {"k": "piece", "i": pi}
 	if hut and pos.distance_to(hut.door_world()) < 2.3: return {"k": "door"}
@@ -319,6 +332,12 @@ func target_text(tg: Dictionary) -> String:
 		"door": return "E  Tür öffnen / schließen"
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
 		"water": return "E  Trinken"
+		"creature":
+			var c = tg["c"]
+			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
+		"carcass":
+			var c = tg["c"]
+			return "E  %s ausnehmen%s" % [c.spec.get("nm", c.kind), "" if surv.owns("knife") else "  (mit Jagdmesser doppelter Ertrag)"]
 		"piece":
 			var p: Dictionary = build.placed[tg["i"]]
 			var t := ""
@@ -346,12 +365,19 @@ func interact(pl) -> void:
 			if int(p["id"]) == 14:
 				if p["start"] == 1: build.open_start(p, int(p.get("tag", 0)))
 				else: ui.open_chest(p)
+			elif int(p["id"]) == 18:
+				sleep_in_bed(p)
 			else:
 				ui.toggle()
 		"tree":
 			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
 		"water": pl.start_gather("water", -1)
+		"creature": pl.start_attack()
+		"carcass":
+			pl.start_gather("carcass", -1)
+			tg["c"].gut(surv.owns("knife"))
+			if surv.owns("knife"): surv.wear("knife")
 		"res":
 			var r: Dictionary = res[tg["i"]]
 			if r["kind"] == "fels":
@@ -365,6 +391,7 @@ func interact(pl) -> void:
 ## Sammeln abgeschlossen (Hand)
 func gather_done(kind: String, i: int) -> void:
 	if kind == "water": surv.drink(); return
+	if i < 0: return
 	var r: Dictionary = res[i]
 	if not r["alive"]: return
 	match kind:
@@ -408,13 +435,15 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state()}
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z]}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
 	build.load_state(d.get("build", []))
+	creatures.load_state(d.get("cr", {}))
+	if d.has("spawn"): spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	for i in d.get("felled", []):
 		var tr: Dictionary = trees[int(i)]
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
@@ -776,14 +805,22 @@ func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42))
 	get_tree().create_timer(1.5).timeout.connect(p.queue_free)
 
 var toast_lbl: Label
+var _toast_tw: Tween
 func toast(t: String) -> void:
 	if toast_lbl == null:
 		toast_lbl = Label.new(); toast_lbl.add_theme_font_size_override("font_size", 30)
 		toast_lbl.add_theme_color_override("font_outline_color", Color.BLACK); toast_lbl.add_theme_constant_override("outline_size", 8)
 		toast_lbl.set_anchors_preset(Control.PRESET_CENTER); hud.get_parent().add_child(toast_lbl)
 	toast_lbl.text = t; toast_lbl.modulate.a = 1.0
-	toast_lbl.position = get_viewport().get_visible_rect().size * Vector2(0.5, 0.42) - Vector2(toast_lbl.size.x * 0.5, 0)
-	var tw := create_tween(); tw.tween_interval(1.2); tw.tween_property(toast_lbl, "modulate:a", 0.0, 0.6)
+	toast_lbl.size = Vector2.ZERO
+	var vs := get_viewport().get_visible_rect().size
+	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if toast_lbl.get_minimum_size().x > vs.x * 0.8 else TextServer.AUTOWRAP_OFF
+	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_lbl.size.x = minf(toast_lbl.get_minimum_size().x, vs.x * 0.8)
+	toast_lbl.position = Vector2((vs.x - toast_lbl.size.x) * 0.5, vs.y * 0.36)
+	if _toast_tw: _toast_tw.kill()
+	var tw := create_tween(); tw.tween_interval(1.4 + t.length() * 0.03); tw.tween_property(toast_lbl, "modulate:a", 0.0, 0.6)
+	_toast_tw = tw
 
 
 ## Test: Hack-Animation in Phasen fotografieren (Seitenansicht), danach Baum fällen lassen
@@ -980,4 +1017,183 @@ func _touchtest(path: String) -> void:
 	_tap(2, ib, true); await get_tree().process_frame; _tap(2, ib, false)
 	await get_tree().process_frame
 	print("TT Inventar zu: ", not ui.open)
+	get_tree().quit()
+
+
+# ================= Welt-Dienste für Lebewesen, Kampf, Tod =================
+func is_day() -> bool: return tod > 0.24 and tod < 0.77
+
+## Kann ein Lebewesen hier stehen? (kein Wasser, nicht zu steil, nicht in Gebäuden, in der Welt)
+func walkable(p: Vector3, from = null) -> bool:
+	var half := SIZE * 0.5 - 4.0
+	if absf(p.x) > half or absf(p.z) > half: return false
+	var hy := h(p.x, p.z)
+	if hy < WATER_H + 0.1: return false
+	if from != null:
+		var fv: Vector3 = from
+		var dl := Vector2(p.x - fv.x, p.z - fv.z).length()
+		if dl > 0.05 and absf(hy - h(fv.x, fv.z)) / dl > 1.1: return false
+	if Vector2(p.x - HUT_POS.x, p.z - HUT_POS.z).length() < 3.6: return false
+	for o in obstacles:
+		if Vector2(p.x - o[0].x, p.z - o[0].z).length() < o[1]: return false
+	if build and build.blocked(p): return false
+	return true
+
+func add_obstacle(p: Vector3, r: float) -> void: obstacles.append([p, r])
+
+## Bäume/Sammelbares in einem Kreis entfernen (Lagerplätze)
+func clear_area(p: Vector3, r: float) -> void:
+	for tr in trees:
+		if tr["alive"] and Vector2(tr["t"].origin.x - p.x, tr["t"].origin.z - p.z).length() < r:
+			tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+			for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
+	for rr in res:
+		if rr["alive"] and Vector2(rr["t"].origin.x - p.x, rr["t"].origin.z - p.z).length() < r:
+			rr["alive"] = false; rr["back"] = 1e12; _res_show(rr, false)
+
+func fx_hit(at: Vector3, col: Color) -> void:
+	_chips(at, player.global_position, 10, col)
+
+func fx_smoke(at: Vector3) -> void:
+	_chips(at, at + Vector3(0, -1, 0), 3, Color(0.25, 0.25, 0.25))
+
+## Angesagter Angriff: „!“ über dem Gegner
+func creature_warn(c) -> void:
+	var l := Label3D.new(); l.text = "!"; l.font_size = 96; l.modulate = Color(1, 0.3, 0.2); l.outline_size = 16
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position = Vector3(0, float(c.spec.get("height", 1.7)) + 0.5, 0); l.no_depth_test = true
+	c.add_child(l)
+	get_tree().create_timer(0.6).timeout.connect(l.queue_free)
+
+## Schaden am Spieler: Rüstung, Blocken, Treffer-Anzeige, Tod
+func damage_player(dmg: float, from) -> void:
+	if player_dead: return
+	var f := 1.0
+	if surv.owns("arm2"): f *= 0.35
+	elif surv.owns("arm"): f *= 0.55
+	if player.blocking and from and is_instance_valid(from):
+		var to_from: Vector3 = (from.global_position - player.global_position); to_from.y = 0
+		var fwd := Vector3(-sin(player.model_yaw), 0, -cos(player.model_yaw))
+		if to_from.normalized().dot(fwd) > 0.2:
+			f *= 0.2 if surv.owns("shield2") else 0.4
+			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
+	surv.hp -= dmg * f
+	ui.hurt()
+	player.shake(0.25)
+	if surv.hp <= 0.0: player_die()
+	surv.changed.emit()
+
+var spawn_pos := Vector3.INF
+func player_die() -> void:
+	player_dead = true; surv.hp = 0.0
+	player.model.play("Death01", 0.1)
+	toast("Du bist gestorben …")
+	await get_tree().create_timer(3.5).timeout
+	var p: Vector3 = spawn_pos
+	if p == Vector3.INF: p = HUT_POS + Vector3(4.5, 0, 3.0)
+	player.global_position = Vector3(p.x, h(p.x, p.z) + 0.4, p.z)
+	player.velocity = Vector3.ZERO
+	surv.hp = 60.0; surv.hun = maxf(surv.hun, 40.0); surv.thr = maxf(surv.thr, 40.0)
+	player_dead = false
+	player.model.cur = ""; player.model.play("Idle", 0.1)
+	surv.changed.emit()
+	toast("Du wachst wieder auf." + ("" if spawn_pos != Vector3.INF else "  Bau ein Bett (Hammer → Bauen), dann wachst du dort auf."))
+
+## Bett: Schlafen bis zum Morgen, setzt den Wiederbelebungspunkt
+func sleep_in_bed(p: Dictionary) -> void:
+	spawn_pos = p["pos"] + Vector3(0, 0, 1.3).rotated(Vector3.UP, float(p["rot"]))
+	if is_day() and tod < 0.7:
+		toast("Hier wachst du künftig auf. Schlafen kannst du erst am Abend.")
+		return
+	if creatures.hostile_near(player.global_position, 14.0):
+		toast("Du kannst nicht schlafen – Feinde in der Nähe!")
+		return
+	ui.fade(1.2)
+	await get_tree().create_timer(1.2).timeout
+	tod = 0.27
+	surv.hun = maxf(surv.hun - 15.0, 0.0); surv.thr = maxf(surv.thr - 20.0, 0.0); surv.hp = minf(surv.hp + 40.0, 100.0)
+	for c in creatures.list.duplicate():
+		if c.kind == "untoter": creatures.remove(c)
+	surv.changed.emit(); surv.save_game()
+	toast("Guten Morgen! Ein neuer Tag beginnt.")
+
+
+## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _crtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	tod = 0.45
+	var base := HUT_POS + Vector3(16, 0, 14)
+	clear_area(base, 16.0)
+	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.3, base.z + 7.5)
+	player.yaw = 0.0; player.pitch = -0.18; player.model_yaw = 0.0
+	var ks := ["hirsch", "hirsch", "fuchs", "huhn", "wildschwein", "wildschaf", "wolf", "bandit", "untoter", "goblin"]
+	var cs := []
+	for i in ks.size():
+		var p := base + Vector3(-11.0 + i * 2.4, 0, 0)
+		var c = creatures.spawn(ks[i], Vector3(p.x, h(p.x, p.z), p.z))
+		c.state = "idle"; c.t_state = 999.0; c.yaw = 0.0; c.spec = c.spec.duplicate(); c.spec["ai"] = "none"; c.spec["flee_r"] = 0.0
+		cs.append(c)
+	await get_tree().create_timer(1.0).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_reihe.png")
+	for c in cs: c.yaw = PI * 0.5
+	await get_tree().create_timer(0.5).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_seite.png")
+	for c in cs: creatures.remove(c)
+	# Kampf: Bandit greift an, Spieler mit Holzschwert
+	surv.give_tool("wsword"); surv.select(surv.hotbar.find("wsword"))
+	var b = creatures.spawn("bandit", Vector3(base.x, h(base.x, base.z), base.z + 3.0))
+	var hp0: float = surv.hp
+	for i in 80:
+		await get_tree().create_timer(0.1).timeout
+		var d: Vector3 = b.global_position - player.global_position
+		player.yaw = atan2(-d.x, -d.z)
+		if i % 8 == 0: target = find_target(player.global_position, Vector3(-sin(player.yaw), 0, -cos(player.yaw))); player._act()
+		if i == 20: get_viewport().get_texture().get_image().save_png(path + "_kampf.png")
+		if not b.alive(): break
+	print("CR Kampf: Bandit tot=", not b.alive(), " Spieler-Leben ", snappedf(hp0, 1), " -> ", snappedf(surv.hp, 1), " Münzen ", surv.count("coin"))
+	# Jagd: Hirsch mit Bogen
+	surv.give_tool("bow"); surv.add("arw", 5, false); surv.select(surv.hotbar.find("bow"))
+	var hz = creatures.spawn("hirsch", Vector3(base.x, h(base.x, base.z + 10), base.z - 6.0))
+	hz.spec = hz.spec.duplicate(); hz.spec["flee_r"] = 0.0
+	player.pitch = -0.02
+	for i in 30:
+		var d: Vector3 = hz.global_position + Vector3(0, 0.9, 0) - (player.global_position + Vector3(0, 1.45, 0))
+		player.yaw = atan2(-d.x, -d.z); player.pitch = atan2(d.y, Vector2(d.x, d.z).length()) + 0.02
+		player.update_cam()
+		player.shoot()
+		await get_tree().create_timer(1.0).timeout
+		if not hz.alive(): break
+	await get_tree().create_timer(2.0).timeout
+	print("CR Jagd: Hirsch Zustand=", hz.state, " Pfeile übrig ", surv.count("arw"))
+	surv.give_tool("knife")
+	player.global_position = hz.global_position + Vector3(0, 0.3, 1.2)
+	await get_tree().create_timer(0.3).timeout
+	var tg := find_target(player.global_position, (hz.global_position - player.global_position).normalized())
+	print("CR Ziel am Kadaver: ", tg.get("k", ""), " · ", target_text(tg))
+	target = tg; interact(player)
+	print("CR nach Ausnehmen: Fleisch ", surv.count("meat"), " Fell ", surv.count("hide"))
+	# Tod & Wiederbeleben
+	damage_player(500.0, null)
+	await get_tree().create_timer(4.5).timeout
+	print("CR nach Tod: tot=", player_dead, " Leben ", surv.hp)
+	# Nacht: Untote erscheinen
+	tod = 0.9
+	for i in 8: creatures._spawner()
+	print("CR Nacht: Untote ", creatures._count("untoter"), " Lager ", creatures.camps.size(), " Wild ", creatures.list.size())
+	get_tree().quit()
+
+
+func _wpntest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45
+	var base := HUT_POS + Vector3(16, 0, 14); clear_area(base, 10.0)
+	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.2, base.z)
+	player.model_yaw = -PI * 0.5; player.yaw = 0.0; player.pitch = -0.1; player.cam_dist = 2.2
+	for t in ["wsword", "bow", "sword"]:
+		surv.give_tool(t); surv.select(surv.hotbar.find(t))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(path + "_" + t + ".png")
+	player.start_attack()
+	await get_tree().create_timer(0.22).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_hieb.png")
 	get_tree().quit()

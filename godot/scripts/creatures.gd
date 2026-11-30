@@ -1,0 +1,308 @@
+extends Node3D
+## Alle Lebewesen der Welt: Wild, Wölfe, Banditenlager, Untote (nachts), Goblin-Überfälle.
+## Werte angelehnt an die Browser-Version (Kingdawn 1.43).
+
+const Creature := preload("res://scripts/creature.gd")
+const Pieces := preload("res://scripts/pieces.gd")
+const A := "res://assets/animals/"
+const N := "res://assets/npc/"
+const P := "res://assets/props/"
+
+## Arten. scale/rot wurden im Testbild ausgemessen (tools: --creaturetest).
+var SPEC := {
+	"hirsch": {"nm": "Hirsch", "models": [A + "Doe.glb", A + "Stag.glb"], "scale": 0.28, "rot": 0.0, "height": 1.4, "hp": 30, "ai": "passive",
+		"walk": 1.3, "run": 8.5, "walk_anim": 0.35, "flee_r": 15.0, "roam": 26.0, "carcass": true,
+		"loot": {"meat": [2, 3], "hide": [1, 2], "bone": [0, 1]}, "anims": {"walk": "Run", "run": "Run"}},
+	"fuchs": {"nm": "Fuchs", "model": A + "Fox.glb", "scale": 0.17, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive",
+		"walk": 1.2, "run": 7.0, "flee_r": 10.0, "roam": 20.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
+	"huhn": {"nm": "Wildhuhn", "model": A + "Chicken.glb", "scale": 0.045, "rot": 0.0, "height": 0.45, "hp": 5, "ai": "passive",
+		"walk": 0.7, "run": 3.6, "flee_r": 5.0, "roam": 10.0, "carcass": true, "loot": {"meat": 1, "fiber": [0, 1]}},
+	"wildschwein": {"nm": "Wildschwein", "model": A + "Pig.glb", "scale": 0.14, "rot": 0.0, "height": 0.8, "hp": 45, "ai": "defensive",
+		"tint": Color(0.36, 0.25, 0.19), "walk": 1.1, "run": 6.0, "dmg": 9, "reach": 1.4, "atk_cd": 1.4, "atk_len": 0.7, "hit_at": 0.3,
+		"leash": 30.0, "roam": 18.0, "carcass": true, "loot": {"meat": [3, 4], "hide": [1, 2], "bone": [0, 1]}},
+	"wildschaf": {"nm": "Wildschaf", "model": A + "Sheep.glb", "scale": 0.2, "rot": 0.0, "height": 0.9, "hp": 22, "ai": "passive",
+		"walk": 0.9, "run": 5.5, "flee_r": 9.0, "roam": 16.0, "carcass": true, "loot": {"meat": [1, 2], "wool": [2, 3], "hide": [0, 1]}},
+	"wolf": {"nm": "Wolf", "model": A + "Wolf.glb", "scale": 0.1, "rot": 90.0, "height": 0.8, "hp": 35, "ai": "hostile",
+		"walk": 1.6, "run": 6.8, "run_anim": 1.8, "dmg": 8, "reach": 1.5, "atk_cd": 1.3, "atk_len": 0.6, "hit_at": 0.25, "aggro_r": 13.0,
+		"leash": 45.0, "roam": 24.0, "carcass": true, "hunts": ["hirsch", "huhn", "wildschaf"], "loot": {"hide": 2, "meat": 1, "bone": [0, 1]},
+		"anims": {"attack": "Walking"}},
+	"bandit": {"nm": "Bandit", "role": "bandit", "weapon": P + "Sword_Bronze.gltf", "weapon_rot": Vector3(0, 0, 0), "height": 1.8, "hp": 45,
+		"ai": "hostile", "walk": 1.6, "run": 4.6, "dmg": 8, "reach": 1.7, "atk_cd": 1.9, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0,
+		"leash": 32.0, "roam": 8.0, "warn": true, "loot": {"coin": [4, 12], "meat": [0, 1], "arw": [0, 3]}},
+	"untoter": {"nm": "Untoter", "models": [N + "Zombie_Male.glb", N + "Zombie_Female.glb"], "scale": 0.56, "rot": 0.0, "height": 1.7, "hp": 30,
+		"ai": "hostile", "walk": 1.0, "run": 2.3, "dmg": 7, "reach": 1.5, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.45, "aggro_r": 20.0,
+		"leash": 120.0, "roam": 10.0, "burn": true, "blood": Color(0.2, 0.3, 0.12), "loot": {"bone": [0, 2]},
+		"anims": {"run": "CharacterArmature|Walk"}},
+	"goblin": {"nm": "Goblin", "models": [N + "Goblin_Male.glb", N + "Goblin_Female.glb"], "scale": 0.42, "rot": 0.0, "height": 1.3, "hp": 25,
+		"ai": "hostile", "walk": 1.8, "run": 5.4, "dmg": 6, "reach": 1.4, "atk_cd": 1.3, "atk_len": 0.8, "hit_at": 0.4, "aggro_r": 18.0,
+		"leash": 200.0, "roam": 10.0, "blood": Color(0.25, 0.4, 0.1), "loot": {"coin": [1, 6], "ore": [0, 1]}},
+}
+
+var world
+var list: Array = []
+var camps: Array = []        # {pos, alive, cleared, node}
+var day := 1
+var _night_spawned := 0
+var _spawn_t := 0.0
+var _was_day := true
+var kills := {}
+
+func setup(w) -> void:
+	world = w
+	# Untote: Laufen statt Schlurfen-Rennen
+	_spawn_wildlife()
+	_build_camps()
+
+var rng_fixed := RandomNumberGenerator.new()
+func _rand_spot(min_d: float, max_d: float, center: Vector3, tries := 40, fixed := false) -> Vector3:
+	for i in tries:
+		var a := (rng_fixed.randf() if fixed else randf()) * TAU
+		var r := lerpf(min_d, max_d, rng_fixed.randf() if fixed else randf())
+		var p := center + Vector3(cos(a) * r, 0, sin(a) * r)
+		var half: float = world.SIZE * 0.5 - 8.0
+		if absf(p.x) > half or absf(p.z) > half: continue
+		if world.walkable(p):
+			p.y = world.h(p.x, p.z); return p
+	return Vector3.INF
+
+func spawn(kind: String, pos: Vector3) -> Node3D:
+	var c := Node3D.new()
+	c.set_script(Creature)
+	add_child(c)
+	c.setup(world, self, kind, SPEC[kind], pos)
+	if SPEC[kind].has("tint"): _tint(c.model, SPEC[kind]["tint"])
+	if SPEC[kind].get("burn", false): c.burn = true
+	list.append(c)
+	return c
+
+func _tint(n: Node3D, col: Color) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for s in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(s) as StandardMaterial3D
+			if mat == null: continue
+			var nm := mat.duplicate() as StandardMaterial3D
+			var lum: float = mat.albedo_color.get_luminance()
+			nm.albedo_color = col * (0.55 + lum * 0.9)
+			m.set_surface_override_material(s, nm)
+
+const WILD := {"hirsch": 9, "fuchs": 4, "huhn": 6, "wildschwein": 4, "wildschaf": 6}
+const HERD := {"hirsch": 3, "wildschaf": 3, "huhn": 3}
+func _spawn_wildlife() -> void:
+	var c: Vector3 = world.HUT_POS
+	for k in WILD:
+		var n: int = WILD[k]
+		var tries := 0
+		while n > 0 and tries < 30:
+			tries += 1
+			var hp := _rand_spot(28.0, world.SIZE * 0.45, c)
+			if hp == Vector3.INF: continue
+			for j in mini(int(HERD.get(k, 1)), n):
+				var p := hp + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+				if not world.walkable(p): p = hp
+				spawn(k, Vector3(p.x, world.h(p.x, p.z), p.z)); n -= 1
+	# Wolfsrudel weit weg vom Start
+	for pack in 2:
+		var hp := _rand_spot(95.0, world.SIZE * 0.48, c)
+		if hp == Vector3.INF: continue
+		for j in 3:
+			spawn("wolf", hp + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+
+func _count(kind: String) -> int:
+	var n := 0
+	for c in list:
+		if c.kind == kind and c.alive(): n += 1
+	return n
+
+# ---------------- Banditenlager ----------------
+func _build_camps() -> void:
+	var c: Vector3 = world.HUT_POS
+	rng_fixed.seed = 4711
+	for k in 2:
+		var p := _rand_spot(90.0, world.SIZE * 0.46, c, 80, true)
+		if p == Vector3.INF: continue
+		var ok := true
+		for o in camps:
+			if o["pos"].distance_to(p) < 70.0: ok = false
+		if not ok: continue
+		var node := _camp_props(p)
+		var cp := {"pos": p, "cleared": false, "node": node, "n": 0}
+		camps.append(cp)
+		for j in 3 + k:
+			var bp := p + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+			if not world.walkable(bp): bp = p
+			var b = spawn("bandit", Vector3(bp.x, world.h(bp.x, bp.z), bp.z))
+			b.camp = camps.size() - 1
+			cp["n"] += 1
+
+func _camp_props(p: Vector3) -> Node3D:
+	var root := Node3D.new(); add_child(root)
+	root.position = p
+	var fire: Node3D = Pieces.campfire(); root.add_child(fire)
+	world.clear_area(p, 7.0)
+	var canvas := StandardMaterial3D.new(); canvas.albedo_color = Color(0.55, 0.45, 0.32); canvas.roughness = 0.95
+	for i in 2:
+		var a := i * 2.3 + 0.6
+		var t := MeshInstance3D.new()
+		var pm := PrismMesh.new(); pm.size = Vector3(2.6, 1.7, 3.2); t.mesh = pm; t.material_override = canvas
+		t.position = Vector3(cos(a) * 4.0, 0.85, sin(a) * 4.0); t.position.y += world.h(p.x + t.position.x, p.z + t.position.z) - p.y
+		t.rotation.y = -a; root.add_child(t)
+	for f in ["Crate_Wooden.gltf", "Barrel.gltf", "Bag.gltf"]:
+		var m: Node3D = (load(P + f) as PackedScene).instantiate()
+		var a := randf() * TAU
+		m.position = Vector3(cos(a) * 3.0, 0, sin(a) * 3.0); m.position.y = world.h(p.x + m.position.x, p.z + m.position.z) - p.y
+		root.add_child(m)
+	world.add_obstacle(p, 1.0)
+	return root
+
+# ---------------- Laufzeit ----------------
+var _far_t := 0.0
+func _process(dt: float) -> void:
+	if world.player == null: return
+	var pp: Vector3 = world.player.global_position
+	_far_t += dt
+	var far_tick := _far_t > 0.5
+	if far_tick: _far_t = 0.0
+	for c in list.duplicate():
+		if not is_instance_valid(c): continue
+		var d: float = Vector2(c.position.x - pp.x, c.position.z - pp.z).length()
+		c.visible = d < 160.0
+		if d < 90.0: c.tick(dt, true)
+		elif far_tick: c.tick(0.5, false)
+	_spawn_t += dt
+	if _spawn_t > 3.0:
+		_spawn_t = 0.0; _spawner()
+
+func _spawner() -> void:
+	var is_day: bool = world.is_day()
+	if is_day and not _was_day:
+		day += 1; _night_spawned = 0
+	_was_day = is_day
+	var pp: Vector3 = world.player.global_position
+	# Nachts: Untote (Anfängerschutz: in der 1. Nacht höchstens 2)
+	if not is_day and not world.player_dead:
+		var maxz := mini(2 + day, 7)
+		if _count("untoter") < maxz and _night_spawned < maxz + 2 and randf() < 0.5:
+			var p := _rand_spot(26.0, 42.0, pp)
+			if p != Vector3.INF and p.distance_to(world.HUT_POS) > 10.0:
+				spawn("untoter", p); _night_spawned += 1
+				if _night_spawned == 1: world.toast("Es ist Nacht – Untote streifen umher. Bleib in der Nähe deines Feuers oder schlaf im Bett.")
+	# Wild nachfüllen (weit weg vom Spieler)
+	for k in WILD:
+		if _count(k) < int(WILD[k] * 0.7):
+			var p := _rand_spot(70.0, 130.0, pp)
+			if p != Vector3.INF: spawn(k, p)
+	# Goblin-Überfall: ab Tag 4, nachts, alle 2 Nächte
+	if not is_day and day >= 4 and day % 2 == 0 and not _raid_done.has(day):
+		_raid_done[day] = true
+		var p := _rand_spot(55.0, 75.0, world.HUT_POS)
+		if p != Vector3.INF:
+			for i in mini(2 + day / 3, 6):
+				var g = spawn("goblin", p + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+				g.raid = true
+			world.toast("Goblins greifen an! Sie kommen auf dein Lager zu.")
+
+var _raid_done := {}
+func raid_goal(_c) -> Vector3: return world.HUT_POS
+
+func separate(c, np: Vector3) -> Vector3:
+	for o in list:
+		if o == c or not is_instance_valid(o) or not o.alive(): continue
+		var d := Vector2(np.x - o.position.x, np.z - o.position.z)
+		var l := d.length()
+		if l < 0.9 and l > 0.001: np += Vector3(d.x, 0, d.y) / l * (0.9 - l) * 0.5
+	var pp: Vector3 = world.player.global_position
+	var dp := Vector2(np.x - pp.x, np.z - pp.z)
+	if dp.length() < 0.8 and dp.length() > 0.001: np += Vector3(dp.x, 0, dp.y) / dp.length() * (0.8 - dp.length())
+	return np
+
+func near_prey(c, r: float):
+	var hunts: Array = c.spec.get("hunts", [])
+	if hunts.is_empty(): return null
+	var best = null; var bd := r
+	for o in list:
+		if o == c or not o.alive() or not (o.kind in hunts): continue
+		var d: float = c.position.distance_to(o.position)
+		if d < bd: bd = d; best = o
+	return best
+
+## Getroffen → Nachbarn derselben Gruppe greifen mit an
+func alarm(c) -> void:
+	for o in list:
+		if o == c or not o.alive(): continue
+		if o.kind == c.kind and o.position.distance_to(c.position) < 16.0 and o.spec.get("ai", "") != "passive":
+			o.aggro = true
+
+func died(c, by) -> void:
+	if by == world.player:
+		kills[c.kind] = int(kills.get(c.kind, 0)) + 1
+	if c.camp >= 0 and c.camp < camps.size():
+		var cp: Dictionary = camps[c.camp]
+		var alive_n := 0
+		for o in list:
+			if o.camp == c.camp and o.alive(): alive_n += 1
+		if alive_n == 0 and not cp["cleared"]:
+			cp["cleared"] = true
+			world.surv.add("coin", 25); world.surv.add("ibar", 2); world.surv.add("arw", 6)
+			world.toast("Banditenlager ausgehoben! Du findest Münzen, Eisen und Pfeile in ihren Kisten.")
+
+func remove(c) -> void:
+	list.erase(c)
+	c.queue_free()
+
+## Lebewesen direkt vor dem Spieler (für Angriff/Ausnehmen)
+func in_front(pos: Vector3, fwd: Vector3, reach: float, want_dead := false):
+	var best = null; var bs := -1e9
+	for c in list:
+		if not is_instance_valid(c): continue
+		if want_dead != (c.state == "carcass"): continue
+		if not want_dead and not c.alive(): continue
+		var d := Vector3(c.position.x - pos.x, 0, c.position.z - pos.z)
+		var l := d.length()
+		if l > reach + float(c.spec.get("height", 1.0)) * 0.3: continue
+		var dot := d.normalized().dot(Vector3(fwd.x, 0, fwd.z).normalized()) if l > 0.2 else 1.0
+		if dot < 0.35: continue
+		var s := dot * 2.0 - l
+		if s > bs: bs = s; best = c
+	return best
+
+## Alle Lebewesen in einem Kegel treffen (Schwerthieb)
+func hit_cone(pos: Vector3, fwd: Vector3, reach: float, dmg: float, by) -> int:
+	var n := 0
+	for c in list.duplicate():
+		if not is_instance_valid(c) or not c.alive(): continue
+		var d := Vector3(c.position.x - pos.x, 0, c.position.z - pos.z)
+		var l := d.length()
+		if l > reach + 0.4: continue
+		if l > 0.3 and d.normalized().dot(Vector3(fwd.x, 0, fwd.z).normalized()) < 0.4: continue
+		c.take_damage(dmg, by); n += 1
+	return n
+
+## Pfeil: erstes Lebewesen nahe der Flugbahn
+func hit_point(p: Vector3, r: float):
+	for c in list:
+		if not is_instance_valid(c) or not c.alive(): continue
+		var hgt: float = float(c.spec.get("height", 1.0))
+		var cp: Vector3 = c.position
+		if Vector2(p.x - cp.x, p.z - cp.z).length() < r + hgt * 0.25 and p.y > cp.y - 0.2 and p.y < cp.y + hgt + 0.2:
+			return c
+	return null
+
+func hostile_near(p: Vector3, r: float) -> bool:
+	for c in list:
+		if c.alive() and c.spec.get("ai", "") == "hostile" and c.position.distance_to(p) < r: return true
+	return false
+
+func save_state() -> Dictionary:
+	var cs := []
+	for cp in camps: cs.append(cp["cleared"])
+	return {"day": day, "camps": cs, "kills": kills}
+
+func load_state(d: Dictionary) -> void:
+	day = int(d.get("day", 1)); kills = d.get("kills", {})
+	var cs: Array = d.get("camps", [])
+	for i in mini(cs.size(), camps.size()):
+		if cs[i]:
+			camps[i]["cleared"] = true
+			for c in list.duplicate():
+				if c.camp == i: remove(c)

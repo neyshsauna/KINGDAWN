@@ -3,7 +3,7 @@ extends Node3D
 ## Bauteile mit Funktion: Lagerfeuer (Kochen), Werkbank, Schmelzofen (Rezepte freischalten), Truhe (Lager).
 
 const Pieces := preload("res://scripts/pieces.gd")
-const ALLOWED := [2, 5, 14, 16]      # Etappe 1: Lagerfeuer, Werkbank, Truhe, Schmelzofen
+const ALLOWED := [2, 5, 14, 16, 18]  # Lagerfeuer, Werkbank, Truhe, Schmelzofen, Bett
 const USE_R := 3.2                   # so nah muss man an Werkbank/Ofen/Feuer stehen
 
 var PD: Array = []
@@ -116,6 +116,15 @@ func demolish(i: int) -> void:
 	(p["node"] as Node3D).queue_free(); placed.remove_at(i)
 	world.toast("%s abgerissen – die Hälfte des Materials zurück." % pname(p["id"]))
 	world.surv.changed.emit()
+
+## Steht an dieser Stelle ein Bauteil, das man nicht durchlaufen kann? (für Lebewesen)
+const WALK_ON := [0, 3, 23, 43]
+func blocked(p: Vector3) -> bool:
+	for q in placed:
+		if int(q["id"]) in WALK_ON: continue
+		var r: float = maxf(PD[q["id"]]["w"], PD[q["id"]]["d"]) * 0.5 + 0.3
+		if Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < r: return true
+	return false
 
 ## Steht der Spieler nah genug an einem Bauteil dieser Art?
 func near(id: int, from: Vector3) -> bool:

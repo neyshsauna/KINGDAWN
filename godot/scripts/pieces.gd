@@ -118,16 +118,52 @@ static func workbench() -> Node3D:
 	n.add_child(_mesh(blk, "woodcut", Vector3(0.55, 1.02, 0.15)))
 	return n
 
-## Truhe (vorläufig): Holzkiste aus dem Village-Kit
-static func chest() -> Node3D:
-	var s: Node3D = (load(V + "Prop_Crate.gltf") as PackedScene).instantiate()
-	var n := Node3D.new(); n.add_child(s); s.scale = Vector3(0.75, 0.75, 0.75)
+const PR := "res://assets/props/"
+const FU := "res://assets/furniture/"
+
+## Modell laden und auf die Grundfläche w×d (Meter) einpassen, Ursprung unten mittig
+static func fit(path: String, w: float, d: float, keep_h := true) -> Node3D:
+	var s: Node3D = (load(path) as PackedScene).instantiate()
+	var n := Node3D.new(); n.add_child(s)
+	var bb := AABB(); var first := true
+	for mi in s.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var t := _rel(m, s)
+		var b: AABB = t * m.get_aabb()
+		bb = b if first else bb.merge(b); first = false
+	if first: return n
+	var sc := minf(w / maxf(bb.size.x, 0.01), d / maxf(bb.size.z, 0.01))
+	if absf(bb.size.z - w) < absf(bb.size.x - w) * 0.5 and w != d: sc = minf(w / maxf(bb.size.z, 0.01), d / maxf(bb.size.x, 0.01))
+	s.scale = Vector3.ONE * sc
+	s.position = Vector3(-(bb.position.x + bb.size.x * 0.5) * sc, -bb.position.y * sc, -(bb.position.z + bb.size.z * 0.5) * sc)
+	return n
+
+static func _rel(n: Node3D, root: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var c: Node = n
+	while c and c != root:
+		if c is Node3D: t = (c as Node3D).transform * t
+		c = c.get_parent()
+	return t
+
+static func chest() -> Node3D: return fit(PR + "Chest_Wood.gltf", 1.1, 0.75)
+
+static func workbench_kit() -> Node3D: return fit(PR + "Workbench.gltf", 1.8, 1.0)
+
+static func bed() -> Node3D: return fit(FU + "Bed.glb", 1.1, 2.1)
+
+## Platzhalter für Bauteile ohne eigenes Modell: Holzkasten in Größe w×h×d
+static func box(w: float, h: float, d: float) -> Node3D:
+	var n := Node3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(w, maxf(h, 0.1), d)
+	n.add_child(_mesh(bm, "plank", Vector3(0, maxf(h, 0.1) * 0.5, 0)))
 	return n
 
 static func make(id: int) -> Node3D:
 	match id:
 		2: return campfire()
-		5: return workbench()
+		5: return workbench_kit()
 		14: return chest()
 		16: return furnace()
+		18: return bed()
 	return Node3D.new()

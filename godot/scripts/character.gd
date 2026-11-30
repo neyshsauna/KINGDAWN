@@ -15,7 +15,7 @@ var anim: AnimationPlayer
 var cur := ""
 
 static var _lib_cache: Array = []
-const LOOP := ["Walk", "Walk_Formal", "Walk_Carry", "Sprint", "Jump", "Dance", "Driving", "TreeChopping", "Farm_Harvest",
+const LOOP := ["Sword_Block", "Zombie_Idle", "Walk", "Walk_Formal", "Walk_Carry", "Sprint", "Jump", "Dance", "Driving", "TreeChopping", "Farm_Harvest",
 	"Farm_Watering", "Fixing_Kneeling", "Zombie_Scratch", "Sitting_Talking", "Spell_Simple_Idle"]
 static var _head_cache := {}
 

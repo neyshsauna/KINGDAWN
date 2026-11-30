@@ -17,6 +17,10 @@ const NM := {
 	"milk": "Milch", "arw": "Pfeile", "ration": "Dörrfleisch", "soup": "Gemüsesuppe", "roast": "Braten", "omelet": "Omelett",
 	"cake": "Kürbiskuchen", "pumpkin": "Kürbis", "honey": "Honig", "met": "Met", "bone": "Knochen",
 	"hand": "Hand", "axe": "Steinaxt", "pick": "Steinspitzhacke", "ham": "Hammer", "knife": "Jagdmesser", "rod": "Angel",
+	"coin": "Münzen", "patr": "Patronen", "pulver": "Schwarzpulver", "cloth": "Tuch", "leather": "Leder",
+	"arm": "Lederrüstung", "arm2": "Eisenrüstung", "shield": "Holzschild", "shield2": "Eisenschild", "hat": "Strohhut", "coat": "Wollmantel",
+	"bnd": "Verband", "wsk": "Wasserschlauch", "spear": "Speer", "sword2": "Obsidianschwert", "gsword": "Zweihänder", "whammer": "Kriegshammer",
+	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }
 ## Nährwerte (Original EAT)
@@ -32,10 +36,13 @@ var hun := 100.0
 var thr := 100.0
 var sta := 100.0
 var _tick := 0.0
+var buff_t := 0.0          # Braten: +50 % Schaden
+## Ausrüstung, die nicht in die Werkzeugleiste gehört
+const NOHOT := ["arm", "arm2", "shield", "shield2", "hat", "coat", "wsk", "wsk2", "saddle"]
 var _save_t := 0.0
 var world   # main.gd
 
-const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod": 80, "wsword": 80, "club": 90}
+const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod": 80, "wsword": 80, "club": 90, "spear": 170, "whammer": 220, "gsword": 260}
 
 func _ready() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_rezepte.json"))
@@ -43,6 +50,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_tick += dt; _save_t += dt
+	buff_t = maxf(0.0, buff_t - dt)
 	if _tick >= 10.0:
 		_tick -= 10.0; _tick10()
 	if _save_t >= 60.0:
@@ -110,6 +118,9 @@ func wear(t: String) -> void:
 
 func give_tool(t: String) -> void:
 	tools[t] = DUR.get(t, 0)
+	if t == "bnd":
+		tools.erase(t); hp = minf(100.0, hp + 35.0); _msg("Verband angelegt: +35 Leben."); changed.emit(); return
+	if t in NOHOT: changed.emit(); return
 	if hotbar.find(t) < 0:
 		var free := hotbar.find("")
 		if free >= 0: hotbar[free] = t
@@ -122,6 +133,9 @@ func eat(k: String, auto := false) -> void:
 		_msg("Du bist satt."); return
 	inv[k] = count(k) - 1
 	hun = minf(100.0, hun + float(EAT[k]))
+	if k == "roast": buff_t = 300.0; _msg("Braten: 5 Minuten +50 % Schaden!")
+	if k == "omelet": hp = minf(100.0, hp + 30.0)
+	if k == "soup": thr = minf(100.0, thr + 50.0)
 	_msg(("Du isst: " if auto else "Gegessen: ") + NM.get(k, k) + ".")
 	changed.emit()
 

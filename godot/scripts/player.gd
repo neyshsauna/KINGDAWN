@@ -59,8 +59,13 @@ func set_tool(t: String) -> void:
 	if ba == null: return
 	if t == "axe": _tool_node = AxeScript.make()
 	elif t == "pick": _tool_node = AxeScript.make_pick()
+	elif t in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword"]: _tool_node = _weapon(t)
+	elif t == "bow": _tool_node = _bow()
 	if _tool_node:
-		_tool_node.position = AXE_POS; _tool_node.rotation_degrees = AXE_ROT; ba.add_child(_tool_node)
+		_tool_node.position = AXE_POS; _tool_node.rotation_degrees = AXE_ROT
+		if t in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword"]:
+			_tool_node.rotation_degrees = Vector3(180, 0, 0); _tool_node.position = Vector3(0, 0.02, 0.02)
+		ba.add_child(_tool_node)
 		if first_person: set_first_person(true)
 
 func cycle_outfit() -> void:
@@ -97,9 +102,106 @@ func _unhandled_input(e: InputEvent) -> void:
 
 var _just_captured := false
 
+## Waffen: [Schaden, Reichweite, Animation, Trefferzeitpunkt s, Dauer s, Anim-Tempo]
+const WPN := {
+	"hand": [5.0, 1.6, "Punch_Jab", 0.28, 0.55, 1.4], "knife": [7.0, 1.7, "Punch_Cross", 0.3, 0.6, 1.4],
+	"wsword": [9.0, 2.0, "Sword_Attack", 0.4, 0.8, 1.35], "club": [12.0, 2.0, "Sword_Attack", 0.45, 0.9, 1.2],
+	"axe": [8.0, 1.9, "Sword_Attack", 0.42, 0.85, 1.3], "pick": [7.0, 1.9, "Sword_Attack", 0.42, 0.85, 1.3],
+	"ham": [6.0, 1.8, "Sword_Attack", 0.42, 0.85, 1.3], "torch": [7.0, 1.8, "Sword_Attack", 0.42, 0.85, 1.3],
+	"sword": [18.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "spear": [15.0, 2.9, "Sword_Attack", 0.42, 0.85, 1.2],
+	"sword2": [30.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "gsword": [34.0, 2.3, "Sword_Heavy_Combo", 0.55, 1.25, 1.2],
+	"whammer": [30.0, 2.0, "Sword_Attack", 0.55, 1.2, 1.0],
+}
+const SWING_AIR := ["wsword", "sword", "club", "spear", "sword2", "gsword", "whammer", "knife"]
+var atk_t := -1.0
+var atk_hit := false
+var atk_w: Array = []
+var atk_k := ""
+var blocking := false
+var shoot_cd := 0.0
+var shake_t := 0.0
+
 func _act() -> void:
-	if chop_tree >= 0 or gather_t > 0.0: return
-	get_parent().interact(self)
+	var w := get_parent()
+	if w.player_dead or chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0: return
+	var eq: String = w.surv.equipped()
+	if eq == "bow": return shoot()
+	var tk: String = w.target.get("k", "")
+	if tk == "" and (eq in SWING_AIR or w.creatures.hostile_near(global_position, 3.5)): return start_attack()
+	w.interact(self)
+
+## Nahkampf: Schlag in Blickrichtung, trifft alles im Kegel
+func start_attack() -> void:
+	var w := get_parent()
+	if atk_t >= 0.0 or w.player_dead: return
+	var eq: String = w.surv.equipped()
+	if eq == "bow": return shoot()
+	atk_k = eq if WPN.has(eq) else "hand"
+	atk_w = WPN[atk_k]; atk_t = 0.0; atk_hit = false
+	if not first_person: model_yaw = yaw
+	var tg = w.target.get("c", null)
+	if tg and is_instance_valid(tg):
+		var d: Vector3 = tg.global_position - global_position
+		model_yaw = atan2(-d.x, -d.z)
+	model.cur = ""; model.play(String(atk_w[2]), 0.08, float(atk_w[5]))
+
+func _attack_tick(dt: float) -> void:
+	var w := get_parent()
+	var before := atk_t
+	atk_t += dt
+	if before < float(atk_w[3]) and atk_t >= float(atk_w[3]) and not atk_hit:
+		atk_hit = true
+		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
+		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0)
+		var n: int = w.creatures.hit_cone(global_position, fwd, float(atk_w[1]), dmg, self)
+		if n > 0:
+			shake(0.12)
+			if w.surv.DUR.has(atk_k): w.surv.wear(atk_k)
+	if atk_t >= float(atk_w[4]): atk_t = -1.0
+
+## Bogen: Pfeil fliegt in Blickrichtung (mit leichter Schwerkraft)
+func shoot() -> void:
+	var w := get_parent()
+	if shoot_cd > 0.0: return
+	if w.surv.count("arw") <= 0: return w.toast("Keine Pfeile! Stell welche her (Tab → Herstellen: 1 Holz, 1 Stein, 1 Faser → 8 Pfeile).")
+	w.surv.inv["arw"] = w.surv.count("arw") - 1; w.surv.changed.emit()
+	shoot_cd = 0.9
+	var dir: Vector3 = -cam.global_transform.basis.z
+	model_yaw = atan2(-dir.x, -dir.z)
+	model.cur = ""; model.play("Spell_Simple_Shoot", 0.08, 1.4)
+	var a := Arrow.new()
+	a.world = w
+	w.add_child(a)
+	a.launch(global_position + Vector3(0, 1.45, 0) + dir * 0.6, dir * 42.0)
+
+class Arrow extends MeshInstance3D:
+	var world
+	var vel := Vector3.ZERO
+	var life := 4.0
+	var stuck := false
+	func launch(p: Vector3, v: Vector3) -> void:
+		var cm := CylinderMesh.new(); cm.top_radius = 0.012; cm.bottom_radius = 0.012; cm.height = 0.75
+		var m := StandardMaterial3D.new(); m.albedo_color = Color(0.55, 0.4, 0.25); cm.material = m
+		mesh = cm; global_position = p; vel = v; _orient()
+	func _orient() -> void:
+		if vel.length() > 0.1: look_at(global_position + vel, Vector3.UP); rotate_object_local(Vector3.RIGHT, PI / 2)
+	func _physics_process(dt: float) -> void:
+		life -= dt
+		if life <= 0.0: queue_free(); return
+		if stuck: return
+		var steps := 3
+		for i in steps:
+			vel.y -= 9.8 * 0.45 * dt / steps
+			global_position += vel * dt / steps
+			var c = world.creatures.hit_point(global_position, 0.35)
+			if c:
+				c.take_damage(16.0 * (1.5 if world.surv.buff_t > 0.0 else 1.0), world.player)
+				queue_free(); return
+			if global_position.y < world.h(global_position.x, global_position.z):
+				stuck = true; life = 12.0; return
+		_orient()
+
+func shake(t: float) -> void: shake_t = maxf(shake_t, t)
 
 ## Schlagen (Baum mit Axt, Felsen mit Spitzhacke): an die Trefferstelle rücken, Animation, Treffer bei 75 %
 func start_swing(kind: String, i: int, t: Transform3D) -> void:
@@ -122,6 +224,45 @@ func start_gather(kind: String, i: int) -> void:
 	model.play("Farm_Harvest" if kind != "water" else "Crouch_Idle", 0.15)
 
 ## Axt: handgebaut mit Village-Kit-Texturen (scripts/axe.gd)
+## Waffen in der Hand: Schwert aus dem Requisiten-Kit, eingefärbt je Material
+func _weapon(t: String) -> Node3D:
+	var root := Node3D.new()
+	var sw: Node3D = (load("res://assets/props/Sword_Bronze.gltf") as PackedScene).instantiate()
+	root.add_child(sw)
+	var tint := {"wsword": Color(0.62, 0.44, 0.26), "sword": Color(0.78, 0.8, 0.84), "sword2": Color(0.18, 0.16, 0.22), "knife": Color(0.75, 0.76, 0.8),
+		"spear": Color(0.7, 0.7, 0.72), "club": Color(0.45, 0.32, 0.2), "gsword": Color(0.8, 0.82, 0.86)}
+	var sc := {"knife": 0.55, "gsword": 1.3, "spear": 1.0, "club": 0.9, "wsword": 0.85}
+	sw.scale = Vector3.ONE * float(sc.get(t, 1.0))
+	for mi in sw.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null: continue
+			var nm := mat.duplicate() as StandardMaterial3D
+			if mat.albedo_color.get_luminance() > 0.12 or i == 0:
+				nm.albedo_texture = null
+				nm.albedo_color = tint.get(t, Color.WHITE)
+			if t != "wsword" and t != "club": nm.metallic = 0.6; nm.roughness = 0.35
+			m.set_surface_override_material(i, nm)
+	return root
+
+## Einfacher Bogen: gebogener Holzstab aus Segmenten + Sehne
+func _bow() -> Node3D:
+	var root := Node3D.new()
+	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.45, 0.3, 0.17); wood.roughness = 0.8
+	var n := 9
+	for i in n:
+		var t0 := (float(i) / n - 0.5) * 1.6; var t1 := (float(i + 1) / n - 0.5) * 1.6
+		var p0 := Vector3(0, sin(t0) * 0.62, (cos(t0) - 1.0) * 0.32); var p1 := Vector3(0, sin(t1) * 0.62, (cos(t1) - 1.0) * 0.32)
+		var seg := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.016; cm.bottom_radius = 0.016; cm.height = p0.distance_to(p1) + 0.01
+		cm.material = wood; seg.mesh = cm; seg.position = (p0 + p1) * 0.5
+		seg.look_at_from_position(seg.position, p1, Vector3.FORWARD); seg.rotate_object_local(Vector3.RIGHT, PI / 2)
+		root.add_child(seg)
+	var st := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.003; sm.bottom_radius = 0.003; sm.height = sin(0.8) * 1.24
+	var sw := StandardMaterial3D.new(); sw.albedo_color = Color(0.9, 0.88, 0.8); sm.material = sw; st.mesh = sm
+	st.position = Vector3(0, 0, (cos(0.8) - 1.0) * 0.32); root.add_child(st)
+	return root
+
 func _make_axe() -> Node3D:
 	var n: Node3D = AxeScript.make()
 	n.position = AXE_POS; n.rotation_degrees = AXE_ROT
@@ -138,6 +279,13 @@ func set_first_person(on: bool) -> void:
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func _physics_process(dt: float) -> void:
+	var wd := get_parent()
+	if wd.player_dead:
+		velocity = Vector3(0, velocity.y - 14.0 * dt, 0); move_and_slide(); update_cam(dt); return
+	shoot_cd = maxf(0.0, shoot_cd - dt); shake_t = maxf(0.0, shake_t - dt)
+	if atk_t >= 0.0: _attack_tick(dt)
+	blocking = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and (wd.surv.owns("shield") or wd.surv.owns("shield2")) and wd.build.ghost == null and not wd.ui.open
+	if wd.touch and wd.touch.on: blocking = wd.touch.block and (wd.surv.owns("shield") or wd.surv.owns("shield2"))
 	# Bewegung relativ zur Blickrichtung der Kamera
 	var inp := Input.get_vector("move_l", "move_r", "move_f", "move_b")
 	var basis_y := Basis(Vector3.UP, yaw)
@@ -152,6 +300,7 @@ func _physics_process(dt: float) -> void:
 	if sprinting: spd = SPRINT
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
 	if sv: sv.sta = clampf(sv.sta + (-14.0 if sprinting else 9.0) * dt, 0.0, 100.0)
+	if atk_t >= 0.0 or blocking: spd *= 0.35
 	if gather_t > 0.0:
 		spd = 0.0
 		var before := gather_t
@@ -191,7 +340,8 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if first_person: model_yaw = yaw
 	elif hs > 0.3: model_yaw = lerp_angle(model_yaw, atan2(-velocity.x, -velocity.z), clampf(dt * 10.0, 0.0, 1.0))
 	model.rotation.y = model_yaw + PI       # Quaternius-Figuren schauen nach +Z
-	if chop_tree >= 0 or gather_t > 0.0: model.rotation.y = model_yaw + PI; return
+	if chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0 or shoot_cd > 0.6: model.rotation.y = model_yaw + PI; return
+	if blocking: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Sword_Block", 0.15); return
 	if air_t > 0.15: model.play("Jump", 0.15)
 	elif hs < 0.3: model.play("Idle", 0.25)
 	elif hs < 2.6: model.play("Walk", 0.2, hs / 1.5)
@@ -209,4 +359,5 @@ func update_cam(dt := 0.016) -> void:
 	var q := PhysicsRayQueryParameters3D.create(pivot, want, 1, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit: want = pivot + (want - pivot).normalized() * maxf(pivot.distance_to(hit.position) - 0.25, 0.4)
+	if shake_t > 0.0: want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.25
 	cam.global_transform = Transform3D(rot, want)

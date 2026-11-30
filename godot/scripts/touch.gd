@@ -7,6 +7,7 @@ var world
 var on := false
 var sprint := false
 var jump := false
+var block := false
 
 var stick_id := -1
 var stick_o := Vector2.ZERO
@@ -52,6 +53,8 @@ func _layout() -> void:
 	btns["use"] = [Vector2(vs.x - 150, vs.y - 240), 74.0, "Benutzen"]
 	btns["jump"] = [Vector2(vs.x - 310, vs.y - 170), 52.0, "Springen"]
 	btns["sprint"] = [Vector2(vs.x - 110, vs.y - 410), 48.0, "Rennen"]
+	if world.surv.owns("shield") or world.surv.owns("shield2"):
+		btns["block"] = [Vector2(vs.x - 330, vs.y - 330), 44.0, "Blocken"]
 	if world.target.get("k", "") == "piece" and world.surv.equipped() == "ham":
 		btns["demolish"] = [Vector2(vs.x - 300, vs.y - 340), 44.0, "Abreißen"]
 
@@ -78,6 +81,7 @@ func _input(e: InputEvent) -> void:
 		else:
 			if _held.has(e.index):
 				if _held[e.index] == "jump": jump = false
+				if _held[e.index] == "block": block = false
 				_held.erase(e.index)
 			if e.index == stick_id: stick_id = -1; stick_v = Vector2.ZERO
 			if e.index == look_id: look_id = -1
@@ -99,6 +103,7 @@ func _press(k: String) -> void:
 		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])
 		"use": p._act()
 		"jump": jump = true
+		"block": block = true
 		"sprint": sprint = not sprint
 		"place": world.build.try_place()
 		"rotate": world.build.ghost_rot += PI / 4.0
