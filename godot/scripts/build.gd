@@ -10,7 +10,15 @@ const CATS := [
 	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9]],
 	["Verteidigung", [27, 28, 29, 4]],
 	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35]],
+	["Burg", [10, 11, 12, 15]],
+	["Industrie", [8, 46, 47, 48, 49, 6, 7, 50, 51, 52, 53]],
 ]
+## Bauteile, die eine Forschung brauchen (wie im Original)
+const PIECE_NEED := {56: "iron", 4: "iron", 10: "mason", 11: "mason", 12: "mason", 15: "mason", 8: "steam", 46: "saw", 47: "brickw",
+	48: "steel", 49: "cannon", 6: "elec", 7: "elec", 50: "pump", 51: "efence", 52: "radar", 53: "solar"}
+## Werke: alle 12 s aus dem Siedlungslager (Original indM/FWK)
+const WORKS := {8: [{"ore": 2, "coal": 1}, {"ibar": 2}], 46: [{"wood": 2}, {"plank": 3}], 47: [{"stone": 2, "coal": 1}, {"brick": 4}],
+	48: [{"ibar": 2, "coal": 2}, {"steel": 1}], 6: [{"coal": 1}, {}]}
 var ALLOWED: Array = []
 const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 14: "Lager für Vorräte", 16: "Erz und Kohle schmelzen (12 s je Stück)",
 	18: "Schlafen, hier wachst du auf", 13: "Licht", 17: "helles Licht", 22: "Trinkwasser (E)", 3: "Weizen, Karotten, Rüben, Kürbis anbauen",
@@ -56,6 +64,9 @@ static func _ghost_mat(c: Color) -> StandardMaterial3D:
 func pname(id: int) -> String: return String(PD[id]["nm"])
 func desc(id: int) -> String: return DESC.get(id, "")
 func locked(id: int) -> String:
+	if PIECE_NEED.has(id) and world.research and not world.research.has(PIECE_NEED[id]):
+		var t: Array = world.research.TECH.filter(func(x): return String(x[3]) == PIECE_NEED[id])
+		return "braucht Forschung „%s“" % (String(t[0][0]) if not t.is_empty() else PIECE_NEED[id])
 	if int(NEED_STAGE.get(id, 0)) > stage: return "ab Siedlungsstufe %d" % int(NEED_STAGE[id])
 	return ""
 func cost(id: int) -> Dictionary: return PD[id]["c"]
@@ -79,6 +90,7 @@ func cancel() -> void:
 var _slow := 0.0
 func _process(dt: float) -> void:
 	_smelt(dt)
+	_works(dt)
 	_slow += dt
 	if _slow > 1.0:
 		_slow = 0.0
@@ -169,15 +181,27 @@ const GROW := {"wheat": 300.0, "carrot": 240.0, "potato": 270.0, "pumpkin": 420.
 const YIELD := {"wheat": {"wheat": 4, "fiber": 2}, "carrot": {"carrot": 4}, "potato": {"potato": 4}, "pumpkin": {"pumpkin": 2}}
 const SEED_ORDER := ["wheat", "carrot", "potato", "pumpkin"]
 
+func grow_time(c: String) -> float:
+	var g: float = GROW[c]
+	if world.research.has("agri"): g *= 0.75
+	if world.research.has("irrig"): g *= 0.7
+	return g
+
 func field_stage(p: Dictionary) -> int:
 	var c: String = p["store"].get("c", "")
 	if c == "": return 0
 	var el: float = world.clock - float(p["store"].get("t", 0.0))
-	return clampi(1 + int(3.0 * el / GROW[c]), 1, 4)
+	return clampi(1 + int(3.0 * el / grow_time(c)), 1, 4)
 
 func field_ripe(p: Dictionary) -> bool:
 	var c: String = p["store"].get("c", "")
-	return c != "" and world.clock - float(p["store"].get("t", 0.0)) >= GROW[c]
+	return c != "" and world.clock - float(p["store"].get("t", 0.0)) >= grow_time(c)
+
+func field_yield(c: String) -> Dictionary:
+	var y: Dictionary = YIELD[c].duplicate()
+	if world.research.has("agri"):
+		for k in y: y[k] = int(y[k]) * 2
+	return y
 
 func _field_show(p: Dictionary) -> void:
 	var st := field_stage(p)
@@ -198,8 +222,9 @@ func field_use(p: Dictionary, who = null) -> String:
 				return "%s gesät – reif in %d Minuten." % [s.NM.get(k, k), int(GROW[k] / 60.0)]
 		return "Du brauchst Saatgut: Weizen findest du beim Fasern-Rupfen im hohen Gras, Karotten und Rüben an Beerenbüschen."
 	if not field_ripe(p):
-		return "%s wächst noch (%d %%)." % [s.NM.get(c, c), int(100.0 * (world.clock - float(p["store"]["t"])) / GROW[c])]
-	for k in YIELD[c]: s.add(k, int(YIELD[c][k]))
+		return "%s wächst noch (%d %%)." % [s.NM.get(c, c), int(100.0 * (world.clock - float(p["store"]["t"])) / grow_time(c))]
+	var y := field_yield(c)
+	for k in y: s.add(k, int(y[k]))
 	p["store"] = {}
 	_field_show(p)
 	return "Geerntet!"
@@ -266,6 +291,40 @@ func collect_smelt(p: Dictionary) -> bool:
 	for k in fo: world.surv.add(String(k), int(fo[k]))
 	p["store"]["fo"] = {}
 	return true
+
+func find_any(id: int) -> bool:
+	for p in placed:
+		if int(p["id"]) == id: return true
+	return false
+
+## Werke produzieren alle 12 s aus dem Lager der Siedlung (mit Strom doppelt, Elektromotor/Automatisierung)
+func _powered(p: Dictionary) -> bool:
+	for q in placed:
+		if (int(q["id"]) == 6 and float(q["store"].get("on", 0.0)) > 0.0) or (int(q["id"]) == 53 and world.is_day()):
+			if q["pos"].distance_to(p["pos"]) < 22.0: return true
+	return false
+
+func _works(dt: float) -> void:
+	for p in placed:
+		var id := int(p["id"])
+		if not WORKS.has(id): continue
+		p["_wt"] = float(p.get("_wt", 0.0)) + dt
+		if float(p["_wt"]) < 12.0: continue
+		p["_wt"] = 0.0
+		var rounds := 1
+		if id != 6 and _powered(p) and world.research.has("emotor"): rounds = 3 if world.research.has("auto") else 2
+		if id == 8 and world.research.has("comp"): rounds *= 2
+		for r in rounds:
+			var inp: Dictionary = WORKS[id][0]
+			var ok := true
+			for k in inp:
+				if int(world.settlers.stock().get(k, 0)) < int(inp[k]): ok = false
+			if not ok:
+				if id == 6: p["store"]["on"] = 0.0
+				break
+			for k in inp: world.settlers.take(k, int(inp[k]))
+			for k in WORKS[id][1]: world.settlers.put(k, int(WORKS[id][1][k]))
+			if id == 6: p["store"]["on"] = 1.0
 
 ## Steht an dieser Stelle ein Bauteil, das man nicht durchlaufen kann? (für Lebewesen)
 const WALK_ON := [0, 3, 23, 43]

@@ -24,6 +24,7 @@ var foe = null            # aktuelles Ziel (Spieler oder Siedler mit take_damage
 var dead_t := 0.0
 var hit_t := 0.0
 var camp := -1            # Banditenlager-Nummer
+var fortress := -1        # Festung (realm.places)
 var raid := false         # Überfall (keine Leine)
 var burn := false         # Untote verbrennen bei Tag
 var looted := false
@@ -304,6 +305,8 @@ func gut(with_knife: bool) -> void:
 		var v = loot[k]
 		var n: int = randi_range(int(v[0]), int(v[1])) if v is Array else int(v)
 		if not with_knife: n = maxi(1, n / 2) if n > 0 else 0
+		if k == "meat" and world.research.has("hunt"): n = int(ceil(n * 1.5))
+		if k == "hide" and world.research.has("vet"): n *= 2
 		if n > 0: world.surv.add(String(k), n)
 	mgr.remove(self)
 

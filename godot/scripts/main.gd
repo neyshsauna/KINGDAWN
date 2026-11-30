@@ -48,6 +48,9 @@ func _ready() -> void:
 	touch = load("res://scripts/touch.gd").new(); add_child(touch); touch.setup(self)
 	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
+	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
+	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
+	map = load("res://scripts/map.gd").new(); ui.add_child(map); map.set_anchors_preset(Control.PRESET_FULL_RECT); map.setup(self)
 	if not surv.load_game():
 		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
 		var ht: Transform3D = hut.global_transform
@@ -81,6 +84,8 @@ func _ready() -> void:
 		if s.begins_with("--bautest="): _bautest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--sttest="): _sttest(s.substr(9)); return
+	for s in a:
+		if s.begins_with("--realmtest="): _realmtest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -284,6 +289,9 @@ var ui                   # ui.gd
 var touch                # touch.gd (Handy/Tablet)
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
+var realm                # realm.gd (Dörfer, Festungen, Titel, Handel, Belagerung)
+var map                  # map.gd
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
@@ -348,6 +356,9 @@ func target_text(tg: Dictionary) -> String:
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
 		"settler":
 			var s = tg["s"]
+			if s.villager == "_pet": return "E  Bittsteller anhören"
+			if s.trader: return "E  Handeln mit %s" % s.nm
+			if s.villager != "": return "E  Mit %s aus %s sprechen" % [s.nm, s.villager]
 			if not s.recruited:
 				var why: String = settlers.recruit_cost_ok()
 				return "E  %s anwerben (3 Essen)%s" % [s.nm, ("  – " + why) if why != "" else ""]
@@ -369,11 +380,12 @@ func target_text(tg: Dictionary) -> String:
 					var c: String = p["store"].get("c", "")
 					if c == "": t = "E  Säen"
 					elif build.field_ripe(p): t = "E  %s ernten" % surv.NM.get(c, c)
-					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.GROW[c])]
+					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.grow_time(c))]
 				22: t = "E  Wasser trinken"
 				28: t = "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen")
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
+				35: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
 				_:
 					if has_method("piece_text"): t = call("piece_text", p)
 				14: t = "E  Truhe öffnen"
@@ -404,6 +416,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
 			elif int(p["id"]) == 28: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
+			elif int(p["id"]) == 35: realm.court()
 			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
 			elif has_method("piece_use"): call("piece_use", p)
 		"tree":
@@ -412,7 +425,10 @@ func interact(pl) -> void:
 		"water": pl.start_gather("water", -1)
 		"creature": pl.start_attack()
 		"settler":
-			if not tg["s"].recruited: settlers.recruit(tg["s"])
+			if tg["s"].villager == "_pet": realm.petition(tg["s"])
+			elif tg["s"].trader: realm.trade_open(tg["s"])
+			elif tg["s"].villager != "": realm.villager_talk(tg["s"])
+			elif not tg["s"].recruited: settlers.recruit(tg["s"])
 			else:
 				ui.tab = 3; ui.toggle()
 		"carcass":
@@ -455,7 +471,7 @@ func rock_hit(i: int, from: Vector3, npc = null) -> void:
 	if not r["alive"]: return
 	if npc == null: surv.wear("pick")
 	r["hp"] -= 1
-	if npc == null: surv.add("stone", 1 if r["hp"] > 0 else 2)
+	if npc == null: surv.add("stone", (1 if r["hp"] > 0 else 2) * (2 if research.has("iron") else 1))
 	_chips(r["t"].origin + Vector3(0, 0.5, 0), from, 10, Color(0.6, 0.58, 0.55))
 	if r["hp"] <= 0:
 		r["alive"] = false; r["hp"] = 6; r["back"] = clock + RES_BACK["fels"]; _res_show(r, false)
@@ -488,16 +504,18 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z]}
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
 	build.load_state(d.get("build", []))
+	research.load_state(d.get("rs", {}))
+	realm.load_state(d.get("rl", {}))
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
-	if d.has("spawn"): spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
+	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	for i in d.get("felled", []):
 		var tr: Dictionary = trees[int(i)]
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
@@ -690,6 +708,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4]:
 		set_quality([KEY_F1, KEY_F2, KEY_F3, KEY_F4].find(e.keycode))
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F9: perf_on = not perf_on
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M: map.toggle()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10:
 		surv.save_game(); get_tree().quit()
 	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_TAB or e.keycode == KEY_I): build.cancel(); ui.toggle()
@@ -830,6 +849,7 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 	tw.tween_callback(func() -> void:
 		_chips(o + away * 4.0 + Vector3(0, 0.3, 0), o, 40)
 		var n := 3 + randi() % 3
+		if research.has("axe2"): n *= 2
 		if to_player: surv.add("wood", n))
 	tw.tween_interval(2.0)
 	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
@@ -1343,4 +1363,37 @@ func _sttest(path: String) -> void:
 	ui.tab = 3; ui.toggle()
 	await get_tree().create_timer(0.5).timeout
 	_shot(path + "_menu.png")
+	get_tree().quit()
+
+func fill_research(box: VBoxContainer) -> void: research.fill(box)
+
+
+func _realmtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.4
+	print("RT Orte: ", realm.places.map(func(p): return [p["nm"], p["t"], Vector2(p["pos"].x, p["pos"].z).round()]))
+	var v: Dictionary = realm.places.filter(func(p): return p["t"] == "v")[0]
+	var f: Dictionary = realm.places.filter(func(p): return p["t"] == "f")[0]
+	for pl in [v, f]:
+		var c: Vector3 = pl["pos"]
+		player.global_position = c + Vector3(0, 0, 30); player.global_position.y = h(c.x, c.z + 30) + 0.3
+		player.yaw = 0.0; player.pitch = -0.28; player.cam_dist = 6.0
+		for cr in creatures.list:
+			if cr.fortress >= 0: cr.spec = cr.spec.duplicate(); cr.spec["aggro_r"] = 0.0
+		await get_tree().create_timer(1.5).timeout
+		_shot(path + "_" + pl["t"] + ".png")
+	map.toggle(); await get_tree().create_timer(0.5).timeout; _shot(path + "_karte.png"); map.toggle()
+	# Handel
+	surv.add("coin", 100, false)
+	var tr = v["npcs"].filter(func(n): return n.trader)[0]
+	realm.trade_open(tr); await get_tree().create_timer(0.5).timeout; _shot(path + "_handel.png"); ui.toggle()
+	# Festung erobern
+	for g in f["guards"].duplicate():
+		if is_instance_valid(g): g.take_damage(999.0, player)
+	await get_tree().create_timer(0.5).timeout
+	print("RT Festung erobert: ", f["own"], " Ruhm ", realm.fame, " Münzen ", surv.count("coin"))
+	# Thron + Krönung Häuptling
+	var tp := HUT_POS + Vector3(10, 0, 8); tp.y = h(tp.x, tp.z)
+	build.add(35, tp, 0.0)
+	print("RT Titel-Bedingungen Häuptling: ", realm.need(1))
 	get_tree().quit()

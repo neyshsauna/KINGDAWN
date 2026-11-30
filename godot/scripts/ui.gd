@@ -90,7 +90,10 @@ func _build_panel() -> void:
 	build_box = pages[2].get_child(0)
 	extra_box = pages[3].get_child(0)
 
+var modal: Control = null     # Händler, Hof, Bittsteller – Tab/Esc schließt
 func toggle() -> void:
+	if modal and is_instance_valid(modal):
+		modal.queue_free(); modal = null; open = false; _cap(true); return
 	if chest_panel and chest_panel.visible: return close_chest()
 	open = not open
 	panel.visible = open

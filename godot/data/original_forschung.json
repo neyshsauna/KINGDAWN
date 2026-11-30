@@ -1,0 +1,1026 @@
+{
+ "TECH": [
+  [
+   "Steinbeil",
+   "Doppelt Holz pro Schlag",
+   {
+    "stone": 10,
+    "wood": 5
+   },
+   "axe2",
+   "🪨 Steinzeit"
+  ],
+  [
+   "Jagdkunst",
+   "Bogen stärker, +50% Fleisch von Kadavern",
+   {
+    "wood": 10,
+    "hide": 4
+   },
+   "hunt",
+   "🪨 Steinzeit"
+  ],
+  [
+   "Heilkunde",
+   "Doppelt so schnelle Heilung",
+   {
+    "food": 15,
+    "hide": 3
+   },
+   "med",
+   "🪨 Steinzeit"
+  ],
+  [
+   "Landwirtschaft",
+   "Felder liefern doppelt & reifen schneller",
+   {
+    "wood": 20,
+    "food": 5
+   },
+   "agri",
+   "🌾 Frühzeit"
+  ],
+  [
+   "Lastenträger",
+   "+75 kg Tragkraft",
+   {
+    "hide": 8,
+    "wood": 10
+   },
+   "cart",
+   "🌾 Frühzeit"
+  ],
+  [
+   "Viehzucht",
+   "Doppelt Fell von Kadavern",
+   {
+    "food": 20,
+    "hide": 5
+   },
+   "vet",
+   "🌾 Frühzeit"
+  ],
+  [
+   "Bewässerung",
+   "Felder wachsen 30% schneller",
+   {
+    "stone": 15,
+    "wood": 10
+   },
+   "irrig",
+   "🌾 Frühzeit"
+  ],
+  [
+   "Eisenwerkzeug",
+   "Doppelt Stein/Erz, Wachturm, Steinhaus, Eisenrüstung",
+   {
+    "ibar": 4,
+    "wood": 10
+   },
+   "iron",
+   "⚒ Eisenzeit"
+  ],
+  [
+   "Schmiedekunst",
+   "Schwerter stärker, Obsidianschwert",
+   {
+    "ibar": 6,
+    "wood": 10
+   },
+   "smith",
+   "⚒ Eisenzeit"
+  ],
+  [
+   "Steinmetzkunst",
+   "Burgmauer, Burgtor, Burgturm, Treppe",
+   {
+    "stone": 25,
+    "ibar": 2
+   },
+   "mason",
+   "🏰 Mittelalter"
+  ],
+  [
+   "Bogenschützen",
+   "Türme schießen schneller und weiter",
+   {
+    "wood": 20,
+    "ibar": 4
+   },
+   "arch",
+   "🏰 Mittelalter"
+  ],
+  [
+   "Verwaltung",
+   "Doppelter Tribut von deinen Dörfern",
+   {
+    "coin": 60,
+    "stone": 20
+   },
+   "gov",
+   "🏰 Mittelalter"
+  ],
+  [
+   "📖 Buchdruck",
+   "Alle Forschungen 25 % günstiger",
+   {
+    "coin": 100,
+    "wood": 30,
+    "cloth": 4
+   },
+   "print",
+   "⛵ Renaissance"
+  ],
+  [
+   "💥 Schießpulver",
+   "Muskete und Schwarzpulver an der Werkbank",
+   {
+    "coin": 150,
+    "coal": 12,
+    "ibar": 4
+   },
+   "powder",
+   "⛵ Renaissance"
+  ],
+  [
+   "🧭 Kompass & Seekarten",
+   "Handelsschiffe kommen doppelt so oft",
+   {
+    "coin": 120,
+    "ibar": 2,
+    "cloth": 4
+   },
+   "compass",
+   "⛵ Renaissance"
+  ],
+  [
+   "⚙ Dampfmaschine",
+   "Fabrik bauen: macht laufend aus 2 Erz + 1 Kohle 2 Eisenbarren",
+   {
+    "coin": 200,
+    "ibar": 10,
+    "coal": 20
+   },
+   "steam",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "🎯 Gewehr & Patronen",
+   "Hinterlader: weiter, genauer, schneller nachladen",
+   {
+    "coin": 220,
+    "ibar": 8,
+    "coal": 10
+   },
+   "rifle",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "⛏ Kohlebergbau",
+   "Doppelt Kohle beim Abbauen",
+   {
+    "coin": 150,
+    "wood": 40,
+    "ibar": 4
+   },
+   "coalm",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "🪚 Sägewerk",
+   "Sägewerk bauen: 2 Holz → 3 Bretter",
+   {
+    "coin": 160,
+    "ibar": 6,
+    "wood": 40
+   },
+   "saw",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "🧱 Ziegelei",
+   "Ziegelei bauen: 2 Stein + 1 Kohle → 4 Ziegel",
+   {
+    "coin": 160,
+    "stone": 40,
+    "coal": 10
+   },
+   "brickw",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "🏭 Stahl nach Bessemer",
+   "Stahlwerk bauen: 2 Eisenbarren + 2 Kohle → 1 Stahl",
+   {
+    "coin": 240,
+    "ibar": 12,
+    "coal": 20
+   },
+   "steel",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "💣 Kanone",
+   "Kanone bauen: schießt bis 50 m auf Feinde · 1 Schießpulver pro Schuss",
+   {
+    "coin": 220,
+    "ibar": 8,
+    "coal": 10
+   },
+   "cannon",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "🚂 Dampfwagen",
+   "An der Werkbank bauen: fahrbar, fast dreimal so schnell wie zu Fuß, verbrennt Kohle",
+   {
+    "coin": 260,
+    "ibar": 10,
+    "coal": 20
+   },
+   "stw",
+   "⚙ Industrialisierung"
+  ],
+  [
+   "🔌 Elektromotor",
+   "Sägewerk, Ziegelei, Stahlwerk und Fabrik arbeiten am Stromnetz (22 m um einen Generator) doppelt so schnell",
+   {
+    "coin": 260,
+    "ibar": 10,
+    "steel": 4
+   },
+   "emotor",
+   "⚡ Elektrizität"
+  ],
+  [
+   "🚰 Elektrische Pumpe",
+   "Pumpenhaus bauen: mit Strom wachsen Felder im Umkreis von 25 m deutlich schneller",
+   {
+    "coin": 200,
+    "ibar": 6,
+    "brick": 10
+   },
+   "pump",
+   "⚡ Elektrizität"
+  ],
+  [
+   "⚡ Elektrozaun",
+   "Elektrozaun bauen: mit Strom bekommen Feinde am Draht Stromstöße · Zäune leiten den Strom weiter",
+   {
+    "coin": 220,
+    "ibar": 8,
+    "steel": 2
+   },
+   "efence",
+   "⚡ Elektrizität"
+  ],
+  [
+   "📡 Radar",
+   "Radarstation bauen: markiert Feinde bis 120 m und meldet Angriffe 2 Minuten früher (braucht Strom)",
+   {
+    "coin": 340,
+    "steel": 6,
+    "gbar": 3
+   },
+   "radar",
+   "📻 Elektronik"
+  ],
+  [
+   "☀ Solarzellen",
+   "Solarzellen bauen: Strom ohne Kohle, aber nur bei Tag (22 m Umkreis)",
+   {
+    "coin": 320,
+    "steel": 4,
+    "gbar": 4
+   },
+   "solar",
+   "📻 Elektronik"
+  ],
+  [
+   "🤖 Automatisierung",
+   "Roboter: Werke am Stromnetz arbeiten dreifach statt doppelt so schnell",
+   {
+    "coin": 420,
+    "steel": 10,
+    "gbar": 5
+   },
+   "auto",
+   "📻 Elektronik"
+  ],
+  [
+   "⚡ Strom & Generator",
+   "Generator (verbrennt Kohle) und Straßenlampen bauen · Siedler zufriedener",
+   {
+    "coin": 260,
+    "ibar": 12,
+    "coal": 20,
+    "gbar": 1
+   },
+   "elec",
+   "⚡ Elektrizität"
+  ],
+  [
+   "📡 Telegraf",
+   "Angriffe werden 2½ Minuten vorher gemeldet statt 1 Minute",
+   {
+    "coin": 200,
+    "ibar": 6,
+    "gbar": 1
+   },
+   "tele",
+   "⚡ Elektrizität"
+  ],
+  [
+   "🔁 Repetiergewehr",
+   "8 Schuss im Magazin, sehr schnelles Nachladen",
+   {
+    "coin": 280,
+    "ibar": 12,
+    "coal": 10
+   },
+   "repeat",
+   "⚡ Elektrizität"
+  ],
+  [
+   "💡 Glühlampe",
+   "Lampen machen Siedler doppelt so zufrieden",
+   {
+    "coin": 220,
+    "ibar": 6,
+    "gbar": 2
+   },
+   "bulb",
+   "⚡ Elektrizität"
+  ],
+  [
+   "📻 Funk & Radio",
+   "Radio unterhält: Siedler +8 Zufriedenheit",
+   {
+    "coin": 320,
+    "ibar": 10,
+    "gbar": 3
+   },
+   "radio",
+   "📻 Elektronik"
+  ],
+  [
+   "💻 Computer",
+   "Forschung 40 % günstiger, Fabriken arbeiten doppelt",
+   {
+    "coin": 400,
+    "ibar": 16,
+    "gbar": 5
+   },
+   "comp",
+   "📻 Elektronik"
+  ],
+  [
+   "🌎 Seeweg in die Neue Welt",
+   "1492 segelte Kolumbus nach Amerika. Erst danach kamen Kürbis und Truthahn nach Europa – jetzt kannst du sie anbauen und halten.",
+   {
+    "wood": 40,
+    "cloth": 6,
+    "coin": 80
+   },
+   "nw",
+   "🏰 Mittelalter"
+  ]
+ ],
+ "LRN": {
+  "radar": [
+   "1935 zeigte Robert Watson-Watt in England, dass man Flugzeuge mit Funkwellen orten kann. Eine Antenne sendet Funkwellen aus, sie prallen an Gegenständen ab und kommen als Echo zurück. Aus der Zeit bis zum Echo berechnet das Gerät, wie weit etwas entfernt ist.",
+   "Wie findet ein Radar heraus, wie weit etwas weg ist?",
+   [
+    "Aus der Zeit, bis das Funkecho zurückkommt",
+    "Es misst, wie warm der Gegenstand ist",
+    "Es hört auf Geräusche"
+   ]
+  ],
+  "solar": [
+   "1954 bauten Forscher der Bell Labs in den USA die erste brauchbare Solarzelle aus Silizium. Licht trifft auf das Silizium und setzt Elektronen in Bewegung – daraus wird direkt elektrischer Strom, ganz ohne Feuer und Abgase. Nachts liefern Solarzellen allerdings keinen Strom.",
+   "Warum liefern Solarzellen nachts keinen Strom?",
+   [
+    "Ohne Licht werden keine Elektronen in Bewegung gesetzt",
+    "Nachts ist das Silizium eingefroren",
+    "Der Mond verbraucht den Strom"
+   ]
+  ],
+  "auto": [
+   "1961 arbeitete in einer Autofabrik von General Motors in den USA der erste Industrieroboter, der Unimate. Er hob schwere, heiße Metallteile – eine gefährliche Arbeit für Menschen. Gesteuert von Computern arbeiten Roboter rund um die Uhr, sehr genau und immer gleich.",
+   "Wofür wurde der erste Industrieroboter eingesetzt?",
+   [
+    "Schwere, heiße Metallteile heben",
+    "Kuchen backen",
+    "Briefe austragen"
+   ]
+  ],
+  "emotor": [
+   "1834 baute Moritz Jacobi in Königsberg einen der ersten brauchbaren Elektromotoren. Ein Motor nutzt Magnetismus: Fließt Strom durch eine Drahtspule, wird sie zum Magneten und wird von anderen Magneten angezogen und abgestoßen – so dreht sich die Welle. 1866 baute Werner von Siemens den Dynamo, der umgekehrt aus Drehung Strom macht.",
+   "Was dreht die Welle eines Elektromotors?",
+   [
+    "Magnetische Kräfte zwischen Spule und Magnet",
+    "Heißer Dampf im Inneren",
+    "Ein gespanntes Gummiband"
+   ]
+  ],
+  "pump": [
+   "Elektrische Pumpen holen Wasser aus Brunnen und Flüssen und drücken es durch Rohre auf die Felder. Pflanzen nehmen mit dem Wasser die Nährstoffe aus dem Boden auf – ohne Wasser wachsen sie kaum. Mit Bewässerung gedeihen Felder auch in trockenen Sommern zuverlässig.",
+   "Warum wachsen bewässerte Felder schneller?",
+   [
+    "Pflanzen nehmen mit dem Wasser Nährstoffe auf",
+    "Wasser macht die Erde heißer als die Sonne",
+    "Pumpen verscheuchen alle Schädlinge"
+   ]
+  ],
+  "efence": [
+   "Ein Elektrozaun gibt kurze Stromstöße ab. Wer den Draht berührt, schließt mit seinem Körper den Stromkreis zur Erde – das tut weh, schadet bei richtiger Technik aber nicht dauerhaft. Bauern nutzen solche Zäune seit den 1930er-Jahren für ihre Weidetiere.",
+   "Warum bekommt man am Elektrozaun einen Schlag?",
+   [
+    "Der Körper schließt den Stromkreis zur Erde",
+    "Der Draht ist glühend heiß",
+    "Der Zaun ist ein starker Magnet"
+   ]
+  ],
+  "saw": [
+   "Schon die Römer kannten Sägemühlen mit Wasserrad. Mit der Dampfmaschine konnten Sägewerke überall stehen. Die Kreissäge (um 1780 in England erfunden) schneidet Stämme in Minuten zu gleichmäßigen Brettern – viel schneller und gerader als von Hand.",
+   "Was trieb die Sägen in der Industrialisierung an, wenn kein Fluss in der Nähe war?",
+   [
+    "Eine Dampfmaschine",
+    "Ein Elektromotor",
+    "Ein Windrad aus Kunststoff"
+   ]
+  ],
+  "brickw": [
+   "Ziegel bestehen aus Lehm, der geformt, getrocknet und bei etwa 1000 °C gebrannt wird – dabei wird er hart wie Stein. 1858 erfand Friedrich Hoffmann den Ringofen: Das Feuer wandert im Kreis, der Ofen brennt ohne Pause. So wurden Ziegel billig und ganze Städte aus Backstein gebaut.",
+   "Warum werden Ziegel gebrannt?",
+   [
+    "Die Hitze macht den Lehm hart und wetterfest",
+    "Damit sie rot leuchten",
+    "Damit sie leichter werden als Holz"
+   ]
+  ],
+  "steel": [
+   "Stahl ist Eisen mit wenig Kohlenstoff – zäher und stärker als Gusseisen. 1856 blies Henry Bessemer Luft durch flüssiges Roheisen: Der Sauerstoff verbrennt den überschüssigen Kohlenstoff in wenigen Minuten. Plötzlich war Stahl billig – für Schienen, Brücken und Maschinen.",
+   "Was passiert beim Bessemer-Verfahren mit dem flüssigen Eisen?",
+   [
+    "Luft verbrennt den überschüssigen Kohlenstoff",
+    "Es wird mit Gold gemischt",
+    "Es wird schnell eingefroren"
+   ]
+  ],
+  "cannon": [
+   "Kanonen gab es schon im Mittelalter, doch erst gegossene Rohre und gleich große Kugeln machten sie genau und sicher. Das Schießpulver verbrennt blitzschnell, das heiße Gas dehnt sich aus und drückt die Kugel aus dem Rohr. Ohne Luftwiderstand fliegt eine Kugel bei etwa 45 Grad am weitesten.",
+   "Was drückt die Kugel aus dem Kanonenrohr?",
+   [
+    "Das Gas des verbrannten Pulvers",
+    "Eine gespannte Feder",
+    "Wasserdampf aus dem Rohr"
+   ]
+  ],
+  "stw": [
+   "1769 baute Nicolas Cugnot in Frankreich den ersten Dampfwagen. Er sollte Kanonen ziehen und fuhr nur etwa 4 km/h. Ein Kessel erhitzt Wasser, der Dampf schiebt Kolben, und die drehen die Räder. Aus dieser Idee wurden später Lokomotiven und Traktoren.",
+   "Wer baute 1769 den ersten Dampfwagen?",
+   [
+    "Nicolas Cugnot",
+    "Carl Benz",
+    "James Watt"
+   ]
+  ],
+  "axe2": [
+   "Schon vor über einer Million Jahren schlugen Menschen Faustkeile aus Feuerstein. Später band man den Stein mit Sehnen und Harz an einen Holzstiel. Der Stiel wirkt als Hebel: Die Klinge wird schneller und trifft viel härter.",
+   "Warum trifft ein Beil mit Stiel härter als ein Stein in der Hand?",
+   [
+    "Der Stiel wirkt als Hebel und beschleunigt die Klinge",
+    "Holz ist härter als Stein",
+    "Der Stiel macht den Stein leichter"
+   ]
+  ],
+  "hunt": [
+   "Pfeil und Bogen gibt es seit mindestens 60.000 Jahren – die ältesten Spuren fand man in Südafrika. Jäger nutzten jedes Teil eines Tieres: Fleisch zum Essen, Fell für Kleidung, Knochen für Werkzeuge und Sehnen als Bogensehne und Nähfaden.",
+   "Wofür nutzten Steinzeit-Jäger die Sehnen eines Tieres?",
+   [
+    "Als Bogensehne und Nähfaden",
+    "Als Brennstoff für das Feuer",
+    "Gar nicht – sie wurden weggeworfen"
+   ]
+  ],
+  "med": [
+   "Ötzi, der Mann aus dem Eis (vor 5.300 Jahren), trug einen Birkenporling bei sich – einen Pilz, der wohl gegen Darmparasiten half. Im Mittelalter pflegten Klöster Kräutergärten: Kamille, Salbei und Ringelblume halfen gegen Entzündungen. Schon damals galt: Wunden sauber halten!",
+   "Welche Pflanze nutzte man im Mittelalter gegen Entzündungen?",
+   [
+    "Kamille",
+    "Kartoffel",
+    "Tomate"
+   ]
+  ],
+  "agri": [
+   "Vor etwa 12.000 Jahren begannen Menschen im „Fruchtbaren Halbmond“ – heute Türkei, Syrien und Irak – Weizen und Gerste anzubauen. Göbekli Tepe in der Türkei ist eine der ältesten Tempelanlagen der Welt aus genau dieser Zeit. Aus Jägern wurden sesshafte Bauern, die ersten Dörfer entstanden.",
+   "Wo begann der Ackerbau zuerst?",
+   [
+    "Im Fruchtbaren Halbmond im Nahen Osten",
+    "In Nordeuropa",
+    "In Amerika"
+   ]
+  ],
+  "cart": [
+   "Das Rad wurde um 3500 v. Chr. erfunden, wahrscheinlich in Mesopotamien oder Osteuropa – zuerst als Töpferscheibe, dann für Karren. Ochsen und Esel zogen schwere Lasten. Vorher trugen Menschen alles auf dem Rücken oder schleiften es auf Stangen über den Boden.",
+   "Wann wurde ungefähr das Rad erfunden?",
+   [
+    "Um 3500 v. Chr.",
+    "Um 1500 n. Chr.",
+    "Vor 100.000 Jahren"
+   ]
+  ],
+  "vet": [
+   "Schafe und Ziegen wurden vor etwa 10.000 Jahren als erste Nutztiere gezähmt, bald danach Rinder und Schweine. Der Hund war sogar noch früher da: Er begleitet den Menschen seit über 15.000 Jahren. Tiere lieferten Milch, Wolle, Fell und Zugkraft.",
+   "Welches Tier begleitet den Menschen am längsten?",
+   [
+    "Der Hund",
+    "Das Pferd",
+    "Die Katze"
+   ]
+  ],
+  "irrig": [
+   "In Mesopotamien und Ägypten leiteten Bauern Wasser aus Euphrat, Tigris und Nil über Kanäle auf ihre Felder. Mit dem Schaduf – einem Hebelbalken mit Eimer – hoben sie Wasser an. Ohne Bewässerung wäre Ackerbau in trockenen Ländern kaum möglich.",
+   "Was ist ein Schaduf?",
+   [
+    "Ein Hebelbalken mit Eimer zum Wasserschöpfen",
+    "Ein ägyptischer Pflug",
+    "Eine Getreidesorte"
+   ]
+  ],
+  "iron": [
+   "Eisen steckt im Boden als Erz – Eisen, das mit Sauerstoff verbunden ist. Im Rennofen wird Erz mit Holzkohle stark erhitzt; der Kohlenstoff entreißt dem Erz den Sauerstoff, übrig bleibt Eisen. Die Hethiter in Anatolien, der heutigen Türkei, gehörten um 1400 v. Chr. zu den Ersten, die Eisen in großer Menge verarbeiteten.",
+   "Was braucht man im Rennofen, um aus Erz Eisen zu machen?",
+   [
+    "Holzkohle und große Hitze",
+    "Wasser und Salz",
+    "Sand und Kalk"
+   ]
+  ],
+  "smith": [
+   "Der Schmied erhitzt Eisen, bis es glüht, und formt es mit dem Hammer auf dem Amboss. Beim Härten taucht er den glühenden Stahl schnell in Wasser – dadurch wird er härter, aber auch spröder. Damaszener Klingen aus vielen gefalteten Lagen waren für ihr Wellenmuster berühmt.",
+   "Was passiert beim Härten?",
+   [
+    "Glühender Stahl wird in Wasser abgeschreckt und wird härter",
+    "Das Eisen wird geschmolzen und gegossen",
+    "Das Metall wird mit Gold überzogen"
+   ]
+  ],
+  "mason": [
+   "Ab etwa 1000 n. Chr. ersetzten Steinburgen die alten Holzburgen. Steinmetze schlugen Quader mit Hammer und Meißel zurecht; Mörtel aus gebranntem Kalk, Sand und Wasser hielt sie zusammen. Jeder Steinmetz ritzte sein eigenes Zeichen in seine Steine – danach wurde er bezahlt.",
+   "Wozu dienten die Steinmetzzeichen?",
+   [
+    "Man sah, wer welchen Stein bearbeitet hat – zur Bezahlung",
+    "Als Schutz gegen Blitze",
+    "Als Wegweiser für Besucher"
+   ]
+  ],
+  "arch": [
+   "Der englische Langbogen war fast zwei Meter lang und meist aus Eibenholz. Geübte Schützen schossen 10 bis 12 Pfeile pro Minute über 200 Meter weit. In England war es sogar Gesetz, dass Männer jeden Sonntag Bogenschießen üben mussten.",
+   "Aus welchem Holz war der englische Langbogen meist?",
+   [
+    "Eibe",
+    "Kiefer",
+    "Birke"
+   ]
+  ],
+  "gov": [
+   "Im Mittelalter vergab der König Land als Lehen an Adlige; dafür schuldeten sie ihm Treue und Soldaten. Bauern zahlten den Zehnt – ein Zehntel ihrer Ernte – an Kirche oder Grundherrn. Schreiber führten Listen über alle Abgaben, wie das berühmte Domesday Book in England von 1086.",
+   "Was war der Zehnt?",
+   [
+    "Eine Abgabe von einem Zehntel der Ernte",
+    "Ein Zehntel der Soldaten des Königs",
+    "Der zehnte Sohn eines Adligen"
+   ]
+  ],
+  "nw": [
+   "Kolumbus suchte 1492 einen Seeweg nach Indien und landete in Amerika. Im „Kolumbianischen Austausch“ kamen Kartoffel, Mais, Tomate, Kürbis, Kakao und Truthahn nach Europa – Pferde, Rinder und Weizen, leider aber auch Krankheiten wie die Pocken nach Amerika. Die Kartoffel bewahrte später Millionen Europäer vor Hungersnöten.",
+   "Welche Pflanze kam NICHT aus Amerika nach Europa?",
+   [
+    "Weizen",
+    "Kartoffel",
+    "Tomate"
+   ]
+  ],
+  "print": [
+   "Um 1450 erfand Johannes Gutenberg in Mainz den Buchdruck mit beweglichen Metall-Lettern. Vorher schrieben Mönche jedes Buch mühsam von Hand ab – für eine Bibel brauchten sie Jahre. Mit der Druckpresse wurden Bücher billig, Wissen verbreitete sich schnell, und immer mehr Menschen lernten lesen.",
+   "Was machte Gutenbergs Erfindung so besonders?",
+   [
+    "Bewegliche Metall-Lettern, die man immer wieder neu zusammensetzen konnte",
+    "Er erfand das Papier",
+    "Er schrieb als Erster ein Buch"
+   ]
+  ],
+  "powder": [
+   "Schießpulver wurde im 9. Jahrhundert in China erfunden – eigentlich auf der Suche nach einem Lebenselixier. Es besteht aus Salpeter, Schwefel und Holzkohle. Über die Seidenstraße kam es nach Europa; ab dem 15. Jahrhundert veränderten Kanonen und Musketen die Kriegsführung. Die Osmanen eroberten 1453 Konstantinopel auch mit riesigen Kanonen.",
+   "Wo wurde das Schießpulver erfunden?",
+   [
+    "In China",
+    "In England",
+    "In Ägypten"
+   ]
+  ],
+  "compass": [
+   "Der Kompass nutzt das Magnetfeld der Erde: Eine magnetische Nadel zeigt immer nach Norden. Chinesische Seefahrer verwendeten ihn schon um 1100. Mit Kompass und Seekarten wagten sich Entdecker wie Vasco da Gama und Magellan auf offene Meere – 1522 umsegelte Magellans Mannschaft als erste die ganze Welt.",
+   "Warum zeigt eine Kompassnadel nach Norden?",
+   [
+    "Sie richtet sich nach dem Magnetfeld der Erde aus",
+    "Weil der Wind meistens von Süden weht",
+    "Weil sie mit Gold beschichtet ist"
+   ]
+  ],
+  "steam": [
+   "James Watt verbesserte 1769 die Dampfmaschine entscheidend: Kohle erhitzt Wasser, der Dampf drückt einen Kolben hin und her, und daraus wird eine Drehbewegung. Plötzlich konnten Fabriken überall stehen, nicht nur an Flüssen mit Wasserrädern. Das war der Start der Industriellen Revolution in England.",
+   "Woher bekommt eine Dampfmaschine ihre Kraft?",
+   [
+    "Kohle erhitzt Wasser, der Dampf schiebt einen Kolben",
+    "Wind dreht große Flügel",
+    "Pferde laufen im Kreis"
+   ]
+  ],
+  "rifle": [
+   "Im 19. Jahrhundert kamen Patronen auf: Kugel, Pulver und Zündhütchen stecken zusammen in einer Hülse. Hinterlader wie das preußische Zündnadelgewehr (1841) lud man von hinten statt mühsam von vorne. Gezogene Läufe mit spiralförmigen Rillen bringen die Kugel zum Drehen – so fliegt sie viel gerader und weiter.",
+   "Warum treffen Gewehre mit gezogenem Lauf genauer?",
+   [
+    "Die Rillen bringen die Kugel zum Drehen, dadurch fliegt sie stabil",
+    "Der Lauf ist aus Gold",
+    "Die Kugel ist schwerer"
+   ]
+  ],
+  "coalm": [
+   "Kohle entstand vor rund 300 Millionen Jahren aus riesigen Sumpfwäldern, die unter Erde begraben und zusammengepresst wurden. Im 19. Jahrhundert gruben Bergleute immer tiefer – im Ruhrgebiet, in Wales und auch in Zonguldak am Schwarzen Meer. Die Arbeit unter Tage war gefährlich: Grubengas, Einstürze und Staub.",
+   "Woraus ist Steinkohle entstanden?",
+   [
+    "Aus uralten Sumpfwäldern, die unter der Erde zusammengepresst wurden",
+    "Aus Vulkanasche",
+    "Aus versteinerten Dinosauriern"
+   ]
+  ],
+  "elec": [
+   "1831 entdeckte Michael Faraday die elektromagnetische Induktion: Bewegt man einen Magneten in einer Drahtspule, fließt Strom. Darauf beruht jeder Generator – auch heute in Kraftwerken. Dampfmaschinen oder Wasserturbinen drehen den Generator, und der Strom fließt über Kabel zu Lampen und Maschinen.",
+   "Wie erzeugt ein Generator Strom?",
+   [
+    "Ein Magnet dreht sich in einer Drahtspule",
+    "Er speichert Blitze",
+    "Er verbrennt Kupfer"
+   ]
+  ],
+  "tele": [
+   "Mit dem Telegrafen von Samuel Morse (1844) reisten Nachrichten erstmals schneller als ein Reiter: Strom-Impulse liefen durch Drähte, kurz und lang – das Morse-Alphabet. „SOS“ ist dreimal kurz, dreimal lang, dreimal kurz. Bald verbanden Unterseekabel sogar Europa und Amerika.",
+   "Wie sieht „SOS“ im Morse-Code aus?",
+   [
+    "Kurz-kurz-kurz, lang-lang-lang, kurz-kurz-kurz",
+    "Dreimal lang",
+    "Ein langer Ton"
+   ]
+  ],
+  "repeat": [
+   "Repetiergewehre wie das Winchester (1866) oder das Mauser-Gewehr hatten ein Magazin mit mehreren Patronen. Mit einem Hebel oder Verschluss wurde die nächste Patrone in Sekunden nachgeladen. Ein einzelner Schütze konnte so so oft schießen wie früher eine ganze Gruppe.",
+   "Was macht ein Repetiergewehr besonders?",
+   [
+    "Ein Magazin mit mehreren Patronen, schnell nachgeladen per Hebel",
+    "Es schießt Pfeile",
+    "Es braucht kein Pulver mehr"
+   ]
+  ],
+  "bulb": [
+   "Thomas Edison brachte 1879 eine Glühlampe heraus, die lange hielt: Strom bringt einen dünnen Kohlefaden in einem luftleeren Glaskolben zum Glühen. Ohne Luft verbrennt der Faden nicht. Plötzlich konnten Menschen auch nachts arbeiten, lesen und feiern – Städte wurden hell.",
+   "Warum ist die Glühlampe luftleer?",
+   [
+    "Damit der glühende Faden nicht verbrennt",
+    "Damit sie leichter ist",
+    "Damit sie nicht friert"
+   ]
+  ],
+  "radio": [
+   "1901 schickte Guglielmo Marconi das erste Funksignal über den Atlantik – ganz ohne Kabel, mit elektromagnetischen Wellen. Ab den 1920er-Jahren hörten Familien Radio: Nachrichten, Musik und Hörspiele kamen in jedes Wohnzimmer. Schiffe in Seenot konnten per Funk Hilfe rufen.",
+   "Womit überträgt Funk Nachrichten?",
+   [
+    "Mit elektromagnetischen Wellen durch die Luft",
+    "Mit Brieftauben",
+    "Mit Unterseekabeln"
+   ]
+  ],
+  "comp": [
+   "Konrad Zuse baute 1941 in Berlin die Z3, den ersten funktionsfähigen programmierbaren Computer. Computer rechnen mit nur zwei Zuständen: 0 und 1 – Strom aus oder an. Seit der Erfindung des Transistors (1947) und des Mikrochips wurden sie immer kleiner: Heute steckt mehr Rechenleistung in einem Handy als in allen Computern der 1960er zusammen.",
+   "Mit welchen zwei Zuständen rechnet ein Computer?",
+   [
+    "0 und 1",
+    "Rot und Grün",
+    "Ja, Nein und Vielleicht"
+   ]
+  ]
+ },
+ "EVS": [
+  {
+   "t": "Missernte",
+   "d": "Bauer Anton: „Hagel hat meine Ernte zerschlagen. Ohne Hilfe hungern meine Kinder.“",
+   "o": [
+    [
+     "10 Nahrung schenken",
+     {
+      "food": -10,
+      "md": 6,
+      "fm": 4
+     },
+     "Anton verneigt sich tief. Die Leute reden gut über dich."
+    ],
+    [
+     "Ablehnen",
+     {
+      "md": -4
+     },
+     "Anton geht schweigend. Die Siedler murren."
+    ]
+   ]
+  },
+  {
+   "t": "Streit um einen Acker",
+   "d": "Zwei Nachbarn streiten, wem das Feld am Bach gehört. Einer drückt dir heimlich Münzen in die Hand.",
+   "o": [
+    [
+     "Gerecht teilen",
+     {
+      "md": 3,
+      "fm": 3
+     },
+     "Beide sind nicht ganz glücklich – aber jeder nennt dich gerecht."
+    ],
+    [
+     "Dem Zahlenden recht geben",
+     {
+      "coin": 15,
+      "md": -5,
+      "fm": -2
+     },
+     "Die Münzen klimpern. Der andere spuckt auf den Boden."
+    ]
+   ]
+  },
+  {
+   "t": "Ein Deserteur",
+   "d": "Ein Soldat ist aus einer feindlichen Festung geflohen und bittet um Aufnahme.",
+   "o": [
+    [
+     "Aufnehmen als Wache",
+     {
+      "set": 5,
+      "fm": 2
+     },
+     "Er schwört dir Treue und übernimmt eine Wache."
+    ],
+    [
+     "Fortschicken",
+     {},
+     "Er zieht weiter in die Wildnis."
+    ]
+   ]
+  },
+  {
+   "t": "Ein Spielmann",
+   "d": "Ein Spielmann bietet an, ein Fest für deine Leute zu geben.",
+   "o": [
+    [
+     "Fest feiern",
+     {
+      "food": -12,
+      "coin": -10,
+      "md": 12,
+      "fm": 6
+     },
+     "Musik, Met und Tanz bis tief in die Nacht!"
+    ],
+    [
+     "Keine Zeit",
+     {
+      "md": -2
+     },
+     "Der Spielmann zuckt mit den Schultern."
+    ]
+   ]
+  },
+  {
+   "t": "Ein Wilderer",
+   "d": "Deine Wachen haben einen Wilderer mit einem erlegten Reh erwischt.",
+   "o": [
+    [
+     "Gnade zeigen",
+     {
+      "md": 3,
+      "fm": -1
+     },
+     "Er dankt dir unter Tränen."
+    ],
+    [
+     "Geldbuße",
+     {
+      "coin": 12,
+      "md": -2
+     },
+     "Er zahlt zähneknirschend."
+    ],
+    [
+     "Arbeitsdienst",
+     {
+      "wood": 15,
+      "md": -1
+     },
+     "Eine Woche Holzhacken für die Siedlung."
+    ]
+   ]
+  },
+  {
+   "t": "Ein Kaufmann",
+   "d": "Ein Kaufmann will das alleinige Marktrecht in deiner Siedlung kaufen.",
+   "o": [
+    [
+     "Marktrecht verkaufen",
+     {
+      "coin": 30,
+      "md": -3
+     },
+     "Er zahlt gut – die kleinen Händler sind verärgert."
+    ],
+    [
+     "Ablehnen",
+     {
+      "md": 2
+     },
+     "Die Marktleute danken dir."
+    ]
+   ]
+  },
+  {
+   "t": "Eine Witwe",
+   "d": "Eine Witwe bittet um Hilfe für ihre drei Kinder.",
+   "o": [
+    [
+     "15 Münzen geben",
+     {
+      "coin": -15,
+      "md": 6,
+      "fm": 5
+     },
+     "Die ganze Siedlung spricht von deiner Güte."
+    ],
+    [
+     "Ablehnen",
+     {
+      "md": -4,
+      "fm": -2
+     },
+     "Sie geht mit gesenktem Kopf."
+    ]
+   ]
+  },
+  {
+   "t": "Fieber im Dorf",
+   "d": "Ein Fieber geht um. Die Heilerin braucht Geld für Kräuter.",
+   "o": [
+    [
+     "20 Münzen für Kräuter",
+     {
+      "coin": -20,
+      "md": 5,
+      "fm": 3
+     },
+     "Das Fieber klingt ab."
+    ],
+    [
+     "Nichts tun",
+     {
+      "md": -8
+     },
+     "Viele liegen tagelang krank."
+    ]
+   ]
+  },
+  {
+   "t": "Steuerverweigerer",
+   "d": "Ein Bauer weigert sich, seine Abgaben zu zahlen.",
+   "o": [
+    [
+     "Schulden erlassen",
+     {
+      "md": 4
+     },
+     "Er arbeitet von nun an doppelt so fleißig."
+    ],
+    [
+     "Eintreiben",
+     {
+      "coin": 10,
+      "md": -4
+     },
+     "Die Wachen holen das Geld."
+    ]
+   ]
+  },
+  {
+   "r": 2,
+   "t": "Ein Baumeister",
+   "d": "Ein Baumeister will deine Siedlung mit Statuen und Brunnen verschönern.",
+   "o": [
+    [
+     "Bezahlen",
+     {
+      "stone": -20,
+      "wood": -20,
+      "md": 6,
+      "fm": 8
+     },
+     "Die Siedlung glänzt – Reisende staunen."
+    ],
+    [
+     "Ablehnen",
+     {},
+     "Vielleicht ein andermal."
+    ]
+   ]
+  },
+  {
+   "r": 2,
+   "t": "Ein fahrender Ritter",
+   "d": "Ein Ritter in voller Rüstung bietet dir sein Schwert an.",
+   "o": [
+    [
+     "In Dienst nehmen (40 Münzen)",
+     {
+      "coin": -40,
+      "kn": 1,
+      "fm": 3
+     },
+     "Der Ritter kniet nieder und schwört dir Treue."
+    ],
+    [
+     "Ablehnen",
+     {},
+     "Er reitet davon."
+    ]
+   ]
+  },
+  {
+   "r": 3,
+   "t": "Ein Gesandter",
+   "d": "Ein Gesandter der feindlichen Festungen bietet Waffenruhe an.",
+   "o": [
+    [
+     "Waffenruhe annehmen",
+     {
+      "pc": 1,
+      "fm": 4
+     },
+     "Für eine Weile schweigen die Waffen."
+    ],
+    [
+     "Ablehnen",
+     {
+      "fm": 2
+     },
+     "„Wir sehen uns auf dem Schlachtfeld!“"
+    ]
+   ]
+  }
+ ],
+ "ERAS": [
+  [
+   "⛵ Renaissance",
+   [
+    "mason",
+    "arch",
+    "gov",
+    "nw"
+   ],
+   "Buchdruck, Schießpulver und Kompass warten in der Forschung."
+  ],
+  [
+   "⚙ Industrialisierung",
+   [
+    "print",
+    "powder",
+    "compass"
+   ],
+   "Dampfmaschine, Gewehr und Kohlebergbau warten in der Forschung."
+  ],
+  [
+   "⚡ Elektrizität",
+   [
+    "steam",
+    "rifle",
+    "coalm"
+   ],
+   "Generator, Telegraf, Repetiergewehr und Glühlampe warten in der Forschung."
+  ],
+  [
+   "📻 Elektronik",
+   [
+    "elec",
+    "tele",
+    "repeat",
+    "bulb"
+   ],
+   "Funk und Computer warten in der Forschung."
+  ]
+ ]
+}

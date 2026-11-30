@@ -11,6 +11,8 @@ var male := true
 var look := {}
 var job := 0
 var recruited := false
+var villager := ""         # Dorfbewohner (nicht anwerbbar) – Name des Dorfes
+var trader := false
 var hp := 60.0
 var hun := 100.0
 var mood := 60.0
@@ -126,8 +128,9 @@ func _wanderer(_dt: float) -> void:
 		if randf() < 0.4: state = "idle"; speed = 0.0
 		else:
 			state = "go"
+			var r := 1.0 if (trader or villager == "_pet") else 10.0
 			for i in 6:
-				var g := wander_home + Vector3(randf_range(-10, 10), 0, randf_range(-10, 10))
+				var g := wander_home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
 				if world.walkable(g): goal = g; break
 	if state == "go": _steer_to(goal, WALK * 0.8)
 
@@ -160,7 +163,7 @@ func _job_wood(dt: float) -> void:
 		t = 1.6
 		world.chop_hit(task["i"], position, self)
 		if not world.trees[task["i"]]["alive"]:
-			carry = {"wood": 4}; task = {}
+			carry = {"wood": 8 if world.research.has("axe2") else 4}; task = {}
 
 func _job_stone(dt: float) -> void:
 	if task.is_empty() or not world.res[task["i"]]["alive"]:
@@ -217,7 +220,7 @@ func _job_farm(dt: float) -> void:
 			p["store"] = {"c": seed, "t": world.clock}
 			bd._field_show(p)
 		elif bd.field_ripe(p):
-			carry = bd.YIELD[c].duplicate(); carry[c] = int(carry.get(c, 0))
+			carry = bd.field_yield(c)
 			p["store"] = {}; bd._field_show(p)
 		task = {}
 

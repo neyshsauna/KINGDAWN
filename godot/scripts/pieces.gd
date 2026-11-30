@@ -326,8 +326,107 @@ static func carpet() -> Node3D:
 	var mi := MeshInstance3D.new(); mi.mesh = b; mi.position.y = 0.02; n.add_child(mi)
 	return n
 
+## Burgmauer 4 m mit Zinnen und Wehrgang-Kante
+static func castle_wall() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_box(Vector3(4.0, 4.0, 1.2), "stone", Vector3(0, 2.0, 0)))
+	for i in 4: n.add_child(_box(Vector3(0.55, 0.6, 0.3), "stone", Vector3(-1.5 + i * 1.0, 4.3, 0.45)))
+	return n
+
+static func castle_gate() -> Node3D:
+	var n := Node3D.new()
+	for x in [-1.55, 1.55]: n.add_child(_box(Vector3(0.9, 4.6, 1.4), "stone", Vector3(x, 2.3, 0)))
+	n.add_child(_box(Vector3(4.0, 1.2, 1.4), "stone", Vector3(0, 4.0, 0)))
+	var g := Node3D.new(); g.name = "Tor"; n.add_child(g)
+	for side in [-1, 1]:
+		var leaf := Node3D.new(); leaf.name = "L" if side < 0 else "R"; leaf.position = Vector3(1.1 * side, 0, 0); g.add_child(leaf)
+		leaf.add_child(_box(Vector3(1.08, 3.3, 0.14), "plank", Vector3(-side * 0.55, 1.65, 0)))
+	return n
+
+static func castle_tower() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_cyl(2.0, 9.0, "stone", Vector3(0, 4.5, 0), Vector3.ZERO, 12))
+	for i in 10:
+		var a := TAU * i / 10.0
+		n.add_child(_box(Vector3(0.6, 0.7, 0.4), "stone", Vector3(cos(a) * 1.85, 9.35, sin(a) * 1.85), Vector3(0, -a, 0)))
+	return n
+
+static func castle_stairs() -> Node3D:
+	var n := Node3D.new()
+	for i in 8: n.add_child(_box(Vector3(1.6, 0.4 * (i + 1), 0.5), "stone", Vector3(0, 0.2 * (i + 1), 1.75 - i * 0.5)))
+	return n
+
+## Werke der Industriezeit: Ziegelhaus mit rauchendem Schornstein
+static func works(kind: String) -> Node3D:
+	var n: Node3D = House.make(4, 4, "brick", "werkstatt")
+	var ch := _cyl(0.35, 3.0, "stone", Vector3(1.4, 4.6, -1.2)); n.add_child(ch)
+	var sm := CPUParticles3D.new(); sm.amount = 14; sm.lifetime = 4.0; sm.local_coords = false
+	var q := QuadMesh.new(); q.size = Vector2(0.7, 0.7); q.material = _mat("smoke"); sm.mesh = q
+	sm.direction = Vector3.UP; sm.spread = 8; sm.gravity = Vector3(0.2, 0.4, 0); sm.initial_velocity_min = 0.5; sm.initial_velocity_max = 0.8
+	var g2 := Gradient.new(); g2.set_color(0, Color(0.3, 0.3, 0.3, 0.45)); g2.set_color(1, Color(0.55, 0.55, 0.58, 0.0)); sm.color_ramp = g2
+	var sc2 := Curve.new(); sc2.add_point(Vector2(0, 0.6)); sc2.add_point(Vector2(1, 2.8)); sm.scale_amount_curve = sc2
+	sm.position = Vector3(1.4, 6.2, -1.2); n.add_child(sm)
+	return n
+
+static func generator() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_box(Vector3(1.6, 0.4, 1.6), "stone", Vector3(0, 0.2, 0)))
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.25, 0.3, 0.35); m.metallic = 0.7; m.roughness = 0.4
+	var c := CylinderMesh.new(); c.top_radius = 0.55; c.bottom_radius = 0.55; c.height = 1.2; c.material = m
+	var mi := MeshInstance3D.new(); mi.mesh = c; mi.position = Vector3(0, 1.0, 0); mi.rotation.z = PI / 2; n.add_child(mi)
+	var cu := StandardMaterial3D.new(); cu.albedo_color = Color(0.75, 0.42, 0.2); cu.metallic = 0.9
+	var k := TorusMesh.new(); k.inner_radius = 0.45; k.outer_radius = 0.6; k.material = cu
+	for x in [-0.4, 0.0, 0.4]:
+		var t := MeshInstance3D.new(); t.mesh = k; t.position = Vector3(x, 1.0, 0); t.rotation.z = PI / 2; n.add_child(t)
+	return n
+
+static func lamp() -> Node3D:
+	var n := Node3D.new()
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.15, 0.15, 0.17); m.metallic = 0.6
+	var c := CylinderMesh.new(); c.top_radius = 0.05; c.bottom_radius = 0.08; c.height = 3.0; c.material = m
+	var mi := MeshInstance3D.new(); mi.mesh = c; mi.position.y = 1.5; n.add_child(mi)
+	var gl := StandardMaterial3D.new(); gl.emission_enabled = true; gl.emission = Color(1, 0.95, 0.8); gl.emission_energy_multiplier = 3.0
+	var sp := SphereMesh.new(); sp.radius = 0.18; sp.height = 0.36; sp.material = gl
+	var b := MeshInstance3D.new(); b.mesh = sp; b.position.y = 3.1; n.add_child(b)
+	var li := OmniLight3D.new(); li.name = "Licht"; li.light_color = Color(1, 0.96, 0.85); li.light_energy = 1.6; li.omni_range = 12.0; li.position.y = 3.0; n.add_child(li)
+	return n
+
+static func cannon() -> Node3D:
+	var n := Node3D.new()
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.12, 0.12, 0.13); m.metallic = 0.8; m.roughness = 0.35
+	var c := CylinderMesh.new(); c.top_radius = 0.16; c.bottom_radius = 0.26; c.height = 2.0; c.material = m
+	var mi := MeshInstance3D.new(); mi.name = "Rohr"; mi.mesh = c; mi.position = Vector3(0, 0.85, 0.3); mi.rotation.x = PI / 2 - 0.2; n.add_child(mi)
+	n.add_child(_box(Vector3(0.8, 0.35, 1.4), "plank", Vector3(0, 0.55, 0)))
+	for x in [-0.5, 0.5]: n.add_child(_cyl(0.45, 0.12, "plank", Vector3(x, 0.45, 0), Vector3(0, 0, PI / 2), 12))
+	return n
+
+static func dish_tower(solar: bool) -> Node3D:
+	var n := Node3D.new()
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.7, 0.72, 0.75); m.metallic = 0.6; m.roughness = 0.4
+	if solar:
+		var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.08, 0.12, 0.3); pm.metallic = 0.5; pm.roughness = 0.15
+		for i in 3:
+			var b := BoxMesh.new(); b.size = Vector3(1.1, 0.05, 1.6); b.material = pm
+			var mi := MeshInstance3D.new(); mi.mesh = b; mi.position = Vector3(-1.2 + i * 1.2, 0.9, 0); mi.rotation.x = -0.5; n.add_child(mi)
+			n.add_child(_box(Vector3(0.08, 0.9, 0.08), "plank", Vector3(-1.2 + i * 1.2, 0.45, 0)))
+		return n
+	var c := CylinderMesh.new(); c.top_radius = 0.15; c.bottom_radius = 0.6; c.height = 5.5; c.material = m
+	var mi := MeshInstance3D.new(); mi.mesh = c; mi.position.y = 2.75; n.add_child(mi)
+	var d := SphereMesh.new(); d.radius = 1.2; d.height = 0.8; d.is_hemisphere = true; d.material = m
+	var dm := MeshInstance3D.new(); dm.name = "Schuessel"; dm.mesh = d; dm.position.y = 5.8; dm.rotation.x = -1.2; n.add_child(dm)
+	return n
+
+static func efence() -> Node3D:
+	var n := Node3D.new()
+	for x in [-1.9, 0.0, 1.9]: n.add_child(_box(Vector3(0.12, 2.2, 0.12), "plank", Vector3(x, 1.1, 0)))
+	var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.6, 0.6, 0.62); wm.metallic = 0.9
+	for y in [0.5, 1.1, 1.7]:
+		var c := CylinderMesh.new(); c.top_radius = 0.012; c.bottom_radius = 0.012; c.height = 3.8; c.material = wm
+		var mi := MeshInstance3D.new(); mi.mesh = c; mi.position.y = y; mi.rotation.z = PI / 2; n.add_child(mi)
+	return n
+
 ## Bauteile mit eigener Kollision (begehbare Häuser) oder ohne (Felder, Teppich)
-const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56]
+const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56, 8, 46, 47, 48, 50]
 const NO_COL := [0, 3, 23, 43, 29]
 
 static func make(id: int) -> Node3D:
@@ -359,6 +458,17 @@ static func make(id: int) -> Node3D:
 		43: return carpet()
 		44: return fit(PR + "Banner_1.gltf", 1.0, 0.3)
 		45: return fit(PR + "Barrel.gltf", 0.7, 0.7)
+		10: return castle_wall()
+		11: return castle_gate()
+		12: return castle_tower()
+		15: return castle_stairs()
+		6: return generator()
+		7: return lamp()
+		8, 46, 47, 48, 50: return works(str(id))
+		49: return cannon()
+		51: return efence()
+		52: return dish_tower(false)
+		53: return dish_tower(true)
 		54: return House.make(4, 4, "plaster", "wohnen")
 		55: return House.make(4, 6, "plaster", "wohnen")
 		56: return House.make(6, 6, "brick", "wohnen")

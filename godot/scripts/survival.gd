@@ -67,7 +67,7 @@ func _tick10() -> void:
 	if hun <= 0.0: _msg("Du verhungerst! Such Nahrung – Beeren und Pilze wachsen überall.")
 	if thr <= 0.0: _msg("Du verdurstest! Trink am See (E am Ufer).")
 	var d := 0.0
-	if hun > 30.0 and thr > 30.0: d = 4.0
+	if hun > 30.0 and thr > 30.0: d = 8.0 if world and world.research and world.research.has("med") else 4.0
 	elif hun <= 0.0 or thr <= 0.0: d = -4.0
 	hp = clampf(hp + d, 1.0, 100.0)
 	changed.emit()
@@ -151,7 +151,7 @@ func drink() -> void:
 func recipe_ok(r: Dictionary) -> String:
 	var pp: Vector3 = world.player.global_position if world and world.player else Vector3.ZERO
 	if r.has("up"): return "Verbesserung"
-	if r.has("need"): return "braucht Forschung"
+	if r.has("need") and not (world and world.research and world.research.has(String(r["need"]))): return "braucht Forschung"
 	if r.get("wb", 0) and not world.build.near(5, pp): return "an der Werkbank"
 	if r.get("furn", 0) and not world.build.near(16, pp): return "am Schmelzofen"
 	if r.get("cat", "") == "food" and not world.build.near(2, pp): return "am Lagerfeuer"

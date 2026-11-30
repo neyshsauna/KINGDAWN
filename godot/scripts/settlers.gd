@@ -21,12 +21,14 @@ var _eat_t := 0.0
 var _stage_t := 0.0
 var _wan_t := 0.0
 var claimed := {}             # Ziel-Schlüssel → Siedler (Arbeitsteilung)
+var court_mood := 0           # Hof-Stimmung (Bittsteller), baut sich langsam ab
 
 func setup(w) -> void:
 	world = w
 	for i in 3: _spawn_wanderer()
 
 func settlers() -> Array: return list.filter(func(s): return s.recruited)
+func wanderers() -> Array: return list.filter(func(s): return not s.recruited and s.villager == "")
 
 func _spawn_wanderer() -> void:
 	var p: Vector3 = world.creatures._rand_spot(35.0, 120.0, world.HUT_POS)
@@ -89,6 +91,7 @@ func take(k: String, n: int) -> bool:
 const BEDS := {18: 1, 54: 2, 55: 3, 56: 4}
 func capacity() -> int:
 	var c := 2
+	if world.realm: c += world.realm.rank * 2
 	for p in world.build.placed: c += int(BEDS.get(int(p["id"]), 0))
 	return c
 
@@ -205,10 +208,11 @@ func _process(dt: float) -> void:
 	_wan_t += dt
 	if _wan_t > 60.0:
 		_wan_t = 0.0
-		if list.filter(func(s): return not s.recruited).size() < 2: _spawn_wanderer()
+		if list.filter(func(s): return not s.recruited and s.villager == "").size() < 2: _spawn_wanderer()
 
 ## Essen (alle 14 s) und Zufriedenheit
 func _eat_tick() -> void:
+	court_mood = int(move_toward(court_mood, 0, 1))
 	var st := stock()
 	var mt := mood_target()
 	for s in settlers():
@@ -240,6 +244,7 @@ func mood_target() -> float:
 		if int(st.get(k, 0)) > 0: food_kinds += 1
 	m += minf(food_kinds * 3.0, 12.0)
 	if settlers().size() > capacity(): m -= 20.0
+	m += court_mood
 	for p in world.build.placed:
 		if int(p["id"]) in [40, 41, 42, 43, 44, 45]: m += 1.0
 	return clampf(m, 0.0, 100.0)

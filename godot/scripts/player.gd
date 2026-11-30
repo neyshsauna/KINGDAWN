@@ -153,6 +153,7 @@ func _attack_tick(dt: float) -> void:
 		atk_hit = true
 		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
 		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0)
+		if atk_k in ["sword", "sword2", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
 		var n: int = w.creatures.hit_cone(global_position, fwd, float(atk_w[1]), dmg, self)
 		if n > 0:
 			shake(0.12)

@@ -29,6 +29,12 @@ var SPEC := {
 	"bandit": {"nm": "Bandit", "role": "bandit", "weapon": P + "Sword_Bronze.gltf", "weapon_rot": Vector3(0, 0, 0), "height": 1.8, "hp": 45,
 		"ai": "hostile", "walk": 1.6, "run": 4.6, "dmg": 8, "reach": 1.7, "atk_cd": 1.9, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0,
 		"leash": 32.0, "roam": 8.0, "warn": true, "loot": {"coin": [4, 12], "meat": [0, 1], "arw": [0, 3]}},
+	"soldat": {"nm": "Soldat", "role": "wache", "weapon": P + "Sword_Bronze.gltf", "height": 1.8, "hp": 55, "ai": "hostile", "walk": 1.6, "run": 4.4,
+		"dmg": 9, "reach": 1.7, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 14.0, "leash": 22.0, "roam": 7.0, "warn": true,
+		"loot": {"coin": [6, 14], "ibar": [0, 1], "arw": [0, 2]}},
+	"ritter": {"nm": "Ritter", "role": "ritter", "weapon": P + "Sword_Bronze.gltf", "height": 1.85, "hp": 95, "ai": "hostile", "walk": 1.5, "run": 4.0,
+		"dmg": 13, "reach": 1.8, "atk_cd": 2.0, "atk_len": 1.1, "hit_at": 0.55, "aggro_r": 13.0, "leash": 20.0, "roam": 4.0, "warn": true,
+		"loot": {"coin": [25, 40], "ibar": [1, 3]}},
 	"untoter": {"nm": "Untoter", "models": [N + "Zombie_Male.glb", N + "Zombie_Female.glb"], "scale": 0.56, "rot": 0.0, "height": 1.7, "hp": 30,
 		"ai": "hostile", "walk": 1.0, "run": 2.3, "dmg": 7, "reach": 1.5, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.45, "aggro_r": 20.0,
 		"leash": 120.0, "roam": 10.0, "burn": true, "blood": Color(0.2, 0.3, 0.12), "loot": {"bone": [0, 2]},
@@ -203,7 +209,7 @@ func _spawner() -> void:
 			world.toast("Goblins greifen an! Sie kommen auf dein Lager zu.")
 
 var _raid_done := {}
-func raid_goal(_c) -> Vector3: return world.HUT_POS
+func raid_goal(_c) -> Vector3: return world.settlers.base() if world.settlers else world.HUT_POS
 
 func separate(c, np: Vector3) -> Vector3:
 	for o in list:
@@ -241,6 +247,7 @@ func alarm(c) -> void:
 			o.aggro = true
 
 func died(c, by) -> void:
+	if c.fortress >= 0 and world.realm: world.realm.guard_died(c)
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1
 	if c.camp >= 0 and c.camp < camps.size():
