@@ -172,7 +172,10 @@ func _process(dt: float) -> void:
 	for c in list.duplicate():
 		if not is_instance_valid(c): continue
 		var d: float = Vector2(c.position.x - pp.x, c.position.z - pp.z).length()
-		c.visible = d < 160.0
+		var vis := d < 160.0
+		if c.visible != vis:
+			c.visible = vis
+			if c.ap: c.ap.active = vis
 		if d < 90.0: c.tick(dt, true)
 		elif far_tick: c.tick(0.5, false)
 	_spawn_t += dt

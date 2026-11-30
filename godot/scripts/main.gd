@@ -52,6 +52,7 @@ func _ready() -> void:
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
+	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
 	sound.process_mode = Node.PROCESS_MODE_ALWAYS
 	map = load("res://scripts/map.gd").new(); ui.add_child(map); map.set_anchors_preset(Control.PRESET_FULL_RECT); map.setup(self)
 	if not surv.load_game():
@@ -308,6 +309,7 @@ var map                  # map.gd
 var sound                # sound.gd
 var title                # title.gd (Titel, Pause, Optionen)
 var player_look := {}
+var goals
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
@@ -402,9 +404,8 @@ func target_text(tg: Dictionary) -> String:
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
 				35: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
-				_:
-					if has_method("piece_text"): t = call("piece_text", p)
 				14: t = "E  Truhe öffnen"
+				_: t = build.pname(int(p["id"]))
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
 		"res":
@@ -521,7 +522,7 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -530,6 +531,7 @@ func load_state(d: Dictionary) -> void:
 	build.load_state(d.get("build", []))
 	research.load_state(d.get("rs", {}))
 	realm.load_state(d.get("rl", {}))
+	if goals: goals.idx = int(d.get("goal", 0))
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
@@ -767,9 +769,10 @@ func _process(dt: float) -> void:
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Kingdawn 2.0 · Etappe 1   %02d:%02d   %d FPS   Grafik %s (F1–F4)" % [hh, mn, Engine.get_frames_per_second(), QN[quality]]
+		hud.text = "Tag %d  ·  %02d:%02d  ·  %s %s  ·  %s  ·  %d Münzen" % [creatures.day, hh, mn, realm.TTL[realm.rank], player_look.get("name", ""), settlers.STAGES[settlers.stage], surv.count("coin")]
+		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
 		if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
-		else: hud.text += "\nWASD · Shift rennen · E/Linksklick benutzen · 1–9 Werkzeug · Tab Inventar & Herstellen · V Kamera · F10 Speichern & Beenden"
+		else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause"
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
