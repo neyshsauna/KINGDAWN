@@ -3,7 +3,25 @@ extends Node3D
 ## Bauteile mit Funktion: Lagerfeuer (Kochen), Werkbank, Schmelzofen (Rezepte freischalten), Truhe (Lager).
 
 const Pieces := preload("res://scripts/pieces.gd")
-const ALLOWED := [2, 5, 14, 16, 18]  # Lagerfeuer, Werkbank, Truhe, Schmelzofen, Bett
+## Baumenü-Kategorien (IDs wie im Original-PD; 54–56 = Wohnhäuser)
+const CATS := [
+	["Grundlagen", [2, 5, 14, 16, 18, 13, 17, 22]],
+	["Bauernhof", [3, 20, 21, 26]],
+	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9]],
+	["Verteidigung", [27, 28, 29, 4]],
+	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35]],
+]
+var ALLOWED: Array = []
+const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 14: "Lager für Vorräte", 16: "Erz und Kohle schmelzen (12 s je Stück)",
+	18: "Schlafen, hier wachst du auf", 13: "Licht", 17: "helles Licht", 22: "Trinkwasser (E)", 3: "Weizen, Karotten, Rüben, Kürbis anbauen",
+	20: "Nutztiere halten", 21: "Weizen zu Mehl mahlen", 26: "Honig", 54: "kleines Wohnhaus, 2 Schlafplätze", 55: "Wohnhaus, 3 Schlafplätze",
+	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "Schmied: Werkzeug und Waffen",
+	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
+	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
+	35: "Hof halten, Titel erlangen"}
+## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
+var stage := 0
+const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0}
 const USE_R := 3.2                   # so nah muss man an Werkbank/Ofen/Feuer stehen
 
 var PD: Array = []
@@ -18,6 +36,16 @@ var _gm_bad: StandardMaterial3D
 
 func _ready() -> void:
 	PD = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_bauteile.json"))
+	# Wohnhäuser (im Original eigenes Häuser-Menü) als Bauteile 54–56
+	PD.append({"id": 54, "nm": "Hütte", "c": {"wood": 20, "stone": 6}, "w": 4.6, "h": 4, "d": 4.6})
+	PD.append({"id": 55, "nm": "Wohnhaus", "c": {"wood": 32, "stone": 12}, "w": 4.6, "h": 4, "d": 6.6})
+	PD.append({"id": 56, "nm": "Steinhaus", "c": {"stone": 45, "wood": 18}, "w": 6.6, "h": 5, "d": 6.6})
+	# Maße an die Kit-Häuser anpassen
+	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6
+	PD[19]["w"] = 4.6; PD[19]["d"] = 6.6
+	PD[24]["w"] = 6.6; PD[24]["d"] = 6.6
+	PD[3]["c"] = {"wood": 2}
+	for c in CATS: ALLOWED.append_array(c[1])
 	_gm_ok = _ghost_mat(Color(0.35, 1.0, 0.45, 0.45)); _gm_bad = _ghost_mat(Color(1.0, 0.3, 0.25, 0.45))
 
 static func _ghost_mat(c: Color) -> StandardMaterial3D:
@@ -26,6 +54,10 @@ static func _ghost_mat(c: Color) -> StandardMaterial3D:
 	return m
 
 func pname(id: int) -> String: return String(PD[id]["nm"])
+func desc(id: int) -> String: return DESC.get(id, "")
+func locked(id: int) -> String:
+	if int(NEED_STAGE.get(id, 0)) > stage: return "ab Siedlungsstufe %d" % int(NEED_STAGE[id])
+	return ""
 func cost(id: int) -> Dictionary: return PD[id]["c"]
 
 # ---------- Bauen ----------
@@ -44,7 +76,18 @@ func cancel() -> void:
 	if ghost: ghost.queue_free()
 	ghost = null; ghost_id = -1
 
+var _slow := 0.0
 func _process(dt: float) -> void:
+	_smelt(dt)
+	_slow += dt
+	if _slow > 1.0:
+		_slow = 0.0
+		for p in placed:
+			if int(p["id"]) == 3: _field_show(p)
+	for p in placed:
+		if int(p["id"]) == 21:
+			var f: Node3D = p["node"].get_node_or_null("Fluegel")
+			if f: f.rotation.z += dt * 0.6
 	# Feuer flackern lassen
 	var t := Time.get_ticks_msec() / 1000.0
 	for p in placed:
@@ -71,7 +114,8 @@ func _check(id: int, pos: Vector3) -> String:
 	if world.h(pos.x, pos.z) < world.WATER_H + 0.15: return "im Wasser"
 	var hs := []
 	for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]: hs.append(world.h(pos.x + o.x, pos.z + o.y))
-	if hs.max() - hs.min() > 0.55: return "zu steil"
+	var lim := 1.6 if id in Pieces.OWN_COL else (0.8 if id in [3, 20, 21, 22, 27, 28, 4] else 0.55)
+	if hs.max() - hs.min() > lim: return "zu steil"
 	var hp: Vector3 = world.HUT_POS; hp.y = pos.y
 	if Vector2(pos.x - hp.x, pos.z - hp.z).length() < 4.2 + r: return "zu nah an der Hütte"
 	for p in placed:
@@ -99,29 +143,136 @@ func try_place() -> void:
 
 func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictionary:
 	var n := Pieces.make(id); n.position = pos; n.rotation.y = rot; add_child(n)
-	var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new()
-	var w: float = PD[id]["w"]; var hh: float = PD[id]["h"]; var d: float = PD[id]["d"]
-	bs.size = Vector3(w * 0.9, maxf(hh, 0.4), d * 0.9); cs.shape = bs; cs.position.y = maxf(hh, 0.4) * 0.5
-	body.add_child(cs); n.add_child(body)
+	if id in Pieces.OWN_COL:
+		# Häuser: Boden auf die höchste Ecke heben, Fundament reicht in den Hang
+		var top := pos.y
+		for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var q := Vector3(o.x * PD[id]["w"] * 0.45, 0, o.y * PD[id]["d"] * 0.45).rotated(Vector3.UP, rot)
+			top = maxf(top, world.h(pos.x + q.x, pos.z + q.z))
+		n.position.y = top + 0.08
+		var dc := Vector3(-PD[id]["w"] * 0.5 + 1.3, 0, PD[id]["d"] * 0.5 + 1.0).rotated(Vector3.UP, rot)
+		n.add_ramp(n.position.y - world.h(pos.x + dc.x, pos.z + dc.z))
+	elif not (id in Pieces.NO_COL):
+		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new()
+		var w: float = PD[id]["w"]; var hh: float = PD[id]["h"]; var d: float = PD[id]["d"]
+		bs.size = Vector3(w * 0.9, maxf(hh, 0.4), d * 0.9); cs.shape = bs; cs.position.y = maxf(hh, 0.4) * 0.5
+		body.add_child(cs); n.add_child(body)
+		if id == 28: body.name = "TorKoerper"
 	var p := {"id": id, "pos": pos, "rot": rot, "node": n, "store": store, "start": start}
 	placed.append(p)
+	if id == 3: _field_show(p)
+	if id == 28 and store.get("open", 0): _gate_set(p, true, true)
 	return p
+
+# ---------- Felder ----------
+const GROW := {"wheat": 300.0, "carrot": 240.0, "potato": 270.0, "pumpkin": 420.0}
+const YIELD := {"wheat": {"wheat": 4, "fiber": 2}, "carrot": {"carrot": 4}, "potato": {"potato": 4}, "pumpkin": {"pumpkin": 2}}
+const SEED_ORDER := ["wheat", "carrot", "potato", "pumpkin"]
+
+func field_stage(p: Dictionary) -> int:
+	var c: String = p["store"].get("c", "")
+	if c == "": return 0
+	var el: float = world.clock - float(p["store"].get("t", 0.0))
+	return clampi(1 + int(3.0 * el / GROW[c]), 1, 4)
+
+func field_ripe(p: Dictionary) -> bool:
+	var c: String = p["store"].get("c", "")
+	return c != "" and world.clock - float(p["store"].get("t", 0.0)) >= GROW[c]
+
+func _field_show(p: Dictionary) -> void:
+	var st := field_stage(p)
+	if int(p.get("_st", -1)) == st: return
+	p["_st"] = st
+	Pieces.field_crops(p["node"], p["store"].get("c", ""), st)
+
+## E am Feld: säen oder ernten
+func field_use(p: Dictionary, who = null) -> String:
+	var s = world.surv
+	var c: String = p["store"].get("c", "")
+	if c == "":
+		for k in SEED_ORDER:
+			if s.count(k) > 0:
+				s.inv[k] = s.count(k) - 1
+				p["store"] = {"c": k, "t": world.clock}
+				_field_show(p); s.changed.emit()
+				return "%s gesät – reif in %d Minuten." % [s.NM.get(k, k), int(GROW[k] / 60.0)]
+		return "Du brauchst Saatgut: Weizen findest du beim Fasern-Rupfen im hohen Gras, Karotten und Rüben an Beerenbüschen."
+	if not field_ripe(p):
+		return "%s wächst noch (%d %%)." % [s.NM.get(c, c), int(100.0 * (world.clock - float(p["store"]["t"])) / GROW[c])]
+	for k in YIELD[c]: s.add(k, int(YIELD[c][k]))
+	p["store"] = {}
+	_field_show(p)
+	return "Geerntet!"
+
+# ---------- Tor ----------
+func _gate_set(p: Dictionary, open: bool, instant := false) -> void:
+	p["store"]["open"] = 1 if open else 0
+	var g: Node3D = p["node"].get_node("Tor")
+	for leaf in g.get_children():
+		var target: float = (-100.0 if leaf.name == "L" else 100.0) if open else 0.0
+		if instant: leaf.rotation_degrees.y = target
+		else: create_tween().tween_property(leaf, "rotation_degrees:y", target, 0.5)
+	var body: Node = p["node"].get_node_or_null("TorKoerper")
+	if body: (body.get_child(0) as CollisionShape3D).set_deferred("disabled", open)
+
+func gate_toggle(p: Dictionary) -> void: _gate_set(p, not int(p["store"].get("open", 0)))
 
 func demolish(i: int) -> void:
 	var p: Dictionary = placed[i]
 	if p["start"] == 1: return world.toast("Öffne die Truhe zuerst.")
-	for k in p["store"]: world.surv.add(k, int(p["store"][k]), false)
+	for k in p["store"]:
+		if typeof(p["store"][k]) in [TYPE_INT, TYPE_FLOAT] and k != "t": world.surv.add(k, int(p["store"][k]), false)
+	for k in p["store"].get("fo", {}): world.surv.add(k, int(p["store"]["fo"][k]), false)
 	var c := cost(p["id"])
 	for k in c: world.surv.add(k, int(c[k]) / 2, false)
 	(p["node"] as Node3D).queue_free(); placed.remove_at(i)
 	world.toast("%s abgerissen – die Hälfte des Materials zurück." % pname(p["id"]))
 	world.surv.changed.emit()
 
+# ---------- Schmelzofen: 12 s pro Stück (wie im Original), Fertiges wird abgeholt ----------
+const SMELT_T := 12.0
+func queue_smelt(r: Dictionary) -> bool:
+	var pp: Vector3 = world.player.global_position
+	var best = null; var bd := 1e9
+	for p in placed:
+		if int(p["id"]) == 16:
+			var d: float = pp.distance_to(p["pos"])
+			if d < bd: bd = d; best = p
+	if best == null: return false
+	var q: Array = best["store"].get("q", [])
+	q.append({"out": r["out"], "nm": r["nm"]}); best["store"]["q"] = q
+	world.toast("%s kommt in den Ofen (%d in der Warteschlange, je %d s)." % [r["nm"], q.size(), int(SMELT_T)])
+	return true
+
+func _smelt(dt: float) -> void:
+	for p in placed:
+		if int(p["id"]) != 16: continue
+		var q: Array = p["store"].get("q", [])
+		if q.is_empty(): continue
+		p["store"]["t"] = float(p["store"].get("t", 0.0)) + dt
+		if float(p["store"]["t"]) >= SMELT_T:
+			p["store"]["t"] = 0.0
+			var job: Dictionary = q.pop_front()
+			var fo: Dictionary = p["store"].get("fo", {})
+			for k in job["out"]: fo[k] = int(fo.get(k, 0)) + int(job["out"][k])
+			p["store"]["fo"] = fo
+			if world.player.global_position.distance_to(p["pos"]) < 25.0:
+				world.toast("Fertig im Schmelzofen: %s – zum Abholen hingehen (E)." % job["nm"])
+
+## Fertiges aus dem Ofen ins Inventar
+func collect_smelt(p: Dictionary) -> bool:
+	var fo: Dictionary = p["store"].get("fo", {})
+	if fo.is_empty(): return false
+	for k in fo: world.surv.add(String(k), int(fo[k]))
+	p["store"]["fo"] = {}
+	return true
+
 ## Steht an dieser Stelle ein Bauteil, das man nicht durchlaufen kann? (für Lebewesen)
 const WALK_ON := [0, 3, 23, 43]
 func blocked(p: Vector3) -> bool:
 	for q in placed:
 		if int(q["id"]) in WALK_ON: continue
+		if int(q["id"]) == 28 and int(q["store"].get("open", 0)) == 1: continue
 		var r: float = maxf(PD[q["id"]]["w"], PD[q["id"]]["d"]) * 0.5 + 0.3
 		if Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < r: return true
 	return false
@@ -157,7 +308,10 @@ func open_start(p: Dictionary, which: int) -> void:
 # ---------- Speichern ----------
 func save_state() -> Array:
 	var out := []
-	for p in placed: out.append([p["id"], p["pos"].x, p["pos"].y, p["pos"].z, p["rot"], p["store"], p["start"], p.get("tag", -1)])
+	for p in placed:
+		var st: Dictionary = p["store"].duplicate(true)
+		if st.has("t") and int(p["id"]) == 3: st["t"] = float(st["t"]) - world.clock   # Feld: Alter speichern
+		out.append([p["id"], p["pos"].x, p["pos"].y, p["pos"].z, p["rot"], st, p["start"], p.get("tag", -1)])
 	return out
 
 func load_state(a: Array) -> void:
@@ -165,6 +319,8 @@ func load_state(a: Array) -> void:
 	placed.clear()
 	for e in a:
 		var st: Dictionary = e[5]
-		for k in st: st[k] = int(st[k])
+		for k in st:
+			if typeof(st[k]) == TYPE_FLOAT and k != "t": st[k] = int(st[k])
+		if st.has("t") and int(e[0]) == 3: st["t"] = float(st["t"]) + world.clock
 		var p := add(int(e[0]), Vector3(e[1], e[2], e[3]), float(e[4]), st, int(e[6]))
 		p["tag"] = int(e[7]) if e.size() > 7 else -1

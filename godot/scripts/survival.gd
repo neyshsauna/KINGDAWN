@@ -154,7 +154,8 @@ func recipe_ok(r: Dictionary) -> String:
 	if r.has("need"): return "braucht Forschung"
 	if r.get("wb", 0) and not world.build.near(5, pp): return "an der Werkbank"
 	if r.get("furn", 0) and not world.build.near(16, pp): return "am Schmelzofen"
-	if r.get("cat", "") in ["food", "mill"] and (r.get("cat", "") == "mill" or not world.build.near(2, pp)): return "am Lagerfeuer" if r.get("cat", "") == "food" else "in der Mühle"
+	if r.get("cat", "") == "food" and not world.build.near(2, pp): return "am Lagerfeuer"
+	if r.get("cat", "") == "mill" and not world.build.near(21, pp): return "an der Mühle"
 	return ""
 
 func craft(r: Dictionary) -> void:
@@ -162,6 +163,8 @@ func craft(r: Dictionary) -> void:
 	if not has_cost(r["c"]): return _msg("Dafür fehlt Material.")
 	if r.has("id") and owns(String(r["id"])) and DUR.has(String(r["id"])) == false: return _msg("Hast du schon.")
 	pay(r["c"])
+	if r.get("furn", 0) and r.has("out") and world and world.build.queue_smelt(r):
+		changed.emit(); return
 	if r.has("out"):
 		for k in r["out"]: add(String(k), int(r["out"][k]), false)
 	elif r.has("id"):

@@ -159,11 +159,207 @@ static func box(w: float, h: float, d: float) -> Node3D:
 	n.add_child(_mesh(bm, "plank", Vector3(0, maxf(h, 0.1) * 0.5, 0)))
 	return n
 
+const House := preload("res://scripts/house.gd")
+
+static func _cyl(r: float, h: float, mat: String, pos: Vector3, rot := Vector3.ZERO, seg := 8, top := -1.0) -> MeshInstance3D:
+	var c := CylinderMesh.new(); c.top_radius = r if top < 0 else top; c.bottom_radius = r; c.height = h; c.radial_segments = seg
+	return _mesh(c, mat, pos, rot)
+
+static func _box(sz: Vector3, mat: String, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+	var b := BoxMesh.new(); b.size = sz
+	return _mesh(b, mat, pos, rot)
+
+## Palisade: 4 m Reihe angespitzter Stämme
+static func palisade() -> Node3D:
+	var n := Node3D.new()
+	for i in 10:
+		var x := -1.8 + i * 0.4
+		var hh := 2.4 + 0.12 * sin(i * 2.7)
+		n.add_child(_cyl(0.19, hh, "bark", Vector3(x, hh * 0.5, 0), Vector3(0, 0, 0.02 * sin(i * 5.1))))
+		n.add_child(_cyl(0.19, 0.35, "woodcut", Vector3(x, hh + 0.17, 0), Vector3.ZERO, 8, 0.0))
+	n.add_child(_box(Vector3(4.0, 0.14, 0.12), "plank", Vector3(0, 1.7, -0.22)))
+	n.add_child(_box(Vector3(4.0, 0.14, 0.12), "plank", Vector3(0, 0.6, -0.22)))
+	return n
+
+## Palisadentor: zwei Flügel (Name „Tor“), öffnen per E
+static func palisade_gate() -> Node3D:
+	var n := Node3D.new()
+	for x in [-1.9, 1.9]:
+		n.add_child(_cyl(0.24, 3.0, "bark", Vector3(x, 1.5, 0)))
+	n.add_child(_box(Vector3(4.2, 0.2, 0.2), "plank", Vector3(0, 2.9, 0)))
+	var gate := Node3D.new(); gate.name = "Tor"; n.add_child(gate)
+	for side in [-1, 1]:
+		var leaf := Node3D.new(); leaf.name = "L" if side < 0 else "R"; leaf.position = Vector3(1.75 * side, 0, 0); gate.add_child(leaf)
+		for i in 4:
+			leaf.add_child(_cyl(0.15, 2.3, "bark", Vector3(-side * (0.22 + i * 0.4), 1.25, 0)))
+		leaf.add_child(_box(Vector3(1.6, 0.12, 0.08), "plank", Vector3(-side * 0.82, 1.7, -0.17)))
+		leaf.add_child(_box(Vector3(1.6, 0.12, 0.08), "plank", Vector3(-side * 0.82, 0.7, -0.17)))
+	return n
+
+## Feld 4×4: Ackerboden mit Furchen; Pflanzen kommen per field_crops()
+static func field() -> Node3D:
+	var n := Node3D.new()
+	var soil := StandardMaterial3D.new(); soil.albedo_color = Color(0.3, 0.2, 0.13); soil.roughness = 1.0
+	var b := BoxMesh.new(); b.size = Vector3(4.0, 0.3, 4.0); b.material = soil
+	var mi := MeshInstance3D.new(); mi.mesh = b; mi.position.y = -0.1; n.add_child(mi)
+	var dk := StandardMaterial3D.new(); dk.albedo_color = Color(0.22, 0.14, 0.09)
+	for i in 5:
+		var r := BoxMesh.new(); r.size = Vector3(3.8, 0.08, 0.32); r.material = dk
+		var m := MeshInstance3D.new(); m.mesh = r; m.position = Vector3(0, 0.07, -1.6 + i * 0.8); n.add_child(m)
+	for z in [-2.05, 2.05]: n.add_child(_box(Vector3(4.2, 0.18, 0.14), "bark", Vector3(0, 0.05, z)))
+	for x in [-2.05, 2.05]: n.add_child(_box(Vector3(0.14, 0.18, 4.2), "bark", Vector3(x, 0.05, 0)))
+	var cr := Node3D.new(); cr.name = "Pflanzen"; n.add_child(cr)
+	return n
+
+const CROP_M := {"wheat": "Wheat", "carrot": "Carrot", "potato": "Beet", "pumpkin": "Pumpkin"}
+## Pflanzen auf einem Feld zeigen (Stufe 1–4, 0 = leer)
+static func field_crops(node: Node3D, crop: String, stage: int) -> void:
+	var cr: Node3D = node.get_node("Pflanzen")
+	for c in cr.get_children(): c.queue_free()
+	if crop == "" or stage <= 0: return
+	var path := "res://assets/crops/%s_%d.glb" % [CROP_M.get(crop, "Wheat"), clampi(stage, 1, 4)]
+	var sc: PackedScene = load(path)
+	var cols := 3 if crop == "pumpkin" else 5
+	for ix in cols:
+		for iz in 5:
+			var s: Node3D = sc.instantiate()
+			s.position = Vector3(-1.6 + ix * 3.2 / (cols - 1), 0.1, -1.6 + iz * 0.8)
+			s.rotation.y = fmod(ix * 1.7 + iz * 2.3, TAU)
+			s.scale = Vector3.ONE * (0.32 if crop != "pumpkin" else 0.45)
+			cr.add_child(s)
+
+## Brunnen: Steinring, Dach auf zwei Pfosten, Kurbel, Eimer
+static func well() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_cyl(0.85, 0.85, "stone", Vector3(0, 0.42, 0), Vector3.ZERO, 14))
+	var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.1, 0.2, 0.3); wm.metallic = 0.3; wm.roughness = 0.1
+	var water := CylinderMesh.new(); water.top_radius = 0.62; water.bottom_radius = 0.62; water.height = 0.02; water.material = wm
+	var wi := MeshInstance3D.new(); wi.mesh = water; wi.position.y = 0.7; n.add_child(wi)
+	for x in [-0.75, 0.75]: n.add_child(_box(Vector3(0.14, 2.0, 0.14), "plank", Vector3(x, 1.4, 0)))
+	n.add_child(_box(Vector3(1.9, 0.08, 1.2), "plank", Vector3(0, 2.45, 0.32), Vector3(0.5, 0, 0)))
+	n.add_child(_box(Vector3(1.9, 0.08, 1.2), "plank", Vector3(0, 2.45, -0.32), Vector3(-0.5, 0, 0)))
+	n.add_child(_cyl(0.06, 1.6, "woodcut", Vector3(0, 1.85, 0), Vector3(0, 0, PI / 2)))
+	var b: Node3D = (load(PR + "Bucket_Wooden_1.gltf") as PackedScene).instantiate(); b.position = Vector3(0.95, 0.85, 0.2); n.add_child(b)
+	return n
+
+## Mühle: Steinturm, Holzkappe, Flügel (Name „Fluegel“, dreht sich)
+static func mill() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_cyl(1.4, 4.6, "stone", Vector3(0, 2.3, 0), Vector3.ZERO, 12, 1.1))
+	n.add_child(_cyl(1.25, 1.4, "plank", Vector3(0, 5.3, 0), Vector3.ZERO, 12, 0.0))
+	var door := _box(Vector3(0.9, 1.8, 0.1), "plank", Vector3(0, 0.9, 1.3)); n.add_child(door)
+	var f := Node3D.new(); f.name = "Fluegel"; f.position = Vector3(0, 4.9, 1.45); n.add_child(f)
+	f.add_child(_cyl(0.18, 0.4, "woodcut", Vector3.ZERO, Vector3(PI / 2, 0, 0)))
+	for k in 4:
+		var arm := Node3D.new(); arm.rotation.z = k * PI / 2; f.add_child(arm)
+		arm.add_child(_box(Vector3(0.12, 3.2, 0.08), "plank", Vector3(0, 1.7, 0.1)))
+		arm.add_child(_box(Vector3(0.75, 2.4, 0.03), "plank", Vector3(0.42, 2.0, 0.12)))
+	return n
+
+## Gehege 8×8: Holzzaun mit Tor vorne
+static func pen() -> Node3D:
+	var n := Node3D.new()
+	for side in 4:
+		var ry := side * PI / 2
+		for k in 4:
+			if side == 0 and k == 1: continue   # Tor-Lücke vorne
+			var x := -3.0 + k * 2.0
+			var p := Vector3(x, 0, 4.0).rotated(Vector3.UP, ry)
+			var f: Node3D = (load(V + "Prop_WoodenFence_Single.gltf") as PackedScene).instantiate()
+			f.position = p; f.rotation.y = ry; n.add_child(f)
+	return n
+
+## Wachturm: vier Stämme, Plattform mit Brüstung, Dach
+static func tower() -> Node3D:
+	var n := Node3D.new()
+	for x in [-1.1, 1.1]:
+		for z in [-1.1, 1.1]:
+			n.add_child(_cyl(0.16, 6.2, "bark", Vector3(x, 3.1, z)))
+	n.add_child(_box(Vector3(2.9, 0.15, 2.9), "plank", Vector3(0, 4.6, 0)))
+	for s in 4:
+		var r := s * PI / 2
+		n.add_child(_box(Vector3(2.9, 0.9, 0.08), "plank", Vector3(0, 5.1, 1.42).rotated(Vector3.UP, r), Vector3(0, r, 0)))
+	n.add_child(_cyl(2.2, 1.4, "plank", Vector3(0, 6.9, 0), Vector3.ZERO, 4, 0.0))
+	for i in 9: n.add_child(_box(Vector3(0.12, 0.08, 0.5), "plank", Vector3(1.25, 0.5 + i * 0.5, 0), Vector3(0, 0, 0)))
+	return n
+
+## Fackel/Laterne auf Pfahl (mit Licht)
+static func torch(lantern: bool) -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_cyl(0.06, 2.2 if not lantern else 2.5, "bark", Vector3(0, 1.1 if not lantern else 1.25, 0)))
+	if lantern:
+		var l: Node3D = (load(PR + "Lantern_Wall.gltf") as PackedScene).instantiate(); l.position = Vector3(0, 1.3, 0.05); n.add_child(l)
+	else:
+		var fl := CPUParticles3D.new(); fl.amount = 10; fl.lifetime = 0.5; fl.local_coords = false
+		var q := QuadMesh.new(); q.size = Vector2(0.16, 0.24); q.material = _mat("flame"); fl.mesh = q
+		fl.direction = Vector3.UP; fl.spread = 10; fl.gravity = Vector3(0, 1, 0); fl.initial_velocity_min = 0.2; fl.initial_velocity_max = 0.4
+		var gr := Gradient.new(); gr.set_color(0, Color(1, 0.8, 0.35, 0.9)); gr.set_color(1, Color(0.8, 0.15, 0.02, 0)); fl.color_ramp = gr
+		fl.position = Vector3(0, 2.25, 0); n.add_child(fl)
+	var li := OmniLight3D.new(); li.name = "Licht"; li.light_color = Color(1, 0.65, 0.32); li.light_energy = 1.2; li.omni_range = 8.0
+	li.position = Vector3(0, 2.3 if not lantern else 2.4, 0.3 if lantern else 0.0); n.add_child(li)
+	return n
+
+## Spießfalle: angespitzte Pfähle im Boden
+static func spikes() -> Node3D:
+	var n := Node3D.new()
+	for i in 9:
+		var p := Vector3(-0.6 + (i % 3) * 0.6, 0.25, -0.6 + (i / 3) * 0.6)
+		n.add_child(_cyl(0.06, 0.6, "woodcut", p, Vector3(0.2 * sin(i * 3.1), 0, 0.2 * cos(i * 2.3)), 6, 0.0))
+	return n
+
+## Thron: hoher Holzstuhl mit rotem Polster
+static func throne() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_box(Vector3(1.6, 0.3, 1.4), "stone", Vector3(0, 0.15, 0)))
+	n.add_child(_box(Vector3(1.0, 0.5, 0.9), "plank", Vector3(0, 0.55, 0)))
+	n.add_child(_box(Vector3(1.0, 1.8, 0.15), "plank", Vector3(0, 1.4, -0.4)))
+	var red := StandardMaterial3D.new(); red.albedo_color = Color(0.55, 0.08, 0.08)
+	var c := BoxMesh.new(); c.size = Vector3(0.85, 0.1, 0.75); c.material = red
+	var ci := MeshInstance3D.new(); ci.mesh = c; ci.position = Vector3(0, 0.85, 0.05); n.add_child(ci)
+	for x in [-0.55, 0.55]: n.add_child(_box(Vector3(0.12, 0.5, 0.8), "plank", Vector3(x, 1.0, 0)))
+	return n
+
+static func carpet() -> Node3D:
+	var n := Node3D.new()
+	var red := StandardMaterial3D.new(); red.albedo_color = Color(0.5, 0.1, 0.1); red.roughness = 1.0
+	var b := BoxMesh.new(); b.size = Vector3(2.0, 0.03, 1.4); b.material = red
+	var mi := MeshInstance3D.new(); mi.mesh = b; mi.position.y = 0.02; n.add_child(mi)
+	return n
+
+## Bauteile mit eigener Kollision (begehbare Häuser) oder ohne (Felder, Teppich)
+const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56]
+const NO_COL := [0, 3, 23, 43, 29]
+
 static func make(id: int) -> Node3D:
 	match id:
 		2: return campfire()
+		3: return field()
+		4: return tower()
 		5: return workbench_kit()
+		9: return fit(PR + "Stall_Empty.gltf", 1.84, 0.93)
+		13: return torch(false)
 		14: return chest()
 		16: return furnace()
+		17: return torch(true)
 		18: return bed()
-	return Node3D.new()
+		19: return House.make(4, 6, "plaster", "lager")
+		20: return pen()
+		21: return mill()
+		22: return well()
+		24: return House.make(6, 6, "brick", "taverne")
+		27: return palisade()
+		28: return palisade_gate()
+		29: return spikes()
+		30: return House.make(4, 4, "brick", "schmiede")
+		31, 32, 33: return House.make(4, 4, "plaster", "werkstatt")
+		35: return throne()
+		40: return fit(PR + "Table_Large.gltf", 1.6, 0.9)
+		41: return fit(PR + "Chair_1.gltf", 0.5, 0.5)
+		42: return fit(PR + "Bookcase_2.gltf", 1.4, 0.45)
+		43: return carpet()
+		44: return fit(PR + "Banner_1.gltf", 1.0, 0.3)
+		45: return fit(PR + "Barrel.gltf", 0.7, 0.7)
+		54: return House.make(4, 4, "plaster", "wohnen")
+		55: return House.make(4, 6, "plaster", "wohnen")
+		56: return House.make(6, 6, "brick", "wohnen")
+	return box(1, 1, 1)

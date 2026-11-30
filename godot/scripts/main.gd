@@ -77,6 +77,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
+		if s.begins_with("--bautest="): _bautest(s.substr(10)); return
+	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
 
@@ -344,7 +346,21 @@ func target_text(tg: Dictionary) -> String:
 			match int(p["id"]):
 				2: t = "E  Kochen am Lagerfeuer"
 				5: t = "E  Herstellen an der Werkbank"
-				16: t = "E  Schmelzen im Ofen"
+				16:
+					var q: Array = p["store"].get("q", [])
+					t = "E  Fertiges abholen" if not p["store"].get("fo", {}).is_empty() else ("E  Schmelzen im Ofen" + (" (%d in Arbeit)" % q.size() if q.size() > 0 else ""))
+				18: t = "E  Schlafen" if not is_day() or tod > 0.7 else "E  Bett: hier wachst du auf"
+				3:
+					var c: String = p["store"].get("c", "")
+					if c == "": t = "E  Säen"
+					elif build.field_ripe(p): t = "E  %s ernten" % surv.NM.get(c, c)
+					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.GROW[c])]
+				22: t = "E  Wasser trinken"
+				28: t = "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen")
+				19: t = "E  Lagerhaus öffnen"
+				21: t = "E  Mühle: Mehl mahlen"
+				_:
+					if has_method("piece_text"): t = call("piece_text", p)
 				14: t = "E  Truhe öffnen"
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
@@ -367,8 +383,14 @@ func interact(pl) -> void:
 				else: ui.open_chest(p)
 			elif int(p["id"]) == 18:
 				sleep_in_bed(p)
-			else:
-				ui.toggle()
+			elif int(p["id"]) == 16 and build.collect_smelt(p):
+				pass
+			elif int(p["id"]) == 3: toast(build.field_use(p))
+			elif int(p["id"]) == 22: pl.start_gather("water", -1)
+			elif int(p["id"]) == 28: build.gate_toggle(p)
+			elif int(p["id"]) == 19: ui.open_chest(p)
+			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
+			elif has_method("piece_use"): call("piece_use", p)
 		"tree":
 			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
@@ -397,9 +419,13 @@ func gather_done(kind: String, i: int) -> void:
 	match kind:
 		"kiesel": surv.add("stone", 1)
 		"pilz": surv.add("mush", 1)
-		"gras": surv.add("fiber", 1)
+		"gras":
+			surv.add("fiber", 1)
+			if randf() < 0.25: surv.add("wheat", 1)
 		"busch":
 			surv.add("berry", 2); surv.add("fiber", 1)
+			if randf() < 0.15: surv.add("carrot", 1)
+			elif randf() < 0.12: surv.add("potato", 1)
 			r["back"] = clock + 40.0
 			return
 	r["alive"] = false; r["back"] = clock + RES_BACK[kind]; _res_show(r, false)
@@ -1196,4 +1222,48 @@ func _wpntest(path: String) -> void:
 	player.start_attack()
 	await get_tree().create_timer(0.22).timeout
 	get_viewport().get_texture().get_image().save_png(path + "_hieb.png")
+	get_tree().quit()
+
+
+## Test Bauen: alle Gebäude nebeneinander, Feld wachsen lassen, Tor, Brunnen
+func _bautest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	tod = 0.42
+	var base := HUT_POS + Vector3(24, 0, 20)
+	clear_area(base, 30.0)
+	var rows := [[54, 55, 56, 19, 24], [30, 31, 21, 22, 4, 9], [27, 28, 3, 3, 3, 20], [13, 17, 40, 41, 42, 44, 45, 35, 18, 14, 5, 16]]
+	var gap := [8.0, 7.0, 6.0, 2.6]
+	var z := -10.0
+	for ri in rows.size():
+		var x := -16.0
+		for id in rows[ri]:
+			var p := base + Vector3(x, 0, z); p.y = h(p.x, p.z)
+			var pc: Dictionary = build.add(id, p, 0.0)
+			if id == 3:
+				pc["store"] = {"c": ["wheat", "carrot", "pumpkin"][int(x) % 3], "t": clock - 140.0 * (1 + int(x) % 3)}
+			x += gap[ri]
+		z += [9.0, 8.0, 7.0, 4.0][ri]
+	await get_tree().create_timer(1.5).timeout
+	player.global_position = base + Vector3(0, h(base.x, base.z + 22) - base.y + 0.3, 22); player.global_position.y = h(base.x, base.z + 22) + 0.3
+	player.yaw = 0.0; player.pitch = -0.35; player.cam_dist = 6.0
+	await get_tree().create_timer(1.0).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_a.png")
+	player.global_position = Vector3(base.x - 26, h(base.x - 26, base.z - 4) + 0.3, base.z - 4)
+	player.yaw = -PI * 0.5; player.pitch = -0.25
+	await get_tree().create_timer(1.0).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_b.png")
+	# Begehbar? Spieler läuft durch die Tür in die Hütte (54)
+	var hut54: Dictionary = build.placed.filter(func(q): return int(q["id"]) == 54)[0]
+	var door: Vector3 = hut54["node"].to_global(Vector3(-1.0, 0, 3.5))
+	player.global_position = door + Vector3(0, 0.5, 0)
+	player.yaw = 0.0; player.pitch = -0.1
+	for i in 30:
+		Input.action_press("move_f"); await get_tree().create_timer(0.05).timeout
+	Input.action_release("move_f")
+	var inside: Vector3 = hut54["node"].to_local(player.global_position)
+	print("BAU in Hütte: lokal ", inside.snapped(Vector3.ONE * 0.1), " drin=", absf(inside.x) < 2.0 and absf(inside.z) < 2.0)
+	get_viewport().get_texture().get_image().save_png(path + "_innen.png")
+	var fs: Array = build.placed.filter(func(q): return int(q["id"]) == 3)
+	print("BAU Teile ", build.placed.size(), " Felder: ", fs.map(func(q): return [q["store"].get("c", ""), build.field_stage(q)]))
 	get_tree().quit()

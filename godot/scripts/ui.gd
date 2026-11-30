@@ -60,22 +60,35 @@ func setup(s) -> void:
 	_build_panel()
 	refresh()
 
+var tab := 0
+var tab_btns: Array = []
+var pages: Array = []
+var build_cat := 0
+var extra_box: VBoxContainer          # Seiten für Siedlung/Forschung/Reich (andere Skripte füllen sie)
+const TABS := ["Inventar", "Herstellen", "Bauen", "Siedlung", "Forschung"]
+
 func _build_panel() -> void:
-	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", box(Color(0.12, 0.085, 0.05, 0.93), EDGE, 12, 3))
+	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", box(Color(0.12, 0.085, 0.05, 0.94), EDGE, 12, 3))
 	add_child(panel); panel.visible = false
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(900, 520)
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 18); panel.add_child(h)
-	var left := VBoxContainer.new(); left.custom_minimum_size.x = 360; h.add_child(left)
-	left.add_child(lbl("Vorräte  (Essen anklicken = essen)", 20, Color(1, 0.86, 0.55)))
-	inv_box = GridContainer.new(); inv_box.columns = 2; left.add_child(inv_box)
-	var sp := Control.new(); sp.custom_minimum_size.y = 14; left.add_child(sp)
-	left.add_child(lbl("Bauen  (Hammer)", 20, Color(1, 0.86, 0.55)))
-	build_box = VBoxContainer.new(); left.add_child(build_box)
-	var right := VBoxContainer.new(); right.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(right)
-	right.add_child(lbl("Herstellen", 20, Color(1, 0.86, 0.55)))
-	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(480, 440); right.add_child(sc)
-	craft_box = VBoxContainer.new(); craft_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(craft_box)
+	panel.custom_minimum_size = Vector2(960, 560)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
+	var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 8); v.add_child(tb)
+	for i in TABS.size():
+		var b := Button.new(); b.text = TABS[i]; b.custom_minimum_size = Vector2(150, 44); b.add_theme_font_size_override("font_size", 18)
+		b.pressed.connect(func(): tab = i; _fill_panel())
+		tb.add_child(b); tab_btns.append(b)
+	for i in TABS.size():
+		var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(930, 480); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		v.add_child(sc); pages.append(sc)
+		var inner := VBoxContainer.new(); inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inner.add_theme_constant_override("separation", 6); sc.add_child(inner)
+	var p0: VBoxContainer = pages[0].get_child(0)
+	p0.add_child(lbl("Vorräte  (Essen antippen = essen)", 20, Color(1, 0.86, 0.55)))
+	inv_box = GridContainer.new(); inv_box.columns = 4; p0.add_child(inv_box)
+	p0.add_child(lbl("Werkzeuge & Ausrüstung", 20, Color(1, 0.86, 0.55)))
+	var tg := GridContainer.new(); tg.columns = 4; tg.name = "Tools"; p0.add_child(tg)
+	craft_box = pages[1].get_child(0)
+	build_box = pages[2].get_child(0)
+	extra_box = pages[3].get_child(0)
 
 func toggle() -> void:
 	if chest_panel and chest_panel.visible: return close_chest()
@@ -98,44 +111,76 @@ func refresh() -> void:
 	if open: _fill_panel()
 
 func _fill_panel() -> void:
-	for c in build_box.get_children(): c.queue_free()
-	var bd = surv.world.build
-	for id in bd.ALLOWED:
-		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 15)
-		b.text = "%s   –   %s" % [bd.pname(id), bd._cost_txt(bd.cost(id))]
-		b.disabled = not surv.owns("ham") or not surv.has_cost(bd.cost(id))
-		if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
-		b.pressed.connect(func(): toggle(); bd.start(id))
-		build_box.add_child(b)
-	if not surv.owns("ham"): build_box.add_child(lbl("Du brauchst einen Hammer.", 13, Color(0.7, 0.6, 0.5)))
+	for i in pages.size():
+		pages[i].visible = i == tab
+		(tab_btns[i] as Button).add_theme_color_override("font_color", Color(1, 0.85, 0.4) if i == tab else Color(0.85, 0.8, 0.72))
+	match tab:
+		0: _fill_inv()
+		1: _fill_craft()
+		2: _fill_build()
+		3: if surv.world.has_method("fill_settlement"): surv.world.fill_settlement(pages[3].get_child(0))
+		4: if surv.world.has_method("fill_research"): surv.world.fill_research(pages[4].get_child(0))
+
+func _fill_inv() -> void:
 	for c in inv_box.get_children(): c.queue_free()
-	for c in craft_box.get_children(): c.queue_free()
 	var keys: Array = surv.inv.keys().filter(func(k): return int(surv.inv[k]) > 0)
 	keys.sort()
 	if keys.is_empty(): inv_box.add_child(lbl("Leer – sammle Holz, Steine, Beeren …", 15))
 	for k in keys:
 		var b := Button.new(); b.text = "%s  × %d" % [surv.NM.get(k, k), int(surv.inv[k])]
-		b.custom_minimum_size = Vector2(170, 34); b.add_theme_font_size_override("font_size", 15)
-		if surv.EAT.has(k): b.text += "  (essen)"; b.pressed.connect(func(): surv.eat(k))
+		b.custom_minimum_size = Vector2(220, 40); b.add_theme_font_size_override("font_size", 15)
+		if surv.EAT.has(k): b.text += "  (essen)"; b.pressed.connect(func(): surv.eat(k); _fill_panel())
 		else: b.disabled = true
 		inv_box.add_child(b)
-	for r in surv.recipes:
-		var why: String = surv.recipe_ok(r)
-		if why == "Verbesserung": continue
-		var cost := ", ".join(r["c"].keys().map(func(k): return "%d %s" % [int(r["c"][k]), surv.NM.get(k, k)]))
-		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 15); b.custom_minimum_size.y = 34
-		var have: bool = r.has("id") and surv.owns(String(r["id"]))
-		b.text = "%s   –   %s%s" % [r["nm"], cost, ("   (" + why + ")") if why != "" else ("   vorhanden" if have else "")]
-		b.tooltip_text = r.get("ds", "")
-		b.disabled = why != "" or not surv.has_cost(r["c"])
+	var tg: GridContainer = pages[0].get_child(0).get_node("Tools")
+	for c in tg.get_children(): c.queue_free()
+	for t in surv.tools:
+		if t == "hand": continue
+		var d: int = int(surv.tools[t])
+		var b := Button.new(); b.text = "%s%s" % [surv.NM.get(t, t), ("  (%d)" % d) if d > 0 else ""]; b.disabled = true
+		b.custom_minimum_size = Vector2(220, 36); b.add_theme_font_size_override("font_size", 14); tg.add_child(b)
+
+func _fill_craft() -> void:
+	for c in craft_box.get_children(): c.queue_free()
+	var cats := {"tool": "Werkzeuge", "war": "Waffen", "armor": "Rüstung", "food": "Kochen (Lagerfeuer)", "smelt": "Schmelzen (Ofen)", "mill": "Mühle", "light": "Licht", "misc": "Sonstiges"}
+	for cat in cats:
+		var rs: Array = surv.recipes.filter(func(r): return r.get("cat", "") == cat and surv.recipe_ok(r) != "Verbesserung")
+		if rs.is_empty(): continue
+		craft_box.add_child(lbl(cats[cat], 19, Color(1, 0.86, 0.55)))
+		for r in rs:
+			var why: String = surv.recipe_ok(r)
+			var cost := ", ".join(r["c"].keys().map(func(k): return "%d %s" % [int(r["c"][k]), surv.NM.get(k, k)]))
+			if why != "":
+				craft_box.add_child(lbl("   %s – %s  (%s)" % [r["nm"], cost, why], 14, Color(0.6, 0.55, 0.48))); continue
+			var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 16); b.custom_minimum_size.y = 40
+			var have: bool = r.has("id") and surv.owns(String(r["id"])) and not surv.DUR.has(String(r["id"]))
+			b.text = "%s   –   %s%s      %s" % [r["nm"], cost, "   (vorhanden)" if have else "", r.get("ds", "")]
+			b.disabled = not surv.has_cost(r["c"])
+			if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
+			b.pressed.connect(func(): surv.craft(r); _fill_panel())
+			craft_box.add_child(b)
+
+func _fill_build() -> void:
+	for c in build_box.get_children(): c.queue_free()
+	var bd = surv.world.build
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); build_box.add_child(row)
+	for i in bd.CATS.size():
+		var b := Button.new(); b.text = bd.CATS[i][0]; b.custom_minimum_size = Vector2(150, 40); b.add_theme_font_size_override("font_size", 15)
+		if i == build_cat: b.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
+		b.pressed.connect(func(): build_cat = i; _fill_panel())
+		row.add_child(b)
+	if not surv.owns("ham"): build_box.add_child(lbl("Du brauchst einen Hammer (Herstellen → Werkzeuge).", 15, Color(1, 0.6, 0.5)))
+	for id in bd.CATS[build_cat][1]:
+		var lock: String = bd.locked(id)
+		if lock != "":
+			build_box.add_child(lbl("   %s – %s" % [bd.pname(id), lock], 14, Color(0.6, 0.55, 0.48))); continue
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 16); b.custom_minimum_size.y = 40
+		b.text = "%s   –   %s      %s" % [bd.pname(id), bd._cost_txt(bd.cost(id)), bd.desc(id)]
+		b.disabled = not surv.owns("ham") or not surv.has_cost(bd.cost(id))
 		if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
-		b.pressed.connect(func(): surv.craft(r))
-		if why == "": craft_box.add_child(b)
-	for r in surv.recipes:   # gesperrte Rezepte unten, ausgegraut
-		var why: String = surv.recipe_ok(r)
-		if why == "" or why == "Verbesserung": continue
-		var l := lbl("%s – %s" % [r["nm"], why], 13, Color(0.6, 0.55, 0.48)); craft_box.add_child(l)
+		b.pressed.connect(func(): toggle(); bd.start(id))
+		build_box.add_child(b)
 
 func _touch_on() -> bool:
 	return surv.world != null and surv.world.touch != null and surv.world.touch.on
