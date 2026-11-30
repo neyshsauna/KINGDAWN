@@ -45,9 +45,11 @@ func setup(s) -> void:
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); add_child(hb)
 	_hb = hb
 	for i in 9:
-		var p := PanelContainer.new(); p.custom_minimum_size = Vector2(96, 62)
+		var p := PanelContainer.new(); p.custom_minimum_size = Vector2(78 if "--touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile") else 96, 62)
 		var l := lbl("", 12); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD; p.add_child(l); hb.add_child(p); slots.append([p, l])
+		p.mouse_filter = Control.MOUSE_FILTER_STOP
+		p.gui_input.connect(func(ev: InputEvent): if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT: surv.select(i))
 	# Aktions-Hinweis
 	prompt = lbl("", 18); add_child(prompt)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); prompt.position.y -= 100
@@ -79,7 +81,7 @@ func toggle() -> void:
 	if chest_panel and chest_panel.visible: return close_chest()
 	open = not open
 	panel.visible = open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+	_cap(not open)
 	refresh()
 	panel.position = (get_viewport().get_visible_rect().size - panel.size) / 2.0
 
@@ -135,7 +137,14 @@ func _fill_panel() -> void:
 		if why == "" or why == "Verbesserung": continue
 		var l := lbl("%s – %s" % [r["nm"], why], 13, Color(0.6, 0.55, 0.48)); craft_box.add_child(l)
 
+func _touch_on() -> bool:
+	return surv.world != null and surv.world.touch != null and surv.world.touch.on
+
+func _cap(c: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if c and not _touch_on() else Input.MOUSE_MODE_VISIBLE
+
 func set_prompt(t: String) -> void:
+	if _touch_on(): t = t.replace("E  ", "")
 	if prompt.text != t:
 		prompt.text = t
 		prompt.position.x = (get_viewport().get_visible_rect().size.x - prompt.get_minimum_size().x) / 2.0
@@ -174,7 +183,7 @@ func open_chest(p: Dictionary) -> void:
 
 func close_chest() -> void:
 	chest_panel.visible = false; open = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_cap(true)
 	surv.save_game()
 
 func _fill_chest() -> void:

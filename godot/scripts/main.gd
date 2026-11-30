@@ -45,6 +45,7 @@ func _ready() -> void:
 	surv = load("res://scripts/survival.gd").new(); surv.name = "Surv"; surv.world = self; add_child(surv)
 	build = load("res://scripts/build.gd").new(); build.name = "Build"; build.world = self; add_child(build)
 	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
+	touch = load("res://scripts/touch.gd").new(); add_child(touch); touch.setup(self)
 	if not surv.load_game():
 		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
 		var ht: Transform3D = hut.global_transform
@@ -68,6 +69,8 @@ func _ready() -> void:
 		if s.begins_with("--e1test="): _e1test(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--e1btest="): _e1btest(s.substr(10)); return
+	for s in a:
+		if s.begins_with("--touchtest="): _touchtest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -122,7 +125,9 @@ const QN := ["Niedrig", "Mittel", "Hoch", "Ultra"]
 
 func _load_quality() -> void:
 	var cf := ConfigFile.new()
-	if cf.load("user://settings.cfg") == OK: quality = int(cf.get_value("gfx", "q", 1))
+	var start_q: int = 0 if OS.has_feature("mobile") else 1   # Handy/Tablet starten mit „Niedrig“
+	quality = start_q
+	if cf.load("user://settings.cfg") == OK: quality = int(cf.get_value("gfx", "q", start_q))
 
 func set_quality(q: int) -> void:
 	quality = clampi(q, 0, 3)
@@ -266,6 +271,7 @@ var res_grid := {}       # 4-m-Raster → Indizes
 var surv                 # survival.gd
 var build                # build.gd
 var ui                   # ui.gd
+var touch                # touch.gd (Handy/Tablet)
 var target := {}         # aktuelles Ziel vor dem Spieler
 var clock := 0.0         # Spielzeit in s (für Nachwachsen)
 const RES_TXT := {"kiesel": "Steine aufheben", "pilz": "Pilze sammeln", "busch": "Beeren pflücken", "gras": "Fasern rupfen", "fels": "Stein abbauen (Spitzhacke)"}
@@ -634,7 +640,8 @@ func _process(dt: float) -> void:
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
 		hud.text = "Kingdawn 2.0 · Etappe 1   %02d:%02d   %d FPS   Grafik %s (F1–F4)" % [hh, mn, Engine.get_frames_per_second(), QN[quality]]
-		hud.text += "\nWASD · Shift rennen · E/Linksklick benutzen · 1–9 Werkzeug · Tab Inventar & Herstellen · V Kamera · F10 Speichern & Beenden"
+		if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
+		else: hud.text += "\nWASD · Shift rennen · E/Linksklick benutzen · 1–9 Werkzeug · Tab Inventar & Herstellen · V Kamera · F10 Speichern & Beenden"
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
@@ -937,4 +944,40 @@ func _e1btest(path: String) -> void:
 	player.global_position = fire_p + Vector3(-3.5, 0.2, 4.5); player.yaw = deg_to_rad(-35); player.model_yaw = player.yaw; player.pitch = -0.25
 	await get_tree().create_timer(1.5).timeout
 	get_viewport().get_texture().get_image().save_png(path + "_feuer.png")
+	get_tree().quit()
+
+
+## Test Touch: Finger simulieren (Stick, Umsehen, Knöpfe)
+func _tap(i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new(); e.index = i; e.position = get_viewport().get_final_transform() * p; e.pressed = down
+	Input.parse_input_event(e)
+func _drag(i: int, p: Vector2, rel: Vector2) -> void:
+	var ft: Transform2D = get_viewport().get_final_transform()
+	var e := InputEventScreenDrag.new(); e.index = i; e.position = ft * p; e.relative = ft.basis_xform(rel)
+	Input.parse_input_event(e)
+func _touchtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	print("TT an=", touch.on, " Fläche ", vs, " Renderer ", RenderingServer.get_current_rendering_method(), " Grafik ", QN[quality])
+	var p0: Vector3 = player.global_position
+	_tap(0, Vector2(200, vs.y - 230), true)
+	await get_tree().process_frame
+	_drag(0, Vector2(200, vs.y - 320), Vector2(0, -90))
+	await get_tree().create_timer(1.2).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_laufen.png")
+	_tap(0, Vector2(200, vs.y - 320), false)
+	print("TT gelaufen: ", snappedf((player.global_position - p0).length(), 0.1), " m")
+	var y0: float = player.yaw
+	_tap(1, Vector2(vs.x * 0.6, vs.y * 0.5), true); await get_tree().process_frame
+	_drag(1, Vector2(vs.x * 0.6 + 120, vs.y * 0.5), Vector2(120, 0)); await get_tree().process_frame
+	_tap(1, Vector2(vs.x * 0.6 + 120, vs.y * 0.5), false)
+	print("TT umsehen: yaw ", snappedf(y0, 0.01), " -> ", snappedf(player.yaw, 0.01))
+	var ib: Vector2 = touch.btns["inv"][0]
+	_tap(2, ib, true); await get_tree().process_frame; _tap(2, ib, false)
+	await get_tree().create_timer(0.5).timeout
+	print("TT Inventar offen: ", ui.open)
+	get_viewport().get_texture().get_image().save_png(path + "_inventar.png")
+	_tap(2, ib, true); await get_tree().process_frame; _tap(2, ib, false)
+	await get_tree().process_frame
+	print("TT Inventar zu: ", not ui.open)
 	get_tree().quit()

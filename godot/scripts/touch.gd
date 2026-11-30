@@ -1,0 +1,144 @@
+extends CanvasLayer
+## Touch-Steuerung für Handy/Tablet.
+## Linker Daumen: Stick (erscheint dort, wo man hintippt) · rechter Daumen: umsehen · Knöpfe rechts.
+## Aktiv auf Handy/Tablet, auf Geräten mit Touchscreen oder mit dem Startparameter --touch.
+
+var world
+var on := false
+var sprint := false
+var jump := false
+
+var stick_id := -1
+var stick_o := Vector2.ZERO
+var stick_v := Vector2.ZERO
+var _stick_was := false
+var look_id := -1
+var _held := {}          # Finger-Nummer -> Knopfname
+var btns := {}           # Name -> [Mitte, Radius, Text]
+var cv: Control
+var font: Font
+
+const R := 95.0          # Stick-Radius
+const LOOK := 0.0055     # Umsehen: Bogenmaß pro Pixel
+
+func setup(w) -> void:
+	world = w
+	layer = 5
+	on = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args()
+	font = ThemeDB.fallback_font
+	cv = Control.new(); cv.set_anchors_preset(Control.PRESET_FULL_RECT); cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cv); cv.draw.connect(_paint)
+	visible = on
+	if on: get_tree().root.content_scale_factor = 1.25   # alles größer für Finger
+
+func _vs() -> Vector2:
+	return get_viewport().get_visible_rect().size
+
+## Welche Knöpfe gerade gebraucht werden und wo sie liegen
+func _layout() -> void:
+	btns.clear()
+	var vs := _vs()
+	var ui = world.ui
+	btns["inv"] = [Vector2(vs.x - 80, 80), 46.0, "Schließen" if ui.open else "Inventar"]
+	if ui.open: return
+	btns["cam"] = [Vector2(vs.x - 190, 80), 40.0, "Kamera"]
+	btns["gfx"] = [Vector2(vs.x - 290, 80), 36.0, "Grafik"]
+	var b = world.build
+	if b and b.ghost:
+		btns["place"] = [Vector2(vs.x - 150, vs.y - 240), 74.0, "Setzen"]
+		btns["rotate"] = [Vector2(vs.x - 310, vs.y - 170), 52.0, "Drehen"]
+		btns["cancel"] = [Vector2(vs.x - 110, vs.y - 410), 48.0, "Abbruch"]
+		return
+	btns["use"] = [Vector2(vs.x - 150, vs.y - 240), 74.0, "Benutzen"]
+	btns["jump"] = [Vector2(vs.x - 310, vs.y - 170), 52.0, "Springen"]
+	btns["sprint"] = [Vector2(vs.x - 110, vs.y - 410), 48.0, "Rennen"]
+	if world.target.get("k", "") == "piece" and world.surv.equipped() == "ham":
+		btns["demolish"] = [Vector2(vs.x - 300, vs.y - 340), 44.0, "Abreißen"]
+
+func _hit(p: Vector2) -> String:
+	for k in btns:
+		if p.distance_to(btns[k][0]) <= btns[k][1] + 12.0: return k
+	return ""
+
+func _input(e: InputEvent) -> void:
+	if not on: return
+	# Hinweis: Godot liefert Fingerpositionen hier schon in Oberflächen-Koordinaten (getestet)
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_layout()
+			var k := _hit(e.position)
+			if k != "":
+				_held[e.index] = k; _press(k); get_viewport().set_input_as_handled(); return
+			if world.ui.open: return
+			if world.ui._hb.get_global_rect().grow(6).has_point(e.position): return   # Werkzeugleiste antippen
+			if e.position.x < _vs().x * 0.42 and stick_id < 0:
+				stick_id = e.index; stick_o = e.position; stick_v = Vector2.ZERO
+			elif look_id < 0:
+				look_id = e.index
+		else:
+			if _held.has(e.index):
+				if _held[e.index] == "jump": jump = false
+				_held.erase(e.index)
+			if e.index == stick_id: stick_id = -1; stick_v = Vector2.ZERO
+			if e.index == look_id: look_id = -1
+	elif e is InputEventScreenDrag:
+		if e.index == stick_id:
+			var d: Vector2 = e.position - stick_o
+			if d.length() > R * 1.6: stick_o = e.position - d.normalized() * R * 1.6   # Stick wandert mit
+			stick_v = (d / R).limit_length(1.0)
+		elif e.index == look_id and world.player:
+			var p = world.player
+			p.yaw -= e.relative.x * LOOK
+			p.pitch = clampf(p.pitch - e.relative.y * LOOK, -1.35, 1.2)
+
+func _press(k: String) -> void:
+	var p = world.player
+	match k:
+		"inv": world.build.cancel(); world.ui.toggle()
+		"cam": p.set_first_person(not p.first_person)
+		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])
+		"use": p._act()
+		"jump": jump = true
+		"sprint": sprint = not sprint
+		"place": world.build.try_place()
+		"rotate": world.build.ghost_rot += PI / 4.0
+		"cancel": world.build.cancel()
+		"demolish":
+			if world.target.get("k", "") == "piece": world.build.demolish(world.target["i"])
+
+func _process(_dt: float) -> void:
+	if not on: return
+	# Stick als Bewegungs-Eingabe weitergeben (Tastatur bleibt nutzbar)
+	var active: bool = stick_id >= 0 and not world.ui.open
+	if active or _stick_was:
+		var v := stick_v if active else Vector2.ZERO
+		_axis("move_l", "move_r", v.x); _axis("move_f", "move_b", v.y)
+	_stick_was = active
+	_layout(); cv.queue_redraw()
+
+func _axis(neg: String, pos: String, x: float) -> void:
+	if x < -0.05: Input.action_press(neg, -x); Input.action_release(pos)
+	elif x > 0.05: Input.action_press(pos, x); Input.action_release(neg)
+	else: Input.action_release(neg); Input.action_release(pos)
+
+func _paint() -> void:
+	var vs := _vs()
+	var dark := Color(0.08, 0.06, 0.04, 0.45)
+	var edge := Color(0.95, 0.85, 0.62, 0.75)
+	# Stick
+	if not world.ui.open:
+		var c := stick_o if stick_id >= 0 else Vector2(180, vs.y - 230)
+		var a := 1.0 if stick_id >= 0 else 0.45
+		cv.draw_circle(c, R, Color(dark, dark.a * a))
+		cv.draw_arc(c, R, 0, TAU, 48, Color(edge, edge.a * a), 3.0, true)
+		cv.draw_circle(c + stick_v * R, 42.0, Color(0.95, 0.85, 0.62, 0.55 * a))
+	# Knöpfe
+	for k in btns:
+		var b: Array = btns[k]
+		var lit: bool = (k == "sprint" and sprint) or _held.values().has(k)
+		cv.draw_circle(b[0], b[1], Color(0.75, 0.55, 0.2, 0.6) if lit else dark)
+		cv.draw_arc(b[0], b[1], 0, TAU, 40, edge, 3.0, true)
+		var fs := 17 if b[1] < 45.0 else 20
+		var w := font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		cv.draw_string_outline(font, b[0] + Vector2(-w / 2.0, fs * 0.35), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.8))
+		cv.draw_string(font, b[0] + Vector2(-w / 2.0, fs * 0.35), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.96, 0.88))

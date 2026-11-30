@@ -73,6 +73,8 @@ func cycle_outfit() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	_just_captured = false
 	if get_parent().ui and get_parent().ui.open: return
+	var tc = get_parent().touch
+	if tc and tc.on and (e is InputEventMouseButton or e is InputEventMouseMotion): return   # Touch übernimmt
 	var bd = get_parent().build
 	if bd and bd.ghost:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: bd.try_place(); return
@@ -145,7 +147,8 @@ func _physics_process(dt: float) -> void:
 	if w.ui and w.ui.open: inp = Vector2.ZERO; dir = Vector3.ZERO
 	var spd := JOG
 	var sv = w.surv
-	var sprinting: bool = Input.is_key_pressed(KEY_SHIFT) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
+	var tc = w.touch
+	var sprinting: bool = (Input.is_key_pressed(KEY_SHIFT) or (tc != null and tc.sprint)) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
 	if sprinting: spd = SPRINT
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
 	if sv: sv.sta = clampf(sv.sta + (-14.0 if sprinting else 9.0) * dt, 0.0, 100.0)
@@ -159,7 +162,7 @@ func _physics_process(dt: float) -> void:
 	velocity.z = move_toward(velocity.z, dir.z * spd, 30.0 * dt)
 	if is_on_floor():
 		air_t = 0.0
-		if Input.is_key_pressed(KEY_SPACE): velocity.y = 5.2
+		if Input.is_key_pressed(KEY_SPACE) or (tc != null and tc.jump): velocity.y = 5.2
 	else:
 		velocity.y -= 14.0 * dt; air_t += dt
 	if chop_tree >= 0:

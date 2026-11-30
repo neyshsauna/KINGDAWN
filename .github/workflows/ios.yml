@@ -1,0 +1,89 @@
+# Baut die iPhone/iPad-App (.ipa, unsigniert) auf einem Cloud-Mac.
+# Start: Push auf den Branch "ios-build" (oder von Hand). Ergebnis: Release "ios-latest" mit Kingdawn.ipa.
+# Installation auf dem Gerät: Sideloadly am Windows-PC signiert die .ipa mit der eigenen Apple-ID.
+name: iOS-Build
+
+on:
+  push:
+    branches: [ios-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VER: 4.5.1-stable
+  GODOT_DIR: ${{ github.workspace }}/../godot-bin
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot + Vorlagen aus dem Cache
+        id: gcache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GODOT_DIR }}
+          key: godot-${{ env.GODOT_VER }}-ios
+
+      - name: Godot + iOS-Vorlage laden
+        if: steps.gcache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$GODOT_DIR" && cd "$GODOT_DIR"
+          curl -sL -o g.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VER/Godot_v${GODOT_VER}_macos.universal.zip"
+          unzip -q g.zip && rm g.zip
+          curl -sL -o t.tpz "https://github.com/godotengine/godot/releases/download/$GODOT_VER/Godot_v${GODOT_VER}_export_templates.tpz"
+          unzip -q -j t.tpz templates/ios.zip templates/version.txt -d tpl && rm t.tpz
+
+      - name: Vorlage einrichten
+        run: |
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VER/-/.}"
+          mkdir -p "$T" && cp "$GODOT_DIR"/tpl/* "$T"/
+
+      - name: Import-Cache
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: import-${{ hashFiles('godot/assets/**', 'godot/project.godot') }}
+          restore-keys: import-
+
+      - name: Godot-Export (Xcode-Projekt)
+        run: |
+          G="$GODOT_DIR/Godot.app/Contents/MacOS/Godot"
+          mkdir -p build/ios logs
+          "$G" --headless --path godot --import > logs/import.log 2>&1 || true
+          "$G" --headless --path godot --export-release "iOS" ../build/ios/Kingdawn.ipa > logs/export.log 2>&1 || true
+          tail -20 logs/export.log
+          test -d build/ios/Kingdawn.xcodeproj
+
+      - name: Xcode-Build (unsigniert)
+        run: |
+          cd build/ios
+          xcodebuild -project Kingdawn.xcodeproj -scheme Kingdawn -configuration Release \
+            -sdk iphoneos -destination generic/platform=iOS -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build > ../../logs/xcode.log 2>&1 || (tail -60 ../../logs/xcode.log; exit 1)
+          APP=$(find dd/Build/Products -name "*.app" -maxdepth 2 | head -1)
+          mkdir Payload && cp -R "$APP" Payload/
+          zip -qry ../../Kingdawn.ipa Payload
+          ls -la ../../Kingdawn.ipa
+
+      - name: Release "ios-latest" aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-latest --yes --cleanup-tag || true
+          gh release create ios-latest Kingdawn.ipa logs/export.log logs/xcode.log \
+            --title "iOS-Testversion" --notes "Automatisch gebaut aus ${GITHUB_SHA::7}. Installation mit Sideloadly." --prerelease
+
+      - name: Bei Fehler Logs hochladen
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p logs; touch logs/none.log
+          gh release delete ios-log --yes --cleanup-tag || true
+          gh release create ios-log logs/*.log --title "iOS-Build-Fehler" --notes "Fehlerprotokoll ${GITHUB_SHA::7}" --prerelease
