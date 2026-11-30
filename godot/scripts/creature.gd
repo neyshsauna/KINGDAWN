@@ -94,7 +94,10 @@ func _map_anims() -> void:
 	for k in amap:
 		var a: Animation = ap.get_animation(amap[k])
 		if a and k in ["idle", "walk", "run"]: a.loop_mode = Animation.LOOP_LINEAR
-	for k in spec.get("anims", {}): amap[k] = spec["anims"][k]
+	for k in spec.get("anims", {}):
+		var want_n: String = spec["anims"][k]
+		for n in names:
+			if String(n) == want_n or String(n).ends_with("|" + want_n) or String(n).ends_with("/" + want_n): amap[k] = n; break
 
 ## Menschen-Haut im Charakterpaket ist schwarz (Stil des Pakets) – für Goblins/Untote eigene Hautfarbe
 func _recolor_skin() -> void:

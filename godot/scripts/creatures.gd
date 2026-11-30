@@ -38,7 +38,7 @@ var SPEC := {
 	"untoter": {"nm": "Untoter", "models": [N + "Zombie_Male.glb", N + "Zombie_Female.glb"], "scale": 0.56, "rot": 0.0, "height": 1.7, "hp": 30,
 		"ai": "hostile", "walk": 1.0, "run": 2.3, "dmg": 7, "reach": 1.5, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.45, "aggro_r": 20.0,
 		"leash": 120.0, "roam": 10.0, "burn": true, "blood": Color(0.2, 0.3, 0.12), "loot": {"bone": [0, 2]},
-		"anims": {"run": "CharacterArmature|Walk"}},
+		"anims": {"run": "Walk"}, "run_anim": 1.4},
 	"goblin": {"nm": "Goblin", "models": [N + "Goblin_Male.glb", N + "Goblin_Female.glb"], "scale": 0.42, "rot": 0.0, "height": 1.3, "hp": 25,
 		"ai": "hostile", "walk": 1.8, "run": 5.4, "dmg": 6, "reach": 1.4, "atk_cd": 1.3, "atk_len": 0.8, "hit_at": 0.4, "aggro_r": 18.0,
 		"leash": 200.0, "roam": 10.0, "blood": Color(0.25, 0.4, 0.1), "loot": {"coin": [1, 6], "ore": [0, 1]}},
@@ -159,6 +159,7 @@ func _camp_props(p: Vector3) -> Node3D:
 		m.position = Vector3(cos(a) * 3.0, 0, sin(a) * 3.0); m.position.y = world.h(p.x + m.position.x, p.z + m.position.z) - p.y
 		root.add_child(m)
 	world.add_obstacle(p, 1.0)
+	for m in root.find_children("*", "GeometryInstance3D", true, false): (m as GeometryInstance3D).visibility_range_end = 180.0
 	return root
 
 # ---------------- Laufzeit ----------------

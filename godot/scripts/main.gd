@@ -91,6 +91,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--realmtest="): _realmtest(s.substr(12)); return
 	for s in a:
+		if s.begins_with("--tourtest="): _tourtest(s.substr(11)); return
+	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
 	var testing := false
@@ -194,10 +196,10 @@ func _apply_tod() -> void:
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
-	if moon: moon.light_energy = 0.35 * (1.0 - d)
+	if moon: moon.light_energy = 0.6 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
-	env.ambient_light_color = Color(0.16, 0.2, 0.42).lerp(Color(0.42, 0.48, 0.86).lerp(Color(0.55, 0.45, 0.75), warm * 0.5), d)
-	env.ambient_light_energy = 0.6 + 0.5 * d
+	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.42, 0.48, 0.86).lerp(Color(0.55, 0.45, 0.75), warm * 0.5), d)
+	env.ambient_light_energy = 0.8 + 0.3 * d
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.55, 0.72, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 
 # ---------- Gelände ----------
@@ -918,11 +920,17 @@ func toast(t: String) -> void:
 		toast_lbl.add_theme_color_override("font_outline_color", Color.BLACK); toast_lbl.add_theme_constant_override("outline_size", 8)
 		toast_lbl.set_anchors_preset(Control.PRESET_CENTER); hud.get_parent().add_child(toast_lbl)
 	toast_lbl.text = t; toast_lbl.modulate.a = 1.0
-	toast_lbl.size = Vector2.ZERO
 	var vs := get_viewport().get_visible_rect().size
-	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if toast_lbl.get_minimum_size().x > vs.x * 0.8 else TextServer.AUTOWRAP_OFF
+	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_lbl.size.x = minf(toast_lbl.get_minimum_size().x, vs.x * 0.8)
+	toast_lbl.size = Vector2.ZERO
+	var natural: float = toast_lbl.get_minimum_size().x
+	if natural > vs.x * 0.8:
+		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		toast_lbl.custom_minimum_size.x = vs.x * 0.8
+	else:
+		toast_lbl.custom_minimum_size.x = 0.0
+	toast_lbl.size = Vector2(minf(natural, vs.x * 0.8), 0)
 	toast_lbl.position = Vector2((vs.x - toast_lbl.size.x) * 0.5, vs.y * 0.36)
 	if _toast_tw: _toast_tw.kill()
 	var tw := create_tween(); tw.tween_interval(1.4 + t.length() * 0.03); tw.tween_property(toast_lbl, "modulate:a", 0.0, 0.6)
@@ -1440,4 +1448,17 @@ func _titleshot(path: String) -> void:
 	title.show_options("title")
 	await get_tree().create_timer(1.0, true).timeout
 	_shot(path + "_optionen.png")
+	get_tree().quit()
+
+
+func _tourtest(path: String) -> void:
+	await get_tree().create_timer(2.5).timeout
+	_shot(path + "_start.png")
+	tod = 0.88
+	player.yaw = PI * 0.8
+	for i in 6: creatures._spawner()
+	for c in creatures.list:
+		if c.kind == "untoter": c.position = player.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-12, -6)).rotated(Vector3.UP, player.yaw); c.position.y = h(c.position.x, c.position.z)
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_nacht.png")
 	get_tree().quit()
