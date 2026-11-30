@@ -9,6 +9,9 @@ var notes: VBoxContainer
 var panel: PanelContainer
 var inv_box: GridContainer
 var craft_box: VBoxContainer
+var build_box: VBoxContainer
+var chest_panel: PanelContainer
+var chest_p: Dictionary = {}
 var open := false
 var _hb: HBoxContainer
 
@@ -42,9 +45,9 @@ func setup(s) -> void:
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); add_child(hb)
 	_hb = hb
 	for i in 9:
-		var p := PanelContainer.new(); p.custom_minimum_size = Vector2(78, 62)
-		var l := lbl("", 13); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; p.add_child(l); hb.add_child(p); slots.append([p, l])
+		var p := PanelContainer.new(); p.custom_minimum_size = Vector2(96, 62)
+		var l := lbl("", 12); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD; p.add_child(l); hb.add_child(p); slots.append([p, l])
 	# Aktions-Hinweis
 	prompt = lbl("", 18); add_child(prompt)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); prompt.position.y -= 100
@@ -64,12 +67,16 @@ func _build_panel() -> void:
 	var left := VBoxContainer.new(); left.custom_minimum_size.x = 360; h.add_child(left)
 	left.add_child(lbl("Vorräte  (Essen anklicken = essen)", 20, Color(1, 0.86, 0.55)))
 	inv_box = GridContainer.new(); inv_box.columns = 2; left.add_child(inv_box)
+	var sp := Control.new(); sp.custom_minimum_size.y = 14; left.add_child(sp)
+	left.add_child(lbl("Bauen  (Hammer)", 20, Color(1, 0.86, 0.55)))
+	build_box = VBoxContainer.new(); left.add_child(build_box)
 	var right := VBoxContainer.new(); right.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(right)
 	right.add_child(lbl("Herstellen", 20, Color(1, 0.86, 0.55)))
 	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(480, 440); right.add_child(sc)
 	craft_box = VBoxContainer.new(); craft_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(craft_box)
 
 func toggle() -> void:
+	if chest_panel and chest_panel.visible: return close_chest()
 	open = not open
 	panel.visible = open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
@@ -89,6 +96,16 @@ func refresh() -> void:
 	if open: _fill_panel()
 
 func _fill_panel() -> void:
+	for c in build_box.get_children(): c.queue_free()
+	var bd = surv.world.build
+	for id in bd.ALLOWED:
+		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 15)
+		b.text = "%s   –   %s" % [bd.pname(id), bd._cost_txt(bd.cost(id))]
+		b.disabled = not surv.owns("ham") or not surv.has_cost(bd.cost(id))
+		if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
+		b.pressed.connect(func(): toggle(); bd.start(id))
+		build_box.add_child(b)
+	if not surv.owns("ham"): build_box.add_child(lbl("Du brauchst einen Hammer.", 13, Color(0.7, 0.6, 0.5)))
 	for c in inv_box.get_children(): c.queue_free()
 	for c in craft_box.get_children(): c.queue_free()
 	var keys: Array = surv.inv.keys().filter(func(k): return int(surv.inv[k]) > 0)
@@ -142,3 +159,52 @@ func _process(dt: float) -> void:
 		if _note[k][2] <= 0.0:
 			if is_instance_valid(_note[k][0]): _note[k][0].queue_free()
 			_note.erase(k)
+
+
+# ---------- Truhe ----------
+func open_chest(p: Dictionary) -> void:
+	chest_p = p
+	if chest_panel == null:
+		chest_panel = PanelContainer.new(); chest_panel.add_theme_stylebox_override("panel", box(Color(0.12, 0.085, 0.05, 0.93), EDGE, 12, 3))
+		chest_panel.custom_minimum_size = Vector2(820, 460); add_child(chest_panel)
+	open = true; chest_panel.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_fill_chest()
+	chest_panel.position = (get_viewport().get_visible_rect().size - chest_panel.size) / 2.0
+
+func close_chest() -> void:
+	chest_panel.visible = false; open = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	surv.save_game()
+
+func _fill_chest() -> void:
+	for c in chest_panel.get_children(): c.queue_free()
+	var st: Dictionary = chest_p["store"]
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 24); chest_panel.add_child(h)
+	for side in [0, 1]:
+		var col := VBoxContainer.new(); col.custom_minimum_size.x = 380; h.add_child(col)
+		col.add_child(lbl("Dein Inventar" if side == 0 else "Truhe", 20, Color(1, 0.86, 0.55)))
+		var all := Button.new(); all.text = "Alles einlagern  →" if side == 0 else "←  Alles nehmen"; all.add_theme_font_size_override("font_size", 15)
+		all.pressed.connect(func(): _move_all(side)); col.add_child(all)
+		var src: Dictionary = surv.inv if side == 0 else st
+		var keys: Array = src.keys().filter(func(k): return int(src[k]) > 0); keys.sort()
+		if keys.is_empty(): col.add_child(lbl("leer", 14, Color(0.7, 0.62, 0.52)))
+		for k in keys:
+			var row := HBoxContainer.new(); col.add_child(row)
+			var l := lbl("%s × %d" % [surv.NM.get(k, k), int(src[k])], 15); l.custom_minimum_size.x = 200; row.add_child(l)
+			for n in [1, 5, 999]:
+				var b := Button.new(); b.text = ("→ " if side == 0 else "← ") + ("alle" if n == 999 else str(n)); b.add_theme_font_size_override("font_size", 13)
+				b.pressed.connect(func(): _move(k, n, side)); row.add_child(b)
+	var x := Button.new(); x.text = "Schließen (Tab)"; x.pressed.connect(close_chest); chest_panel.get_child(0).add_child(x)
+
+func _move(k: String, n: int, side: int) -> void:
+	var st: Dictionary = chest_p["store"]
+	var src: Dictionary = surv.inv if side == 0 else st
+	var dst: Dictionary = st if side == 0 else surv.inv
+	var m := mini(n, int(src.get(k, 0)))
+	src[k] = int(src.get(k, 0)) - m; dst[k] = int(dst.get(k, 0)) + m
+	surv.changed.emit(); _fill_chest()
+
+func _move_all(side: int) -> void:
+	var src: Dictionary = surv.inv if side == 0 else chest_p["store"]
+	for k in src.keys(): _move(k, 999, side)

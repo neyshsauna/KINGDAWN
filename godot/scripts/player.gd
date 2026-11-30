@@ -73,6 +73,12 @@ func cycle_outfit() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	_just_captured = false
 	if get_parent().ui and get_parent().ui.open: return
+	var bd = get_parent().build
+	if bd and bd.ghost:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: bd.try_place(); return
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT: bd.cancel(); return
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_R: bd.ghost_rot += PI / 4.0; return
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE: bd.cancel(); return
 	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; _just_captured = true
 	if e is InputEventKey and e.pressed and not e.echo:

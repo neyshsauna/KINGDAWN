@@ -43,11 +43,16 @@ func _ready() -> void:
 	_build_player()
 	_build_hud()
 	surv = load("res://scripts/survival.gd").new(); surv.name = "Surv"; surv.world = self; add_child(surv)
+	build = load("res://scripts/build.gd").new(); build.name = "Build"; build.world = self; add_child(build)
 	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
 	if not surv.load_game():
-		# Neues Spiel – wie im Original liegen Axt und Hammer in der Starthütte
-		surv.give_tool("axe"); surv.give_tool("ham")
-		get_tree().create_timer(1.5).timeout.connect(func(): toast("In der Hütte: Steinaxt und Hammer gefunden!"))
+		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
+		var ht: Transform3D = hut.global_transform
+		for k in 2:
+			var lp := Vector3(1.15 if k == 0 else -1.15, 0.0, -1.2)
+			var p: Dictionary = build.add(14, ht * lp, ht.basis.get_euler().y, {}, 1)
+			p["tag"] = k
+		get_tree().create_timer(1.5).timeout.connect(func(): toast("Schau dich in der Hütte um – dort stehen zwei Truhen."))
 	on_equip(surv.equipped())
 	_load_quality(); set_quality(quality)
 	var a := OS.get_cmdline_user_args()
@@ -61,6 +66,8 @@ func _ready() -> void:
 		if s.begins_with("--chopshots="): _chopshots(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--e1test="): _e1test(s.substr(9)); return
+	for s in a:
+		if s.begins_with("--e1btest="): _e1btest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -257,6 +264,7 @@ var res := []            # {t, kind, parts, alive, hp, back(Zeitpunkt der Rückk
 var res_at := {}
 var res_grid := {}       # 4-m-Raster → Indizes
 var surv                 # survival.gd
+var build                # build.gd
 var ui                   # ui.gd
 var target := {}         # aktuelles Ziel vor dem Spieler
 var clock := 0.0         # Spielzeit in s (für Nachwachsen)
@@ -277,6 +285,8 @@ func _res_show(r: Dictionary, on: bool) -> void:
 
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
+	var pi: int = build.in_front(pos, fwd) if build else -1
+	if pi >= 0: return {"k": "piece", "i": pi}
 	if hut and pos.distance_to(hut.door_world()) < 2.3: return {"k": "door"}
 	var ti := tree_in_front(pos, fwd)
 	if ti >= 0: return {"k": "tree", "i": ti}
@@ -303,6 +313,16 @@ func target_text(tg: Dictionary) -> String:
 		"door": return "E  Tür öffnen / schließen"
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
 		"water": return "E  Trinken"
+		"piece":
+			var p: Dictionary = build.placed[tg["i"]]
+			var t := ""
+			match int(p["id"]):
+				2: t = "E  Kochen am Lagerfeuer"
+				5: t = "E  Herstellen an der Werkbank"
+				16: t = "E  Schmelzen im Ofen"
+				14: t = "E  Truhe öffnen"
+			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
+			return t
 		"res":
 			var r: Dictionary = res[tg["i"]]
 			if r["kind"] == "busch" and r["back"] > clock: return "Hier wachsen gerade keine Beeren – gleich wieder"
@@ -315,6 +335,13 @@ func interact(pl) -> void:
 	var tg := target
 	match tg.get("k", ""):
 		"door": hut.toggle_door()
+		"piece":
+			var p: Dictionary = build.placed[tg["i"]]
+			if int(p["id"]) == 14:
+				if p["start"] == 1: build.open_start(p, int(p.get("tag", 0)))
+				else: ui.open_chest(p)
+			else:
+				ui.toggle()
 		"tree":
 			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
@@ -375,12 +402,13 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone}
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state()}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
+	build.load_state(d.get("build", []))
 	for i in d.get("felled", []):
 		var tr: Dictionary = trees[int(i)]
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
@@ -575,7 +603,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F9: perf_on = not perf_on
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10:
 		surv.save_game(); get_tree().quit()
-	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_TAB or e.keycode == KEY_I): ui.toggle()
+	if e is InputEventKey and e.pressed and not e.echo and (e.keycode == KEY_TAB or e.keycode == KEY_I): build.cancel(); ui.toggle()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_X and target.get("k", "") == "piece" and surv.equipped() == "ham" and not ui.open:
+		build.demolish(target["i"])
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode >= KEY_1 and e.keycode <= KEY_9: surv.select(e.keycode - KEY_1)
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		var w := get_window(); w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -597,7 +627,7 @@ func _process(dt: float) -> void:
 		var fwd := Basis(Vector3.UP, player.yaw if player.first_person else player.model_yaw) * Vector3(0, 0, -1)
 		target = find_target(player.global_position, fwd)
 		if target.is_empty(): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
-		ui.set_prompt("" if ui.open else target_text(target))
+		if build.ghost == null: ui.set_prompt("" if ui.open else target_text(target))
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
 	foto_t -= dt
@@ -862,4 +892,49 @@ func _e1test(path: String) -> void:
 	var before: Dictionary = surv.inv.duplicate()
 	surv.inv = {}; surv.load_game()
 	print("E1 Laden gleich: ", before == surv.inv, " Felsen nach Laden weg: ", not res[fi]["alive"])
+	get_tree().quit()
+
+
+## Test Etappe 1b: Start-Truhen, Bauen, Kochen, Werkbank, Ofen, Truhe, Speichern/Laden
+func _e1btest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	print("E1B Bauteile am Start: ", build.placed.size(), " Werkzeuge ", surv.tools)
+	for p in build.placed.duplicate():
+		player.global_position = p["pos"] + Vector3(0, 0.1, 1.1)
+		await get_tree().create_timer(0.3).timeout
+		print("E1B Ziel: ", target_text(target))
+		interact(player)
+	print("E1B nach Truhen: Werkzeuge ", surv.tools.keys(), " Inventar ", surv.inv)
+	surv.add("wood", 40, false); surv.add("stone", 30, false); surv.add("fiber", 5, false); surv.add("meat", 2, false)
+	var hp: Vector3 = HUT_POS
+	var spots := [[2, Vector3(6, 0, 3)], [5, Vector3(9, 0, 0)], [16, Vector3(10, 0, 5)], [14, Vector3(7, 0, -2)]]
+	for e in spots:
+		var pos: Vector3 = hp + e[1]; pos.y = h(pos.x, pos.z)
+		var why: String = build._check(e[0], pos)
+		print("E1B baue ", build.pname(e[0]), " → ", "ok" if why == "" else why)
+		if why == "":
+			surv.pay(build.cost(e[0])); build.add(e[0], pos, 0.3)
+	var fire_p: Vector3 = hp + Vector3(6, 0, 3); fire_p.y = h(fire_p.x, fire_p.z)
+	player.global_position = fire_p + Vector3(0, 0.2, 1.6)
+	await get_tree().create_timer(0.3).timeout
+	for r in surv.recipes:
+		if r.get("out", {}).has("cmeat"): print("E1B Kochen: ", surv.recipe_ok(r)); surv.craft(r)
+		if r.get("id", "") == "bow": print("E1B Bogen am Feuer: ", surv.recipe_ok(r))
+	var wb: Vector3 = hp + Vector3(9, 0, 0)
+	player.global_position = Vector3(wb.x, h(wb.x, wb.z + 1.6) + 0.1, wb.z + 1.6)
+	await get_tree().create_timer(0.3).timeout
+	for r in surv.recipes:
+		if r.get("id", "") == "bow": print("E1B Bogen an Werkbank: '", surv.recipe_ok(r), "'"); surv.craft(r)
+		if r.get("out", {}).has("coal"): print("E1B Kohle (Ofen in der Nähe): '", surv.recipe_ok(r), "'"); surv.craft(r)
+	print("E1B Inventar ", surv.inv, " Werkzeuge ", surv.tools.keys())
+	var ch: Dictionary = build.placed[build.placed.size() - 1]
+	ch["store"]["stone"] = 7
+	surv.save_game()
+	var nb: int = build.placed.size()
+	build.load_state([]); surv.load_game()
+	print("E1B nach Laden: Bauteile ", build.placed.size(), "/", nb, " Truhe ", build.placed[build.placed.size() - 1]["store"])
+	tod = 0.79
+	player.global_position = fire_p + Vector3(-3.5, 0.2, 4.5); player.yaw = deg_to_rad(-35); player.model_yaw = player.yaw; player.pitch = -0.25
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_feuer.png")
 	get_tree().quit()

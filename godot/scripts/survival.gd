@@ -135,11 +135,12 @@ func drink() -> void:
 # ---------- Herstellen ----------
 ## Ohne Werkbank/Ofen/Forschung nur die einfachen Rezepte; Kochen erst am Lagerfeuer (Etappe 2)
 func recipe_ok(r: Dictionary) -> String:
-	if r.get("wb", 0): return "braucht Werkbank"
-	if r.get("furn", 0): return "braucht Schmelzofen"
-	if r.has("need"): return "braucht Forschung"
-	if r.get("cat", "") == "food": return "braucht Lagerfeuer"
+	var pp: Vector3 = world.player.global_position if world and world.player else Vector3.ZERO
 	if r.has("up"): return "Verbesserung"
+	if r.has("need"): return "braucht Forschung"
+	if r.get("wb", 0) and not world.build.near(5, pp): return "an der Werkbank"
+	if r.get("furn", 0) and not world.build.near(16, pp): return "am Schmelzofen"
+	if r.get("cat", "") in ["food", "mill"] and (r.get("cat", "") == "mill" or not world.build.near(2, pp)): return "am Lagerfeuer" if r.get("cat", "") == "food" else "in der Mühle"
 	return ""
 
 func craft(r: Dictionary) -> void:
