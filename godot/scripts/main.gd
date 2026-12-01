@@ -126,6 +126,7 @@ func _ready() -> void:
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
+	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
 	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
@@ -217,7 +218,8 @@ func h(x: float, z: float) -> float:
 	if lake2:
 		# großer See mit unregelmäßigem Ufer, tiefer zur Mitte
 		var dv := Vector2(x, z) - LAKE2; var d := dv.length(); var a := atan2(dv.y, dv.x)
-		var rr := 50.0 + noise.get_noise_2d(cos(a) * 60.0 + 300.0, sin(a) * 60.0 + 300.0) * 14.0
+		var wob := 60.0 if world_seed == 0 else 160.0   # Zufallswelt: zerklüfteteres Ufer
+		var rr := 50.0 + noise.get_noise_2d(cos(a) * wob + 300.0, sin(a) * wob + 300.0) * (14.0 if world_seed == 0 else 17.0)
 		var deep := WATER_H - 2.2 - 2.6 * smoothstep(rr - 8.0, rr * 0.45, d)
 		v = lerp(v, deep, smoothstep(rr + 8.0, rr - 9.0, d))
 		# Insel: Strand zur Landestelle, Dorfplateau, felsiger Hügel auf der Rückseite
@@ -341,7 +343,7 @@ func _apply_tod() -> void:
 func _build_terrain() -> void:
 	var n := int(SIZE / RES) + 1
 	var half := SIZE * 0.5
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader")
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader"); terrain_mat = m
 	for k in ["grass", "dirt", "rock"]:
 		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
 		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
@@ -1007,6 +1009,18 @@ func _build_lawn(tier := 1) -> void:
 		lawns.append([ring, m, sp * 4.0])
 
 ## Graslos-Maske (1 Pixel = 1 m): unter Häusern, Langhäusern usw. wächst kein Gras durch den Boden
+var terrain_mat: ShaderMaterial
+var roads                # roads.gd (Straßennetz, Reisende)
+## Kreis ohne Gras, ohne sofortiges Hochladen (für viele Punkte, danach grass_commit())
+func no_grass_px(c: Vector3, r: float) -> void:
+	_gmask_tex()
+	var ri := int(ceil(r))
+	for j in range(-ri, ri + 1):
+		for i in range(-ri, ri + 1):
+			if i * i + j * j > r * r: continue
+			var px := int(c.x + i + SIZE * 0.5); var pz := int(c.z + j + SIZE * 0.5)
+			if px >= 0 and pz >= 0 and px < int(SIZE) and pz < int(SIZE): _gmask.set_pixel(px, pz, Color.BLACK)
+func grass_commit() -> void: _gmask_t.update(_gmask)
 var _gmask: Image
 var _gmask_t: ImageTexture
 func _gmask_tex() -> ImageTexture:
@@ -1547,6 +1561,23 @@ func walkable(p: Vector3, from = null) -> bool:
 	return true
 
 func add_obstacle(p: Vector3, r: float) -> void: obstacles.append([p, r])
+
+## Bäume/Sammelbares dort entfernen, wo die Maske (1 px = 1 m) über thr liegt (Straßen)
+func clear_by_mask(img: Image, thr: float) -> void:
+	var S := int(SIZE)
+	for tr in trees:
+		if not tr["alive"]: continue
+		var o: Vector3 = tr["t"].origin
+		var px := int(o.x + SIZE * 0.5); var pz := int(o.z + SIZE * 0.5)
+		if px < 0 or pz < 0 or px >= S or pz >= S or img.get_pixel(px, pz).r < thr: continue
+		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+		for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
+	for rr in res:
+		if not rr["alive"]: continue
+		var o2: Vector3 = rr["t"].origin
+		var px2 := int(o2.x + SIZE * 0.5); var pz2 := int(o2.z + SIZE * 0.5)
+		if px2 < 0 or pz2 < 0 or px2 >= S or pz2 >= S or img.get_pixel(px2, pz2).r < thr: continue
+		rr["alive"] = false; rr["back"] = 1e12; _res_show(rr, false)
 
 ## Bäume/Sammelbares in einem Kreis entfernen (Lagerplätze)
 func clear_area(p: Vector3, r: float) -> void:
@@ -2305,7 +2336,13 @@ func _isletest(path: String) -> void:
 	var side := Vector3(-land.z, 0, land.x)
 	var views := [[I + land * 55.0 + Vector3(0, 6, 0), I + Vector3(0, 3, 0)], [I + land * 30.0 + side * 25.0 + Vector3(0, 28, 0), I],
 		[I + land * 22.0 + side * 3.0 + Vector3(0, 3.5, 0), I + land * 10.0 + Vector3(0, 2.5, 0)], [I + land * 7.0 + side * 6.0 + Vector3(0, 3.0, 0), I + Vector3(-3, 3, -4)],
-		[HUT_POS + Vector3(4.5, h(HUT_POS.x + 4.5, HUT_POS.z + 5) + 2.4, 5), HUT_POS + Vector3(0, h(HUT_POS.x, HUT_POS.z) + 0.3, 0)], [Vector3(-20, h(-20, -20) + 2.2, -20), Vector3(-34, h(-34, -40), -40)]]
+		[HUT_POS + Vector3(4.5, h(HUT_POS.x + 4.5, HUT_POS.z + 5) + 2.4, 5), HUT_POS + Vector3(0, h(HUT_POS.x, HUT_POS.z) + 0.3, 0)]]
+	for e in roads.edges:
+		var pts: Array = e[2]; var mid: Vector3 = pts[pts.size() / 2]; var nx: Vector3 = pts[mini(pts.size() - 1, pts.size() / 2 + 6)]
+		var dir := (nx - mid).normalized()
+		views.append([mid - dir * 14.0 + Vector3(0, 5, 0), mid + dir * 10.0])
+		print("ISLE Straße ", e[0], "→", e[1], " ", int(e[3]), " m")
+	views.append([Vector3(0, 230, 1), Vector3(0, 0, 0)])
 	print("ISLE Start ", HUT_POS, " seed ", world_seed)
 	for i in views.size():
 		var v: Array = views[i]

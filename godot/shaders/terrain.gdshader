@@ -9,6 +9,8 @@ uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patch_noise : repeat_enable;
 uniform float water_h = 0.0;
+uniform sampler2D road_mask : filter_linear;   // Straßen (1 = Weg), Welt 320 m
+uniform float world_size = 320.0;
 global uniform float season_autumn;
 global uniform float season_snow;
 varying vec3 wp;
@@ -36,6 +38,10 @@ void fragment(){
 	vec3 cr=mix(vec3(0.40,0.39,0.36),vec3(0.52,0.49,0.44),n2)*clamp(lr,0.5,1.6);
 	vec3 cs=vec3(0.86,0.74,0.50)*clamp(ld,0.7,1.25);
 	vec3 base=cg*gr+cd*dt+cr*rk+cs*sd;
+	// Straße: festgetretene Erde mit hellerer Fahrspur und Rand, Steinchen aus der Erdtextur
+	float road=texture(road_mask,(wp.xz+world_size*0.5)/world_size).r*(1.0-rk*0.7);
+	vec3 rc=mix(vec3(0.42,0.34,0.24),vec3(0.55,0.46,0.33),smoothstep(0.6,1.0,road))*clamp(ld,0.7,1.3);
+	base=mix(base,rc,smoothstep(0.05,0.45,road));
 	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(0.1,0.6,wp.y-water_h)*mix(0.85,1.0,n2);
 	base=mix(base,vec3(0.9,0.93,0.97)*mix(0.93,1.0,lg*0.5),snow);
 	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear

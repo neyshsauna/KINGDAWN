@@ -151,6 +151,7 @@ func _send_caravan() -> void:
 	caravan = world.creatures.spawn("karawane", Vector3(p.x, world.h(p.x, p.z), p.z))
 	caravan.set_meta("from", vi)
 	caravan.home = world.settlers.base()
+	if world.roads: caravan.route = world.roads.route(caravan.global_position, caravan.home)
 	world.toast("Eine Karawane aus %s ist zu deiner Siedlung unterwegs." % world.realm.places[vi]["nm"])
 
 func _ambush() -> void:

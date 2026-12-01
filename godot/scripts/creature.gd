@@ -15,6 +15,7 @@ var state := "idle"       # idle, wander, flee, chase, attack, return, dead, car
 var yaw := 0.0
 var speed := 0.0
 var home := Vector3.ZERO
+var route: Array = []      # Wegpunkte (Straße) für Karawanen und Reisende
 var goal := Vector3.ZERO
 var t_state := 0.0
 var atk_cd := 0.0
@@ -151,7 +152,10 @@ func tick(dt: float, near: bool) -> void:
 		"defensive": _defensive(dpl, pp)
 		"hostile": _hostile(dpl, pp, dt)
 		"pet": _pet(dpl, pp)
-		"caravan": _steer_to(home, float(spec.get("walk", 2.0))); state = "wander"
+		"caravan":
+			# Straße entlang: nächsten Wegpunkt ansteuern, danach zum Ziel (home)
+			if not route.is_empty() and Vector2(position.x - route[0].x, position.z - route[0].z).length() < 2.5: route.pop_front()
+			_steer_to(route[0] if not route.is_empty() else home, float(spec.get("walk", 2.0))); state = "wander"
 		"ally": _ally()
 	_move(dt)
 	if atk_t >= 0.0: _attack_step(dt)

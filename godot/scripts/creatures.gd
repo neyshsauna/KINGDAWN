@@ -65,6 +65,7 @@ var SPEC := {
 		"hp": 340, "ai": "hostile", "walk": 1.2, "run": 3.0, "dmg": 17, "reach": 2.0, "atk_cd": 1.7, "atk_len": 1.0, "hit_at": 0.45, "aggro_r": 16.0,
 		"leash": 30.0, "roam": 4.0, "warn": true, "blood": Color(0.4, 0.2, 0.6), "loot": {"coin": 80, "gbar": 3, "obs": 5, "bone": 6},
 		"anims": {"run": "Walk"}, "run_anim": 1.3},
+	"reisender": {"nm": "Reisender", "role": "bauer", "height": 1.75, "hp": 40, "ai": "caravan", "walk": 1.35, "run": 1.35, "roam": 0.0, "loot": {"coin": [1, 4]}},
 	"karawane": {"nm": "Karawane", "model": A + "Horse.glb", "scale": 0.25, "rot": 0.0, "height": 1.7, "hp": 90, "ai": "caravan",
 		"walk": 2.2, "run": 2.2, "roam": 0.0, "loot": {}},
 	"verbuendeter": {"nm": "Verbündeter Krieger", "role": "wache", "weapon": P + "Sword_Bronze.gltf", "tint": Color(0.3, 0.45, 0.85), "height": 1.8, "hp": 70,
@@ -107,11 +108,13 @@ func _rand_spot(min_d: float, max_d: float, center: Vector3, tries := 40, fixed 
 			p.y = world.h(p.x, p.z); return p
 	return Vector3.INF
 
-func spawn(kind: String, pos: Vector3) -> Node3D:
+func spawn(kind: String, pos: Vector3, opts := {}) -> Node3D:
 	var c := Node3D.new()
 	c.set_script(Creature)
 	add_child(c)
-	c.setup(world, self, kind, SPEC[kind], pos)
+	var sp: Dictionary = SPEC[kind]
+	if not opts.is_empty(): sp = sp.duplicate(); sp.merge(opts, true)
+	c.setup(world, self, kind, sp, pos)
 	if SPEC[kind].has("tint"): _tint(c.model, SPEC[kind]["tint"])
 	if SPEC[kind].get("burn", false): c.burn = true
 	# ferne Figuren sind nur noch Punkte → nicht zeichnen (spart viele Zeichenaufrufe, v. a. Nordmänner über dem See)
