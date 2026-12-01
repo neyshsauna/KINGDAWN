@@ -189,6 +189,11 @@ func _build_island() -> void:
 	load("res://scripts/merge.gd").merge(isle_root)
 	for m in isle_root.find_children("*", "GeometryInstance3D", true, false):
 		(m as GeometryInstance3D).visibility_range_end = 230.0
+	# Fackel-/Feuerlichter nur aus der Nähe (Handy: Lichter sind teuer)
+	for l in isle_root.find_children("*", "Light3D", true, false):
+		(l as Light3D).distance_fade_enabled = true; (l as Light3D).distance_fade_begin = 45.0; (l as Light3D).distance_fade_length = 10.0
+	for pz in isle_root.find_children("*", "CPUParticles3D", true, false):
+		(pz as GeometryInstance3D).visibility_range_end = 90.0
 
 ## Spawnplätze der Nordmänner (lokal) und des Jarls
 const NORSE_AT := [Vector3(-3.0, 0, 14.5), Vector3(3.0, 0, 14.5), Vector3(3.0, 0, 5.0), Vector3(-1.5, 0, 8.5), Vector3(5.0, 0, 8.0),

@@ -114,6 +114,10 @@ func spawn(kind: String, pos: Vector3) -> Node3D:
 	c.setup(world, self, kind, SPEC[kind], pos)
 	if SPEC[kind].has("tint"): _tint(c.model, SPEC[kind]["tint"])
 	if SPEC[kind].get("burn", false): c.burn = true
+	# ferne Figuren sind nur noch Punkte → nicht zeichnen (spart viele Zeichenaufrufe, v. a. Nordmänner über dem See)
+	var vr: float = 140.0 if SPEC[kind].get("boss", false) else 80.0
+	for m in c.find_children("*", "GeometryInstance3D", true, false):
+		(m as GeometryInstance3D).visibility_range_end = vr; (m as GeometryInstance3D).visibility_range_end_margin = 8.0
 	list.append(c)
 	return c
 
