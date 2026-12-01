@@ -62,6 +62,7 @@ func _draw() -> void:
 	for s in world.settlers.wanderers(): mark.call(s.position, Color(0.9, 0.9, 0.9), "", 5.0)
 	for cv in world.caves.caves: mark.call(cv["door"], Color(0.45, 0.4, 0.38), "Höhle")
 	mark.call(world.story.ruin, Color(0.75, 0.7, 0.6), "Alte Ruine")
+	if not world.story.bosses.has("jarl"): mark.call(world.story.island, Color(0.9, 0.2, 0.2), "Nordmänner-Insel")
 	var stp = world.story.target()
 	if stp != null: mark.call(stp, Color(0.6, 0.85, 1.0), "Geschichte", 6.0)
 	if world.defense:

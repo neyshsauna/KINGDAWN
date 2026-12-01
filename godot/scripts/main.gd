@@ -51,6 +51,7 @@ func _ready() -> void:
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	farm = load("res://scripts/farm.gd").new(); farm.name = "Farm"; add_child(farm); farm.setup(self)
 	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
+	boat = load("res://scripts/boat.gd").new(); boat.name = "Boat"; add_child(boat); boat.setup(self)
 	ride = load("res://scripts/ride.gd").new(); ride.name = "Ride"; add_child(ride); ride.setup(self)
 	seasons = load("res://scripts/seasons.gd").new(); seasons.name = "Seasons"; add_child(seasons); seasons.setup(self)
 	rewards = load("res://scripts/rewards.gd").new(); rewards.name = "Rewards"; add_child(rewards); rewards.setup(self)
@@ -104,6 +105,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--cavetest="): _cavetest(s.substr(11)); return
 	for s in a:
+		if s.begins_with("--boattest="): _boattest(s.substr(11)); return
+	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--bautest="): _bautest(s.substr(10)); return
@@ -134,7 +137,8 @@ func h(x: float, z: float) -> float:
 	var v := noise.get_noise_2d(x, z) * 11.0 + detail.get_noise_2d(x, z) * 0.8
 	v += smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.5 + 99.0, z * 0.5) * 0.5 + 0.7)
 	var ld := Vector2(x, z).distance_to(LAKE)
-	v = lerp(v, WATER_H - 3.0, smoothstep(30.0, 12.0, ld))
+	v = lerp(v, WATER_H - 3.2, smoothstep(40.0, 22.0, ld))           # großer See
+	v = lerp(v, 1.4 + detail.get_noise_2d(x * 2.0, z * 2.0) * 0.4, smoothstep(17.0, 6.0, ld))   # Nordmänner-Insel
 	v = lerp(v, 0.6, smoothstep(18.0, 6.0, Vector2(x, z).length()))  # flache Lichtung am Start
 	return v
 
@@ -409,6 +413,7 @@ var fishing              # fishing.gd (Angeln)
 var ride                 # ride.gd (Reiten)
 var seasons              # seasons.gd (Jahreszeiten)
 var caves                # caves.gd (Höhlen mit Erz)
+var boat                 # boat.gd (Ruderboot)
 var story                # story.gd (Eriks Tagebuch, Akt 3)
 var rewards              # rewards.gd (Tagesbelohnung, Erfolge)
 var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
@@ -655,7 +660,10 @@ func save_state() -> Dictionary:
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
 	if caves and caves.surface_pos() != null: p = caves.surface_pos()
-	return {"story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	if boat and boat.on:
+		var l = boat._land_ahead()
+		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
+	return {"story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -666,6 +674,7 @@ func load_state(d: Dictionary) -> void:
 	realm.load_state(d.get("rl", {}))
 	if goals: goals.idx = int(d.get("goal", 0))
 	ride.load_state(d.get("ride", {}))
+	boat.load_state(d.get("boat", {}))
 	story.load_state(d.get("story", {}))
 	caves.load_state(d.get("caves", {}))
 	creatures.load_state(d.get("cr", {}))
@@ -961,6 +970,7 @@ func _process(dt: float) -> void:
 		if target.is_empty(): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
 		if build.ghost == null:
 			var fp: String = fishing.prompt() if fishing else ""
+			if fp == "" and (boat.on or target.is_empty() or target.get("k", "") == "water"): fp = boat.prompt()
 			if fp == "" and surv.equipped() == "rod" and fishing.can_cast(): fp = "E  Angel auswerfen"
 			if fp == "" and ride.prompt() != "" and target.is_empty(): fp = ride.prompt()
 			ui.set_prompt("" if ui.open else (fp if fp != "" else target_text(target)))
@@ -1432,6 +1442,57 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _boattest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42
+	var isl: Vector3 = story.island
+	print("BOAT Insel ", isl, " Nordmänner ", creatures.list.filter(func(c): return c.kind in ["nordmann", "jarl"]).size())
+	# Uferpunkt Richtung Insel suchen (vom Start aus)
+	var dir := Vector3(isl.x, 0, isl.z).normalized()
+	var p := Vector3.ZERO
+	for k in 200:
+		var q := dir * (k * 0.5)
+		if h(q.x, q.z) < WATER_H - 0.4: break
+		p = q
+	player.global_position = Vector3(p.x, h(p.x, p.z) + 0.3, p.z) - dir * 1.0
+	player.yaw = atan2(-dir.x, -dir.z); player.pitch = -0.2
+	surv.add("wood", 20); surv.add("hide", 2)
+	await get_tree().create_timer(0.5).timeout
+	print("BOAT Hinweis ohne Boot: '", boat.prompt(), "'")
+	surv.give_tool("boat")
+	print("BOAT Hinweis mit Boot: '", boat.prompt(), "'")
+	target = {}; player._act(); await get_tree().create_timer(0.3).timeout
+	print("BOAT liegt: ", boat.placed, " Hinweis '", boat.prompt(), "'")
+	player._act(); await get_tree().create_timer(0.3).timeout
+	print("BOAT im Boot: ", boat.on)
+	var p0: Vector3 = player.global_position
+	Input.action_press("move_f")
+	for i in 40:
+		var d: Vector3 = isl - player.global_position; d.y = 0
+		player.yaw = atan2(-d.x, -d.z)
+		await get_tree().create_timer(0.25).timeout
+		if i == 8: _shot(path + "_rudern.png")
+		if boat._land_ahead() != null and d.length() < 14.0: break
+	Input.action_release("move_f")
+	print("BOAT gerudert %.1f m, Abstand Insel %.1f m, Hinweis '%s'" % [p0.distance_to(player.global_position), Vector2(isl.x - player.global_position.x, isl.z - player.global_position.z).length(), boat.prompt()])
+	player._act(); await get_tree().create_timer(0.5).timeout
+	print("BOAT ausgestiegen: ", not boat.on, " Spieler y ", player.global_position.y)
+	player.pitch = -0.1
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_insel.png")
+	for c in creatures.list.duplicate():
+		if c.kind == "jarl": c.take_damage(9999.0, player)
+	await get_tree().create_timer(3.0).timeout
+	# Schwimmen: Spieler ins tiefe Wasser setzen
+	var wq: Vector3 = story.island + Vector3(25, 0, 0)
+	player.global_position = Vector3(wq.x, WATER_H - 2.0, wq.z)
+	await get_tree().create_timer(2.0).timeout
+	print("BOAT Schwimmen: ", player.swimming, " y %.2f (Wasser %.2f, Grund %.2f) Anim %s" % [player.global_position.y, WATER_H, h(wq.x, wq.z), player.model.cur])
+	_shot(path + "_schwimmen.png")
+	story.st = 5; story._a3_tick()
+	print("BOAT Jarl besiegt: ", story.bosses.has("jarl"), " Akt3 ", story.a3, " Münzen ", surv.count("coin"), " Zeile ", story.line())
+	get_tree().quit()
+
 func _cavetest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.45

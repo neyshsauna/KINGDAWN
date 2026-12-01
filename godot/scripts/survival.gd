@@ -21,7 +21,7 @@ const NM := {
 	"arm": "Lederrüstung", "arm2": "Eisenrüstung", "shield": "Holzschild", "shield2": "Eisenschild", "hat": "Strohhut", "coat": "Wollmantel",
 	"bnd": "Verband", "wsk": "Wasserschlauch", "spear": "Speer", "sword2": "Obsidianschwert", "gsword": "Zweihänder", "whammer": "Kriegshammer",
 	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",
-	"musket": "Muskete", "rifle": "Gewehr", "repeat": "Repetiergewehr",
+	"boat": "Ruderboot", "musket": "Muskete", "rifle": "Gewehr", "repeat": "Repetiergewehr",
 	"a_huhn": "Huhn (lebend)", "a_schaf": "Schaf (lebend)", "a_kuh": "Kuh (lebend)", "a_pferd": "Pferd",
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }
@@ -40,7 +40,7 @@ var sta := 100.0
 var _tick := 0.0
 var buff_t := 0.0          # Braten: +50 % Schaden
 ## Ausrüstung, die nicht in die Werkzeugleiste gehört
-const NOHOT := ["arm", "arm2", "shield", "shield2", "hat", "coat", "wsk", "wsk2", "saddle"]
+const NOHOT := ["arm", "arm2", "shield", "shield2", "hat", "coat", "wsk", "wsk2", "saddle", "boat"]
 var _save_t := 0.0
 var world   # main.gd
 
@@ -49,6 +49,7 @@ const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod":
 func _ready() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_rezepte.json"))
 	recipes = d["CRR"]; EAT = d["EAT"]
+	recipes.append({"id": "boat", "ic": "⛵", "nm": "Ruderboot", "ds": "Zum Rudern über den großen See (zur Nordmänner-Insel). Am Ufer: E = zu Wasser lassen", "c": {"wood": 20, "hide": 2}, "cat": "misc", "wb": 1})
 
 func _process(dt: float) -> void:
 	_tick += dt; _save_t += dt

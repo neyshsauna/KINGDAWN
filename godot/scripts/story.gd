@@ -13,6 +13,7 @@ const PAGES := [
 ]
 const STG := ["Lies Eriks Tagebuch in der Hütte", "Finde Eriks zweite Seite in der alten Ruine", "Besiege den Banditenkönig „Krähe“ in seinem Lager",
 	"Stelle dich dem Steinwächter in der Höhle (Fackel mitnehmen!)", "Jage den Urkeiler in der Wildnis", "Eriks Geschichte ist abgeschlossen"]
+const A2T := ["Akt 2: Baue ein Ruderboot (Werkbank: 20 Holz, 2 Fell)", "Akt 2: Rudere zur Nordmänner-Insel und besiege Jarl Ragnar"]
 const A3T := ["Akt 3: Mach deine Siedlung zur Stadt", "Akt 3: Baue einen Thron", "Akt 3: Erforsche die Dampfmaschine", "Akt 3: Schlag den Schwarzen Herzog zurück!"]
 
 var world
@@ -21,6 +22,8 @@ var pages: Array = []
 var bosses := {}           # erledigte Bosse
 var heart := false
 var a3 := -1               # −1 = Akt 3 noch nicht begonnen
+var a2_told := false
+var island := Vector3.ZERO
 var ruin := Vector3.ZERO
 var bear_p := Vector3.ZERO
 var page_objs := {}        # Seitennummer → Node3D in der Welt
@@ -36,6 +39,8 @@ func setup(w) -> void:
 	ruin = _site(rng, 45.0, 75.0, 30.0)
 	bear_p = _site(rng, 90.0, 135.0, 40.0)
 	_build_ruin()
+	island = Vector3(world.LAKE.x, world.h(world.LAKE.x, world.LAKE.y), world.LAKE.y)
+	_build_island()
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl)
 	lbl = Label.new(); lbl.position = Vector2(16, 196)
 	lbl.add_theme_font_size_override("font_size", 16); lbl.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
@@ -95,6 +100,34 @@ func _build_ruin() -> void:
 		mi.mesh = bm; mi.position = Vector3(rp.x, world.h(rp.x, rp.z) + 0.15, rp.z); mi.rotation = Vector3(rng.randf(), rng.randf() * TAU, rng.randf()); n.add_child(mi)
 	load("res://scripts/merge.gd").merge(n)
 	world.add_obstacle(ruin, 5.5)
+
+## Nordmänner-Lager: Langhaus (Zelt), Feuer, Banner, Palisaden-Reste
+func _build_island() -> void:
+	var n: Node3D = world.creatures._camp_props(island)
+	n.name = "Nordinsel"
+	var pole := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.06; cm.bottom_radius = 0.07; cm.height = 4.5
+	var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.4, 0.27, 0.15); cm.material = wm; pole.mesh = cm; pole.position = Vector3(2.5, 2.25, -2.5); n.add_child(pole)
+	var flag := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.4, 0.9)
+	var fm := StandardMaterial3D.new(); fm.albedo_color = Color(0.15, 0.25, 0.6); fm.cull_mode = BaseMaterial3D.CULL_DISABLED; q.material = fm
+	flag.mesh = q; flag.position = Vector3(3.2, 4.0, -2.5); n.add_child(flag)
+	for k in 9:
+		var a := TAU * k / 9.0
+		if k == 2: continue                                  # Lücke zum Anlanden
+		var pp := Vector3(cos(a), 0, sin(a)) * 6.5
+		var post := MeshInstance3D.new(); var pm := CylinderMesh.new(); pm.top_radius = 0.12; pm.bottom_radius = 0.16; pm.height = 1.8; pm.material = wm
+		post.mesh = pm; post.position = pp + Vector3(0, world.h(island.x + pp.x, island.z + pp.z) - island.y + 0.7, 0); n.add_child(post)
+
+func _spawn_norse() -> void:
+	if bosses.has("jarl"): return
+	for c in world.creatures.list:
+		if c.kind in ["nordmann", "jarl"]: return
+	for k in 5:
+		var a := TAU * k / 5.0 + 0.3
+		var p := island + Vector3(cos(a), 0, sin(a)) * 3.5
+		p.y = world.h(p.x, p.z)
+		world.creatures.spawn("nordmann", p)
+	var j = world.creatures.spawn("jarl", island + Vector3(0, 0, -1.5))
+	j.set_meta("boss", "jarl")
 
 # ---------- Tagebuchseiten ----------
 func _page_pos(nr: int) -> Vector3:
@@ -184,6 +217,8 @@ func on_death(c, _by) -> void:
 		"urkeiler":
 			world.toast("Der Urkeiler ist besiegt! Bei ihm liegt Eriks Beutel …")
 			_drop_page(5, at)
+		"jarl":
+			_banner("Sieg!", "Jarl Ragnar ist besiegt! Die Nordmänner geben die Insel auf. +150 Münzen, +3 Gold.")
 		"herzog":
 			a3 = 4
 			world.realm.rank = maxi(world.realm.rank, 5)
@@ -197,8 +232,11 @@ func _drop_page(nr: int, at: Vector3) -> void:
 
 # ---------- Akt 3 ----------
 func _a3_tick() -> void:
+	if st >= 5 and not a2_told:
+		a2_told = true
+		_banner("Akt 2: Die Nordmänner", "Fischer erzählen von einer Insel im großen See – dort hausen Nordmänner mit ihrem Jarl. Bau dir an der Werkbank ein Ruderboot.")
 	if a3 < 0:
-		if st >= 5:
+		if st >= 5 and bosses.has("jarl"):
 			a3 = 0
 			_banner("Akt 3: Die Krone von Kingdawn", "Ein Bote bringt schlechte Nachricht: Der Schwarze Herzog will das ganze Tal unterwerfen. Mach deine Siedlung stark genug, um ihm zu trotzen.")
 		return
@@ -242,10 +280,12 @@ func target() -> Variant:
 		2: return world.creatures.camps[0]["pos"] if world.creatures.camps.size() > 0 else null
 		3: return world.caves.caves[0]["door"] if world.caves.caves.size() > 0 else null
 		4: return bear_p
+	if not bosses.has("jarl"): return island
 	return null
 
 func line() -> String:
 	if st < 5: return "Geschichte: " + STG[st]
+	if not bosses.has("jarl"): return A2T[1 if world.surv.owns("boat") else 0]
 	if a3 >= 0 and a3 < 4: return A3T[a3]
 	return ""
 
@@ -268,17 +308,18 @@ func _process(dt: float) -> void:
 	_a3_tick()
 
 func save_state() -> Dictionary:
-	return {"st": st, "pages": pages, "bosses": bosses, "heart": heart, "a3": a3}
+	return {"st": st, "pages": pages, "bosses": bosses, "heart": heart, "a3": a3, "a2": a2_told}
 
 func load_state(d: Dictionary) -> void:
 	st = int(d.get("st", 0)); pages = d.get("pages", []).map(func(x): return int(x)); bosses = d.get("bosses", {})
-	heart = bool(d.get("heart", false)); a3 = int(d.get("a3", -1))
+	heart = bool(d.get("heart", false)); a3 = int(d.get("a3", -1)); a2_told = bool(d.get("a2", false))
 	for nr in page_objs.keys(): page_objs[nr].queue_free()
 	page_objs.clear()
 
 ## Nach dem Laden bzw. beim Start: Welt passend zur Stufe füllen
 func start() -> void:
 	_spawn_stage()
+	_spawn_norse()
 	# heruntergefallene Seiten, die noch nicht gelesen wurden (Boss tot, Seite liegt)
 	if st == 2 and bosses.has("kraehe"): _make_page(3, world.creatures.camps[0]["pos"] + Vector3(1.5, 0.05, 0))
 	if st == 3 and bosses.has("steinwaechter"): _make_page(4, world.caves.caves[0]["c"] + Vector3(0, 0.05, -8.0))

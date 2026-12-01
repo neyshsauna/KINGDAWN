@@ -131,6 +131,11 @@ func _act() -> void:
 	var w := get_parent()
 	if w.player_dead or chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0: return
 	var eq: String = w.surv.equipped()
+	if w.boat:
+		if w.boat.on:
+			if w.boat._land_ahead() != null or not RANGED.has(eq): w.boat.act(); return
+		elif w.boat.near_boat(global_position) or (w.boat.has_boat() and not w.boat.placed and w.target.get("k", "") in ["water", ""] and w.boat.launch_spot() != null):
+			if w.boat.act(): return
 	if RANGED.has(eq): return shoot()
 	if w.ride and w.ride.riding:
 		if w.target.get("k", "") == "": return w.toast("Vom Pferd aus kannst du nur schießen (Bogen, Armbrust, Gewehr). H = absitzen.")
@@ -180,6 +185,7 @@ const RANGED := {
 var mag := {}          # Fernwaffe → Schuss im Magazin (Repetiergewehr)
 var reload_t := 0.0
 var shot_age := 9.0
+var swimming := false
 
 ## Fernwaffe abfeuern: Pfeil/Bolzen fliegt sichtbar, Kugel sehr schnell mit Mündungsfeuer und Rauch
 func shoot() -> void:
@@ -404,6 +410,10 @@ func _physics_process(dt: float) -> void:
 	if dir.length() > 1.0: dir = dir.normalized()
 	var w := get_parent()
 	if w.ui and w.ui.open: inp = Vector2.ZERO; dir = Vector3.ZERO
+	if w.boat and w.boat.on:
+		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint), dt)
+		update_cam(dt)
+		return
 	var spd := JOG
 	var sv = w.surv
 	var tc = w.touch
@@ -421,9 +431,21 @@ func _physics_process(dt: float) -> void:
 		gather_t -= dt
 		if before > 0.45 and gather_t <= 0.45: w.gather_done(gather_kind, gather_i)
 		if gather_t <= 0.0: gather_t = 0.0
+	# Schwimmen: im tiefen Wasser treibt man oben, langsamer, kostet Ausdauer
+	var wy: float = w.WATER_H
+	swimming = w.h(global_position.x, global_position.z) < wy - 1.15 and (w.caves == null or w.caves.current < 0)
+	if swimming:
+		spd = minf(spd, 2.6)
+		if sv: sv.sta = clampf(sv.sta - 4.0 * dt, 0.0, 100.0)
 	velocity.x = move_toward(velocity.x, dir.x * spd, 30.0 * dt)
 	velocity.z = move_toward(velocity.z, dir.z * spd, 30.0 * dt)
-	if is_on_floor():
+	# Schwimm-Animation liegt waagrecht auf Höhe des Ursprungs → Ursprung knapp unter der Oberfläche
+	if swimming and global_position.y < wy - 0.6:
+		velocity.y = minf(maxf(velocity.y, 0.0) + 8.0 * dt, 2.5)
+		air_t = 0.0
+	elif swimming and global_position.y <= wy - 0.4:
+		velocity.y = 0.0; air_t = 0.0
+	elif is_on_floor():
 		air_t = 0.0
 		if Input.is_key_pressed(KEY_SPACE) or (tc != null and tc.jump): velocity.y = 5.2
 	else:
@@ -463,6 +485,7 @@ func _animate(dt: float, dir: Vector3) -> void:
 		rd.animate(hs, model_yaw); model.play("Driving", 0.25); return
 	var fs = get_parent().fishing
 	if fs and fs.state != "" and hs < 0.3: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Idle_Torch", 0.25); return
+	if swimming: model.play("Swim_Fwd" if hs > 0.3 else "Swim_Idle", 0.25); return
 	if air_t > 0.15: model.play("Jump", 0.15)
 	elif hs < 0.3: model.play("Idle", 0.25)
 	elif hs < 2.6: model.play("Walk", 0.2, hs / 1.5)
