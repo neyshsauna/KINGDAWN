@@ -144,8 +144,8 @@ func _gear_mat(k: String, opts: Dictionary) -> Material:
 		if _gmats.has(key): return _gmats[key]
 		# Platte/Kette ohne UV: Welt-Projektion mit Metall-Detailnormalen (Dellen, Kratzer)
 		var m := StandardMaterial3D.new()
-		m.albedo_color = {"metal": opts.get("plate", Color(0.68, 0.69, 0.72)), "mail": Color(0.45, 0.46, 0.48), "gold": Color(0.9, 0.7, 0.3)}[k]
-		m.metallic = 0.9 if k != "mail" else 0.7; m.roughness = 0.36 if k == "metal" else (0.55 if k == "mail" else 0.25)
+		m.albedo_color = {"metal": opts.get("plate", Color(0.62, 0.61, 0.6)), "mail": Color(0.42, 0.42, 0.42), "gold": Color(0.9, 0.7, 0.3)}[k]
+		m.metallic = 0.72 if k != "mail" else 0.6; m.roughness = 0.42 if k == "metal" else (0.58 if k == "mail" else 0.3)
 		m.normal_enabled = true; m.normal_texture = load("res://assets/materials/D_Metall_Normal.png"); m.normal_scale = 0.18 if k != "mail" else 0.9
 		m.uv1_triplanar = true; m.uv1_world_triplanar = false; m.uv1_scale = Vector3(2.5, 2.5, 2.5) if k != "mail" else Vector3(22, 22, 22)
 		m.rim_enabled = true; m.rim = 0.15

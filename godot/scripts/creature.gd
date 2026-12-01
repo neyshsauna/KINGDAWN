@@ -15,6 +15,8 @@ var state := "idle"       # idle, wander, flee, chase, attack, return, dead, car
 var yaw := 0.0
 var speed := 0.0
 const Weapons := preload("res://scripts/weapons.gd")
+const SHIELD_ROT := Vector3(0, 90, 0)
+const SHIELD_POS := Vector3(0.0, 0.13, 0.0)
 var home := Vector3.ZERO
 var route: Array = []      # Wegpunkte (Straße) für Karawanen und Reisende
 var goal := Vector3.ZERO
@@ -58,12 +60,15 @@ func _build_model() -> void:
 		ap = human.anim
 		if spec.has("arms"):
 			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
-			ba.add_child(Weapons.make(String((spec["arms"] as Array).pick_random())))
+			var wn: Node3D = Weapons.make(String((spec["arms"] as Array).pick_random()))
+			wn.rotation_degrees = Vector3(180, 0, 0); wn.position = Vector3(0, 0.02, 0.02)   # wie beim Spieler: Klinge nach oben aus der Faust
+			ba.add_child(wn)
 			var sk: String = String((spec.get("shields", [""]) as Array).pick_random())
 			if sk != "":
-				var bl := BoneAttachment3D.new(); bl.bone_name = "hand_l"; human.skel.add_child(bl)
+				# Schild am Unterarm festgeschnallt (wie echte Schilde), Vorderseite nach außen
+				var bl := BoneAttachment3D.new(); bl.bone_name = "lowerarm_l"; human.skel.add_child(bl)
 				var col: Color = spec.get("herald", spec.get("shield_col", Weapons.SHIELD_COLS.pick_random()))
-				var sh: Node3D = Weapons.shield(sk, col); sh.rotation_degrees = Vector3(0, -90, 90); sh.position = Vector3(0.04, 0.08, 0.0)
+				var sh: Node3D = Weapons.shield(sk, col); sh.rotation_degrees = SHIELD_ROT; sh.position = SHIELD_POS
 				bl.add_child(sh)
 		elif spec.has("weapon"):
 			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)

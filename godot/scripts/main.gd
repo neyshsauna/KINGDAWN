@@ -2336,8 +2336,9 @@ func _foetest(path: String) -> void:
 		var c = creatures.spawn(row[i][0], p, row[i][1])
 		creatures.list.erase(c); c.yaw = 0.0; c.rotation.y = 0.0; c._play("idle", 0.0)
 	player.set_physics_process(false); player.visible = false
-	for k in 2:
-		cam.global_position = c0 + Vector3(0, h(c0.x, c0.z) + 1.6, 9.5 if k == 0 else -9.5); cam.look_at(c0 + Vector3(0, h(c0.x, c0.z) + 1.0, 0))
+	for k in 3:
+		var cp: Vector3 = [c0 + Vector3(0, h(c0.x, c0.z) + 1.6, 9.5), c0 + Vector3(0, h(c0.x, c0.z) + 1.6, -9.5), c0 + Vector3(-2.0, h(c0.x, c0.z) + 1.3, 3.2)][k]
+		cam.global_position = cp; cam.look_at(c0 + Vector3(-2.0 if k == 2 else 0.0, h(c0.x, c0.z) + 1.0, 0))
 		_lawn_follow()
 		await get_tree().create_timer(1.0).timeout
 		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, k])
