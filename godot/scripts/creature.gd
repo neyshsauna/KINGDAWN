@@ -18,7 +18,9 @@ const Weapons := preload("res://scripts/weapons.gd")
 const SHIELD_ROT := Vector3(0, 90, 0)
 const SHIELD_POS := Vector3(0.0, 0.13, 0.0)
 var home := Vector3.ZERO
-var route: Array = []      # Wegpunkte (Straße) für Karawanen und Reisende
+var route: Array = []
+var _avoid_side := 1.0
+var _avoid_t := 0.0      # Wegpunkte (Straße) für Karawanen und Reisende
 var goal := Vector3.ZERO
 var t_state := 0.0
 var atk_cd := 0.0
@@ -330,10 +332,15 @@ func _steer_to(p: Vector3, spd: float) -> void:
 
 func _steer_dir(dir: Vector3, spd: float) -> void:
 	# Hindernisse: Wasser, steiler Hang, Gebäude – seitlich ausweichen
+	# einmal gewählte Ausweich-Seite eine Weile beibehalten → läuft um Häuser/Felsen herum statt hin und her zu pendeln
+	_avoid_t -= get_process_delta_time() if is_inside_tree() else 0.016
+	var order := [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0, 2.6, -2.6]
+	if _avoid_t > 0.0: order = [0.0, 0.6 * _avoid_side, 1.2 * _avoid_side, 1.8 * _avoid_side, 2.4 * _avoid_side, -0.6 * _avoid_side, -1.2 * _avoid_side]
 	var ok := false
-	for a in [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0]:
+	for a in order:
 		var dd := dir.rotated(Vector3.UP, a)
-		if _walk_ok(position + dd * 1.6):
+		if _walk_ok(position + dd * 1.6) and _walk_ok(position + dd * 0.8):
+			if a != 0.0: _avoid_side = signf(a); _avoid_t = 1.5
 			dir = dd; ok = true; break
 	if not ok: speed = 0.0; return
 	var ty := atan2(dir.x, dir.z)
