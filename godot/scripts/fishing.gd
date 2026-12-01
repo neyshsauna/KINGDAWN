@@ -67,7 +67,7 @@ func act() -> void:
 			world.sound.play("splash", spot, 0.0, 0.9)
 			world.fx_hit(spot + Vector3(0, 0.1, 0), Color(0.6, 0.8, 1.0))
 			world.toast("Gefangen: %d Fisch%s! Brate ihn am Lagerfeuer." % [n, "e" if n > 1 else ""])
-			if world.goals and world.goals.has_method("note"): world.goals.note("fish")
+			if world.rewards: world.rewards.note("fish")
 			_end()
 
 func _end() -> void:

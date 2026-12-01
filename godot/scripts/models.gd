@@ -28,6 +28,7 @@ static func parts(path: String) -> Array:
 					sm.set_shader_parameter("sway", 0.05 if n.contains("lea") else 0.12)
 					sm.set_shader_parameter("transl", 0.55)
 					sm.set_shader_parameter("lift", 1.0 if n.contains("lea") else 0.0)
+					sm.set_shader_parameter("autumn_ok", 0.0 if path.contains("Pine") else (0.5 if (n.contains("grass") or n.contains("clover")) else 1.0))
 					mesh.surface_set_material(s, sm)
 				else:
 					var pm := ShaderMaterial.new(); pm.shader = paint_shader

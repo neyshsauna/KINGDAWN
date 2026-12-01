@@ -57,6 +57,8 @@ func _layout() -> void:
 	btns["sprint"] = [Vector2(vs.x - 110, vs.y - 410), 48.0, "Rennen"]
 	if world.surv.owns("shield") or world.surv.owns("shield2"):
 		btns["block"] = [Vector2(vs.x - 330, vs.y - 330), 44.0, "Blocken"]
+	if world.ride and world.ride.has_horse():
+		btns["horse"] = [Vector2(vs.x - 470, vs.y - 120), 40.0, "Absitzen" if world.ride.riding else "Pferd"]
 	if world.target.get("k", "") == "piece" and world.surv.equipped() == "ham":
 		btns["demolish"] = [Vector2(vs.x - 300, vs.y - 340), 44.0, "Abreißen"]
 
@@ -109,6 +111,7 @@ func _press(k: String) -> void:
 		"jump": jump = true
 		"block": block = true
 		"sprint": sprint = not sprint
+		"horse": world.ride.toggle()
 		"place": world.build.try_place()
 		"rotate": world.build.ghost_rot += PI / 4.0
 		"cancel": world.build.cancel()

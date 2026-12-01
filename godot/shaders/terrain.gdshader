@@ -9,6 +9,8 @@ uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D patch_noise : repeat_enable;
 uniform float water_h = 0.0;
+global uniform float season_autumn;
+global uniform float season_snow;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
@@ -26,11 +28,15 @@ void fragment(){
 	float ld=lum(texture(dirt_d,uv).rgb)/0.5;
 	float lr=lum(texture(rock_d,uv*0.6).rgb)/0.25;
 	vec3 cg=0.85*mix(vec3(0.14,0.38,0.07),vec3(0.36,0.58,0.11),smoothstep(0.25,0.8,n2))*mix(0.78,1.2,clamp(lg-0.6,0.0,1.0));
+	cg=mix(cg,vec3(0.50,0.42,0.14)*mix(0.8,1.15,n2),season_autumn*0.55);
 	vec3 cd=vec3(0.33,0.26,0.17)*clamp(ld,0.55,1.5);
 	vec3 cr=mix(vec3(0.40,0.39,0.36),vec3(0.52,0.49,0.44),n2)*clamp(lr,0.5,1.6);
 	vec3 cs=vec3(0.86,0.74,0.50)*clamp(ld,0.7,1.25);
-	ALBEDO=pow(max(cg*gr+cd*dt+cr*rk+cs*sd,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear
+	vec3 base=cg*gr+cd*dt+cr*rk+cs*sd;
+	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(0.1,0.6,wp.y-water_h)*mix(0.85,1.0,n2);
+	base=mix(base,vec3(0.9,0.93,0.97)*mix(0.93,1.0,lg*0.5),snow);
+	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear
 	vec3 nm=texture(grass_n,uv).rgb*gr+texture(dirt_n,uv).rgb*(dt+sd)+texture(rock_n,uv*0.6).rgb*rk;
 	NORMAL_MAP=nm; NORMAL_MAP_DEPTH=0.9;
-	ROUGHNESS=0.92-sd*0.1; SPECULAR=0.3;
+	ROUGHNESS=0.92-sd*0.1-snow*0.25; SPECULAR=0.3+snow*0.2;
 }

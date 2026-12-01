@@ -96,6 +96,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.keycode == KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if e.keycode == KEY_V: set_first_person(not first_person)
 		if e.keycode == KEY_O: cycle_outfit()
+		if e.keycode == KEY_H and get_parent().ride: get_parent().ride.toggle()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _act()
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _just_captured: _act()
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -130,6 +131,9 @@ func _act() -> void:
 	if w.player_dead or chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0: return
 	var eq: String = w.surv.equipped()
 	if RANGED.has(eq): return shoot()
+	if w.ride and w.ride.riding:
+		if w.target.get("k", "") == "": return w.toast("Vom Pferd aus kannst du nur schießen (Bogen, Armbrust, Gewehr). H = absitzen.")
+		w.ride.dismount()
 	if eq == "rod" and w.fishing: return w.fishing.act()
 	var tk: String = w.target.get("k", "")
 	if tk == "" and (eq in SWING_AIR or w.creatures.hostile_near(global_position, 3.5)): return start_attack()
@@ -391,9 +395,12 @@ func _physics_process(dt: float) -> void:
 	var sv = w.surv
 	var tc = w.touch
 	var sprinting: bool = (Input.is_key_pressed(KEY_SHIFT) or (tc != null and tc.sprint)) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
+	var rd = w.ride
+	var on_horse: bool = rd != null and rd.riding
 	if sprinting: spd = SPRINT
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
-	if sv: sv.sta = clampf(sv.sta + (-14.0 if sprinting else 9.0) * dt, 0.0, 100.0)
+	if on_horse: spd = rd.speed(sprinting)
+	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
 	if atk_t >= 0.0 or blocking: spd *= 0.35
 	if gather_t > 0.0:
 		spd = 0.0
@@ -436,6 +443,9 @@ func _animate(dt: float, dir: Vector3) -> void:
 	model.rotation.y = model_yaw + PI       # Quaternius-Figuren schauen nach +Z
 	if chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0 or shot_age < 0.35: model.rotation.y = model_yaw + PI; return
 	if blocking: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Sword_Block", 0.15); return
+	var rd = get_parent().ride
+	if rd and rd.riding:
+		rd.animate(hs, model_yaw); model.play("Driving", 0.25); return
 	var fs = get_parent().fishing
 	if fs and fs.state != "" and hs < 0.3: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Idle_Torch", 0.25); return
 	if air_t > 0.15: model.play("Jump", 0.15)

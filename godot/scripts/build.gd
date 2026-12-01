@@ -185,6 +185,7 @@ const SEED_ORDER := ["wheat", "carrot", "potato", "pumpkin"]
 func grow_time(c: String, pos = null) -> float:
 	var g: float = GROW[c]
 	if pos != null and world.defense and world.defense.pump_near(pos): g *= 0.6   # Pumpenhaus bewässert
+	if world.seasons: g *= world.seasons.grow_factor()                            # Frühling schneller, Winter fast Stillstand
 	if world.research.has("agri"): g *= 0.75
 	if world.research.has("irrig"): g *= 0.7
 	return g

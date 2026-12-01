@@ -49,7 +49,7 @@ func show_title() -> void:
 	_btn(v, "Neues Spiel", func(): _confirm_new() if has_save else show_create())
 	_btn(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _btn(v, "Beenden", func(): world.get_tree().quit())
-	var hint: Label = world.ui.lbl("Version 2.0 · Godot · Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)", 13, Color(0.6, 0.55, 0.5))
+	var hint: Label = world.ui.lbl("Version 2.2 · Godot · Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)", 13, Color(0.6, 0.55, 0.5))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(hint)
 
 func _confirm_new() -> void:
@@ -117,9 +117,17 @@ func show_pause() -> void:
 	_btn(v, "Weiterspielen", func(): _resume())
 	_btn(v, "Speichern", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
 	_btn(v, "Optionen", func(): show_options("pause"))
+	_btn(v, "Erfolge", func(): show_achievements())
 	_btn(v, "Speichern & zum Titel", func():
 		world.surv.save_game(); Engine.set_meta("skip_title", false); world.get_tree().paused = false; world.get_tree().reload_current_scene())
 	if not OS.has_feature("mobile"): _btn(v, "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
+
+func show_achievements() -> void:
+	var v := _panel(720)
+	v.add_child(world.ui.lbl("Erfolge", 30, Color(1, 0.82, 0.4)))
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(680, 420); v.add_child(sc)
+	var l: Label = world.ui.lbl(world.rewards.list_text(), 17); sc.add_child(l)
+	_btn(v, "Zurück", func(): show_pause())
 
 # ---------- Optionen ----------
 func show_options(back: String) -> void:

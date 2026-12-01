@@ -8,6 +8,7 @@ uniform bool has_n = false;
 uniform vec4 col : source_color = vec4(1.0);
 uniform float moss = 0.0;
 uniform float sat = 1.15;
+global uniform float season_snow;
 varying vec3 wp; varying vec3 wn;
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
 float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
@@ -22,6 +23,8 @@ void fragment(){
 	c = mix(c, c*vec3(1.08,1.0,0.88), vn(wp*0.25));
 	float m = smoothstep(0.45, 0.8, wn.y + (vn(wp*1.7)-0.5)*0.5) * moss;
 	c = mix(c, pow(vec3(0.30,0.46,0.13), vec3(2.2))*mix(0.8,1.15,v), m);
+	float sn = season_snow * smoothstep(0.35, 0.7, wn.y + (vn(wp*2.3)-0.5)*0.3);
+	c = mix(c, vec3(0.86,0.89,0.94), sn);
 	ALBEDO = c;
 	if (has_n) { NORMAL_MAP = texture(nmap, UV).rgb; NORMAL_MAP_DEPTH = 0.8; }
 	ROUGHNESS = 0.9; SPECULAR = 0.25;

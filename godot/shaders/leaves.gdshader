@@ -7,10 +7,17 @@ uniform float wind = 1.0;
 uniform float sway = 0.12;
 uniform float lift = 1.0;
 uniform vec3 tint : source_color = vec3(1.0);
+uniform float autumn_ok = 1.0;   // Nadelbäume: 0 (bleiben grün)
+global uniform float season_autumn;
+global uniform float season_snow;
 varying float ly;
+varying float tv;      // Zufallswert je Pflanze (Herbstfarbe gold oder rot)
+varying vec3 wnrm;
 void vertex(){
 	ly=VERTEX.y;
 	vec3 w=(MODEL_MATRIX*vec4(0.0,0.0,0.0,1.0)).xyz;
+	tv=fract(sin(dot(w.xz,vec2(12.9898,78.233)))*43758.5453);
+	wnrm=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz);
 	float k=COLOR.r*wind;
 	float t=TIME*1.6+w.x*0.21+w.z*0.17;
 	VERTEX.x+=sin(t)*sway*k+sin(t*2.3+VERTEX.y)*sway*0.35*k;
@@ -20,6 +27,13 @@ void fragment(){
 	vec4 c=texture(tex,UV);
 	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,1.25);
 	a*=mix(0.74,1.08,smoothstep(1.0,7.0,ly)*lift+(1.0-lift)*0.6);
+	// Herbst: Laub gold bis rot · Winter: Schnee obenauf, Rest grau-grün
+	float al=dot(a,vec3(0.3,0.59,0.11));
+	vec3 aut=mix(vec3(al*2.2,al*1.25,al*0.25),vec3(al*2.4,al*0.62,al*0.18),tv);
+	a=mix(a,aut,season_autumn*autumn_ok*0.85);
+	float up=clamp(abs(wnrm.y)*1.1+0.15,0.0,1.0);
+	a=mix(a,mix(vec3(al)*0.9,a,0.4),season_snow*0.5);
+	a=mix(a,vec3(0.88,0.91,0.96),season_snow*up*0.72);
 	ALBEDO=a*vec3(1.02,1.04,0.92); ALPHA=c.a; ALPHA_SCISSOR_THRESHOLD=0.45;
 	ROUGHNESS=0.85; SPECULAR=0.2;
 }

@@ -51,6 +51,9 @@ func _ready() -> void:
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	farm = load("res://scripts/farm.gd").new(); farm.name = "Farm"; add_child(farm); farm.setup(self)
 	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
+	ride = load("res://scripts/ride.gd").new(); ride.name = "Ride"; add_child(ride); ride.setup(self)
+	seasons = load("res://scripts/seasons.gd").new(); seasons.name = "Seasons"; add_child(seasons); seasons.setup(self)
+	rewards = load("res://scripts/rewards.gd").new(); rewards.name = "Rewards"; add_child(rewards); rewards.setup(self)
 	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
@@ -93,6 +96,8 @@ func _ready() -> void:
 		if s.begins_with("--farmtest="): _farmtest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
+	for s in a:
+		if s.begins_with("--ridetest="): _ridetest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
@@ -395,6 +400,9 @@ var player_look := {}
 var animlod              # animlod.gd (Animations-Detailstufen)
 var farm                 # farm.gd (Tierhaltung im Gehege)
 var fishing              # fishing.gd (Angeln)
+var ride                 # ride.gd (Reiten)
+var seasons              # seasons.gd (Jahreszeiten)
+var rewards              # rewards.gd (Tagesbelohnung, Erfolge)
 var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
 var goals
 var player_dead := false
@@ -498,6 +506,7 @@ func target_text(tg: Dictionary) -> String:
 			return t
 		"res":
 			var r: Dictionary = res[tg["i"]]
+			if r["kind"] == "busch" and not seasons.berries_ok(): return "Im Winter wachsen keine Beeren"
 			if r["kind"] == "busch" and r["back"] > clock: return "Hier wachsen gerade keine Beeren – gleich wieder"
 			if r["kind"] == "fels" and not surv.owns("pick"): return "Felsen: du brauchst eine Spitzhacke (Tab → Herstellen)"
 			return "E  " + RES_TXT[r["kind"]]
@@ -546,6 +555,8 @@ func interact(pl) -> void:
 			if r["kind"] == "fels":
 				if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
 				pl.start_swing("rock", tg["i"], r["t"])
+			elif r["kind"] == "busch" and not seasons.berries_ok():
+				toast("Im Winter tragen die Büsche keine Beeren. Leg im Herbst Vorräte an!")
 			elif r["kind"] == "busch" and r["back"] > clock:
 				toast("Hier wachsen gerade keine Beeren – komm gleich wieder.")
 			else:
@@ -611,7 +622,7 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -621,6 +632,7 @@ func load_state(d: Dictionary) -> void:
 	research.load_state(d.get("rs", {}))
 	realm.load_state(d.get("rl", {}))
 	if goals: goals.idx = int(d.get("goal", 0))
+	ride.load_state(d.get("ride", {}))
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
@@ -915,16 +927,18 @@ func _process(dt: float) -> void:
 		if build.ghost == null:
 			var fp: String = fishing.prompt() if fishing else ""
 			if fp == "" and surv.equipped() == "rod" and fishing.can_cast(): fp = "E  Angel auswerfen"
+			if fp == "" and ride.prompt() != "" and target.is_empty(): fp = ride.prompt()
 			ui.set_prompt("" if ui.open else (fp if fp != "" else target_text(target)))
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Tag %d  ·  %02d:%02d  ·  %s %s  ·  %s  ·  %d Münzen" % [creatures.day, hh, mn, realm.TTL[realm.rank], player_look.get("name", ""), settlers.STAGES[settlers.stage], surv.count("coin")]
+		hud.text = "Tag %d (%s)  ·  %02d:%02d  ·  %s %s  ·  %s  ·  %d Münzen" % [creatures.day, seasons.name_now(), hh, mn, realm.TTL[realm.rank], player_look.get("name", ""), settlers.STAGES[settlers.stage], surv.count("coin")]
+		if seasons.cold: hud.text += "  ·  Dir ist kalt! (Wollmantel/Feuer)"
 		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
 		if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
-		else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause"
+		else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "")
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
@@ -1383,6 +1397,42 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _ridetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42
+	var base := HUT_POS + Vector3(16, 0, 14)
+	clear_area(base, 12.0)
+	var pen: Dictionary = build.add(20, Vector3(base.x, h(base.x, base.z), base.z), 0.0)
+	surv.add("a_pferd", 1); farm.use(pen)
+	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.3, base.z + 8.0)
+	player.yaw = PI * 0.15; player.pitch = -0.2
+	ride.toggle()
+	print("RIDE ohne Sattel: reitet=", ride.riding)
+	surv.give_tool("saddle")
+	ride.toggle()
+	print("RIDE mit Sattel: reitet=", ride.riding, " Gehege ", pen["store"].get("an"))
+	var p0: Vector3 = player.global_position
+	Input.action_press("move_f")
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_reiten.png")
+	Input.action_release("move_f")
+	print("RIDE Strecke in 1,5 s: %.1f m" % p0.distance_to(player.global_position))
+	await get_tree().create_timer(0.5).timeout
+	ride.toggle()
+	print("RIDE abgesessen: reitet=", ride.riding, " Pferd steht ", ride.free_pos != null, " Hinweis ", ride.prompt())
+	var st := save_state()
+	print("RIDE gespeichert: ", st["ride"])
+	# Jahreszeiten
+	player.global_position = HUT_POS + Vector3(6, 2, 16); player.yaw = PI; player.pitch = -0.15
+	player.set_first_person(false)
+	for si in [2, 3]:
+		seasons.forced = si; seasons._last = -1
+		await get_tree().create_timer(2.0).timeout
+		_shot(path + "_jz%d.png" % si)
+		print("RIDE Jahreszeit ", seasons.name_now(), " Herbst ", seasons.autumn, " Schnee ", seasons.snow, " Wachstum x", seasons.grow_factor(), " Beeren ", seasons.berries_ok(), " kalt ", seasons.cold)
+	print("RIDE Erfolge: ", rewards.got.keys())
+	get_tree().quit()
+
 func _deftest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	for c in creatures.list.duplicate(): creatures.remove(c)

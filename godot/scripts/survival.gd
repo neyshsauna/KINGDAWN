@@ -60,7 +60,7 @@ func _process(dt: float) -> void:
 
 ## Alle 10 Sekunden (wie im Original)
 func _tick10() -> void:
-	hun = maxf(0.0, hun - 1.6)
+	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0))
 	if hun < 40.0:
 		for k in ["berry", "mush", "carrot", "milk", "ration", "cfish", "cmeat", "bpot", "bread"]:
 			if int(inv.get(k, 0)) > 0:

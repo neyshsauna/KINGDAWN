@@ -18,6 +18,8 @@ uniform float end0 = 28.0;       // Ring endet
 uniform float end1 = 30.0;
 uniform float wscale = 1.0;      // Halmbreite
 uniform vec3 cam_pos;
+global uniform float season_autumn;
+global uniform float season_snow;
 uniform float wind = 1.0;
 uniform vec4 no_grass = vec4(0.0, 0.0, 0.0, 0.0);   // Rechteck ohne Gras (Hütte): Mitte x,z + halbe Größe
 uniform float no_grass_rot = 0.0;
@@ -57,7 +59,7 @@ void vertex(){
 	// Höhe: Wiese höher, an Rändern (Erde/Ufer) kurz, weit weg leicht kleiner
 	float tall = mix(0.45, 1.4, smoothstep(0.4, 0.75, n3)) * mix(0.75, 1.25, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
-	tall *= alive;
+	tall *= alive * (1.0 - season_snow * 0.75);
 	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
 	float ang = r1 * 6.2831;
 	mat2 R = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
@@ -70,6 +72,8 @@ void vertex(){
 	// Farbe passend zum Boden darunter (gleiche Mischung wie Gelände-Gras), trockener auf Wiesen
 	vec3 cg = mix(vec3(0.15, 0.44, 0.08), vec3(0.40, 0.64, 0.12), smoothstep(0.25, 0.8, n2));
 	cg = mix(cg, vec3(0.66, 0.62, 0.18), smoothstep(0.6, 0.85, n3) * 0.3);
+	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
+	cg = mix(cg, vec3(0.85, 0.88, 0.92), season_snow * 0.8);
 	gcol = cg * mix(0.9, 1.12, r2);
 	gn = nrm;
 	NORMAL = normalize(mix(nrm, NORMAL, 0.25));
