@@ -5,6 +5,27 @@ extends Node
 var world
 var idx := 0
 var lbl: Label
+var card: PanelContainer
+var qbox: VBoxContainer
+
+func _head(UT, ic: String, t: String) -> HBoxContainer:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6)
+	var i := TextureRect.new(); i.texture = UT.icon(ic); i.custom_minimum_size = Vector2(20, 20); i.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	i.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; h.add_child(i)
+	var l: Label = UT.title_label(t.to_upper(), 13, UT.GOLD); h.add_child(l)
+	return h
+
+## Die Geschichte hängt ihre Zeile in dieselbe Karte
+func add_story(l: Label) -> void:
+	var UT = load("res://scripts/ui_theme.gd")
+	var sp := Control.new(); sp.custom_minimum_size.y = 6; qbox.add_child(sp)
+	var h := _head(UT, "_story", "Geschichte"); qbox.add_child(h)
+	l.get_parent().remove_child(l); qbox.add_child(l)
+	l.position = Vector2.ZERO
+	l.remove_theme_constant_override("outline_size")
+	l.add_theme_font_size_override("font_size", 16); l.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 320
+	l.set_meta("head", h)
 
 func _goals() -> Array:
 	var w = world
@@ -38,19 +59,32 @@ var G: Array = []
 func setup(w) -> void:
 	world = w
 	G = _goals()
+	var UT = load("res://scripts/ui_theme.gd")
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl)
-	lbl = Label.new(); lbl.position = Vector2(16, 170)
-	lbl.add_theme_font_size_override("font_size", 17); lbl.add_theme_color_override("font_color", Color(1, 0.88, 0.55))
-	lbl.add_theme_color_override("font_outline_color", Color.BLACK); lbl.add_theme_constant_override("outline_size", 6)
-	cl.add_child(lbl)
+	# Auftrags-Karte links: Ziel + Geschichte
+	card = PanelContainer.new(); card.position = Vector2(16, 228)
+	var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.035, 0.025, 0.62); st.set_corner_radius_all(10)
+	st.border_color = Color(0.79, 0.64, 0.38, 0.45); st.border_width_left = 3
+	st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 8; st.content_margin_bottom = 10
+	card.add_theme_stylebox_override("panel", st); cl.add_child(card)
+	qbox = VBoxContainer.new(); qbox.add_theme_constant_override("separation", 2); card.add_child(qbox)
+	qbox.add_child(_head(UT, "_goal", "Ziel"))
+	lbl = Label.new(); lbl.add_theme_font_size_override("font_size", 17); lbl.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lbl.custom_minimum_size.x = 320
+	qbox.add_child(lbl)
 	_show()
+	if world.story and world.story.lbl: add_story(world.story.lbl)
 
 var _t := 0.0
 func _process(dt: float) -> void:
+	if card: card.visible = not world.ui.open
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0
-	lbl.get_parent().visible = world.ui.visible
+	card.get_parent().visible = world.ui.visible and not world.ui.open
+	if world.story and world.story.lbl and world.story.lbl.has_meta("head"):
+		var empty: bool = world.story.lbl.text == ""
+		world.story.lbl.visible = not empty; world.story.lbl.get_meta("head").visible = not empty
 	while idx < G.size() and G[idx][1].call():
 		var rew: int = G[idx][2]
 		world.surv.add("coin", rew)
@@ -59,4 +93,4 @@ func _process(dt: float) -> void:
 	_show()
 
 func _show() -> void:
-	lbl.text = ("Ziel: " + G[idx][0]) if idx < G.size() else "Alle Ziele erreicht – du bist König!"
+	lbl.text = G[idx][0] if idx < G.size() else "Alle Ziele erreicht – du bist König!"

@@ -18,6 +18,7 @@ var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
 var tod_speed := 1.0 / 1200.0  # ein Tag = 20 min
 var hud: Label
 var foto_t := 0.0
+var hud_chip := {}
 var perf_on := false
 var shot_views := []
 var patch_tex: NoiseTexture2D
@@ -41,6 +42,7 @@ func _ready() -> void:
 	for a0 in OS.get_cmdline_user_args():
 		if a0.begins_with("--lang="): lg = a0.substr(7)
 	I18n.apply(lg)
+	get_tree().root.theme = load("res://scripts/ui_theme.gd").build()
 	noise.seed = 7; noise.frequency = 0.008; noise.fractal_octaves = 4
 	detail.seed = 3; detail.frequency = 0.05
 	patch_tex = _noise_tex(0.004, 5, false)
@@ -125,6 +127,8 @@ func _ready() -> void:
 		if s.begins_with("--hafentest="): _hafentest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--wartest="): _wartest(s.substr(10)); return
+	for s in a:
+		if s.begins_with("--uitest="): _uitest(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
@@ -677,7 +681,7 @@ func _res_regrow() -> void:
 			for n in tr.get("stump", []): if is_instance_valid(n): n.queue_free()
 
 func pickup_note(k: String, n: int) -> void:
-	if ui: ui.note(surv.NM.get(k, k), n)
+	if ui: ui.note(surv.NM.get(k, k), n, k)
 
 func on_equip(t: String) -> void:
 	if player: player.set_tool(t)
@@ -963,8 +967,20 @@ func _build_player() -> void:
 
 func _build_hud() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
-	hud = Label.new(); hud.position = Vector2(16, 118)
-	hud.add_theme_font_size_override("font_size", 14); hud.add_theme_color_override("font_outline_color", Color.BLACK); hud.add_theme_constant_override("outline_size", 6)
+	var UT = load("res://scripts/ui_theme.gd")
+	# Info-Chips: Tag/Jahreszeit/Uhrzeit und Münzen
+	var chips := HBoxContainer.new(); chips.position = Vector2(16, 124); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
+	for k in ["day", "coin"]:
+		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("pill", 14, Vector4(8, 2, 14, 2))); chips.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); pc.add_child(h)
+		var ic := TextureRect.new(); ic.custom_minimum_size = Vector2(24, 24); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.texture = UT.icon("_sun" if k == "day" else "_coin"); h.add_child(ic)
+		var l := Label.new(); l.add_theme_font_size_override("font_size", 17); l.add_theme_font_override("font", UT.font_bold())
+		l.add_theme_color_override("font_color", UT.GOLD if k == "coin" else Color(0.95, 0.91, 0.82)); h.add_child(l)
+		hud_chip[k] = [ic, l]
+	hud = Label.new(); hud.position = Vector2(18, 160)
+	hud.add_theme_font_size_override("font_size", 15); hud.add_theme_color_override("font_color", Color(0.88, 0.84, 0.76))
+	hud.add_theme_color_override("font_outline_color", Color(0.04, 0.025, 0.015, 0.9)); hud.add_theme_constant_override("outline_size", 5)
 	cl.add_child(hud)
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1012,11 +1028,16 @@ func _process(dt: float) -> void:
 	foto_t -= dt
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
-		hud.text = "Tag %d (%s)  ·  %02d:%02d  ·  %s %s  ·  %s  ·  %d Münzen" % [creatures.day, seasons.name_now(), hh, mn, realm.TTL[realm.rank], player_look.get("name", ""), settlers.STAGES[settlers.stage], surv.count("coin")]
+		if not hud_chip.is_empty():
+			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn]
+			hud_chip["day"][0].texture = load("res://scripts/ui_theme.gd").icon("_sun" if is_day() else "_moon")
+			hud_chip["coin"][1].text = str(surv.count("coin"))
+		hud.text = "%s %s  ·  %s" % [tr(realm.TTL[realm.rank]), player_look.get("name", ""), tr(settlers.STAGES[settlers.stage])]
 		if seasons.cold: hud.text += "  ·  Dir ist kalt! (Wollmantel/Feuer)"
 		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
-		if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
-		else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "")
+		if clock < 150.0 or perf_on:
+			if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
+			else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "")
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
@@ -1157,25 +1178,25 @@ func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42))
 var toast_lbl: Label
 var _toast_tw: Tween
 func toast(t: String) -> void:
+	var UT = load("res://scripts/ui_theme.gd")
 	if toast_lbl == null:
-		toast_lbl = Label.new(); toast_lbl.add_theme_font_size_override("font_size", 30)
-		toast_lbl.add_theme_color_override("font_outline_color", Color.BLACK); toast_lbl.add_theme_constant_override("outline_size", 8)
-		toast_lbl.set_anchors_preset(Control.PRESET_CENTER); hud.get_parent().add_child(toast_lbl)
-	toast_lbl.text = t; toast_lbl.modulate.a = 1.0
+		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("toast", 14, Vector4(26, 12, 26, 14)))
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.get_parent().add_child(pc)
+		toast_lbl = Label.new(); toast_lbl.add_theme_font_size_override("font_size", 22); toast_lbl.add_theme_font_override("font", UT.font_bold())
+		toast_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84)); toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pc.add_child(toast_lbl)
+	var pcn: PanelContainer = toast_lbl.get_parent()
+	toast_lbl.text = t; pcn.modulate.a = 0.0
 	var vs := get_viewport().get_visible_rect().size
-	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_lbl.size = Vector2.ZERO
+	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF; toast_lbl.custom_minimum_size.x = 0.0
+	pcn.size = Vector2.ZERO
 	var natural: float = toast_lbl.get_minimum_size().x
-	if natural > vs.x * 0.8:
-		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		toast_lbl.custom_minimum_size.x = vs.x * 0.8
-	else:
-		toast_lbl.custom_minimum_size.x = 0.0
-	toast_lbl.size = Vector2(minf(natural, vs.x * 0.8), 0)
-	toast_lbl.position = Vector2((vs.x - toast_lbl.size.x) * 0.5, vs.y * 0.36)
+	if natural > vs.x * 0.6:
+		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; toast_lbl.custom_minimum_size.x = vs.x * 0.6
+	pcn.reset_size()
+	pcn.position = Vector2((vs.x - pcn.size.x) * 0.5, vs.y * 0.17)
 	if _toast_tw: _toast_tw.kill()
-	var tw := create_tween(); tw.tween_interval(1.4 + t.length() * 0.03); tw.tween_property(toast_lbl, "modulate:a", 0.0, 0.6)
+	var tw := create_tween(); tw.tween_property(pcn, "modulate:a", 1.0, 0.18); tw.tween_interval(1.6 + t.length() * 0.035); tw.tween_property(pcn, "modulate:a", 0.0, 0.5)
 	_toast_tw = tw
 
 
@@ -1475,6 +1496,38 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _uitest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42
+	var give := {"wood": 34, "stone": 12, "berry": 9, "cmeat": 4, "fiber": 7, "hide": 3, "ore": 5, "coal": 4, "bread": 2, "coin": 120, "arw": 16, "carrot": 3}
+	for k in give: surv.add(k, give[k], false)
+	for t in ["axe", "pick", "ham", "sword", "bow", "knife", "shield", "torch"]: surv.give_tool(t)
+	surv.tools["axe"] = 14
+	surv.select(1); surv.hp = 72; surv.hun = 55; surv.thr = 83
+	build.add(5, player.global_position + Vector3(2, 0, -2), 0.0)
+	toast("Willkommen, Ansgar! Schau dich in der Hütte um – dort stehen zwei Truhen.")
+	pickup_note("wood", 3); pickup_note("berry", 2)
+	ui.set_prompt("E  Baum fällen")
+	await get_tree().create_timer(0.6).timeout
+	_shot(path + "_hud.png")
+	for tb in [0, 1, 2, 3, 4, 5]:
+		ui.tab = tb
+		if not ui.open: ui.toggle()
+		else: ui._fill_panel()
+		await get_tree().create_timer(0.4).timeout
+		_shot(path + "_tab%d.png" % tb)
+	ui.toggle()
+	ui.open_chest(build.placed[0]); await get_tree().create_timer(0.4).timeout; _shot(path + "_truhe.png"); ui.close_chest()
+	harbor.trade(); await get_tree().create_timer(0.4).timeout; _shot(path + "_handel.png"); ui.toggle()
+	story.show_page(1); await get_tree().create_timer(0.4).timeout; _shot(path + "_tagebuch.png"); ui.toggle()
+	title.show_pause(); await get_tree().create_timer(0.5).timeout; _shot(path + "_pause.png")
+	title.show_create(); await get_tree().create_timer(0.5).timeout; _shot(path + "_figur.png")
+	title.show_options("title"); await get_tree().create_timer(0.6).timeout; _shot(path + "_optionen.png")
+	title.show_title(); await get_tree().create_timer(1.0).timeout; _shot(path + "_titel.png")
+	for c in title.root.get_children(): print("UI titel ", c.get_class(), " ", c.size, " ", c.position, " vis ", c.visible)
+	print("UI root ", title.root.size)
+	get_tree().quit()
+
 func _wartest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.45

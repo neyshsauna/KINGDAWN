@@ -1,10 +1,15 @@
 extends CanvasLayer
-## Spieloberfläche Etappe 1: Statusleisten, Werkzeugleiste, Aktions-Hinweis, Sammelanzeige, Inventar/Herstellen (Tab).
+## Spieloberfläche: Statusleisten, Werkzeugleiste mit Symbolen, Aktions-Hinweis, Sammelanzeige,
+## Menü mit Reitern (Inventar, Herstellen, Bauen, Siedlung, Forschung, Reich). Aussehen: scripts/ui_theme.gd.
 
+const UT := preload("res://scripts/ui_theme.gd")
 var surv   # survival.gd
 var bars := {}
 var slots: Array = []
 var prompt: Label
+var prompt_box: PanelContainer
+var prompt_key: TextureRect
+var prompt_keyl: Label
 var notes: VBoxContainer
 var panel: PanelContainer
 var inv_box: GridContainer
@@ -14,49 +19,89 @@ var chest_panel: PanelContainer
 var chest_p: Dictionary = {}
 var open := false
 var _hb: HBoxContainer
+var sel_name: Label
+var _sel_t := 0.0
 
 const WOOD := Color(0.16, 0.11, 0.07, 0.82)
 const EDGE := Color(0.55, 0.42, 0.26)
 
-static func box(bg: Color, edge := EDGE, r := 8, b := 2) -> StyleBoxFlat:
+## Rahmen: große Fenster bekommen den Leder-/Goldrahmen, kleine Elemente eine schlichte Fläche
+static func box(bg: Color, edge := EDGE, r := 8, b := 2) -> StyleBox:
+	if b >= 3 and bg.get_luminance() < 0.4: return UT.panel()
 	var s := StyleBoxFlat.new(); s.bg_color = bg; s.border_color = edge
-	s.set_border_width_all(b); s.set_corner_radius_all(r); s.set_content_margin_all(8)
+	s.set_border_width_all(mini(b, 2)); s.set_corner_radius_all(r); s.set_content_margin_all(10)
+	s.anti_aliasing = true
+	if b >= 3: s.shadow_color = Color(0, 0, 0, 0.45); s.shadow_size = 12; s.set_content_margin_all(22)
 	return s
 
-static func lbl(t: String, size := 16, col := Color(0.96, 0.92, 0.84)) -> Label:
+static func lbl(t: String, size := 16, col := Color(0.93, 0.89, 0.8)) -> Label:
+	var l := Label.new(); l.text = t
+	l.add_theme_font_size_override("font_size", size + 1)
+	if size >= 22:
+		l.add_theme_font_override("font", UT.font_title())
+		if col.is_equal_approx(Color(1, 0.86, 0.55)) or col.is_equal_approx(Color(1, 0.82, 0.4)): col = UT.GOLD
+	if col.is_equal_approx(Color(1, 0.86, 0.55)): col = UT.GOLD
+	l.add_theme_color_override("font_color", col)
+	return l
+
+## Text über der 3D-Welt (mit Kontur, damit er überall lesbar bleibt)
+static func hud_lbl(t: String, size := 16, col := Color(0.96, 0.93, 0.86)) -> Label:
 	var l := Label.new(); l.text = t
 	l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85)); l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_color_override("font_outline_color", Color(0.04, 0.025, 0.015, 0.9)); l.add_theme_constant_override("outline_size", 6)
 	return l
+
+func _mobile() -> bool: return "--touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile")
 
 func setup(s) -> void:
 	surv = s
 	surv.changed.connect(refresh)
-	# Statusleisten oben links
-	var st := VBoxContainer.new(); st.position = Vector2(16, 16); st.add_theme_constant_override("separation", 4); add_child(st)
-	for k in [["hp", "Leben", Color(0.80, 0.22, 0.18)], ["hun", "Hunger", Color(0.86, 0.55, 0.20)], ["thr", "Durst", Color(0.25, 0.55, 0.88)], ["sta", "Ausdauer", Color(0.88, 0.78, 0.25)]]:
-		var row := HBoxContainer.new(); st.add_child(row)
-		var n := lbl(k[1], 14); n.custom_minimum_size.x = 74; row.add_child(n)
-		var pb := ProgressBar.new(); pb.custom_minimum_size = Vector2(190, 16); pb.max_value = 100; pb.show_percentage = false
-		pb.add_theme_stylebox_override("background", box(Color(0, 0, 0, 0.55), Color(0.2, 0.15, 0.1), 5, 1))
-		pb.add_theme_stylebox_override("fill", box(k[2], k[2].darkened(0.3), 5, 1))
-		row.add_child(pb); bars[k[0]] = pb
+	# Statusleisten oben links: Symbol + Leiste
+	var st := VBoxContainer.new(); st.position = Vector2(18, 16); st.add_theme_constant_override("separation", 5); add_child(st)
+	for k in [["hp", "Leben"], ["hun", "Hunger"], ["thr", "Durst"], ["sta", "Ausdauer"]]:
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); st.add_child(row)
+		var ic := TextureRect.new(); ic.texture = UT.icon("_" + k[0]); ic.custom_minimum_size = Vector2(26, 26)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.tooltip_text = k[1]
+		row.add_child(ic)
+		var pb := ProgressBar.new(); pb.custom_minimum_size = Vector2(200, 16); pb.max_value = 100; pb.show_percentage = false
+		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pb.add_theme_stylebox_override("fill", UT.bar_fill(k[0])); row.add_child(pb); bars[k[0]] = pb
 	# Werkzeugleiste unten Mitte
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 6); add_child(hb)
 	_hb = hb
+	var sz := 72.0 if _mobile() else 66.0
 	for i in 9:
-		var p := PanelContainer.new(); p.custom_minimum_size = Vector2(78 if "--touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile") else 96, 62)
-		var l := lbl("", 12); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD; p.add_child(l); hb.add_child(p); slots.append([p, l])
+		var p := PanelContainer.new(); p.custom_minimum_size = Vector2(sz, sz)
+		p.add_theme_stylebox_override("panel", UT.slot())
+		var c := Control.new(); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(c)
+		var ic := TextureRect.new(); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT); ic.offset_left = 6; ic.offset_top = 6; ic.offset_right = -6; ic.offset_bottom = -8
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.add_child(ic)
+		var num := hud_lbl(str(i + 1), 13, Color(0.8, 0.72, 0.58)); num.position = Vector2(2, -4); c.add_child(num)
+		var dur := ProgressBar.new(); dur.show_percentage = false; dur.max_value = 1.0; dur.custom_minimum_size = Vector2(0, 5)
+		dur.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); dur.offset_top = -5; dur.offset_left = 6; dur.offset_right = -6
+		var dbg := StyleBoxFlat.new(); dbg.bg_color = Color(0, 0, 0, 0.6); dbg.set_corner_radius_all(2); dur.add_theme_stylebox_override("background", dbg)
+		var dfl := StyleBoxFlat.new(); dfl.bg_color = Color(0.6, 0.85, 0.5); dfl.set_corner_radius_all(2); dur.add_theme_stylebox_override("fill", dfl)
+		dur.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.add_child(dur)
+		hb.add_child(p); slots.append([p, ic, dur, dfl])
 		p.mouse_filter = Control.MOUSE_FILTER_STOP
 		p.gui_input.connect(func(ev: InputEvent): if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT: surv.select(i))
-	# Aktions-Hinweis
-	prompt = lbl("", 18); add_child(prompt)
-	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); prompt.position.y -= 100
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sel_name = hud_lbl("", 18, UT.GOLD); sel_name.add_theme_font_override("font", UT.font_bold()); add_child(sel_name)
+	# Aktions-Hinweis: Tastenkappe + Text auf dunkler Pille
+	prompt_box = PanelContainer.new(); prompt_box.add_theme_stylebox_override("panel", UT.sb("pill", 14, Vector4(10, 4, 18, 4))); add_child(prompt_box)
+	var ph := HBoxContainer.new(); ph.add_theme_constant_override("separation", 10); prompt_box.add_child(ph)
+	prompt_key = TextureRect.new(); prompt_key.texture = UT.tex("keycap"); prompt_key.custom_minimum_size = Vector2(32, 32)
+	prompt_key.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; prompt_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER; ph.add_child(prompt_key)
+	prompt_keyl = Label.new(); prompt_keyl.add_theme_font_override("font", UT.font_bold()); prompt_keyl.add_theme_font_size_override("font_size", 18)
+	prompt_keyl.add_theme_color_override("font_color", Color(0.2, 0.13, 0.06)); prompt_keyl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_keyl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; prompt_keyl.set_anchors_preset(Control.PRESET_FULL_RECT); prompt_keyl.offset_bottom = -3
+	prompt_key.add_child(prompt_keyl)
+	prompt = Label.new(); prompt.add_theme_font_size_override("font_size", 19); prompt.add_theme_color_override("font_color", Color(0.97, 0.93, 0.84))
+	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; ph.add_child(prompt)
+	prompt_box.visible = false
 	# Sammelanzeige rechts
-	notes = VBoxContainer.new(); add_child(notes)
-	notes.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT); notes.position.x -= 230
+	notes = VBoxContainer.new(); notes.add_theme_constant_override("separation", 4); add_child(notes)
+	notes.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT); notes.position.x -= 250
 	_build_panel()
 	refresh()
 
@@ -64,31 +109,99 @@ var tab := 0
 var tab_btns: Array = []
 var pages: Array = []
 var build_cat := 0
-var extra_box: VBoxContainer          # Seiten für Siedlung/Forschung/Reich (andere Skripte füllen sie)
+var page_title: Label
 const TABS := ["Inventar", "Herstellen", "Bauen", "Siedlung", "Forschung", "Reich"]
+const TAB_IC := ["_inv", "_craft", "_build", "_settle", "_research", "_realm"]
 
 func _build_panel() -> void:
-	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", box(Color(0.12, 0.085, 0.05, 0.94), EDGE, 12, 3))
-	add_child(panel); panel.visible = false
-	panel.custom_minimum_size = Vector2(960, 560)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
-	var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 8); v.add_child(tb)
+	panel = PanelContainer.new(); add_child(panel); panel.visible = false
+	panel.custom_minimum_size = Vector2(1080, 640)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); panel.add_child(v)
+	var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 4); v.add_child(tb)
 	for i in TABS.size():
-		var b := Button.new(); b.text = TABS[i]; b.custom_minimum_size = Vector2(148, 44); b.add_theme_font_size_override("font_size", 18)
+		var b := Button.new(); b.text = TABS[i]; b.theme_type_variation = "TabButton"; b.toggle_mode = true
+		b.icon = UT.icon(TAB_IC[i]); b.add_theme_constant_override("icon_max_width", 24)
+		b.custom_minimum_size = Vector2(170, 48); b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func(): tab = i; _fill_panel())
 		tb.add_child(b); tab_btns.append(b)
+	var hs := HSeparator.new(); v.add_child(hs)
 	for i in TABS.size():
-		var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(930, 480); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(1030, 520); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		v.add_child(sc); pages.append(sc)
-		var inner := VBoxContainer.new(); inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inner.add_theme_constant_override("separation", 6); sc.add_child(inner)
+		var inner := VBoxContainer.new(); inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inner.add_theme_constant_override("separation", 8); sc.add_child(inner)
 	var p0: VBoxContainer = pages[0].get_child(0)
-	p0.add_child(lbl("Vorräte  (Essen antippen = essen)", 20, Color(1, 0.86, 0.55)))
-	inv_box = GridContainer.new(); inv_box.columns = 4; p0.add_child(inv_box)
-	p0.add_child(lbl("Werkzeuge & Ausrüstung", 20, Color(1, 0.86, 0.55)))
-	var tg := GridContainer.new(); tg.columns = 4; tg.name = "Tools"; p0.add_child(tg)
+	p0.add_child(_section("Vorräte", "Antippen zum Essen"))
+	inv_box = GridContainer.new(); inv_box.columns = 12; inv_box.add_theme_constant_override("h_separation", 8); inv_box.add_theme_constant_override("v_separation", 8); p0.add_child(inv_box)
+	p0.add_child(_section("Werkzeuge & Ausrüstung", ""))
+	var tg := GridContainer.new(); tg.columns = 12; tg.name = "Tools"; tg.add_theme_constant_override("h_separation", 8); tg.add_theme_constant_override("v_separation", 8); p0.add_child(tg)
 	craft_box = pages[1].get_child(0)
 	build_box = pages[2].get_child(0)
 	extra_box = pages[3].get_child(0)
+
+var extra_box: VBoxContainer
+
+## Abschnitts-Überschrift: Titel in Cinzel + leise Unterzeile
+func _section(t: String, sub: String) -> Control:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14)
+	var l := UT.title_label(t, 21); h.add_child(l)
+	if sub != "":
+		var s2 := lbl(sub, 15, UT.TEXT_DIM); s2.size_flags_vertical = Control.SIZE_SHRINK_END; h.add_child(s2)
+	return h
+
+## Inventarplatz mit Symbol und Anzahl
+func item_slot(k: String, n: int, size := 74.0, dur := -1.0) -> PanelContainer:
+	var p := PanelContainer.new(); p.custom_minimum_size = Vector2(size, size)
+	p.add_theme_stylebox_override("panel", UT.slot())
+	var c := Control.new(); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(c)
+	var ic := TextureRect.new(); ic.texture = UT.icon(k); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.offset_left = 7; ic.offset_top = 6; ic.offset_right = -7; ic.offset_bottom = -9; ic.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.add_child(ic)
+	if n > 1:
+		var nl := hud_lbl(str(n), 15, Color(1, 0.97, 0.9)); nl.add_theme_font_override("font", UT.font_bold())
+		nl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); nl.grow_horizontal = Control.GROW_DIRECTION_BEGIN; nl.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		nl.offset_right = -5; nl.offset_bottom = 0; c.add_child(nl)
+	if dur >= 0.0:
+		var pb := ProgressBar.new(); pb.show_percentage = false; pb.max_value = 1.0; pb.value = dur; pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); pb.offset_top = -6; pb.offset_left = 7; pb.offset_right = -7; pb.offset_bottom = -2
+		var bg := StyleBoxFlat.new(); bg.bg_color = Color(0, 0, 0, 0.6); bg.set_corner_radius_all(2); pb.add_theme_stylebox_override("background", bg)
+		var fl := StyleBoxFlat.new(); fl.bg_color = Color(0.6, 0.85, 0.5) if dur > 0.3 else Color(0.95, 0.45, 0.35); fl.set_corner_radius_all(2); pb.add_theme_stylebox_override("fill", fl)
+		c.add_child(pb)
+	p.tooltip_text = surv.NM.get(k, k) + ("  ×%d" % n if n > 1 else "")
+	p.mouse_entered.connect(func(): p.add_theme_stylebox_override("panel", UT.slot("hover")))
+	p.mouse_exited.connect(func(): p.add_theme_stylebox_override("panel", UT.slot()))
+	return p
+
+## Kosten als kleine Symbol-Chips (rot, wenn es fehlt)
+func cost_row(c: Dictionary) -> HBoxContainer:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
+	for k in c:
+		var have: int = surv.count(k)
+		var ch := HBoxContainer.new(); ch.add_theme_constant_override("separation", 3)
+		var ic := TextureRect.new(); ic.texture = UT.icon(k); ic.custom_minimum_size = Vector2(24, 24); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.tooltip_text = surv.NM.get(k, k); ch.add_child(ic)
+		var l := lbl("%d" % int(c[k]), 16, UT.TEXT if have >= int(c[k]) else UT.RED); l.add_theme_font_override("font", UT.font_bold()); ch.add_child(l)
+		h.add_child(ch)
+	return h
+
+## Karte: Symbol, Name, Beschreibung, Kosten, Knopf
+func card_row(ic: String, title: String, desc: String, cost: Dictionary, btn_t: String, enabled: bool, cb: Callable, note_t := "") -> PanelContainer:
+	var pc := PanelContainer.new(); pc.theme_type_variation = "Card"
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); pc.add_child(h)
+	var i := TextureRect.new(); i.texture = UT.icon(ic); i.custom_minimum_size = Vector2(52, 52); i.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	i.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; h.add_child(i)
+	var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 2); h.add_child(v)
+	var tl := lbl(title, 18, UT.TEXT if enabled else UT.TEXT_DIM); tl.add_theme_font_override("font", UT.font_bold()); v.add_child(tl)
+	if desc != "":
+		var dl := lbl(desc, 15, UT.TEXT_DIM); dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.custom_minimum_size.x = 420; v.add_child(dl)
+	if not cost.is_empty(): h.add_child(cost_row(cost))
+	if note_t != "":
+		var nl := lbl(note_t, 15, UT.GOLD_DIM); nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(nl)
+	if btn_t != "":
+		var b := Button.new(); b.text = btn_t; b.custom_minimum_size = Vector2(150, 46); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.disabled = not enabled
+		if enabled: b.theme_type_variation = "PrimaryButton"
+		b.pressed.connect(cb); h.add_child(b)
+	return pc
 
 var modal: Control = null     # Händler, Hof, Bittsteller – Tab/Esc schließt
 func toggle() -> void:
@@ -99,26 +212,46 @@ func toggle() -> void:
 	panel.visible = open
 	if surv.world.sound: surv.world.sound.ui("open" if open else "close")
 	_cap(not open)
+	# Größe an den Bildschirm anpassen (Handy, Tablet, PC)
+	var vsz: Vector2 = get_viewport().get_visible_rect().size
+	var pw: float = minf(1080.0, vsz.x - 24.0); var ph: float = minf(640.0, vsz.y - 24.0)
+	panel.custom_minimum_size = Vector2(pw, ph)
+	for pg in pages: (pg as ScrollContainer).custom_minimum_size = Vector2(pw - 50.0, ph - 130.0)
+	var cols: int = clampi(int((pw - 70.0) / 82.0), 5, 12)
+	inv_box.columns = cols; (pages[0].get_child(0).get_node("Tools") as GridContainer).columns = cols
+	for b in tab_btns: (b as Button).custom_minimum_size.x = minf(170.0, (pw - 70.0) / 6.0)
 	refresh()
 	panel.reset_size()
-	panel.position = (get_viewport().get_visible_rect().size - panel.size) / 2.0
+	var vs := vsz
+	panel.position = ((vs - panel.size) / 2.0).max(Vector2.ZERO)
+	if open:
+		panel.modulate.a = 0.0; panel.scale = Vector2(0.98, 0.98); panel.pivot_offset = panel.size * 0.5
+		var tw := create_tween().set_parallel(); tw.tween_property(panel, "modulate:a", 1.0, 0.12); tw.tween_property(panel, "scale", Vector2.ONE, 0.12)
 
 func refresh() -> void:
 	if not surv: return
 	bars["hp"].value = surv.hp; bars["hun"].value = surv.hun; bars["thr"].value = surv.thr; bars["sta"].value = surv.sta
 	for i in 9:
 		var t: String = surv.hotbar[i]
-		var p: PanelContainer = slots[i][0]; var l: Label = slots[i][1]
-		var name: String = surv.NM.get(t, t) if t != "" else ""
-		var d: int = int(surv.tools.get(t, 0))
-		l.text = "%d\n%s%s" % [i + 1, name, ("\n%d" % d) if d > 0 else ""]
-		p.add_theme_stylebox_override("panel", box(Color(0.32, 0.22, 0.10, 0.9) if i == surv.sel else WOOD, Color(1, 0.82, 0.4) if i == surv.sel else EDGE, 8, 3 if i == surv.sel else 2))
+		var p: PanelContainer = slots[i][0]; var ic: TextureRect = slots[i][1]; var dur: ProgressBar = slots[i][2]
+		ic.texture = UT.icon(t) if t != "" else null
+		p.tooltip_text = surv.NM.get(t, t) if t != "" else ""
+		var d: int = int(surv.tools.get(t, 0)); var mx: int = int(surv.DUR.get(t, 0))
+		dur.visible = d > 0 and mx > 0
+		if dur.visible:
+			dur.value = float(d) / float(mx)
+			(slots[i][3] as StyleBoxFlat).bg_color = Color(0.6, 0.85, 0.5) if dur.value > 0.3 else Color(0.95, 0.45, 0.35)
+		p.add_theme_stylebox_override("panel", UT.slot("sel") if i == surv.sel else UT.slot())
+		p.scale = Vector2.ONE * (1.06 if i == surv.sel else 1.0); p.pivot_offset = p.custom_minimum_size * 0.5
+	var eq: String = surv.equipped()
+	if sel_name and sel_name.get_meta("k", "") != eq:
+		sel_name.set_meta("k", eq); sel_name.text = surv.NM.get(eq, eq); _sel_t = 2.0; sel_name.modulate.a = 1.0
 	if open: _fill_panel()
 
 func _fill_panel() -> void:
 	for i in pages.size():
 		pages[i].visible = i == tab
-		(tab_btns[i] as Button).add_theme_color_override("font_color", Color(1, 0.85, 0.4) if i == tab else Color(0.85, 0.8, 0.72))
+		(tab_btns[i] as Button).set_pressed_no_signal(i == tab)
 	match tab:
 		0: _fill_inv()
 		1: _fill_craft()
@@ -130,21 +263,23 @@ func _fill_panel() -> void:
 func _fill_inv() -> void:
 	for c in inv_box.get_children(): c.queue_free()
 	var keys: Array = surv.inv.keys().filter(func(k): return int(surv.inv[k]) > 0)
-	keys.sort()
-	if keys.is_empty(): inv_box.add_child(lbl("Leer – sammle Holz, Steine, Beeren …", 15))
+	keys.sort_custom(func(a, b): return (0 if surv.EAT.has(a) else 1) < (0 if surv.EAT.has(b) else 1) or ((surv.EAT.has(a) == surv.EAT.has(b)) and String(surv.NM.get(a, a)) < String(surv.NM.get(b, b))))
+	if keys.is_empty(): inv_box.add_child(lbl("Leer – sammle Holz, Steine, Beeren …", 16, UT.TEXT_DIM))
 	for k in keys:
-		var b := Button.new(); b.text = "%s  × %d" % [surv.NM.get(k, k), int(surv.inv[k])]
-		b.custom_minimum_size = Vector2(220, 40); b.add_theme_font_size_override("font_size", 15)
-		if surv.EAT.has(k): b.text += "  (essen)"; b.pressed.connect(func(): surv.eat(k); _fill_panel())
-		else: b.disabled = true
-		inv_box.add_child(b)
+		var sl := item_slot(k, int(surv.inv[k]))
+		if surv.EAT.has(k):
+			sl.tooltip_text += "\n" + tr("Antippen zum Essen")
+			sl.gui_input.connect(func(ev: InputEvent):
+				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT: surv.eat(k); _fill_panel())
+		inv_box.add_child(sl)
 	var tg: GridContainer = pages[0].get_child(0).get_node("Tools")
 	for c in tg.get_children(): c.queue_free()
 	for t in surv.tools:
 		if t == "hand": continue
-		var d: int = int(surv.tools[t])
-		var b := Button.new(); b.text = "%s%s" % [surv.NM.get(t, t), ("  (%d)" % d) if d > 0 else ""]; b.disabled = true
-		b.custom_minimum_size = Vector2(220, 36); b.add_theme_font_size_override("font_size", 14); tg.add_child(b)
+		var d: int = int(surv.tools[t]); var mx: int = int(surv.DUR.get(t, 0))
+		var sl := item_slot(t, 1, 74.0, (float(d) / mx) if d > 0 and mx > 0 else -1.0)
+		if d > 0: sl.tooltip_text += "  (%d/%d)" % [d, mx]
+		tg.add_child(sl)
 
 func _fill_craft() -> void:
 	for c in craft_box.get_children(): c.queue_free()
@@ -152,41 +287,30 @@ func _fill_craft() -> void:
 	for cat in cats:
 		var rs: Array = surv.recipes.filter(func(r): return r.get("cat", "") == cat and surv.recipe_ok(r) != "Verbesserung")
 		if rs.is_empty(): continue
-		craft_box.add_child(lbl(cats[cat], 19, Color(1, 0.86, 0.55)))
+		craft_box.add_child(_section(cats[cat], ""))
 		for r in rs:
 			var why: String = surv.recipe_ok(r)
-			var cost := ", ".join(r["c"].keys().map(func(k): return "%d %s" % [int(r["c"][k]), surv.NM.get(k, k)]))
-			if why != "":
-				craft_box.add_child(lbl("   %s – %s  (%s)" % [r["nm"], cost, why], 14, Color(0.6, 0.55, 0.48))); continue
-			var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_font_size_override("font_size", 16); b.custom_minimum_size.y = 40
 			var have: bool = r.has("id") and surv.owns(String(r["id"])) and not surv.DUR.has(String(r["id"]))
-			b.text = "%s   –   %s%s      %s" % [r["nm"], cost, "   (vorhanden)" if have else "", r.get("ds", "")]
-			b.disabled = not surv.has_cost(r["c"])
-			if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
-			b.pressed.connect(func(): surv.craft(r); _fill_panel())
-			craft_box.add_child(b)
+			var ic: String = String(r.get("id", ""))
+			if ic == "" and r.has("out"): ic = String(r["out"].keys()[0])
+			var ok: bool = why == "" and surv.has_cost(r["c"]) and not have
+			var note_t := why if why != "" else ("vorhanden" if have else "")
+			craft_box.add_child(card_row(ic, r["nm"], r.get("ds", ""), r["c"], "Herstellen", ok, func(): surv.craft(r); _fill_panel(), note_t))
 
 func _fill_build() -> void:
 	for c in build_box.get_children(): c.queue_free()
 	var bd = surv.world.build
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); build_box.add_child(row)
+	var row := HFlowContainer.new(); row.add_theme_constant_override("h_separation", 4); build_box.add_child(row)
 	for i in bd.CATS.size():
-		var b := Button.new(); b.text = bd.CATS[i][0]; b.custom_minimum_size = Vector2(150, 40); b.add_theme_font_size_override("font_size", 15)
-		if i == build_cat: b.add_theme_color_override("font_color", Color(1, 0.85, 0.4))
+		var b := Button.new(); b.text = bd.CATS[i][0]; b.theme_type_variation = "TabButton"; b.toggle_mode = true; b.button_pressed = i == build_cat
+		b.custom_minimum_size = Vector2(0, 42); b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(func(): build_cat = i; _fill_panel())
 		row.add_child(b)
-	if not surv.owns("ham"): build_box.add_child(lbl("Du brauchst einen Hammer (Herstellen → Werkzeuge).", 15, Color(1, 0.6, 0.5)))
+	if not surv.owns("ham"): build_box.add_child(lbl("Du brauchst einen Hammer (Herstellen → Werkzeuge).", 16, UT.RED))
 	for id in bd.CATS[build_cat][1]:
 		var lock: String = bd.locked(id)
-		if lock != "":
-			build_box.add_child(lbl("   %s – %s" % [bd.pname(id), lock], 14, Color(0.6, 0.55, 0.48))); continue
-		var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.add_theme_font_size_override("font_size", 16); b.custom_minimum_size.y = 40
-		b.text = "%s   –   %s      %s" % [bd.pname(id), bd._cost_txt(bd.cost(id)), bd.desc(id)]
-		b.disabled = not surv.owns("ham") or not surv.has_cost(bd.cost(id))
-		if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
-		b.pressed.connect(func(): toggle(); bd.start(id))
-		build_box.add_child(b)
+		var ok: bool = lock == "" and surv.owns("ham") and surv.has_cost(bd.cost(id))
+		build_box.add_child(card_row("_build", bd.pname(id), bd.desc(id), bd.cost(id), "Bauen", ok, func(): toggle(); bd.start(id), lock))
 
 func _touch_on() -> bool:
 	return surv.world != null and surv.world.touch != null and surv.world.touch.on
@@ -195,27 +319,45 @@ func _cap(c: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if c and not _touch_on() else Input.MOUSE_MODE_VISIBLE
 
 func set_prompt(t: String) -> void:
-	if _touch_on(): t = t.replace("E  ", "")
-	if prompt.text != t:
-		prompt.text = t
-		prompt.position.x = (get_viewport().get_visible_rect().size.x - prompt.get_minimum_size().x) / 2.0
+	var key := ""
+	for k in ["E  ", "H  ", "X  "]:
+		if t.begins_with(k): key = k.strip_edges(); t = t.substr(3)
+	if t.contains("    ·    X  "):
+		t = t.replace("    ·    X  ", "   ·   [X] ")
+	if _touch_on() and key == "E": key = ""
+	if prompt.text != t or prompt_keyl.text != key:
+		prompt.text = t; prompt_keyl.text = key
+		prompt_key.visible = key != ""
+		prompt_box.visible = t != ""
+		prompt_box.reset_size()
 
 ## „+2 Beeren“ rechts einblenden, gleiche Ware wird zusammengezählt
 var _note := {}
-func note(name: String, n: int) -> void:
+func note(name: String, n: int, key := "") -> void:
 	if _note.has(name) and is_instance_valid(_note[name][0]):
-		_note[name][1] += n; _note[name][0].text = "+%d %s" % [_note[name][1], name]; _note[name][2] = 2.6
+		_note[name][1] += n; _note[name][3].text = "+%d  %s" % [_note[name][1], tr(name)]; _note[name][2] = 2.6
+		_note[name][0].modulate.a = 1.0
 		return
-	var l := lbl("+%d %s" % [n, name], 18, Color(1, 0.95, 0.7)); notes.add_child(l)
-	_note[name] = [l, n, 2.6]
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8)
+	var ic := TextureRect.new(); ic.texture = UT.icon(key) if key != "" else null; ic.custom_minimum_size = Vector2(30, 30)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; row.add_child(ic)
+	var l := hud_lbl("+%d  %s" % [n, tr(name)], 18, Color(1, 0.95, 0.8)); l.add_theme_font_override("font", UT.font_bold()); row.add_child(l)
+	notes.add_child(row)
+	_note[name] = [row, n, 2.6, l]
 
 func _process(dt: float) -> void:
 	if surv: bars["sta"].value = surv.sta
 	var vs := get_viewport().get_visible_rect().size
-	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 14.0)
-	prompt.position = Vector2((vs.x - prompt.size.x) / 2.0, vs.y - _hb.size.y - 60.0)
+	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 16.0)
+	prompt_box.position = Vector2((vs.x - prompt_box.size.x) / 2.0, vs.y - _hb.size.y - 74.0)
+	if sel_name:
+		_sel_t -= dt
+		sel_name.modulate.a = clampf(_sel_t, 0.0, 1.0)
+		sel_name.position = Vector2((vs.x - sel_name.size.x) / 2.0, vs.y - _hb.size.y - 44.0)
+		prompt_box.position.y -= 0.0 if _sel_t <= 0.0 else 22.0
 	for k in _note.keys():
 		_note[k][2] -= dt
+		if _note[k][2] < 0.5 and is_instance_valid(_note[k][0]): _note[k][0].modulate.a = maxf(0.0, _note[k][2] / 0.5)
 		if _note[k][2] <= 0.0:
 			if is_instance_valid(_note[k][0]): _note[k][0].queue_free()
 			_note.erase(k)
@@ -225,8 +367,7 @@ func _process(dt: float) -> void:
 func open_chest(p: Dictionary) -> void:
 	chest_p = p
 	if chest_panel == null:
-		chest_panel = PanelContainer.new(); chest_panel.add_theme_stylebox_override("panel", box(Color(0.12, 0.085, 0.05, 0.93), EDGE, 12, 3))
-		chest_panel.custom_minimum_size = Vector2(820, 460); add_child(chest_panel)
+		chest_panel = PanelContainer.new(); add_child(chest_panel)
 	open = true; chest_panel.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_fill_chest()
@@ -240,22 +381,27 @@ func close_chest() -> void:
 func _fill_chest() -> void:
 	for c in chest_panel.get_children(): c.queue_free()
 	var st: Dictionary = chest_p["store"]
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 24); chest_panel.add_child(h)
+	var outer := VBoxContainer.new(); outer.add_theme_constant_override("separation", 12); chest_panel.add_child(outer)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 28); outer.add_child(h)
 	for side in [0, 1]:
-		var col := VBoxContainer.new(); col.custom_minimum_size.x = 380; h.add_child(col)
-		col.add_child(lbl("Dein Inventar" if side == 0 else "Truhe", 20, Color(1, 0.86, 0.55)))
-		var all := Button.new(); all.text = "Alles einlagern  →" if side == 0 else "←  Alles nehmen"; all.add_theme_font_size_override("font_size", 15)
-		all.pressed.connect(func(): _move_all(side)); col.add_child(all)
+		var col := VBoxContainer.new(); col.custom_minimum_size.x = 470; col.add_theme_constant_override("separation", 10); h.add_child(col)
+		col.add_child(_section("Dein Inventar" if side == 0 else "Truhe", "Antippen = ganzen Stapel verschieben"))
 		var src: Dictionary = surv.inv if side == 0 else st
-		var keys: Array = src.keys().filter(func(k): return int(src[k]) > 0); keys.sort()
-		if keys.is_empty(): col.add_child(lbl("leer", 14, Color(0.7, 0.62, 0.52)))
+		var keys: Array = src.keys().filter(func(k): return typeof(src[k]) in [TYPE_INT, TYPE_FLOAT] and int(src[k]) > 0); keys.sort()
+		var g := GridContainer.new(); g.columns = 6; g.add_theme_constant_override("h_separation", 6); g.add_theme_constant_override("v_separation", 6)
+		var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(470, 330); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.add_child(g); col.add_child(sc)
+		if keys.is_empty(): g.add_child(lbl("leer", 16, UT.TEXT_DIM))
 		for k in keys:
-			var row := HBoxContainer.new(); col.add_child(row)
-			var l := lbl("%s × %d" % [surv.NM.get(k, k), int(src[k])], 15); l.custom_minimum_size.x = 200; row.add_child(l)
-			for n in [1, 5, 999]:
-				var b := Button.new(); b.text = ("→ " if side == 0 else "← ") + ("alle" if n == 999 else str(n)); b.add_theme_font_size_override("font_size", 13)
-				b.pressed.connect(func(): _move(k, n, side)); row.add_child(b)
-	var x := Button.new(); x.text = "Schließen (Tab)"; x.pressed.connect(close_chest); chest_panel.get_child(0).add_child(x)
+			var sl := item_slot(k, int(src[k]), 72.0)
+			sl.gui_input.connect(func(ev: InputEvent):
+				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT: _move(k, 999, side))
+			g.add_child(sl)
+		var all := Button.new(); all.text = "Alles einlagern  →" if side == 0 else "←  Alles nehmen"; all.custom_minimum_size.y = 46
+		all.pressed.connect(func(): _move_all(side)); col.add_child(all)
+	var x := Button.new(); x.text = "Schließen (Tab)"; x.custom_minimum_size.y = 48; x.theme_type_variation = "PrimaryButton"
+	x.pressed.connect(close_chest); outer.add_child(x)
+	chest_panel.reset_size()
+	chest_panel.position = ((get_viewport().get_visible_rect().size - chest_panel.size) / 2.0).max(Vector2.ZERO)
 
 func _move(k: String, n: int, side: int) -> void:
 	var st: Dictionary = chest_p["store"]

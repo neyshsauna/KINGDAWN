@@ -48,11 +48,12 @@ func setup(w) -> void:
 	cl.add_child(lbl)
 	var bx := VBoxContainer.new(); bx.set_anchors_preset(Control.PRESET_CENTER_TOP); bx.position = Vector2(-260, 18); bx.custom_minimum_size = Vector2(520, 0)
 	cl.add_child(bx)
-	boss_lbl = Label.new(); boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; boss_lbl.add_theme_font_size_override("font_size", 20)
+	var UT = load("res://scripts/ui_theme.gd")
+	boss_lbl = Label.new(); boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; boss_lbl.add_theme_font_size_override("font_size", 22)
+	boss_lbl.add_theme_font_override("font", UT.font_title()); boss_lbl.add_theme_color_override("font_color", UT.GOLD)
 	boss_lbl.add_theme_color_override("font_outline_color", Color.BLACK); boss_lbl.add_theme_constant_override("outline_size", 6); bx.add_child(boss_lbl)
 	boss_bar = ProgressBar.new(); boss_bar.custom_minimum_size = Vector2(520, 16); boss_bar.show_percentage = false
-	var fg := StyleBoxFlat.new(); fg.bg_color = Color(0.75, 0.1, 0.08); var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.1, 0.05, 0.05, 0.8)
-	boss_bar.add_theme_stylebox_override("fill", fg); boss_bar.add_theme_stylebox_override("background", bg); bx.add_child(boss_bar)
+	boss_bar.add_theme_stylebox_override("fill", UT.bar_fill("boss")); boss_bar.custom_minimum_size = Vector2(520, 18); bx.add_child(boss_bar)
 	bx.visible = false; boss_bar.set_meta("box", bx)
 
 func _site(rng: RandomNumberGenerator, r0: float, r1: float, avoid: float) -> Vector3:
@@ -176,7 +177,7 @@ func show_page(nr: int) -> void:
 	ui.modal = panel
 	ok.pressed.connect(func(): panel.queue_free(); ui.open = false; ui._cap(true))
 	await get_tree().process_frame
-	if is_instance_valid(panel): panel.position = (ui.get_viewport().get_visible_rect().size / get_tree().root.content_scale_factor - panel.size) / 2.0
+	if is_instance_valid(panel): panel.position = (ui.get_viewport().get_visible_rect().size - panel.size) / 2.0
 
 ## Was für die aktuelle Stufe in der Welt liegen/leben muss
 func _spawn_stage() -> void:
@@ -309,8 +310,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0
-	lbl.get_parent().visible = world.ui.visible
-	lbl.text = line()
+	lbl.text = line().replace("Geschichte: ", "")
 	_a3_tick()
 
 func save_state() -> Dictionary:

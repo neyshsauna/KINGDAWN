@@ -141,16 +141,30 @@ func _paint() -> void:
 	if not world.ui.open:
 		var c := stick_o if stick_id >= 0 else Vector2(180, vs.y - 230)
 		var a := 1.0 if stick_id >= 0 else 0.45
-		cv.draw_circle(c, R, Color(dark, dark.a * a))
-		cv.draw_arc(c, R, 0, TAU, 48, Color(edge, edge.a * a), 3.0, true)
-		cv.draw_circle(c + stick_v * R, 42.0, Color(0.95, 0.85, 0.62, 0.55 * a))
+		cv.draw_circle(c, R, Color(0.07, 0.05, 0.035, 0.5 * a))
+		cv.draw_arc(c, R - 2, 0, TAU, 64, Color(0.92, 0.78, 0.5, 0.6 * a), 2.5, true)
+		cv.draw_arc(c, R * 0.55, 0, TAU, 48, Color(0.92, 0.78, 0.5, 0.15 * a), 1.0, true)
+		cv.draw_circle(c + stick_v * R, 40.0, Color(0.14, 0.1, 0.07, 0.8 * a))
+		cv.draw_arc(c + stick_v * R, 39.0, 0, TAU, 40, Color(0.95, 0.82, 0.55, 0.9 * a), 3.0, true)
 	# Knöpfe
+	# Knöpfe: dunkle Scheibe, Goldring, Symbol, kleine Beschriftung darunter
+	var UT = load("res://scripts/ui_theme.gd")
+	var IC := {"inv": "_inv", "cam": "_cam", "gfx": "_gfx", "map": "_map", "menu": "_menu", "place": "_build", "rotate": "_rotate", "cancel": "_cancel",
+		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd"}
+	var lf: Font = UT.font_bold()
 	for k in btns:
 		var b: Array = btns[k]
 		var lit: bool = (k == "sprint" and sprint) or _held.values().has(k)
-		cv.draw_circle(b[0], b[1], Color(0.75, 0.55, 0.2, 0.6) if lit else dark)
-		cv.draw_arc(b[0], b[1], 0, TAU, 40, edge, 3.0, true)
-		var fs := 17 if b[1] < 45.0 else 20
-		var w := font.get_string_size(b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		cv.draw_string_outline(font, b[0] + Vector2(-w / 2.0, fs * 0.35), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.8))
-		cv.draw_string(font, b[0] + Vector2(-w / 2.0, fs * 0.35), b[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.96, 0.88))
+		cv.draw_circle(b[0] + Vector2(0, 3), b[1], Color(0, 0, 0, 0.35))
+		cv.draw_circle(b[0], b[1], Color(0.55, 0.38, 0.14, 0.78) if lit else Color(0.07, 0.05, 0.035, 0.62))
+		cv.draw_arc(b[0], b[1] - 1.5, 0, TAU, 48, Color(0.92, 0.78, 0.5, 0.95 if lit else 0.7), 2.5, true)
+		cv.draw_arc(b[0], b[1] - 6.0, 0, TAU, 48, Color(0.92, 0.78, 0.5, 0.18), 1.0, true)
+		var tx: Texture2D = UT.icon(IC.get(k, "")) if IC.has(k) else null
+		var isz: float = b[1] * 1.0
+		if tx: cv.draw_texture_rect(tx, Rect2(b[0] - Vector2(isz, isz) * 0.5 - Vector2(0, 6), Vector2(isz, isz)), false)
+		var txt: String = tr(b[2])
+		var fs := 13 if b[1] < 45.0 else 15
+		var w := lf.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var tp: Vector2 = b[0] + Vector2(-w / 2.0, b[1] * 0.62)
+		cv.draw_string_outline(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.85))
+		cv.draw_string(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.84))

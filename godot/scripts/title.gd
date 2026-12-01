@@ -19,43 +19,86 @@ func _hud(on: bool) -> void:
 	world.ui.visible = on
 	if world.hud: world.hud.get_parent().visible = on
 	if world.touch: world.touch.visible = on and world.touch.on
+	if world.goals and world.goals.card: world.goals.card.get_parent().visible = on
 
 func _panel(w := 560.0) -> VBoxContainer:
 	_hud(false)
 	if root: root.queue_free()
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root)
-	var dim := ColorRect.new(); dim.color = Color(0.02, 0.02, 0.05, 0.55); dim.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(dim)
-	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", world.ui.box(Color(0.11, 0.08, 0.05, 0.95), Color(0.85, 0.65, 0.3), 16, 3))
+	_backdrop(0.45)
+	var pc := PanelContainer.new()
 	pc.custom_minimum_size = Vector2(w, 0); root.add_child(pc)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); pc.add_child(v)
-	pc.resized.connect(func(): pc.position = (root.get_viewport_rect().size / world.get_tree().root.content_scale_factor - pc.size) * 0.5)
+	pc.resized.connect(func(): pc.position = (root.get_viewport_rect().size - pc.size) * 0.5)
 	return v
 
-func _btn(v: VBoxContainer, t: String, f: Callable, dis := false) -> Button:
-	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(0, 56); b.add_theme_font_size_override("font_size", 22); b.disabled = dis
+## Abdunkeln + Vignette hinter Menüs
+func _backdrop(dim_a: float) -> void:
+	var UT = load("res://scripts/ui_theme.gd")
+	var dim := ColorRect.new(); dim.color = Color(0.03, 0.02, 0.015, dim_a); dim.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(dim)
+	var vg := TextureRect.new(); vg.texture = UT.tex("vignette"); vg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; vg.stretch_mode = TextureRect.STRETCH_SCALE; vg.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(vg)
+
+func _sub(t: String) -> Label:
+	var UT = load("res://scripts/ui_theme.gd")
+	return UT.title_label(t.to_upper(), 14, UT.GOLD_DIM)
+
+## Überschrift + Zierlinie für Menüseiten
+func _head(v: VBoxContainer, t: String) -> void:
+	var UT = load("res://scripts/ui_theme.gd")
+	var l: Label = UT.title_label(t, 30); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l)
+	v.add_child(HSeparator.new())
+
+func _btn(v: VBoxContainer, t: String, f: Callable, dis := false, primary := false) -> Button:
+	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(0, 54); b.add_theme_font_size_override("font_size", 21); b.disabled = dis
+	if primary: b.theme_type_variation = "PrimaryButton"
 	b.pressed.connect(func(): world.sound.ui("click"); f.call())
 	v.add_child(b)
 	return b
 
 # ---------- Titel ----------
+## Titelbild im Stil großer Spiele: Welt im Hintergrund, Menüspalte links auf dunklem Verlauf, Logo
 func show_title() -> void:
 	mode = "title"; world.get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var v := _panel()
-	var t: Label = world.ui.lbl("KINGDAWN", 64, Color(1, 0.82, 0.4)); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
-	var st: Label = world.ui.lbl("Vom Gestrandeten zum König", 20, Color(0.9, 0.85, 0.75)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(st)
+	_hud(false)
+	if root: root.queue_free()
+	var UT = load("res://scripts/ui_theme.gd")
+	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root)
+	_backdrop(0.0)
+	# Kamerafahrt-Blick auf Hütte und See (statt Schulterblick)
+	if world.cam:
+		var hp: Vector3 = world.HUT_POS
+		world.cam.global_position = hp + Vector3(-15, 4.5, 13)
+		world.cam.look_at(hp + Vector3(6, 1.0, -2), Vector3.UP)
+	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
+	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 820; side.size.x = 820; root.add_child(side)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); root.add_child(v)
+	v.custom_minimum_size.x = 400
+	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(440, 132)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; v.add_child(logo)
+	var st: Label = UT.title_label("Vom Gestrandeten zum König", 18, Color(0.86, 0.8, 0.68)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(st)
+	var sep := HSeparator.new(); v.add_child(sep)
 	var has_save := FileAccess.file_exists(world.surv.SAVE)
-	if has_save: _btn(v, "Weiterspielen", func(): _resume())
-	_btn(v, "Neues Spiel", func(): Engine.set_meta("war_new", false); _confirm_new() if has_save else show_create())
+	if has_save: _btn(v, "Weiterspielen", func(): _resume(), false, true)
+	_btn(v, "Neues Spiel", func(): Engine.set_meta("war_new", false); _confirm_new() if has_save else show_create(), false, not has_save)
 	_btn(v, "Kriegsmodus", func(): Engine.set_meta("war_new", true); _confirm_new() if has_save else show_create())
 	_btn(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _btn(v, "Beenden", func(): world.get_tree().quit())
-	var hint: Label = world.ui.lbl("Version 2.3 · Godot · Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)", 13, Color(0.6, 0.55, 0.5))
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(hint)
+	var hint: Label = world.ui.lbl("Version 2.4  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.6, 0.55, 0.48))
+	root.add_child(hint)
+	var place := func():
+		var vs: Vector2 = root.get_viewport_rect().size
+		v.position = Vector2(84, maxf(30.0, (vs.y - v.size.y) * 0.5))
+		hint.position = Vector2(24, vs.y - 30)
+		side.size = Vector2(820, vs.y)
+	v.resized.connect(place); place.call()
+	v.modulate.a = 0.0
+	var tw := create_tween(); tw.tween_property(v, "modulate:a", 1.0, 0.5)
 
 func _confirm_new() -> void:
 	var v := _panel()
-	v.add_child(world.ui.lbl("Neues Spiel beginnen?", 26, Color(1, 0.82, 0.4)))
+	_head(v, "Neues Spiel beginnen?")
 	var l: Label = world.ui.lbl("Dein bisheriger Spielstand wird dabei überschrieben.", 18); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(l)
 	_btn(v, "Ja, neu anfangen", func(): show_create())
 	_btn(v, "Zurück", func(): show_title())
@@ -63,7 +106,7 @@ func _confirm_new() -> void:
 # ---------- Charakter-Erstellung ----------
 func show_create() -> void:
 	var v := _panel(620)
-	v.add_child(world.ui.lbl("Wer bist du?", 30, Color(1, 0.82, 0.4)))
+	_head(v, "Wer bist du?")
 	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 50)
 	name.add_theme_font_size_override("font_size", 22); name.max_length = 18; v.add_child(name)
 	var row := HBoxContainer.new(); v.add_child(row)
@@ -90,9 +133,10 @@ func show_create() -> void:
 	if look["male"]:
 		var bb := CheckBox.new(); bb.text = "Bart"; bb.button_pressed = look.get("beard", true); bb.add_theme_font_size_override("font_size", 18)
 		bb.toggled.connect(func(on): look["beard"] = on); v.add_child(bb)
-	_btn(v, "Los geht's!", func():
+	var go := _btn(v, "Los geht's!", func():
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())
+	go.theme_type_variation = "PrimaryButton"
 	_btn(v, "Zurück", func(): show_title())
 
 func _start_new() -> void:
@@ -114,8 +158,8 @@ func show_pause() -> void:
 	mode = "pause"; world.get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var v := _panel()
-	v.add_child(world.ui.lbl("Pause", 34, Color(1, 0.82, 0.4)))
-	_btn(v, "Weiterspielen", func(): _resume())
+	_head(v, "Pause")
+	_btn(v, "Weiterspielen", func(): _resume(), false, true)
 	_btn(v, "Speichern", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
 	_btn(v, "Optionen", func(): show_options("pause"))
 	_btn(v, "Erfolge", func(): show_achievements())
@@ -125,7 +169,7 @@ func show_pause() -> void:
 
 func show_achievements() -> void:
 	var v := _panel(720)
-	v.add_child(world.ui.lbl("Erfolge", 30, Color(1, 0.82, 0.4)))
+	_head(v, "Erfolge")
 	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(680, 420); v.add_child(sc)
 	var l: Label = world.ui.lbl(world.rewards.list_text(), 17); sc.add_child(l)
 	_btn(v, "Zurück", func(): show_pause())
@@ -133,25 +177,26 @@ func show_achievements() -> void:
 # ---------- Optionen ----------
 func show_options(back: String) -> void:
 	var v := _panel(620)
-	v.add_child(world.ui.lbl("Optionen", 30, Color(1, 0.82, 0.4)))
-	v.add_child(world.ui.lbl("Grafik", 18))
+	_head(v, "Optionen")
+	v.add_child(_sub("Grafik"))
 	var gr := HBoxContainer.new(); v.add_child(gr)
 	for q in 4:
 		var b := Button.new(); b.text = world.QN[q]; b.custom_minimum_size = Vector2(140, 46); b.toggle_mode = true; b.button_pressed = world.quality == q
+		b.theme_type_variation = "TabButton"
 		b.pressed.connect(func(): world.set_quality(q); show_options(back))
 		gr.add_child(b)
 	for e in [["Musik", "music"], ["Effekte", "sfx"]]:
-		v.add_child(world.ui.lbl(e[0], 18))
+		v.add_child(_sub(e[0]))
 		var s := HSlider.new(); s.min_value = 0; s.max_value = 1; s.step = 0.05; s.custom_minimum_size = Vector2(560, 36)
 		s.value = world.sound.vol_music if e[1] == "music" else world.sound.vol_sfx
 		s.value_changed.connect(func(x):
 			if e[1] == "music": world.sound.set_volumes(world.sound.vol_sfx, x)
 			else: world.sound.set_volumes(x, world.sound.vol_music))
 		v.add_child(s)
-	v.add_child(world.ui.lbl("Sprache", 18))
+	v.add_child(_sub("Sprache"))
 	var lr := HBoxContainer.new(); v.add_child(lr)
 	for lg in [["de", "Deutsch"], ["en", "English"], ["tr", "Türkçe"]]:
-		var b := Button.new(); b.text = lg[1]; b.custom_minimum_size = Vector2(180, 46); b.toggle_mode = true
+		var b := Button.new(); b.text = lg[1]; b.custom_minimum_size = Vector2(186, 46); b.toggle_mode = true; b.theme_type_variation = "TabButton"
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.button_pressed = TranslationServer.get_locale().begins_with(lg[0])
 		b.pressed.connect(func():

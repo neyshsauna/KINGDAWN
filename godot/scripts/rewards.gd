@@ -124,7 +124,7 @@ func _daily() -> void:
 	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	world.sound.play("coin")
 	await get_tree().process_frame
-	panel.position = (ui.get_viewport().get_visible_rect().size / get_tree().root.content_scale_factor - panel.size) / 2.0
+	panel.position = (ui.get_viewport().get_visible_rect().size - panel.size) / 2.0
 	ok.pressed.connect(func(): panel.queue_free(); ui.open = false; ui._cap(true); world.surv.changed.emit())
 	ui.modal = panel
 
