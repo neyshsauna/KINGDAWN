@@ -231,19 +231,22 @@ static func build(kind: String, o: Dictionary) -> Array:
 			return out
 		"tabard":       # Wappenrock: vorn + hinten, ein Stück, geskinnt
 			var out := []
+			# über Plattenrüstung weiter abstehen (sonst stechen Brustpanzer und Bauchreifen durch)
+			var pl: float = 0.045 if (o.get("gear", []) as Array).has("brustpanzer") else 0.0
 			for d in [1.0, -1.0]:
-				var zt := 0.11 if d > 0 else -0.175
-				var zb := 0.15 if d > 0 else -0.20
+				var zt := (0.11 + pl) if d > 0 else (-0.175 - pl)
+				var zb := (0.15 + pl * 1.3) if d > 0 else (-0.20 - pl * 1.3)
 				out.append(["*skin", skinned_panel(o, Vector3(0, 1.47, zt - 0.01), Vector3(0, 0.62, zb - 0.02), 0.30, 0.40, 0.05, d, cl, tr, true)])
 			# Wappenschild vorn auf der Brust
 			var em := _st()
 			var sh := PackedVector2Array([Vector2(-0.06, 0.07), Vector2(0.06, 0.07), Vector2(0.06, 0.0), Vector2(0.0, -0.075), Vector2(-0.06, 0.0)])
 			var tri := Geometry2D.triangulate_polygon(sh)
 			for t in tri:
-				em.set_color(tr); em.add_vertex(Vector3(sh[t].x, 1.31 + sh[t].y, 0.178))
+				em.set_color(tr); em.add_vertex(Vector3(sh[t].x, 1.31 + sh[t].y, 0.178 + pl))
 			var em2 := _st()   # Balken im Schild
-			_quad(em2, [Vector3(-0.012, 1.375, 0.180), Vector3(0.012, 1.375, 0.180), Vector3(0.012, 1.245, 0.180), Vector3(-0.012, 1.245, 0.180)], cl, Vector2.ZERO)
-			_quad(em2, [Vector3(-0.055, 1.33, 0.180), Vector3(0.055, 1.33, 0.180), Vector3(0.055, 1.305, 0.180), Vector3(-0.055, 1.305, 0.180)], cl, Vector2.ZERO)
+			var ez := 0.180 + pl
+			_quad(em2, [Vector3(-0.012, 1.375, ez), Vector3(0.012, 1.375, ez), Vector3(0.012, 1.245, ez), Vector3(-0.012, 1.245, ez)], cl, Vector2.ZERO)
+			_quad(em2, [Vector3(-0.055, 1.33, ez), Vector3(0.055, 1.33, ez), Vector3(0.055, 1.305, ez), Vector3(-0.055, 1.305, ez)], cl, Vector2.ZERO)
 			out.append(["spine_03", _mesh(em, cloth(Color.WHITE))])
 			out.append(["spine_03", _mesh(em2, cloth(Color.WHITE))])
 			return out

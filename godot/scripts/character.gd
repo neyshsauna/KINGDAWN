@@ -111,7 +111,7 @@ func refresh() -> void:
 		var made: Array = []
 		match it["kind"]:
 			"part": made = _attach_file(Gear.file_for(it, gname))
-			"glb": made = attach_gear(Gear.file_for(it, gname), Armor.wool(opts.get("cloth", Color(0.5, 0.12, 0.1))))
+			"glb": made = attach_gear(Gear.file_for(it, gname), _gear_mat(String(it.get("mat", "wool")), opts))
 			"proc": made = _add_armor(it["build"], opts, male)
 		var cond: int = int(opts.get("zustand", it.get("tier", 1)))
 		for n in made:
@@ -135,6 +135,24 @@ func refresh() -> void:
 		var show: bool = rule == "keep" or (rule == "short" and (SHORT_HAIR.has(h[1]) or h[1] == "Beard")) or (rule == "hide" and h[1] == "Beard")
 		(h[0] as Node3D).visible = show
 	_recolor(opts.get("colors", {}))
+
+static var _gmats := {}
+## Material für Blender-Teile: Platte, Kette, Gold oder Wollstoff (Umhang in Stofffarbe)
+func _gear_mat(k: String, opts: Dictionary) -> Material:
+	if k == "metal" or k == "mail" or k == "gold":
+		var key := k + String(opts.get("plate", Color(0.8, 0.81, 0.84)).to_html())
+		if _gmats.has(key): return _gmats[key]
+		# Platte/Kette ohne UV: Welt-Projektion mit Metall-Detailnormalen (Dellen, Kratzer)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = {"metal": opts.get("plate", Color(0.68, 0.69, 0.72)), "mail": Color(0.45, 0.46, 0.48), "gold": Color(0.9, 0.7, 0.3)}[k]
+		m.metallic = 0.9 if k != "mail" else 0.7; m.roughness = 0.36 if k == "metal" else (0.55 if k == "mail" else 0.25)
+		m.normal_enabled = true; m.normal_texture = load("res://assets/materials/D_Metall_Normal.png"); m.normal_scale = 0.18 if k != "mail" else 0.9
+		m.uv1_triplanar = true; m.uv1_world_triplanar = false; m.uv1_scale = Vector3(2.5, 2.5, 2.5) if k != "mail" else Vector3(22, 22, 22)
+		m.rim_enabled = true; m.rim = 0.15
+		_gmats[key] = m; return m
+	if k == "fur": return Armor.fur(opts.get("fur", Color(0.95, 0.93, 0.88)))
+	if k == "trim": return Armor.cloth(opts.get("trim", Color(0.95, 0.75, 0.28)))
+	return Armor.wool(opts.get("cloth", Color(0.5, 0.12, 0.1)))
 
 ## Ausrüstungsteil aus einer Blender-Datei (gleiches Skelett, eigener Skin) anlegen
 func attach_gear(path: String, mat: Material = null) -> Array:

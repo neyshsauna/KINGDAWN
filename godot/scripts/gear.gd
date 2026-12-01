@@ -12,7 +12,7 @@ extends RefCounted
 ##
 ## Körperbereiche (aus den Knochen abgeleitet): head, neck, chest, belly, hips, upperarm, forearm, hands, thighs, calves, feet
 
-const SLOTS := ["head", "neck", "torso", "arms", "chest", "shoulders", "over", "belt", "back", "legs", "feet"]
+const SLOTS := ["head", "neck", "torso", "arms", "chest", "shoulders", "over", "belt", "back", "legs", "feet", "bracers", "greaves", "trim"]
 
 const ITEMS := {
 	# --- Unterkleidung / Grund-Outfits (Quaternius Standard) ---
@@ -29,15 +29,21 @@ const ITEMS := {
 	# --- Rüstung (im Code gebaut; werden Schritt für Schritt durch Blender-Teile ersetzt) ---
 	"eisenhut":        {"name": "Eisenhut", "slot": "head", "layer": 3, "kind": "proc", "build": "helm_kettle", "hair": "short", "tier": 2},
 	"nasalhelm":       {"name": "Nasalhelm", "slot": "head", "layer": 3, "kind": "proc", "build": "helm_nasal", "hair": "short", "tier": 2},
-	"topfhelm":        {"name": "Topfhelm", "slot": "head", "layer": 3, "kind": "proc", "build": "helm_great", "hair": "hide", "covers": ["head"], "tier": 3},
+	"topfhelm":        {"name": "Topfhelm", "slot": "head", "layer": 3, "kind": "glb", "file": "res://assets/gear/GreatHelm_%s.glb", "mat": "metal", "hair": "hide", "covers": ["head"], "tier": 3},
 	"krone":           {"name": "Krone", "slot": "head", "layer": 3, "kind": "proc", "build": "crown", "hair": "keep", "tier": 4},
-	"brustpanzer":     {"name": "Brustpanzer", "slot": "chest", "layer": 2, "kind": "proc", "build": "breastplate", "covers": ["chest", "belly"], "tier": 3},
-	"schulterplatten": {"name": "Schulterplatten", "slot": "shoulders", "layer": 3, "kind": "proc", "build": "pauldrons", "tier": 3},
+	"brustpanzer":     {"name": "Brustpanzer", "slot": "chest", "layer": 2, "kind": "glb", "file": "res://assets/gear/Cuirass_%s.glb", "mat": "metal", "covers": ["chest", "belly"], "tier": 3},
+	"schulterplatten": {"name": "Schulterplatten", "slot": "shoulders", "layer": 3, "kind": "glb", "file": "res://assets/gear/Pauldrons_%s.glb", "mat": "metal", "tier": 3},
+	"kettenbruenne":   {"name": "Kettenbrünne", "slot": "neck", "layer": 3, "kind": "glb", "file": "res://assets/gear/Aventail_%s.glb", "mat": "mail", "covers": ["neck"], "tier": 3},
+	"armschienen":     {"name": "Armschienen", "slot": "bracers", "layer": 3, "kind": "glb", "file": "res://assets/gear/Vambraces_%s.glb", "mat": "metal", "covers": ["forearm"], "tier": 3},
+	"beinschienen":    {"name": "Beinschienen", "slot": "greaves", "layer": 3, "kind": "glb", "file": "res://assets/gear/Greaves_%s.glb", "mat": "metal", "covers": ["calves"], "tier": 3},
 	"wappenrock":      {"name": "Wappenrock", "slot": "over", "layer": 4, "kind": "proc", "build": "tabard", "tier": 1},
 	"schuerze":        {"name": "Lederschürze", "slot": "over", "layer": 4, "kind": "proc", "build": "apron", "tier": 1},
 	"guertel":         {"name": "Gürtel", "slot": "belt", "layer": 4, "kind": "proc", "build": "belt", "tier": 0},
 	"gesichtstuch":    {"name": "Gesichtstuch", "slot": "neck", "layer": 3, "kind": "proc", "build": "scarf", "tier": 0},
 	"umhang_einfach":  {"name": "Umhang", "slot": "back", "layer": 5, "kind": "proc", "build": "cape", "tier": 1},
+	"robe":            {"name": "Robe", "slot": "over", "layer": 4, "kind": "glb", "file": "res://assets/gear/Robe_%s.glb", "mat": "wool", "covers": ["chest", "belly", "hips", "thighs", "calves", "upperarm", "forearm"], "tier": 2},
+	"robe_borte":      {"name": "Borte", "slot": "trim", "layer": 4, "kind": "glb", "file": "res://assets/gear/RobeTrim_%s.glb", "mat": "trim", "tier": 3},
+	"pelzkragen":      {"name": "Hermelinkragen", "slot": "neck", "layer": 5, "kind": "glb", "file": "res://assets/gear/FurCollar_%s.glb", "mat": "fur", "tier": 4},
 	"umhang_wolle":    {"name": "Wollumhang", "slot": "back", "layer": 5, "kind": "glb", "file": "res://assets/gear/Cape_%s.glb", "tier": 1},
 }
 
