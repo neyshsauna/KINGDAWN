@@ -46,11 +46,13 @@ func build() -> void:
 	# Tür (dreht um ihre Angel)
 	door = _put("Door_1_Flat", Vector3(-1.64, 0, 2.0), 0)  # Angel links an der Öffnung
 	door.scale = Vector3(1.14, 1.0, 1.0)  # Tür 1,12 m → Öffnung 1,28 m
+	door.set_meta("nomerge", true)
 	# Deko vor dem Haus
 	_put("Prop_Crate", Vector3(1.0, 0, 3.0), 15)
 	_put("Prop_WoodenFence_Single", Vector3(3.4, 0, 3.2), 90)
 	_put("Prop_WoodenFence_Single", Vector3(3.4, 0, 1.15), 90)
 	_collision()
+	load("res://scripts/merge.gd").merge(self)
 
 func _put(n: String, p: Vector3, ry: float) -> Node3D:
 	var s: Node3D = (load(V % n) as PackedScene).instantiate()

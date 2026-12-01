@@ -57,6 +57,7 @@ func _build_model() -> void:
 	if not male: o.erase("beard")
 	model = Character.make(o)
 	add_child(model)
+	world.animlod.register(model.anim, self)
 	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "Hand"; model.skel.add_child(ba)
 	_tool_k = ""
 	_show_tool(mgr.JOB_TOOL.get(job, "") if recruited else "")

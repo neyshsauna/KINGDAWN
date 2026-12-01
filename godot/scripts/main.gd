@@ -46,6 +46,7 @@ func _ready() -> void:
 	build = load("res://scripts/build.gd").new(); build.name = "Build"; build.world = self; add_child(build)
 	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
 	touch = load("res://scripts/touch.gd").new(); add_child(touch); touch.setup(self)
+	animlod = load("res://scripts/animlod.gd").new(); animlod.name = "AnimLOD"; animlod.world = self; add_child(animlod)
 	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
@@ -65,6 +66,9 @@ func _ready() -> void:
 		pass
 	on_equip(surv.equipped())
 	_load_quality(); set_quality(quality)
+	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
+	if OS.has_feature("mobile"): Engine.max_fps = 30
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var a := OS.get_cmdline_user_args()
 	for s in a:
 		if s.begins_with("--env="):   # Test: --env=fog_enabled:false,glow_enabled:false
@@ -92,6 +96,8 @@ func _ready() -> void:
 		if s.begins_with("--realmtest="): _realmtest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--tourtest="): _tourtest(s.substr(11)); return
+	for s in a:
+		if s.begins_with("--perftest="): _perftest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
@@ -166,6 +172,7 @@ func set_quality(q: int) -> void:
 	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 and fp else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = [0.67, 0.75, 0.88, 1.0][quality]
+	res_max = vp.scaling_3d_scale
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][quality]
 	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	env.ssao_enabled = quality >= 1 and fp
@@ -177,15 +184,28 @@ func set_quality(q: int) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][quality])
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][quality]
 	sun.directional_shadow_max_distance = [40.0, 60.0, 80.0, 110.0][quality]
-	# Rasen: Nah-Ring immer, Fern-Ring ab Mittel; Dichte nach Stufe
-	if lawns.size() == 2:
+	# Rasen: auf „Niedrig“ grober Nah-Ring (Handy), sonst fein; Fern-Ring ab Mittel
+	var tier := 0 if quality == 0 else 1
+	if tier != _lawn_tier and _lawn_tier != -1: _build_lawn(tier)
+	if lawns.size() == 2 and tier == 1:
 		(lawns[1][0] as Node3D).visible = quality >= 1
 		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin_to", [0.12, 0.25, 0.35, 0.45][quality])
 		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin0", [8.0, 14.0, 18.0, 22.0][quality])
 	if cam: cam.far = [350.0, 450.0, 600.0, 600.0][quality]
 	var vm: float = [0.6, 0.8, 1.0, 1.3][quality]
+	var tree_r: float = [85.0, 130.0, 190.0, 0.0][quality]
 	for v in veg:
 		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm
+		else:
+			(v[0] as GeometryInstance3D).visibility_range_end = tree_r
+			(v[0] as GeometryInstance3D).visibility_range_end_margin = 12.0
+	if realm: realm.set_view([120.0, 160.0, 210.0, 260.0][quality])
+	if not terrain_tiles.is_empty(): _terrain_ranges()
+	if water_mesh: water_mesh.subdivide_width = [48, 96, 160, 160][quality]; water_mesh.subdivide_depth = water_mesh.subdivide_width
+	# Nebel verdeckt das Sichtende (wie in großen Open-World-Spielen)
+	env.fog_depth_begin = [25.0, 35.0, 45.0, 45.0][quality]
+	env.fog_depth_end = [120.0, 175.0, 260.0, 320.0][quality]
+	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
 	var cf := ConfigFile.new(); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
 
@@ -198,7 +218,7 @@ func _apply_tod() -> void:
 	sun.light_energy = 2.1 * d
 	if moon: moon.light_energy = 0.6 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
-	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.42, 0.48, 0.86).lerp(Color(0.55, 0.45, 0.75), warm * 0.5), d)
+	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.62, 0.65, 0.76).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
 	env.ambient_light_energy = 0.8 + 0.3 * d
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.55, 0.72, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 
@@ -206,26 +226,28 @@ func _apply_tod() -> void:
 func _build_terrain() -> void:
 	var n := int(SIZE / RES) + 1
 	var half := SIZE * 0.5
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in n:
-		for i in n:
-			var x := -half + i * RES; var z := -half + j * RES
-			st.set_uv(Vector2(x, z) / 3.0)
-			st.add_vertex(Vector3(x, h(x, z), z))
-	for j in n - 1:
-		for i in n - 1:
-			var a := j * n + i
-			st.add_index(a); st.add_index(a + 1); st.add_index(a + n)
-			st.add_index(a + 1); st.add_index(a + n + 1); st.add_index(a + n)
-	st.generate_normals(); st.generate_tangents()
-	var mi := MeshInstance3D.new(); mi.mesh = st.commit()
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader")
 	for k in ["grass", "dirt", "rock"]:
 		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
 		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
 	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H)
-	mi.material_override = m
-	add_child(mi)
+	# Gelände in 32-m-Kacheln mit 3 Detailstufen (1 m / 2 m / 4 m) und Schürzen gegen Lücken.
+	# Nur sichtbare Kacheln werden gezeichnet, ferne grob – wie Terrain-LOD in Open-World-Spielen.
+	var tc := 32.0
+	var cnt := int(SIZE / tc)
+	terrain_tiles.clear()
+	for tj in cnt:
+		for ti in cnt:
+			var cx := -half + (ti + 0.5) * tc; var cz := -half + (tj + 0.5) * tc
+			for li in 3:
+				var step: float = [1.0, 2.0, 4.0][li]
+				var mi := MeshInstance3D.new(); mi.mesh = _terrain_tile(cx, cz, tc, step)
+				mi.material_override = m
+				mi.position = Vector3(cx, 0, cz)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				terrain_tiles.append([mi, li])
+				add_child(mi)
+	_terrain_ranges()
 	# Kollision
 	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n
 	var data := PackedFloat32Array(); data.resize(n * n)
@@ -235,8 +257,60 @@ func _build_terrain() -> void:
 	hs.map_data = data
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = hs; sb.add_child(cs); add_child(sb)
 
+var terrain_tiles: Array = []
+var water_mesh: PlaneMesh
+## Detailstufen-Grenzen je Grafikstufe
+func _terrain_ranges() -> void:
+	var r: Array = [[55.0, 110.0], [70.0, 150.0], [90.0, 190.0], [110.0, 230.0]][quality]
+	for e in terrain_tiles:
+		var mi: MeshInstance3D = e[0]
+		match int(e[1]):
+			0: mi.visibility_range_begin = 0.0; mi.visibility_range_end = r[0]
+			1: mi.visibility_range_begin = r[0]; mi.visibility_range_end = r[1]
+			2: mi.visibility_range_begin = r[1]; mi.visibility_range_end = 0.0
+
+func _terrain_normal(x: float, z: float) -> Vector3:
+	return Vector3(h(x - 0.5, z) - h(x + 0.5, z), 1.0, h(x, z - 0.5) - h(x, z + 0.5)).normalized()
+
+func _terrain_tile(cx: float, cz: float, tc: float, step: float) -> ArrayMesh:
+	var k := int(tc / step) + 1
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x0 := cx - tc * 0.5; var z0 := cz - tc * 0.5
+	for j in k:
+		for i in k:
+			var x := x0 + i * step; var z := z0 + j * step
+			st.set_uv(Vector2(x, z) / 3.0); st.set_normal(_terrain_normal(x, z))
+			st.add_vertex(Vector3(x - cx, h(x, z), z - cz))
+	for j in k - 1:
+		for i in k - 1:
+			var a := j * k + i
+			st.add_index(a); st.add_index(a + 1); st.add_index(a + k)
+			st.add_index(a + 1); st.add_index(a + k + 1); st.add_index(a + k)
+	# Schürze: Rand 1,5 m nach unten → keine Lücken zwischen Kacheln verschiedener Stufen
+	var base := k * k
+	var edge := []
+	for i in k: edge.append(i)
+	for j in range(1, k): edge.append(j * k + k - 1)
+	for i in range(k - 2, -1, -1): edge.append((k - 1) * k + i)
+	for j in range(k - 2, 0, -1): edge.append(j * k)
+	edge.append(0)
+	for e in edge.size():
+		var i: int = edge[e] % k; var j: int = edge[e] / k
+		var x := x0 + i * step; var z := z0 + j * step
+		st.set_uv(Vector2(x, z) / 3.0); st.set_normal(_terrain_normal(x, z))
+		st.add_vertex(Vector3(x - cx, h(x, z) - 1.5, z - cz))
+	for e in edge.size() - 1:
+		var a: int = edge[e]; var b: int = edge[e + 1]; var c := base + e; var d := base + e + 1
+		st.add_index(a); st.add_index(c); st.add_index(b)
+		st.add_index(b); st.add_index(c); st.add_index(d)
+		st.add_index(a); st.add_index(b); st.add_index(c)
+		st.add_index(b); st.add_index(d); st.add_index(c)
+	st.generate_tangents()
+	return st.commit()
+
 func _build_water() -> void:
 	var mi := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(SIZE, SIZE); pm.subdivide_width = 160; pm.subdivide_depth = 160
+	water_mesh = pm
 	mi.mesh = pm; mi.position.y = WATER_H
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader")
 	m.set_shader_parameter("wave_noise", _noise_tex(0.02, 3, true)); mi.material_override = m; water_mat = m
@@ -311,6 +385,7 @@ var map                  # map.gd
 var sound                # sound.gd
 var title                # title.gd (Titel, Pause, Optionen)
 var player_look := {}
+var animlod              # animlod.gd (Animations-Detailstufen)
 var goals
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
@@ -662,7 +737,31 @@ func _blade_mesh() -> ArrayMesh:
 			st.set_normal(Vector3(0, 1, 0)); st.add_vertex(v)
 	return st.commit()
 
-func _build_lawn() -> void:
+var _lawn_tier := -1
+## Dynamische Auflösung: GPU-Zeit messen, Auflösung zwischen 55 % und Stufen-Maximum anpassen
+var res_max := 1.0
+var _drs_t := 0.0
+var _drs_gpu := 0.0
+var _drs_n := 0
+var _drs_good := 0
+func _dyn_res(dt: float) -> void:
+	var vp := get_viewport()
+	var g := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+	if g <= 0.0: return
+	_drs_gpu += g; _drs_n += 1; _drs_t += dt
+	if _drs_t < 2.0: return
+	var avg := _drs_gpu / _drs_n
+	_drs_t = 0.0; _drs_gpu = 0.0; _drs_n = 0
+	var budget := 1000.0 / (30.0 if OS.has_feature("mobile") else 60.0)
+	if avg > budget * 0.92 and vp.scaling_3d_scale > 0.56:
+		vp.scaling_3d_scale = maxf(0.55, vp.scaling_3d_scale - 0.06); _drs_good = 0
+	elif avg < budget * 0.6 and vp.scaling_3d_scale < res_max:
+		_drs_good += 1
+		if _drs_good >= 3: vp.scaling_3d_scale = minf(res_max, vp.scaling_3d_scale + 0.04); _drs_good = 0
+	else: _drs_good = 0
+func _build_lawn(tier := 1) -> void:
+	for l in lawns: (l[0] as Node3D).queue_free()
+	lawns.clear(); _lawn_tier = tier
 	var n := int(SIZE / RES) + 1; var half := SIZE * 0.5
 	var img := Image.create(n, n, false, Image.FORMAT_RF)
 	for j in n:
@@ -671,7 +770,9 @@ func _build_lawn() -> void:
 	var ht := ImageTexture.create_from_image(img)
 	var mesh := _blade_mesh(); var sh: Shader = load("res://shaders/lawn.gdshader")
 	# [Abstand, Radius, Parameter] – Nah-Ring dicht, Fern-Ring 1/4 Dichte mit breiteren Halmen
-	for cfg in [[0.24, 30.0, {"thin0": 16.0, "thin1": 30.0, "thin_to": 0.25, "end0": 28.0, "end1": 30.0, "wscale": 1.12}],
+	var near := [0.24, 30.0, {"thin0": 16.0, "thin1": 30.0, "thin_to": 0.25, "end0": 28.0, "end1": 30.0, "wscale": 1.12}]
+	if tier == 0: near = [0.36, 24.0, {"thin0": 14.0, "thin1": 24.0, "thin_to": 0.15, "end0": 22.0, "end1": 24.0, "wscale": 1.45}]
+	for cfg in [near,
 			[0.4, 75.0, {"fade_in0": 28.0, "fade_in1": 30.0, "thin0": 60.0, "thin1": 75.0, "thin_to": 0.0, "end0": 72.0, "end1": 75.0, "wscale": 1.6}]]:
 		var sp: float = cfg[0]; var r: float = cfg[1]; var k := int(r / sp)
 		var m := ShaderMaterial.new(); m.shader = sh
@@ -758,6 +859,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and surv: surv.save_game()
 
 func _process(dt: float) -> void:
+	_dyn_res(dt)
 	_lawn_follow()
 	clock += dt
 	if int(clock * 2.0) != int((clock - dt) * 2.0): _res_regrow()
@@ -1462,3 +1564,67 @@ func _tourtest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	_shot(path + "_nacht.png")
 	get_tree().quit()
+
+
+## Leistungsmessung: Zeichenaufrufe, Objekte, Dreiecke, Skript-/Physikzeit an 3 Orten
+func _perftest(path: String) -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--q="): set_quality(int(a.substr(4)))
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45
+	var v: Dictionary = realm.places.filter(func(p): return p["t"] == "v")[0]
+	var spots := [["Start", player.global_position, player.yaw], ["Dorf", v["pos"] + Vector3(0, 0, 26), 0.0]]
+	for sp in spots:
+		player.global_position = sp[1]; player.global_position.y = h(sp[1].x, sp[1].z) + 0.3; player.yaw = sp[2]; player.pitch = -0.15
+		await get_tree().create_timer(1.0).timeout
+		var pt := 0.0; var ph := 0.0; var n := 0
+		for i in 20:
+			await get_tree().process_frame
+			pt += Performance.get_monitor(Performance.TIME_PROCESS); ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS); n += 1
+		print("PERF %s: Zeichenaufrufe %d · Objekte %d · Dreiecke %.2f Mio · Skript %.2f ms · Physik %.2f ms · Knoten %d" % [sp[0],
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, pt / n * 1000.0, ph / n * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+		_shot(path + "_" + sp[0] + ".png")
+	# Grafik-Kosten je Gruppe (Start-Ansicht): ausblenden und Unterschied messen
+	if DisplayServer.get_name() != "headless":
+		player.global_position = spots[0][1]; player.global_position.y = h(spots[0][1].x, spots[0][1].z) + 0.3; player.yaw = spots[0][2]
+		await get_tree().create_timer(0.5).timeout
+		var b := await _rstat()
+		print("PERF Basis: %d Aufrufe, %.2f Mio Dreiecke" % [b[0], b[1]])
+		var groups := {"Vegetation": veg.map(func(v): return v[0]), "Rasen": lawns.map(func(l): return l[0]), "Tiere/Gegner": [creatures], "Menschen": [settlers],
+			"Reich": [realm], "Bauteile": [build], "Starthütte": [hut], "Spieler": [player]}
+		for g in groups:
+			for n in groups[g]: n.visible = false
+			var r := await _rstat()
+			for n in groups[g]: n.visible = true
+			print("PERF  %s: %d Aufrufe, %.2f Mio Dreiecke" % [g, b[0] - r[0], b[1] - r[1]])
+	# Kosten je System direkt messen (100 Aufrufe, Mittelwert in ms)
+	var dt := 1.0 / 30.0
+	for nd in [self, creatures, settlers, realm, build, sound, goals, surv, touch, ui]:
+		if not nd.has_method("_process"): continue
+		var t0 := Time.get_ticks_usec()
+		for i in 100: nd._process(dt)
+		print("PERF  %s._process: %.3f ms" % [nd.name, (Time.get_ticks_usec() - t0) / 100000.0])
+	var t1 := Time.get_ticks_usec()
+	for i in 100: player._physics_process(dt)
+	print("PERF  player._physics_process: %.3f ms" % ((Time.get_ticks_usec() - t1) / 100000.0))
+	var aps := find_children("*", "AnimationPlayer", true, false)
+	for ap in aps: ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var t2 := Time.get_ticks_usec()
+	for i in 20:
+		for ap in aps: ap.advance(dt)
+	print("PERF  %d Animationen: %.3f ms" % [aps.size(), (Time.get_ticks_usec() - t2) / 20000.0])
+	var sks := find_children("*", "Skeleton3D", true, false)
+	print("PERF  Skelette %d, MeshInstances %d" % [sks.size(), find_children("*", "MeshInstance3D", true, false).size()])
+	get_tree().quit()
+
+func _rstat() -> Array:
+	for i in 3: await get_tree().process_frame
+	return [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6]
+
+func _ptime() -> float:
+	var pt := 0.0
+	for i in 30:
+		await get_tree().process_frame
+		pt += Performance.get_monitor(Performance.TIME_PROCESS)
+	return pt / 30.0 * 1000.0

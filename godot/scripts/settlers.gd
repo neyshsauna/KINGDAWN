@@ -201,9 +201,7 @@ func _process(dt: float) -> void:
 		if d < 110.0: s.tick(dt)
 		elif ft: s.tick(0.4)
 		var vis: bool = d < 150.0 and not s.asleep
-		if s.visible != vis:
-			s.visible = vis
-			s.model.anim.active = vis
+		if s.visible != vis: s.visible = vis
 	_eat_t += dt
 	if _eat_t > 14.0: _eat_t = 0.0; _eat_tick()
 	_stage_t += dt

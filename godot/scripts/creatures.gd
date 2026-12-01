@@ -159,6 +159,7 @@ func _camp_props(p: Vector3) -> Node3D:
 		m.position = Vector3(cos(a) * 3.0, 0, sin(a) * 3.0); m.position.y = world.h(p.x + m.position.x, p.z + m.position.z) - p.y
 		root.add_child(m)
 	world.add_obstacle(p, 1.0)
+	load("res://scripts/merge.gd").merge(root)
 	for m in root.find_children("*", "GeometryInstance3D", true, false): (m as GeometryInstance3D).visibility_range_end = 180.0
 	return root
 
@@ -174,9 +175,7 @@ func _process(dt: float) -> void:
 		if not is_instance_valid(c): continue
 		var d: float = Vector2(c.position.x - pp.x, c.position.z - pp.z).length()
 		var vis := d < 160.0
-		if c.visible != vis:
-			c.visible = vis
-			if c.ap: c.ap.active = vis
+		if c.visible != vis: c.visible = vis
 		if d < 90.0: c.tick(dt, true)
 		elif far_tick: c.tick(0.5, false)
 	_spawn_t += dt

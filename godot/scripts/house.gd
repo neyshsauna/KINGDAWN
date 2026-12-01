@@ -59,6 +59,7 @@ func build(kind: String) -> void:
 	door.scale = Vector3(1.14, 1, 1)
 	_collision()
 	_interior(kind)
+	load("res://scripts/merge.gd").merge(self)
 
 ## Steinrampe vor der Tür, wenn der Boden tiefer liegt (drop = Höhenunterschied in m)
 func add_ramp(drop: float) -> void:

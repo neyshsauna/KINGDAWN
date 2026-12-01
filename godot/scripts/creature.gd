@@ -69,6 +69,7 @@ func _build_model() -> void:
 		ap = model.find_child("AnimationPlayer", true, false)
 		_map_anims()
 		if spec.has("skin_fix"): _recolor_skin()
+	world.animlod.register(ap, self)
 	base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
 	model.scale = Vector3.ONE * base_scale
 	model.rotation.y = deg_to_rad(float(spec.get("rot", 0.0)))

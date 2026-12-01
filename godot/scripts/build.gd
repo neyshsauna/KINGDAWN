@@ -155,6 +155,7 @@ func try_place() -> void:
 
 func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictionary:
 	var n := Pieces.make(id); n.position = pos; n.rotation.y = rot; add_child(n)
+	if not (id in Pieces.OWN_COL): load("res://scripts/merge.gd").merge(n)
 	if id in Pieces.OWN_COL:
 		# Häuser: Boden auf die höchste Ecke heben, Fundament reicht in den Hang
 		var top := pos.y

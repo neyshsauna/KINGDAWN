@@ -47,11 +47,18 @@ func setup(w) -> void:
 		spots.append(p)
 		if k < 2: _make_village(p, VNAMES[k])
 		else: _make_fortress(p, FNAMES[k - 2])
-	# Sichtweite: ferne Orte nicht zeichnen (Leistung, v. a. Handy/Tablet)
+	# Zusammenfassen + Sichtweite: ferne Orte nicht zeichnen (Leistung, v. a. Handy/Tablet)
 	for pl in places:
+		pl["flag"].set_meta("nomerge", true)
+		load("res://scripts/merge.gd").merge(pl["node"])
 		for m in pl["node"].find_children("*", "GeometryInstance3D", true, false):
 			(m as GeometryInstance3D).visibility_range_end = 210.0
 			(m as GeometryInstance3D).visibility_range_end_margin = 10.0
+
+func set_view(r: float) -> void:
+	for pl in places:
+		for m in pl["node"].find_children("*", "GeometryInstance3D", true, false):
+			(m as GeometryInstance3D).visibility_range_end = r
 
 func _flat_ok(p: Vector3, r: float) -> bool:
 	var hs := []
