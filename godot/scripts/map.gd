@@ -85,6 +85,13 @@ func _draw() -> void:
 		if txt == "": return
 		draw_string_outline(fbo, m + Vector2(16, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.95, 0.9, 0.78, 0.9))
 		draw_string(fbo, m + Vector2(16, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.22, 0.14, 0.08))
+	# Straßen als gestrichelte Pergament-Wege
+	if world.roads:
+		for e in world.roads.edges:
+			var pl := PackedVector2Array()
+			for q in e[2]: pl.append(_w2m(q, r))
+			draw_polyline(pl, Color(0.42, 0.3, 0.18, 0.85), 3.0, true)
+			draw_polyline(pl, Color(0.86, 0.76, 0.56, 0.9), 1.2, true)
 	var mark := func(p: Vector3, ic: String, ring: Color, txt: String, rad := 12.0):
 		var m := _w2m(p, r)
 		_icon_mark(m, ic, ring, rad); lab.call(m, txt)
