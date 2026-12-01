@@ -284,6 +284,7 @@ func fill(box: VBoxContainer) -> void:
 	if stage < 4:
 		var need := stage_need(stage + 1)
 		box.add_child(ui.lbl("Nächste Stufe – %s: %s" % [STAGES[stage + 1], ", ".join(need.map(func(r): return ("✓ " if r[1] else "✗ ") + r[0]))], 15))
+	if world.harbor: box.add_child(ui.lbl(world.harbor.line(), 14, Color(0.7, 0.85, 1.0)))
 	var st := stock()
 	var keys: Array = st.keys().filter(func(k): return typeof(st[k]) in [TYPE_INT, TYPE_FLOAT] and int(st[k]) > 0 and k != "t")
 	keys.sort()

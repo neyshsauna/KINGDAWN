@@ -269,6 +269,16 @@ static func pen() -> Node3D:
 			f.position = p; f.rotation.y = ry; n.add_child(f)
 	return n
 
+## Bootssteg 2×8 m: Planken auf Pfählen, lokal −Z zeigt aufs Wasser
+static func jetty() -> Node3D:
+	var n := Node3D.new()
+	for k in 8:
+		n.add_child(_box(Vector3(2.0, 0.08, 0.95), "plank", Vector3(0, 0.36, 3.5 - k * 1.0)))
+	for z in [3.4, 1.0, -1.4, -3.8]:
+		for x in [-0.9, 0.9]:
+			n.add_child(_cyl(0.09, 2.6, "bark", Vector3(x, -0.85, z)))
+	return n
+
 ## Wachturm: vier Stämme, Plattform mit Brüstung, Dach
 static func tower() -> Node3D:
 	var n := Node3D.new()
@@ -452,6 +462,7 @@ static func make(id: int) -> Node3D:
 		30: return House.make(4, 4, "brick", "schmiede")
 		31, 32, 33: return House.make(4, 4, "plaster", "werkstatt")
 		35: return throne()
+		34: return jetty()
 		40: return fit(PR + "Table_Large.gltf", 1.6, 0.9)
 		41: return fit(PR + "Chair_1.gltf", 0.5, 0.5)
 		42: return fit(PR + "Bookcase_2.gltf", 1.4, 0.45)

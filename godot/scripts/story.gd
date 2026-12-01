@@ -195,8 +195,13 @@ func _boss_alive(id: String) -> bool:
 		if c.get_meta("boss", "") == id and c.alive(): return true
 	return false
 
-## Höhle betreten: in Höhle 0 wartet der Steinwächter (Stufe 3)
+## Höhle betreten: in Höhle 0 wartet der Steinwächter (Stufe 3), in Höhle 1 der Skelett-Lich
 func on_cave(i: int) -> void:
+	if i == 1 and not bosses.has("lich") and not _boss_alive("lich"):
+		var c1: Vector3 = world.caves.caves[1]["c"]
+		var l = world.creatures.spawn("lich", c1 + Vector3(0, 0, -8.0))
+		l.cave = 1; l.burn = false; l.home = c1 + Vector3(0, 0, -8.0); l.set_meta("boss", "lich")
+		world.toast("Ein Skelett-Lich ist erschienen! Er ist stark – aber wertvoll.")
 	if i == 0 and st == 3 and not bosses.has("steinwaechter") and not _boss_alive("steinwaechter"):
 		var c: Vector3 = world.caves.caves[0]["c"]
 		var b = world.creatures.spawn("steinwaechter", c + Vector3(0, 0, -8.0))

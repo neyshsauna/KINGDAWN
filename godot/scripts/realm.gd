@@ -174,10 +174,11 @@ func _conquer(pl: Dictionary) -> void:
 	world.toast("%s ist erobert! +20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben." % pl["nm"])
 
 # ---------------- Handel ----------------
-func trade_open(trader) -> void:
+func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 	var ui = world.ui
 	var pl = _place_of(trader)
 	var f: float = 1.0 if pl == null or not pl["own"] else 0.85
+	f /= sell_mult
 	var panel := PanelContainer.new(); panel.add_theme_stylebox_override("panel", ui.box(Color(0.12, 0.085, 0.05, 0.96), ui.EDGE, 12, 3))
 	panel.custom_minimum_size = Vector2(900, 560); ui.add_child(panel)
 	var v := VBoxContainer.new(); panel.add_child(v)
@@ -189,6 +190,18 @@ func trade_open(trader) -> void:
 	fill = func():
 		head.text = "%s  ·  Münzen: %d" % [trader.nm, world.surv.count("coin")]
 		for ch in g.get_children(): ch.queue_free()
+		# Sonderwaren (Handelsschiff)
+		for k in extra:
+			var pr: int = int(extra[k])
+			g.add_child(ui.lbl("%s  (du hast %d)" % [world.surv.NM.get(k, k), world.surv.count(k)], 15, Color(0.7, 0.85, 1.0)))
+			var xb := Button.new(); xb.text = "1 kaufen: %d M" % pr; xb.custom_minimum_size = Vector2(170, 36)
+			xb.disabled = world.surv.count("coin") < pr
+			xb.pressed.connect(func():
+				world.surv.inv["coin"] -= pr
+				if k in ["saddle", "boat"]: world.surv.give_tool(k)
+				else: world.surv.add(k, 1, false)
+				fill.call())
+			g.add_child(xb); g.add_child(ui.lbl("Ware von weit her", 13, Color(0.7, 0.7, 0.6))); g.add_child(Control.new())
 		# Nutztiere (für das Gehege)
 		for kd in world.farm.KIND:
 			var ik: String = world.farm.item(kd)

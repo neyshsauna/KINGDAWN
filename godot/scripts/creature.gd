@@ -150,8 +150,29 @@ func tick(dt: float, near: bool) -> void:
 		"passive": _passive(dpl, pp)
 		"defensive": _defensive(dpl, pp)
 		"hostile": _hostile(dpl, pp, dt)
+		"pet": _pet(dpl, pp)
 	_move(dt)
 	if atk_t >= 0.0: _attack_step(dt)
+
+## Gezähmter Hund: folgt, verteidigt, kommt mit in Höhlen
+func _pet(dpl: float, pp: Vector3) -> void:
+	if absf(pp.y - position.y) > 30.0 or dpl > 40.0:
+		if world.boat and world.boat.on: speed = 0.0; return
+		cave = world.caves.current if world.caves else -1
+		var tp := pp + Vector3(randf_range(-1.5, 1.5), 0, randf_range(1.0, 2.0))
+		position = Vector3(tp.x, world.caves.floor_y(cave) if cave >= 0 else world.h(tp.x, tp.z), tp.z)
+		return
+	var h = mgr.nearest_hostile(pp, 12.0)
+	if h and not world.player_dead and absf(h.position.y - position.y) < 20.0:
+		var hp: Vector3 = h.global_position
+		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp)
+		return
+	foe = null
+	if dpl > 3.2:
+		_steer_to(pp, float(spec.get("run", 6.0)) if dpl > 7.0 else float(spec.get("walk", 1.4)) * 1.8)
+		state = "wander"
+	else:
+		speed = 0.0; state = "idle"
 
 func _passive(dpl: float, pp: Vector3) -> void:
 	var fr: float = float(spec.get("flee_r", 12.0)) * (1.6 if world.player.velocity.length() > 5.0 else 1.0)

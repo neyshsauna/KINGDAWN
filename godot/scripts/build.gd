@@ -7,7 +7,7 @@ const Pieces := preload("res://scripts/pieces.gd")
 const CATS := [
 	["Grundlagen", [2, 5, 14, 16, 18, 13, 17, 22]],
 	["Bauernhof", [3, 20, 21, 26]],
-	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9]],
+	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
 	["Verteidigung", [27, 28, 29, 4]],
 	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35]],
 	["Burg", [10, 11, 12, 15]],
@@ -26,7 +26,7 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "Schmied: Werkzeug und Waffen",
 	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
-	35: "Hof halten, Titel erlangen"}
+	35: "Hof halten, Titel erlangen", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
 ## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
 var stage := 0
 const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0}
@@ -110,7 +110,7 @@ func _process(dt: float) -> void:
 	var fwd := Basis(Vector3.UP, pl.yaw) * Vector3(0, 0, -1)
 	var dd: float = PD[ghost_id]["d"]
 	var pos: Vector3 = pl.global_position + fwd * (maxf(dd, PD[ghost_id]["w"]) * 0.5 + 1.3)
-	pos.y = world.h(pos.x, pos.z)
+	pos.y = world.h(pos.x, pos.z) if ghost_id != 34 else world.WATER_H + 0.25
 	ghost.position = pos; ghost.rotation.y = pl.yaw + ghost_rot
 	var why := _check(ghost_id, pos)
 	ghost_ok = why == ""
@@ -122,6 +122,13 @@ func _cost_txt(c: Dictionary) -> String:
 
 ## Darf hier gebaut werden? Leerer Text = ja
 func _check(id: int, pos: Vector3) -> String:
+	if id == 34:
+		var fwd := Basis(Vector3.UP, world.player.yaw + ghost_rot) * Vector3(0, 0, -1)
+		var near_end := pos - fwd * 3.5; var far_end := pos + fwd * 3.5
+		if world.h(near_end.x, near_end.z) < world.WATER_H - 0.1: return "das Ufer-Ende muss an Land liegen"
+		if world.h(far_end.x, far_end.z) > world.WATER_H - 0.5: return "das andere Ende muss ins tiefe Wasser"
+		if not world.surv.has_cost(cost(id)): return "es fehlt " + _cost_txt(cost(id))
+		return ""
 	var r: float = maxf(PD[id]["w"], PD[id]["d"]) * 0.5
 	if world.h(pos.x, pos.z) < world.WATER_H + 0.15: return "im Wasser"
 	var hs := []
@@ -169,8 +176,10 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new()
 		var w: float = PD[id]["w"]; var hh: float = PD[id]["h"]; var d: float = PD[id]["d"]
 		bs.size = Vector3(w * 0.9, maxf(hh, 0.4), d * 0.9); cs.shape = bs; cs.position.y = maxf(hh, 0.4) * 0.5
+		if id == 34: bs.size = Vector3(2.0, 0.2, 8.0); cs.position.y = 0.3
 		body.add_child(cs); n.add_child(body)
 		if id == 28: body.name = "TorKoerper"
+	if id == 34: n.position.y = world.WATER_H + 0.25
 	var p := {"id": id, "pos": pos, "rot": rot, "node": n, "store": store, "start": start}
 	placed.append(p)
 	if id == 3: _field_show(p)

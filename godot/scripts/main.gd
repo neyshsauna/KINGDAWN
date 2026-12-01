@@ -52,6 +52,7 @@ func _ready() -> void:
 	farm = load("res://scripts/farm.gd").new(); farm.name = "Farm"; add_child(farm); farm.setup(self)
 	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
 	boat = load("res://scripts/boat.gd").new(); boat.name = "Boat"; add_child(boat); boat.setup(self)
+	harbor = load("res://scripts/harbor.gd").new(); harbor.name = "Harbor"; add_child(harbor); harbor.setup(self)
 	ride = load("res://scripts/ride.gd").new(); ride.name = "Ride"; add_child(ride); ride.setup(self)
 	seasons = load("res://scripts/seasons.gd").new(); seasons.name = "Seasons"; add_child(seasons); seasons.setup(self)
 	rewards = load("res://scripts/rewards.gd").new(); rewards.name = "Rewards"; add_child(rewards); rewards.setup(self)
@@ -106,6 +107,8 @@ func _ready() -> void:
 		if s.begins_with("--cavetest="): _cavetest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--boattest="): _boattest(s.substr(11)); return
+	for s in a:
+		if s.begins_with("--hafentest="): _hafentest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
@@ -414,6 +417,7 @@ var ride                 # ride.gd (Reiten)
 var seasons              # seasons.gd (Jahreszeiten)
 var caves                # caves.gd (Höhlen mit Erz)
 var boat                 # boat.gd (Ruderboot)
+var harbor               # harbor.gd (Handelsschiff)
 var story                # story.gd (Eriks Tagebuch, Akt 3)
 var rewards              # rewards.gd (Tagesbelohnung, Erfolge)
 var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
@@ -439,6 +443,7 @@ func _res_show(r: Dictionary, on: bool) -> void:
 
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
+	if harbor and harbor.near_ship(pos): return {"k": "ship"}
 	if caves:
 		if caves.current >= 0:
 			if caves.near_exit(pos): return {"k": "cave_exit"}
@@ -488,6 +493,7 @@ func target_text(tg: Dictionary) -> String:
 	match tg.get("k", ""):
 		"door": return "E  Tür öffnen / schließen"
 		"page": return "E  Tagebuchseite lesen"
+		"ship": return "E  Mit dem Kapitän des Handelsschiffs handeln"
 		"cave": return "E  Höhle betreten" + ("" if surv.owns("torch") else "  (dunkel – eine Fackel hilft)")
 		"cave_exit": return "E  Höhle verlassen"
 		"cave_chest": return "E  Schatztruhe öffnen"
@@ -496,6 +502,9 @@ func target_text(tg: Dictionary) -> String:
 		"water": return "E  Trinken"
 		"creature":
 			var c = tg["c"]
+			if c.kind == "hund":
+				if c.spec.get("ai", "") == "pet": return "Dein Hund"
+				return "E  Mit einem Knochen zähmen" if surv.count("bone") > 0 else "Streunender Hund – mit einem Knochen könntest du ihn zähmen"
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
 		"settler":
 			var s = tg["s"]
@@ -548,6 +557,7 @@ func interact(pl) -> void:
 	match tg.get("k", ""):
 		"door": hut.toggle_door()
 		"page": story.read_page(tg["n"])
+		"ship": harbor.trade()
 		"cave": caves.enter(tg["i"])
 		"cave_exit": caves.leave()
 		"cave_chest": caves.open_chest()
@@ -575,7 +585,12 @@ func interact(pl) -> void:
 			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
 		"water": pl.start_gather("water", -1)
-		"creature": pl.start_attack()
+		"creature":
+			if tg["c"].kind == "hund":
+				if tg["c"].spec.get("ai", "") != "pet" and surv.count("bone") > 0:
+					surv.inv["bone"] -= 1; surv.changed.emit(); creatures.tame(tg["c"])
+				return
+			pl.start_attack()
 		"settler":
 			if tg["s"].villager == "_pet": realm.petition(tg["s"])
 			elif tg["s"].trader: realm.trade_open(tg["s"])
@@ -1442,6 +1457,50 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _hafentest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42
+	# Hund zähmen
+	var dg = creatures.spawn("hund", Vector3(4, h(4, 6), 6))
+	surv.add("bone", 1)
+	player.global_position = Vector3(4, h(4, 8) + 0.3, 8); player.yaw = 0.0
+	await get_tree().create_timer(0.4).timeout
+	target = {"k": "creature", "c": dg}; print("HAFEN Hund: ", target_text(target)); interact(player)
+	player.global_position += Vector3(10, 0, 0)
+	await get_tree().create_timer(3.0).timeout
+	print("HAFEN Hund folgt: ", dg.spec["ai"], " Abstand %.1f" % dg.global_position.distance_to(player.global_position))
+	var gb = creatures.spawn("goblin", player.global_position + Vector3(4, 0, 0))
+	gb.spec = gb.spec.duplicate(); gb.spec["walk"] = 0.0; gb.spec["run"] = 0.0; gb.spec["aggro_r"] = 0.0
+	await get_tree().create_timer(5.0).timeout
+	print("HAFEN Goblin nach Hundebissen: ", gb.hp, " / 25")
+	# Steg + Markt + Stufe Dorf → Schiff
+	var isl: Vector3 = story.island
+	var dir := Vector3(isl.x, 0, isl.z).normalized()
+	var p := Vector3.ZERO
+	for k in 200:
+		var q := dir * (k * 0.5)
+		if h(q.x, q.z) < WATER_H - 0.6: break
+		p = q
+	var yaw := atan2(-dir.x, -dir.z)
+	var jp := p + dir * 2.5
+	build.add(34, Vector3(jp.x, 0, jp.z), yaw)
+	var mp := p - dir * 8.0
+	build.add(9, Vector3(mp.x, h(mp.x, mp.z), mp.z), yaw)
+	settlers.stage = 2
+	print("HAFEN: ", harbor.line())
+	harbor.t = 0.0
+	await get_tree().create_timer(1.0).timeout
+	harbor.t = 0.0
+	await get_tree().create_timer(0.5).timeout
+	var e: Vector3 = harbor._end(harbor.jetty)
+	player.global_position = e + Vector3(0, 1.0, 0) - dir * 1.0; player.yaw = yaw - 0.6; player.pitch = -0.15
+	await get_tree().create_timer(1.0).timeout
+	print("HAFEN Schiff: ", harbor.state, " am Schiff: ", harbor.near_ship(player.global_position), " · ", target_text(find_target(player.global_position, -dir)))
+	_shot(path + "_schiff.png")
+	surv.add("coin", 100); harbor.trade(); await get_tree().create_timer(0.5).timeout
+	_shot(path + "_handel.png")
+	get_tree().quit()
+
 func _boattest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.42

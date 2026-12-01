@@ -58,6 +58,13 @@ var SPEC := {
 	"herzog": {"nm": "Der Schwarze Herzog", "boss": true, "role": "ritter", "weapon": P + "Sword_Bronze.gltf", "scale": 1.25, "tint": Color(0.14, 0.12, 0.15),
 		"height": 2.3, "hp": 450, "ai": "hostile", "walk": 1.5, "run": 4.2, "dmg": 20, "reach": 2.1, "atk_cd": 1.7, "atk_len": 1.1, "hit_at": 0.55,
 		"aggro_r": 30.0, "leash": 400.0, "roam": 4.0, "warn": true, "loot": {"coin": 150, "gbar": 3}},
+	"hund": {"nm": "Streunender Hund", "model": A + "Dog.glb", "scale": 0.2, "rot": 0.0, "height": 0.7, "hp": 40, "ai": "passive",
+		"walk": 1.3, "run": 6.5, "flee_r": 3.0, "roam": 14.0, "dmg": 9, "reach": 1.4, "atk_cd": 1.1, "atk_len": 0.5, "hit_at": 0.25, "carcass": false,
+		"loot": {}, "anims": {"attack": "Walking"}},
+	"lich": {"nm": "Skelett-Lich", "boss": true, "models": [N + "Zombie_Male.glb"], "scale": 0.8, "rot": 0.0, "tint": Color(0.5, 0.35, 0.7), "height": 2.4,
+		"hp": 340, "ai": "hostile", "walk": 1.2, "run": 3.0, "dmg": 17, "reach": 2.0, "atk_cd": 1.7, "atk_len": 1.0, "hit_at": 0.45, "aggro_r": 16.0,
+		"leash": 30.0, "roam": 4.0, "warn": true, "blood": Color(0.4, 0.2, 0.6), "loot": {"coin": 80, "gbar": 3, "obs": 5, "bone": 6},
+		"anims": {"run": "Walk"}, "run_anim": 1.3},
 	"nordmann": {"nm": "Nordmann", "role": "bandit", "weapon": P + "Sword_Bronze.gltf", "tint": Color(0.42, 0.5, 0.62), "height": 1.9, "hp": 55,
 		"ai": "hostile", "walk": 1.6, "run": 4.5, "dmg": 10, "reach": 1.8, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0, "leash": 14.0,
 		"roam": 5.0, "warn": true, "loot": {"coin": [4, 10], "ibar": [0, 1], "fish": [0, 2]}},
@@ -117,8 +124,8 @@ func _tint(n: Node3D, col: Color) -> void:
 			nm.albedo_color = col * (0.55 + lum * 0.9)
 			m.set_surface_override_material(s, nm)
 
-const WILD := {"hirsch": 9, "fuchs": 4, "huhn": 6, "wildschwein": 4, "wildschaf": 6}
-const HERD := {"hirsch": 3, "wildschaf": 3, "huhn": 3}
+const WILD := {"hirsch": 9, "fuchs": 4, "huhn": 6, "wildschwein": 4, "wildschaf": 6, "hund": 3}
+const HERD := {"hirsch": 3, "wildschaf": 3, "huhn": 3, "hund": 1}
 func _spawn_wildlife() -> void:
 	var c: Vector3 = world.HUT_POS
 	for k in WILD:
@@ -290,6 +297,14 @@ func died(c, by) -> void:
 			world.surv.add("coin", 25); world.surv.add("ibar", 2); world.surv.add("arw", 6)
 			world.toast("Banditenlager ausgehoben! Du findest Münzen, Eisen und Pfeile in ihren Kisten.")
 
+## Hund mit Knochen zähmen: folgt dem Spieler und beißt Feinde in seiner Nähe
+func tame(c, quiet := false) -> void:
+	c.spec = c.spec.duplicate(); c.spec["ai"] = "pet"; c.spec["nm"] = "Dein Hund"
+	c.state = "idle"
+	if not quiet:
+		world.toast("Der Hund frisst den Knochen und folgt dir jetzt! Er beißt Feinde in deiner Nähe.")
+		world.sound.play("growl", c.global_position, -10.0, 1.6)
+
 func remove(c) -> void:
 	list.erase(c)
 	c.queue_free()
@@ -359,10 +374,16 @@ func hostile_near(p: Vector3, r: float) -> bool:
 func save_state() -> Dictionary:
 	var cs := []
 	for cp in camps: cs.append(cp["cleared"])
-	return {"day": day, "camps": cs, "kills": kills}
+	var pets := 0
+	for c in list:
+		if c.spec.get("ai", "") == "pet" and c.alive(): pets += 1
+	return {"day": day, "camps": cs, "kills": kills, "pets": pets}
 
 func load_state(d: Dictionary) -> void:
 	day = int(d.get("day", 1)); kills = d.get("kills", {})
+	for k in int(d.get("pets", 0)):
+		var pp: Vector3 = world.player.global_position + Vector3(1.5 + k, 0, 1.0)
+		tame(spawn("hund", Vector3(pp.x, world.h(pp.x, pp.z), pp.z)), true)
 	var cs: Array = d.get("camps", [])
 	for i in mini(cs.size(), camps.size()):
 		if cs[i]:
