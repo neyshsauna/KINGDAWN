@@ -50,8 +50,8 @@ func _draw() -> void:
 		var m := _w2m(p, r)
 		draw_circle(m, rad, Color(0, 0, 0, 0.6)); draw_circle(m, rad - 2.0, col)
 		if txt != "":
-			draw_string_outline(f, m + Vector2(10, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.8))
-			draw_string(f, m + Vector2(10, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.96, 0.88))
+			draw_string_outline(f, m + Vector2(10, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.8))
+			draw_string(f, m + Vector2(10, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.96, 0.88))
 	mark.call(world.HUT_POS, Color(0.95, 0.8, 0.4), "Starthütte")
 	if world.build.find_any(2): mark.call(world.settlers.base(), Color(1.0, 0.55, 0.2), "Deine Siedlung", 9.0)
 	for pl in world.realm.places:
@@ -72,5 +72,5 @@ func _draw() -> void:
 	var fwd := Vector2(-sin(world.player.yaw), -cos(world.player.yaw))
 	var side_v := Vector2(-fwd.y, fwd.x)
 	draw_colored_polygon(PackedVector2Array([pp + fwd * 14, pp - fwd * 8 + side_v * 8, pp - fwd * 4, pp - fwd * 8 - side_v * 8]), Color(1, 0.2, 0.2))
-	draw_string_outline(f, r.position + Vector2(10, 26), "Karte  (M schließt)  ·  weiß = Wanderer" + ("  ·  rot = Feinde (Radar)" if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color.BLACK)
-	draw_string(f, r.position + Vector2(10, 26), "Karte  (M schließt)  ·  weiß = Wanderer" + ("  ·  rot = Feinde (Radar)" if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
+	draw_string_outline(f, r.position + Vector2(10, 26), tr("Karte  (M schließt)  ·  weiß = Wanderer") + (tr("  ·  rot = Feinde (Radar)") if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color.BLACK)
+	draw_string(f, r.position + Vector2(10, 26), tr("Karte  (M schließt)  ·  weiß = Wanderer") + (tr("  ·  rot = Feinde (Radar)") if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))

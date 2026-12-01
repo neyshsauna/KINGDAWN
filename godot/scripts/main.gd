@@ -29,7 +29,18 @@ func dirt_at(x: float, z: float) -> bool:
 	var u := fposmod(x * 0.006, 1.0) * 511.0; var v := fposmod(z * 0.006, 1.0) * 511.0
 	return patch_img.get_pixel(int(u), int(v)).r > 0.66
 
+## Beim Beenden eigene Übersetzungen abmelden (sonst stürzt Godot beim Aufräumen ab)
+func _exit_tree() -> void:
+	for loc in ["en", "tr"]:
+		var t := TranslationServer.get_translation_object(loc)
+		if t and t.get_script() != null: TranslationServer.remove_translation(t)
+
 func _ready() -> void:
+	var I18n = load("res://scripts/i18n.gd")
+	var lg: String = I18n.lang_saved()
+	for a0 in OS.get_cmdline_user_args():
+		if a0.begins_with("--lang="): lg = a0.substr(7)
+	I18n.apply(lg)
 	noise.seed = 7; noise.frequency = 0.008; noise.fractal_octaves = 4
 	detail.seed = 3; detail.frequency = 0.05
 	patch_tex = _noise_tex(0.004, 5, false)

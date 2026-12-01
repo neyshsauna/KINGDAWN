@@ -50,7 +50,7 @@ func show_title() -> void:
 	_btn(v, "Kriegsmodus", func(): Engine.set_meta("war_new", true); _confirm_new() if has_save else show_create())
 	_btn(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _btn(v, "Beenden", func(): world.get_tree().quit())
-	var hint: Label = world.ui.lbl("Version 2.2 · Godot · Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)", 13, Color(0.6, 0.55, 0.5))
+	var hint: Label = world.ui.lbl("Version 2.3 · Godot · Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)", 13, Color(0.6, 0.55, 0.5))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(hint)
 
 func _confirm_new() -> void:
@@ -148,6 +148,16 @@ func show_options(back: String) -> void:
 			if e[1] == "music": world.sound.set_volumes(world.sound.vol_sfx, x)
 			else: world.sound.set_volumes(x, world.sound.vol_music))
 		v.add_child(s)
+	v.add_child(world.ui.lbl("Sprache", 18))
+	var lr := HBoxContainer.new(); v.add_child(lr)
+	for lg in [["de", "Deutsch"], ["en", "English"], ["tr", "Türkçe"]]:
+		var b := Button.new(); b.text = lg[1]; b.custom_minimum_size = Vector2(180, 46); b.toggle_mode = true
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.button_pressed = TranslationServer.get_locale().begins_with(lg[0])
+		b.pressed.connect(func():
+			var I = load("res://scripts/i18n.gd")
+			I.apply(lg[0]); I.save_lang(lg[0]); show_options(back))
+		lr.add_child(b)
 	if not OS.has_feature("mobile"):
 		var fs := CheckBox.new(); fs.text = "Vollbild"; fs.add_theme_font_size_override("font_size", 18)
 		fs.button_pressed = world.get_window().mode == Window.MODE_FULLSCREEN
