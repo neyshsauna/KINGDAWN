@@ -19,6 +19,9 @@ const SHIELD_ROT := Vector3(0, 90, 0)
 const SHIELD_POS := Vector3(0.0, 0.13, 0.0)
 var home := Vector3.ZERO
 var route: Array = []
+var horse: Node3D = null
+var horse_ap: AnimationPlayer = null
+var _fire_t := 4.0
 var _avoid_side := 1.0
 var _avoid_t := 0.0      # Wegpunkte (Straße) für Karawanen und Reisende
 var goal := Vector3.ZERO
@@ -53,6 +56,10 @@ func setup(w, m, k: String, s: Dictionary, pos: Vector3) -> void:
 	state = "wander"; t_state = randf() * 3.0
 
 func _build_model() -> void:
+	if spec.has("build"):
+		model = load("res://scripts/siege.gd").catapult(); add_child(model); ap = null
+		base_scale = 1.0
+		return
 	if spec.has("role"):
 		var lk := {"male": randf() < 0.8, "hair": ["Buzzed", "SimpleParted", "Long"].pick_random(), "skin": "Light",
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "rot"].pick_random()}
@@ -81,6 +88,12 @@ func _build_model() -> void:
 			ba.add_child(wpn)
 		for r in ["idle", "walk", "run", "attack", "die", "hit"]:
 			amap[r] = String(spec.get("h_" + r, {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "die": "Death01", "hit": "Hit_Chest"}[r]))
+		if spec.get("horse", false):
+			# Reiter im Sattel: eigenes Pferd unter der Figur, Reiter in Sitzhaltung
+			horse = (load("res://assets/animals/Horse.glb") as PackedScene).instantiate(); horse.scale = Vector3.ONE * 0.25
+			add_child(horse); horse_ap = horse.find_child("AnimationPlayer", true, false)
+			human.position = Vector3(0, 0.92, -0.28)
+			for r in ["idle", "walk", "run", "hit"]: amap[r] = "Driving"
 	else:
 		var path: String = String(spec["model"]) if not spec.has("models") else String((spec["models"] as Array).pick_random())
 		model = (load(path) as PackedScene).instantiate()
@@ -207,6 +220,12 @@ func tick(dt: float, near: bool) -> void:
 			if not route.is_empty() and Vector2(position.x - route[0].x, position.z - route[0].z).length() < 2.5: route.pop_front()
 			_steer_to(route[0] if not route.is_empty() else home, float(spec.get("walk", 2.0))); state = "wander"
 		"ally": _ally()
+		"siege":
+			speed = 0.0; state = "wander"
+			_fire_t -= dt
+			if _fire_t <= 0.0 and world.siege:
+				_fire_t = float(spec.get("fire_cd", 9.0)) * randf_range(0.85, 1.15)
+				world.siege.fire(self)
 	_move(dt)
 	if atk_t >= 0.0: _attack_step(dt)
 
@@ -360,6 +379,10 @@ func _move(dt: float) -> void:
 	np.y = world.caves.floor_y(cave) if cave >= 0 else world.h(np.x, np.z)
 	position = np
 	rotation.y = yaw
+	if horse_ap:
+		var ha := "Idle" if speed < 0.3 else ("Walk" if speed < 4.0 else "Run")
+		if state in ["dead", "carcass"]: ha = "Idle"
+		if horse_ap.current_animation != ha: horse_ap.play(ha, 0.25)
 	# Animation
 	if atk_t >= 0.0: pass
 	elif speed < 0.1: _play("idle", 0.25)

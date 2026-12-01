@@ -160,6 +160,11 @@ func _make_fortress(c: Vector3, nm: String) -> void:
 		g.home = c; g.fortress = places.size()
 		pl["guards"].append(g)
 	var lord = world.creatures.spawn("ritter", c + Vector3(0, 0, 1.0), {"herald": HERALD[places.size() % HERALD.size()]})
+	# Ritter zu Pferd reitet Streife um die Festung
+	var rp: Vector3 = c + Vector3(0, 0, 22); rp.y = world.h(rp.x, rp.z)
+	var rider = world.creatures.spawn("berittener", rp, {"herald": HERALD[places.size() % HERALD.size()]})
+	rider.home = c; rider.fortress = places.size()
+	pl["guards"].append(rider)
 	lord.home = c; lord.fortress = places.size()
 	pl["guards"].append(lord)
 	places.append(pl)
@@ -371,6 +376,20 @@ func _sieges(dt: float) -> void:
 			for i in n:
 				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)), {"herald": HERALD[places.find(pl) % HERALD.size()]})
 				g.raid = true
+			# ab Tag 10: Katapult vor der Siedlung, dazu ein Ritter zu Pferd
+			var base: Vector3 = world.settlers.base()
+			var dir: Vector3 = (pl["pos"] - base); dir.y = 0; dir = dir.normalized()
+			if world.creatures.day >= 10:
+				var cp: Vector3 = base + dir * 42.0
+				for k in 8:
+					if world.walkable(cp): break
+					cp = base + dir.rotated(Vector3.UP, (k + 1) * 0.4 * (1 if k % 2 == 0 else -1)) * 42.0
+				cp.y = world.h(cp.x, cp.z)
+				var cat = world.creatures.spawn("katapult", cp)
+				cat.yaw = atan2(base.x - cp.x, base.z - cp.z) + PI; cat.rotation.y = cat.yaw
+				world.toast("Ein Katapult wird vor deiner Siedlung aufgebaut – zerstöre es!")
+			var rider = world.creatures.spawn("berittener", pl["pos"] + Vector3(0, 0, 20), {"herald": HERALD[places.find(pl) % HERALD.size()]})
+			rider.raid = true
 			world.toast("Die Truppen von %s greifen an!" % pl["nm"])
 			if world.diplomacy: world.diplomacy.siege_help()
 			_warn = {}

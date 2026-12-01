@@ -126,6 +126,7 @@ func _ready() -> void:
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
+	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
@@ -1013,6 +1014,7 @@ func _build_lawn(tier := 1) -> void:
 ## Graslos-Maske (1 Pixel = 1 m): unter Häusern, Langhäusern usw. wächst kein Gras durch den Boden
 var terrain_mat: ShaderMaterial
 var roads                # roads.gd (Straßennetz, Reisende)
+var siege                # siege.gd (Katapulte)
 ## Kreis ohne Gras, ohne sofortiges Hochladen (für viele Punkte, danach grass_commit())
 func no_grass_px(c: Vector3, r: float) -> void:
 	_gmask_tex()
@@ -2330,7 +2332,7 @@ func _foetest(path: String) -> void:
 	var c0 := HUT_POS + Vector3(14, 0, 14)
 	clear_area(c0, 14.0)
 	var row := [["bandit", {}], ["bandit", {}], ["bandit", {}], ["soldat", {"herald": realm.HERALD[0]}], ["soldat", {"herald": realm.HERALD[1]}], ["soldat", {"herald": realm.HERALD[2]}],
-		["ritter", {"herald": realm.HERALD[0]}], ["ritter", {"herald": realm.HERALD[3]}], ["nordmann", {}], ["nordmann", {}], ["nordmann", {}], ["jarl", {}]]
+		["ritter", {"herald": realm.HERALD[0]}], ["ritter", {"herald": realm.HERALD[3]}], ["nordmann", {}], ["nordmann", {}], ["nordmann", {}], ["jarl", {}], ["berittener", {"herald": realm.HERALD[1]}], ["katapult", {}]]
 	for i in row.size():
 		var p := c0 + Vector3((i - row.size() / 2.0) * 1.3, 0, 0); p.y = h(p.x, p.z)
 		var c = creatures.spawn(row[i][0], p, row[i][1])
