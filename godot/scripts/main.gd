@@ -197,6 +197,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--isletest="): _isletest(s.substr(11)); return
 	for s in a:
+		if s.begins_with("--foetest="): _foetest(s.substr(10)); return
+	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
 	var testing := false
@@ -2321,6 +2323,26 @@ func _tourtest(path: String) -> void:
 
 
 ## Leistungsmessung: Zeichenaufrufe, Objekte, Dreiecke, Skript-/Physikzeit an 3 Orten
+## Test: Gegner-Aufstellung (Vielfalt, Waffen, Schilde, Wappenfarben)
+func _foetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; ui.visible = false; hud.visible = false; hud_chips.visible = false
+	var c0 := HUT_POS + Vector3(14, 0, 14)
+	clear_area(c0, 14.0)
+	var row := [["bandit", {}], ["bandit", {}], ["bandit", {}], ["soldat", {"herald": realm.HERALD[0]}], ["soldat", {"herald": realm.HERALD[1]}], ["soldat", {"herald": realm.HERALD[2]}],
+		["ritter", {"herald": realm.HERALD[0]}], ["ritter", {"herald": realm.HERALD[3]}], ["nordmann", {}], ["nordmann", {}], ["nordmann", {}], ["jarl", {}]]
+	for i in row.size():
+		var p := c0 + Vector3((i - row.size() / 2.0) * 1.3, 0, 0); p.y = h(p.x, p.z)
+		var c = creatures.spawn(row[i][0], p, row[i][1])
+		creatures.list.erase(c); c.yaw = 0.0; c.rotation.y = 0.0; c._play("idle", 0.0)
+	player.set_physics_process(false); player.visible = false
+	for k in 2:
+		cam.global_position = c0 + Vector3(0, h(c0.x, c0.z) + 1.6, 9.5 if k == 0 else -9.5); cam.look_at(c0 + Vector3(0, h(c0.x, c0.z) + 1.0, 0))
+		_lawn_follow()
+		await get_tree().create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, k])
+	get_tree().quit()
+
 ## Test: Nordmänner-Insel aus mehreren Blickwinkeln + Wiese
 func _isletest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout

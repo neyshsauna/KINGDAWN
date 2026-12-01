@@ -14,6 +14,7 @@ var max_hp := 10.0
 var state := "idle"       # idle, wander, flee, chase, attack, return, dead, carcass
 var yaw := 0.0
 var speed := 0.0
+const Weapons := preload("res://scripts/weapons.gd")
 var home := Vector3.ZERO
 var route: Array = []      # Wegpunkte (Straße) für Karawanen und Reisende
 var goal := Vector3.ZERO
@@ -51,11 +52,20 @@ func _build_model() -> void:
 	if spec.has("role"):
 		var lk := {"male": randf() < 0.8, "hair": ["Buzzed", "SimpleParted", "Long"].pick_random(), "skin": "Light",
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "rot"].pick_random()}
-		human = Character.make(Outfits.role(String(spec["role"]), lk))
+		human = Character.make(_vary(Outfits.role(String(spec["role"]), lk)))
 		model = human
 		add_child(model)
 		ap = human.anim
-		if spec.has("weapon"):
+		if spec.has("arms"):
+			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
+			ba.add_child(Weapons.make(String((spec["arms"] as Array).pick_random())))
+			var sk: String = String((spec.get("shields", [""]) as Array).pick_random())
+			if sk != "":
+				var bl := BoneAttachment3D.new(); bl.bone_name = "hand_l"; human.skel.add_child(bl)
+				var col: Color = spec.get("herald", spec.get("shield_col", Weapons.SHIELD_COLS.pick_random()))
+				var sh: Node3D = Weapons.shield(sk, col); sh.rotation_degrees = Vector3(0, -90, 90); sh.position = Vector3(0.04, 0.08, 0.0)
+				bl.add_child(sh)
+		elif spec.has("weapon"):
 			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
 			var wpn: Node3D = (load(String(spec["weapon"])) as PackedScene).instantiate()
 			wpn.scale = Vector3.ONE * float(spec.get("weapon_scale", 1.0))
@@ -77,6 +87,39 @@ func _build_model() -> void:
 	model.rotation.y = deg_to_rad(float(spec.get("rot", 0.0)))
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+## Jede Figur etwas anders: Helm/Kapuze/Umhang wechseln, Stofffarben leicht verschieben, Wappenfarbe der Festung
+func _vary(o: Dictionary) -> Dictionary:
+	var g: Array = (o.get("gear", []) as Array).duplicate()
+	var drop := func(k: String, p: float):
+		if g.has(k) and randf() < p: g.erase(k)
+	var add := func(k: String, p: float):
+		if not g.has(k) and randf() < p: g.append(k)
+	match String(spec.get("role", "")):
+		"bandit": drop.call("kapuze", 0.4); drop.call("gesichtstuch", 0.5); add.call("schulterschutz_leder", 0.3)
+		"wache":
+			var r := randf()
+			if r < 0.3: g.erase("eisenhut"); g.append("nasalhelm")
+			elif r < 0.45: g.erase("eisenhut")
+			add.call("schulterschutz_leder", 0.4)
+		"ritter": add.call("umhang_wolle", 0.35)
+		"nordmann":
+			if not spec.get("jarl", false): drop.call("nasalhelm", 0.2); drop.call("umhang_wolle", 0.3)
+			else: g.erase("nasalhelm"); g.append("krone")
+	o["gear"] = g
+	var cols: Dictionary = (o.get("colors", {}) as Dictionary).duplicate()
+	if cols.has("a"):
+		var c: Color = cols["a"]
+		cols["a"] = Color.from_hsv(fposmod(c.h + randf_range(-0.06, 0.06), 1.0), clampf(c.s * randf_range(0.7, 1.3), 0.0, 1.0), clampf(c.v * randf_range(0.8, 1.2), 0.05, 1.0), c.a)
+	for k in ["a"]:
+		if spec.has(k): cols[k] = spec[k]
+	o["colors"] = cols
+	if spec.has("herald"): o["cloth"] = spec["herald"]
+	elif spec.has("cloth"): o["cloth"] = spec["cloth"]
+	elif o.has("cloth"):
+		var cc: Color = o["cloth"]; o["cloth"] = cc.lerp(Weapons.SHIELD_COLS.pick_random(), 0.35)
+	if spec.has("trim"): o["trim"] = spec["trim"]
+	return o
 
 ## Animationsnamen der Pakete auf Rollen abbilden (Idle/Walk/Run/Attack/Die/Hit)
 func _map_anims() -> void:

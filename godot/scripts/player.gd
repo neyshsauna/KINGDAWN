@@ -294,25 +294,7 @@ func start_gather(kind: String, i: int) -> void:
 ## Axt: handgebaut mit Village-Kit-Texturen (scripts/axe.gd)
 ## Waffen in der Hand: Schwert aus dem Requisiten-Kit, eingefärbt je Material
 func _weapon(t: String) -> Node3D:
-	var root := Node3D.new()
-	var sw: Node3D = (load("res://assets/props/Sword_Bronze.gltf") as PackedScene).instantiate()
-	root.add_child(sw)
-	var tint := {"wsword": Color(0.62, 0.44, 0.26), "sword": Color(0.78, 0.8, 0.84), "sword2": Color(0.18, 0.16, 0.22), "knife": Color(0.75, 0.76, 0.8),
-		"spear": Color(0.7, 0.7, 0.72), "club": Color(0.45, 0.32, 0.2), "gsword": Color(0.8, 0.82, 0.86)}
-	var sc := {"knife": 0.55, "gsword": 1.3, "spear": 1.0, "club": 0.9, "wsword": 0.85}
-	sw.scale = Vector3.ONE * float(sc.get(t, 1.0))
-	for mi in sw.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		for i in m.mesh.get_surface_count():
-			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
-			if mat == null: continue
-			var nm := mat.duplicate() as StandardMaterial3D
-			if mat.albedo_color.get_luminance() > 0.12 or i == 0:
-				nm.albedo_texture = null
-				nm.albedo_color = tint.get(t, Color.WHITE)
-			if t != "wsword" and t != "club": nm.metallic = 0.6; nm.roughness = 0.35
-			m.set_surface_override_material(i, nm)
-	return root
+	return load("res://scripts/weapons.gd").make(t)
 
 ## Gewehr: Lauf (Metall) + Schaft (Holz), Muskete länger
 func _gun(t: String) -> Node3D:

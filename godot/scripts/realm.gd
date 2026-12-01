@@ -10,6 +10,8 @@ const TTL := ["Anführer", "Häuptling", "Freiherr", "Graf", "Herzog", "König"]
 const TR := {"fish": 3, "cfish": 7, "cloth": 14, "leather": 16, "milk": 3, "wool": 5, "egg": 2, "wheat": 2, "flour": 4, "bread": 6, "carrot": 2,
 	"potato": 2, "pumpkin": 6, "soup": 9, "roast": 12, "bone": 3, "wood": 2, "stone": 3, "ore": 6, "coal": 3, "ibar": 14, "gold": 12, "gbar": 35,
 	"hide": 8, "honey": 4, "met": 7, "meat": 3, "cmeat": 5, "arw": 1, "berry": 1}
+## Wappenfarben der Festungen (Wappenröcke, Schilde): Krapprot, Waidblau, Grün, Schwarz-Gold
+const HERALD := [Color(0.55, 0.12, 0.1), Color(0.18, 0.28, 0.55), Color(0.2, 0.38, 0.2), Color(0.14, 0.13, 0.12)]
 const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried", "Mühlbach", "Tannwald", "Hohenau", "Wiesental", "Erlenbrunn", "Steinfurt", "Moosbach"]
 const FNAMES := ["Burg Rabenstein", "Feste Grauwall", "Burg Wolfseck", "Burg Falkenhorst", "Feste Eisenhang", "Burg Drachenfels", "Feste Schwarzwasser"]
 
@@ -154,10 +156,10 @@ func _make_fortress(c: Vector3, nm: String) -> void:
 		world.add_obstacle(c + Vector3(tx, 0, 6), 1.8)
 	var flag := _flag(Color(0.7, 0.1, 0.1)); flag.position = Vector3(4, world.h(c.x + 4, c.z) - c.y, 2); root.add_child(flag); pl["flag"] = flag
 	for i in 5:
-		var g = world.creatures.spawn("soldat", c + Vector3(randf_range(-7, 7), 0, randf_range(-2, 9)))
+		var g = world.creatures.spawn("soldat", c + Vector3(randf_range(-7, 7), 0, randf_range(-2, 9)), {"herald": HERALD[places.size() % HERALD.size()]})
 		g.home = c; g.fortress = places.size()
 		pl["guards"].append(g)
-	var lord = world.creatures.spawn("ritter", c + Vector3(0, 0, 1.0))
+	var lord = world.creatures.spawn("ritter", c + Vector3(0, 0, 1.0), {"herald": HERALD[places.size() % HERALD.size()]})
 	lord.home = c; lord.fortress = places.size()
 	pl["guards"].append(lord)
 	places.append(pl)
@@ -367,7 +369,7 @@ func _sieges(dt: float) -> void:
 			var pl: Dictionary = _warn["pl"]
 			var n: int = mini(3 + world.creatures.day / 3, 8)
 			for i in n:
-				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)))
+				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)), {"herald": HERALD[places.find(pl) % HERALD.size()]})
 				g.raid = true
 			world.toast("Die Truppen von %s greifen an!" % pl["nm"])
 			if world.diplomacy: world.diplomacy.siege_help()

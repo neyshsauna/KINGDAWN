@@ -1,0 +1,105 @@
+extends RefCounted
+## Waffen und Schilde aus Grundformen: jede Waffe hat ihre eigene Form (nicht mehr ein umgefärbtes Schwert).
+## Achse wie Sword_Bronze: Klinge/Schaft entlang +Y, Griff bei y = 0.
+
+static var _m := {}
+const SHIELD_COLS := [Color(0.58, 0.12, 0.08), Color(0.78, 0.6, 0.2), Color(0.2, 0.3, 0.45), Color(0.15, 0.15, 0.14), Color(0.25, 0.4, 0.22), Color(0.42, 0.2, 0.4)]
+
+static func mat(k: String) -> StandardMaterial3D:
+	if _m.has(k): return _m[k]
+	var s := StandardMaterial3D.new()
+	match k:
+		"steel": s.albedo_color = Color(0.74, 0.76, 0.8); s.metallic = 0.85; s.roughness = 0.28
+		"iron": s.albedo_color = Color(0.36, 0.36, 0.38); s.metallic = 0.75; s.roughness = 0.45
+		"bronze": s.albedo_color = Color(0.72, 0.5, 0.26); s.metallic = 0.8; s.roughness = 0.35
+		"gold": s.albedo_color = Color(0.92, 0.72, 0.3); s.metallic = 0.9; s.roughness = 0.3
+		"obsid": s.albedo_color = Color(0.08, 0.06, 0.1); s.metallic = 0.3; s.roughness = 0.12
+		"leather": s.albedo_color = Color(0.32, 0.2, 0.12); s.roughness = 0.75
+		"wood": s.albedo_color = Color(0.5, 0.34, 0.2); s.roughness = 0.8
+		"darkwood": s.albedo_color = Color(0.3, 0.2, 0.13); s.roughness = 0.85
+		_: s.albedo_color = Color.from_string(k, Color.GRAY); s.roughness = 0.75
+	_m[k] = s
+	return s
+
+static func _p(n: Node3D, mesh: PrimitiveMesh, m: String, pos: Vector3, rot := Vector3.ZERO, sc := Vector3.ONE) -> MeshInstance3D:
+	mesh.material = mat(m)
+	var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.position = pos; mi.rotation = rot; mi.scale = sc
+	n.add_child(mi); return mi
+
+static func _box(n: Node3D, sz: Vector3, m: String, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+	var b := BoxMesh.new(); b.size = sz; return _p(n, b, m, pos, rot)
+
+static func _cyl(n: Node3D, r0: float, r1: float, h: float, m: String, pos: Vector3, rot := Vector3.ZERO, seg := 8) -> MeshInstance3D:
+	var c := CylinderMesh.new(); c.bottom_radius = r0; c.top_radius = r1; c.height = h; c.radial_segments = seg; c.rings = 1
+	return _p(n, c, m, pos, rot)
+
+static func _tip(n: Node3D, w: float, h: float, d: float, m: String, y: float) -> void:
+	var pm := PrismMesh.new(); pm.size = Vector3(w, h, d); _p(n, pm, m, Vector3(0, y + h * 0.5, 0))
+
+## Klingenwaffe: Knauf, Griff, Parierstange, Klinge mit Hohlkehle, Spitze
+static func _blade(blade: float, w: float, guard: float, grip: float, bm: String, gm: String, hm: String) -> Node3D:
+	var n := Node3D.new()
+	var sp := SphereMesh.new(); sp.radius = 0.028; sp.height = 0.05; _p(n, sp, gm, Vector3(0, -grip - 0.02, 0))
+	_cyl(n, 0.019, 0.017, grip, hm, Vector3(0, -grip * 0.5, 0))
+	_box(n, Vector3(guard, 0.03, 0.04), gm, Vector3(0, 0.015, 0))
+	_box(n, Vector3(w, blade, 0.008), bm, Vector3(0, 0.03 + blade * 0.5, 0))
+	_box(n, Vector3(w * 0.28, blade * 0.85, 0.01), "iron" if bm != "obsid" else "obsid", Vector3(0, 0.03 + blade * 0.45, 0))
+	_tip(n, w, w * 1.6, 0.008, bm, 0.03 + blade)
+	return n
+
+static func make(k: String) -> Node3D:
+	match k:
+		"sword": return _blade(0.72, 0.05, 0.2, 0.15, "steel", "iron", "leather")
+		"gsword": return _blade(0.98, 0.055, 0.3, 0.26, "steel", "gold", "leather")
+		"sword2": return _blade(0.78, 0.055, 0.22, 0.16, "obsid", "iron", "leather")
+		"bsword": return _blade(0.6, 0.05, 0.16, 0.13, "bronze", "bronze", "leather")
+		"wsword":
+			var w := _blade(0.62, 0.05, 0.17, 0.14, "wood", "darkwood", "leather"); return w
+		"knife": return _blade(0.22, 0.032, 0.08, 0.1, "steel", "iron", "darkwood")
+		"spear":
+			var n := Node3D.new()
+			_cyl(n, 0.02, 0.018, 1.9, "wood", Vector3(0, 0.25, 0))
+			_cyl(n, 0.024, 0.022, 0.12, "iron", Vector3(0, 1.22, 0))
+			var pm := PrismMesh.new(); pm.size = Vector3(0.07, 0.3, 0.012); _p(n, pm, "steel", Vector3(0, 1.43, 0))
+			var pm2 := PrismMesh.new(); pm2.size = Vector3(0.07, 0.08, 0.012); _p(n, pm2, "steel", Vector3(0, 1.26, 0), Vector3(0, 0, PI))
+			return n
+		"club":
+			var n := Node3D.new()
+			_cyl(n, 0.022, 0.07, 0.68, "darkwood", Vector3(0, 0.22, 0), Vector3.ZERO, 7)
+			for i in 6:
+				var a := i * TAU / 6.0
+				_box(n, Vector3(0.03, 0.03, 0.03), "iron", Vector3(cos(a) * 0.065, 0.48 + (i % 2) * 0.06, sin(a) * 0.065))
+			return n
+		"mace":
+			var n := Node3D.new()
+			_cyl(n, 0.017, 0.017, 0.62, "darkwood", Vector3(0, 0.16, 0))
+			_cyl(n, 0.035, 0.035, 0.16, "iron", Vector3(0, 0.52, 0), Vector3.ZERO, 6)
+			for i in 6:
+				var a := i * TAU / 6.0
+				_box(n, Vector3(0.06, 0.15, 0.012), "iron", Vector3(cos(a) * 0.045, 0.52, sin(a) * 0.045), Vector3(0, -a, 0))
+			var sp := SphereMesh.new(); sp.radius = 0.022; sp.height = 0.04; _p(n, sp, "iron", Vector3(0, 0.62, 0))
+			return n
+		"baxe":
+			var n := Node3D.new()
+			_cyl(n, 0.02, 0.018, 0.82, "wood", Vector3(0, 0.25, 0))
+			_box(n, Vector3(0.05, 0.08, 0.035), "iron", Vector3(0, 0.6, 0))
+			var pm := PrismMesh.new(); pm.size = Vector3(0.22, 0.2, 0.012); pm.left_to_right = 1.0
+			_p(n, pm, "steel", Vector3(0.12, 0.56, 0), Vector3(0, 0, -PI / 2))
+			return n
+	return _blade(0.72, 0.05, 0.2, 0.15, "steel", "iron", "leather")
+
+## Schilde; Vorderseite zeigt nach +Z
+static func shield(k: String, col: Color) -> Node3D:
+	if k == "round": return load("res://scripts/norse.gd").shield(col)
+	var n := Node3D.new()
+	var cm := mat(col.to_html())
+	# Wappenschild (Dreieckschild): oberer Kasten + unten zulaufende Spitze, Rand aus Eisen, Querbalken in Hellfarbe
+	var b := BoxMesh.new(); b.size = Vector3(0.56, 0.42, 0.04); b.material = cm
+	var top := MeshInstance3D.new(); top.mesh = b; top.position.y = 0.12; n.add_child(top)
+	var pm := PrismMesh.new(); pm.size = Vector3(0.56, 0.38, 0.04); pm.material = cm
+	var tip := MeshInstance3D.new(); tip.mesh = pm; tip.rotation.z = PI; tip.position.y = -0.28; n.add_child(tip)
+	var lt := col.lightened(0.55) if col.get_luminance() < 0.5 else col.darkened(0.6)
+	_box(n, Vector3(0.56, 0.08, 0.05), lt.to_html(), Vector3(0, 0.12, 0.005))
+	_box(n, Vector3(0.08, 0.62, 0.05), lt.to_html(), Vector3(0, -0.02, 0.006))
+	_box(n, Vector3(0.6, 0.03, 0.05), "iron", Vector3(0, 0.34, 0))
+	return n
