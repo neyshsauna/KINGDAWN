@@ -1691,9 +1691,10 @@ func _wartest(path: String) -> void:
 	# Gefolge
 	diplomacy.follow = true
 	player.global_position += Vector3(18, 0, 0)
+	player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3
 	await get_tree().create_timer(4.0).timeout
 	var gd: Array = settlers.settlers().filter(func(x): return x.job == 5).map(func(x): return snappedf(x.position.distance_to(player.global_position), 0.1))
-	print("WAR Gefolge-Abstände: ", gd)
+	print("WAR Gefolge-Abstände: ", gd, " Spieler ", player.global_position, " Wachen ", settlers.settlers().filter(func(x): return x.job == 5).map(func(x): return x.position))
 	diplomacy.follow = false
 	# Karawane mit Überfall
 	diplomacy._car_t = 0.0
@@ -1801,7 +1802,7 @@ func _boattest(path: String) -> void:
 		if c.kind == "jarl": c.take_damage(9999.0, player)
 	await get_tree().create_timer(3.0).timeout
 	# Schwimmen: Spieler ins tiefe Wasser setzen
-	var wq: Vector3 = story.island + Vector3(25, 0, 0)
+	var wq: Vector3 = story.island + Vector3(-story.island.x, 0, -story.island.z).normalized() * 30.0
 	player.global_position = Vector3(wq.x, WATER_H - 2.0, wq.z)
 	await get_tree().create_timer(2.0).timeout
 	print("BOAT Schwimmen: ", player.swimming, " y %.2f (Wasser %.2f, Grund %.2f) Anim %s" % [player.global_position.y, WATER_H, h(wq.x, wq.z), player.model.cur])
