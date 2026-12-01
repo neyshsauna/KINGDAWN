@@ -99,7 +99,7 @@ func _build_ruin() -> void:
 # ---------- Tagebuchseiten ----------
 func _page_pos(nr: int) -> Vector3:
 	match nr:
-		1: return world.hut.global_transform * Vector3(0, 0.05, -1.55)
+		1: return world.hut.global_transform * Vector3(0, 0.05, 0.35)
 		2: return Vector3(ruin.x + 1.0, world.h(ruin.x + 1.0, ruin.z - 1.0) + 0.05, ruin.z - 1.0)
 	return Vector3.INF
 
@@ -116,7 +116,8 @@ func _make_page(nr: int, at: Vector3) -> void:
 
 func page_near(pos: Vector3) -> int:
 	for nr in page_objs:
-		if (page_objs[nr] as Node3D).global_position.distance_to(pos) < 1.9: return nr
+		var d: Vector3 = (page_objs[nr] as Node3D).global_position - pos; d.y = 0
+		if d.length() < 1.5: return nr
 	return -1
 
 func read_page(nr: int) -> void:

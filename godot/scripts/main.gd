@@ -434,9 +434,6 @@ func _res_show(r: Dictionary, on: bool) -> void:
 
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
-	if story:
-		var pg: int = story.page_near(pos)
-		if pg > 0: return {"k": "page", "n": pg}
 	if caves:
 		if caves.current >= 0:
 			if caves.near_exit(pos): return {"k": "cave_exit"}
@@ -458,6 +455,9 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 				return {"k": "settler", "s": s}
 	var pi: int = build.in_front(pos, fwd) if build else -1
 	if pi >= 0: return {"k": "piece", "i": pi}
+	if story:
+		var pg: int = story.page_near(pos)
+		if pg > 0: return {"k": "page", "n": pg}
 	if hut and pos.distance_to(hut.door_world()) < 2.3: return {"k": "door"}
 	var ti := tree_in_front(pos, fwd)
 	if ti >= 0: return {"k": "tree", "i": ti}
