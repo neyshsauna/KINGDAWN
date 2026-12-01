@@ -65,7 +65,7 @@ var tab_btns: Array = []
 var pages: Array = []
 var build_cat := 0
 var extra_box: VBoxContainer          # Seiten für Siedlung/Forschung/Reich (andere Skripte füllen sie)
-const TABS := ["Inventar", "Herstellen", "Bauen", "Siedlung", "Forschung"]
+const TABS := ["Inventar", "Herstellen", "Bauen", "Siedlung", "Forschung", "Reich"]
 
 func _build_panel() -> void:
 	panel = PanelContainer.new(); panel.add_theme_stylebox_override("panel", box(Color(0.12, 0.085, 0.05, 0.94), EDGE, 12, 3))
@@ -74,7 +74,7 @@ func _build_panel() -> void:
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
 	var tb := HBoxContainer.new(); tb.add_theme_constant_override("separation", 8); v.add_child(tb)
 	for i in TABS.size():
-		var b := Button.new(); b.text = TABS[i]; b.custom_minimum_size = Vector2(150, 44); b.add_theme_font_size_override("font_size", 18)
+		var b := Button.new(); b.text = TABS[i]; b.custom_minimum_size = Vector2(148, 44); b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func(): tab = i; _fill_panel())
 		tb.add_child(b); tab_btns.append(b)
 	for i in TABS.size():
@@ -100,6 +100,7 @@ func toggle() -> void:
 	if surv.world.sound: surv.world.sound.ui("open" if open else "close")
 	_cap(not open)
 	refresh()
+	panel.reset_size()
 	panel.position = (get_viewport().get_visible_rect().size - panel.size) / 2.0
 
 func refresh() -> void:
@@ -124,6 +125,7 @@ func _fill_panel() -> void:
 		2: _fill_build()
 		3: if surv.world.has_method("fill_settlement"): surv.world.fill_settlement(pages[3].get_child(0))
 		4: if surv.world.has_method("fill_research"): surv.world.fill_research(pages[4].get_child(0))
+		5: if surv.world.diplomacy: surv.world.diplomacy.fill(pages[5].get_child(0))
 
 func _fill_inv() -> void:
 	for c in inv_box.get_children(): c.queue_free()

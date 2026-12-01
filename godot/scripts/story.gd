@@ -289,6 +289,7 @@ func target() -> Variant:
 	return null
 
 func line() -> String:
+	if world.diplomacy and world.diplomacy.war_mode: return "Kriegsmodus: Erobere alle feindlichen Festungen (%d/%d)" % [world.realm.own_f(), world.diplomacy._forts()]
 	if st < 5: return "Geschichte: " + STG[st]
 	if not bosses.has("jarl"): return A2T[1 if world.surv.owns("boat") else 0]
 	if a3 >= 0 and a3 < 4: return A3T[a3]
@@ -300,7 +301,7 @@ func _process(dt: float) -> void:
 	var best = null
 	var pp: Vector3 = world.player.global_position
 	for c in world.creatures.list:
-		if c.get_meta("boss", "") != "" and c.alive() and c.global_position.distance_to(pp) < 35.0: best = c
+		if c.get_meta("boss", "") != "" and c.alive() and c.global_position.distance_to(pp) < 25.0: best = c
 	bx.visible = best != null and world.ui.visible
 	if best:
 		boss_lbl.text = "%s  ·  %d/%d" % [best.spec["nm"], maxi(0, int(best.hp)), int(best.max_hp)]

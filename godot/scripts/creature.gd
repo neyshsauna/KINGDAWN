@@ -151,8 +151,21 @@ func tick(dt: float, near: bool) -> void:
 		"defensive": _defensive(dpl, pp)
 		"hostile": _hostile(dpl, pp, dt)
 		"pet": _pet(dpl, pp)
+		"caravan": _steer_to(home, float(spec.get("walk", 2.0))); state = "wander"
+		"ally": _ally()
 	_move(dt)
 	if atk_t >= 0.0: _attack_step(dt)
+
+## Verbündeter Krieger: verteidigt die Siedlung
+func _ally() -> void:
+	var b: Vector3 = world.settlers.base()
+	var h = mgr.nearest_hostile(position, 25.0)
+	if h:
+		var hp: Vector3 = h.global_position
+		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp); return
+	foe = null
+	if position.distance_to(b) > 10.0: _steer_to(b, float(spec.get("walk", 1.6)) * 1.5); state = "wander"
+	else: _wander()
 
 ## Gezähmter Hund: folgt, verteidigt, kommt mit in Höhlen
 func _pet(dpl: float, pp: Vector3) -> void:
@@ -303,6 +316,7 @@ func take_damage(dmg: float, from) -> void:
 	world.fx_hit(global_position + Vector3(0, float(spec.get("height", 1.0)) * 0.6, 0), spec.get("blood", Color(0.55, 0.05, 0.05)))
 	if from == world.player:
 		aggro = true
+		if fortress >= 0 and world.diplomacy: world.diplomacy.on_attack_fortress(fortress)
 		if spec.get("ai", "") == "passive": state = "flee"; t_state = 8.0
 		mgr.alarm(self)
 	# kurzer Rückstoß

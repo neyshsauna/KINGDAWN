@@ -59,6 +59,7 @@ func _ready() -> void:
 	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
+	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
@@ -73,7 +74,9 @@ func _ready() -> void:
 			var lp := Vector3(1.15 if k == 0 else -1.15, 0.0, -1.2)
 			var p: Dictionary = build.add(14, ht * lp, ht.basis.get_euler().y, {}, 1)
 			p["tag"] = k
-		pass
+		if Engine.get_meta("war_new", false):
+			Engine.set_meta("war_new", false)
+			diplomacy.start_war()
 	on_equip(surv.equipped())
 	story.start()
 	_load_quality(); set_quality(quality)
@@ -109,6 +112,8 @@ func _ready() -> void:
 		if s.begins_with("--boattest="): _boattest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--hafentest="): _hafentest(s.substr(12)); return
+	for s in a:
+		if s.begins_with("--wartest="): _wartest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
@@ -418,6 +423,7 @@ var seasons              # seasons.gd (Jahreszeiten)
 var caves                # caves.gd (Höhlen mit Erz)
 var boat                 # boat.gd (Ruderboot)
 var harbor               # harbor.gd (Handelsschiff)
+var diplomacy            # diplomacy.gd (Beziehungen, Karawanen, Gefolge, Kriegsmodus)
 var story                # story.gd (Eriks Tagebuch, Akt 3)
 var rewards              # rewards.gd (Tagesbelohnung, Erfolge)
 var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
@@ -678,7 +684,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -689,6 +695,7 @@ func load_state(d: Dictionary) -> void:
 	realm.load_state(d.get("rl", {}))
 	if goals: goals.idx = int(d.get("goal", 0))
 	ride.load_state(d.get("ride", {}))
+	diplomacy.load_state(d.get("dip", {}))
 	boat.load_state(d.get("boat", {}))
 	story.load_state(d.get("story", {}))
 	caves.load_state(d.get("caves", {}))
@@ -1457,6 +1464,47 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _wartest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45
+	diplomacy.start_war()
+	await get_tree().create_timer(2.0).timeout
+	print("WAR Siedler ", settlers.settlers().size(), " Bauteile ", build.placed.size(), " Münzen ", surv.count("coin"), " Krieg mit ", diplomacy.war.keys(), " Zeile ", story.line())
+	player.yaw = PI; player.pitch = -0.35
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_burg.png")
+	# Diplomatie mit Dorf 0
+	diplomacy.gift(0); diplomacy.gift(0); diplomacy.ally(0)
+	print("WAR Dorf 0: ", diplomacy.status(0), " rel ", diplomacy.rel[0])
+	diplomacy.peace(2)
+	print("WAR Festung 2 nach Frieden: ", diplomacy.status(2), " feindlich ", diplomacy.hostile(2))
+	# Gefolge
+	diplomacy.follow = true
+	player.global_position += Vector3(18, 0, 0)
+	await get_tree().create_timer(4.0).timeout
+	var gd: Array = settlers.settlers().filter(func(x): return x.job == 5).map(func(x): return snappedf(x.position.distance_to(player.global_position), 0.1))
+	print("WAR Gefolge-Abstände: ", gd)
+	diplomacy.follow = false
+	# Karawane mit Überfall
+	diplomacy._car_t = 0.0
+	await get_tree().create_timer(0.5).timeout
+	print("WAR Karawane: ", diplomacy.caravan != null)
+	if diplomacy.caravan:
+		diplomacy.caravan.global_position = settlers.base() + Vector3(40, 0, 0); diplomacy.caravan.position.y = h(diplomacy.caravan.position.x, diplomacy.caravan.position.z)
+		diplomacy._ambush()
+		for b in diplomacy.ambush: b.take_damage(999.0, player)
+		await get_tree().create_timer(0.6).timeout
+		diplomacy.caravan.global_position = settlers.base() + Vector3(2, 0, 0)
+		await get_tree().create_timer(0.6).timeout
+		print("WAR Karawane angekommen: ", diplomacy.caravan == null, " Lager ", settlers.stock())
+	diplomacy._war_t = 0.0
+	await get_tree().create_timer(0.5).timeout
+	print("WAR Angriff angekündigt: ", not realm._warn.is_empty())
+	ui.tab = 5; ui.toggle(); await get_tree().create_timer(0.5).timeout
+	print("WAR Panel ", ui.panel.size, " pos ", ui.panel.position, " Seite ", ui.pages[5].get_child(0).get_child_count(), " min ", ui.pages[5].get_child(0).get_combined_minimum_size())
+	_shot(path + "_reich.png")
+	get_tree().quit()
+
 func _hafentest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.42

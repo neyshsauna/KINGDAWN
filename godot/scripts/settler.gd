@@ -96,6 +96,19 @@ func tick(dt: float) -> void:
 	var foe = world.creatures.nearest_hostile(position, 9.0 if job != 5 else 22.0)
 	if foe and job != 5 and state != "flee" and not asleep:
 		state = "flee"; t = 6.0; carry = carry
+	# Gefolge: Wachen begleiten den Spieler und kämpfen an seiner Seite
+	if job == 5 and world.diplomacy and world.diplomacy.follow and not world.player_dead:
+		var pp: Vector3 = world.player.global_position
+		var pf = world.creatures.nearest_hostile(pp, 16.0)
+		if pf and absf(pf.position.y - position.y) < 20.0: _fight(pf, dt); _move(dt); return
+		var dd := Vector2(pp.x - position.x, pp.z - position.z).length()
+		if absf(pp.y - position.y) > 30.0 or dd > 60.0:
+			if not (world.boat and world.boat.on) and (world.caves == null or world.caves.current < 0):
+				position = Vector3(pp.x + randf_range(-2, 2), world.h(pp.x, pp.z), pp.z + randf_range(1, 3))
+			return
+		if dd > 3.5: _steer_to(pp, RUN if dd > 8.0 else WALK * 1.4); state = "go"
+		else: speed = 0.0; state = "idle"
+		_move(dt); return
 	if job == 5 and foe:
 		_fight(foe, dt); _move(dt); return
 	# Nachts schlafen (Wachen halten Wache)

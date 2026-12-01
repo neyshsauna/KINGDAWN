@@ -373,14 +373,18 @@ func _sieges(dt: float) -> void:
 				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)))
 				g.raid = true
 			world.toast("Die Truppen von %s greifen an!" % pl["nm"])
+			if world.diplomacy: world.diplomacy.siege_help()
 			_warn = {}
 		return
 	if _siege_t < 600.0: return
 	_siege_t = 0.0
 	if world.creatures.day < 7 or world.settlers.settlers().size() < 4 or world.build.placed.size() < 8: return
-	var enemies := places.filter(func(p): return p["t"] == "f" and not p["own"])
+	var enemies := places.filter(func(p): return p["t"] == "f" and not p["own"] and (world.diplomacy == null or world.diplomacy.hostile(places.find(p))))
 	if enemies.is_empty(): return
-	var pl: Dictionary = enemies.pick_random()
+	warn_attack(enemies.pick_random())
+
+func warn_attack(pl: Dictionary) -> void:
+	if not _warn.is_empty(): return
 	_warn = {"pl": pl, "t": 60.0}
 	world.toast("Späher melden: %s schickt Truppen gegen dich! Angriff in 60 Sekunden – stell Wachen auf!" % pl["nm"])
 

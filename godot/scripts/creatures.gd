@@ -65,6 +65,10 @@ var SPEC := {
 		"hp": 340, "ai": "hostile", "walk": 1.2, "run": 3.0, "dmg": 17, "reach": 2.0, "atk_cd": 1.7, "atk_len": 1.0, "hit_at": 0.45, "aggro_r": 16.0,
 		"leash": 30.0, "roam": 4.0, "warn": true, "blood": Color(0.4, 0.2, 0.6), "loot": {"coin": 80, "gbar": 3, "obs": 5, "bone": 6},
 		"anims": {"run": "Walk"}, "run_anim": 1.3},
+	"karawane": {"nm": "Karawane", "model": A + "Horse.glb", "scale": 0.25, "rot": 0.0, "height": 1.7, "hp": 90, "ai": "caravan",
+		"walk": 2.2, "run": 2.2, "roam": 0.0, "loot": {}},
+	"verbuendeter": {"nm": "Verbündeter Krieger", "role": "wache", "weapon": P + "Sword_Bronze.gltf", "tint": Color(0.3, 0.45, 0.85), "height": 1.8, "hp": 70,
+		"ai": "ally", "walk": 1.8, "run": 4.6, "dmg": 11, "reach": 1.8, "atk_cd": 1.6, "atk_len": 1.0, "hit_at": 0.5, "roam": 8.0, "loot": {}},
 	"nordmann": {"nm": "Nordmann", "role": "bandit", "weapon": P + "Sword_Bronze.gltf", "tint": Color(0.42, 0.5, 0.62), "height": 1.9, "hp": 55,
 		"ai": "hostile", "walk": 1.6, "run": 4.5, "dmg": 10, "reach": 1.8, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0, "leash": 14.0,
 		"roam": 5.0, "warn": true, "loot": {"coin": [4, 10], "ibar": [0, 1], "fish": [0, 2]}},
@@ -259,6 +263,9 @@ func separate(c, np: Vector3) -> Vector3:
 	return np
 
 func near_prey(c, r: float) -> Variant:
+	if c.has_meta("prey"):
+		var pr = c.get_meta("prey")
+		if is_instance_valid(pr) and pr.alive(): return pr
 	var hunts: Array = c.spec.get("hunts", [])
 	var best = null; var bd := r
 	# Feinde greifen auch Siedler an
