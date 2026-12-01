@@ -28,6 +28,7 @@ var fortress := -1        # Festung (realm.places)
 var raid := false         # Überfall (keine Leine)
 var burn := false         # Untote verbrennen bei Tag
 var looted := false
+var cave := -1             # in welcher Höhle (−1 = draußen)
 
 var model: Node3D
 var ap: AnimationPlayer
@@ -143,6 +144,7 @@ func tick(dt: float, near: bool) -> void:
 	var pl = world.player
 	var pp: Vector3 = pl.global_position
 	var dpl := Vector2(pp.x - position.x, pp.z - position.z).length()
+	if absf(pp.y - position.y) > 40.0: dpl = 9999.0      # Spieler in der Höhle bzw. draußen
 	var b: String = spec.get("ai", "passive")
 	match b:
 		"passive": _passive(dpl, pp)
@@ -245,20 +247,24 @@ func _steer_dir(dir: Vector3, spd: float) -> void:
 	var ok := false
 	for a in [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0]:
 		var dd := dir.rotated(Vector3.UP, a)
-		if world.walkable(position + dd * 1.6, position):
+		if _walk_ok(position + dd * 1.6):
 			dir = dd; ok = true; break
 	if not ok: speed = 0.0; return
 	var ty := atan2(dir.x, dir.z)
 	yaw = lerp_angle(yaw, ty, 0.25)
 	speed = spd
 
+func _walk_ok(p: Vector3) -> bool:
+	if cave >= 0: return world.caves.walkable(cave, p)
+	return world.walkable(p, position)
+
 func _move(dt: float) -> void:
 	if state in ["attack", "dead", "carcass"] or atk_t >= 0.0: speed = 0.0
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
 	var np := position + v * dt
-	if speed > 0.0 and not world.walkable(np, position): np = position
+	if speed > 0.0 and not _walk_ok(np): np = position
 	np = mgr.separate(self, np)
-	np.y = world.h(np.x, np.z)
+	np.y = world.caves.floor_y(cave) if cave >= 0 else world.h(np.x, np.z)
 	position = np
 	rotation.y = yaw
 	# Animation
@@ -282,7 +288,7 @@ func take_damage(dmg: float, from) -> void:
 	if from and is_instance_valid(from):
 		var away := Vector3(position.x - from.global_position.x, 0, position.z - from.global_position.z).normalized()
 		var np := position + away * 0.35
-		if world.walkable(np, position): position = np
+		if _walk_ok(np): position = np
 	if hp <= 0.0: die(from)
 	elif atk_t < 0.0 and randf() < 0.5: _play("hit", 0.05, 1.3, true)
 

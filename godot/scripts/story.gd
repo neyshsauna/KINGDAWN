@@ -1,0 +1,284 @@
+extends Node3D
+## Geschichte (nach Kingdawn 1.43):
+##  Akt 1 – Eriks Tagebuch: Seite 1 in der Hütte → Seite 2 in der alten Ruine → Banditenkönig „Krähe“ →
+##          Steinwächter in der Höhle → Urkeiler in der Wildnis → Herz des Berges (doppelte Barren).
+##  Akt 3 – Die Krone von Kingdawn: Stadt → Thron → Dampfmaschine → Heer des Schwarzen Herzogs → König.
+
+const PAGES := [
+	["Der Anfang", "Wer das liest, wohnt jetzt in meiner Hütte. Ich heiße Erik und war der Schmied dieses Tals. Seit die Banditen gekommen sind, verschwinden Menschen. Ich habe Hinweise in der alten Ruine versteckt – falls mir etwas zustößt. Such dort nach meiner zweiten Seite. – E."],
+	["Die Krähe", "Die Banditen gehorchen einem König, der sich „Krähe“ nennt. Er sucht das Herz des Berges – einen Kristall, der Eisen in der Glut doppelt wachsen lässt. In falschen Händen macht er ihn unbesiegbar. Ich gehe in sein Lager und hole mir zurück, was er mir gestohlen hat. Wenn ich nicht zurückkomme … sei mutiger als ich."],
+	["Brief der Krähe", "(Ein Brief, den der Banditenkönig bei sich trug:) „Der Schmied ist uns entwischt und in die tiefe Höhle geflohen. Soll ihn der Steinwächter zermalmen – dann holen wir uns das Herz von seinem Leichnam.“"],
+	["Im Bauch des Berges", "Ich habe das Herz gefunden, aber der Wächter hat mich schwer verletzt. Ich fliehe in die Wildnis. Dort jagt mich etwas Riesiges – ein Keiler, größer als jedes Tier, das ich je gesehen habe. Die Kraft des Herzens zieht ihn an. Vielleicht ist das mein letzter Eintrag."],
+	["Das Erbe", "Du hast es geschafft. Bei dem Urkeiler lag Eriks Beutel – und darin das Herz des Berges, warm wie Glut. Erik hat das Tal nicht verlassen, er hat es beschützt bis zum Ende. Jetzt ist es dein Tal. (Belohnung: Herz des Berges – Schmelzofen und Fabrik liefern doppelte Barren.)"],
+]
+const STG := ["Lies Eriks Tagebuch in der Hütte", "Finde Eriks zweite Seite in der alten Ruine", "Besiege den Banditenkönig „Krähe“ in seinem Lager",
+	"Stelle dich dem Steinwächter in der Höhle (Fackel mitnehmen!)", "Jage den Urkeiler in der Wildnis", "Eriks Geschichte ist abgeschlossen"]
+const A3T := ["Akt 3: Mach deine Siedlung zur Stadt", "Akt 3: Baue einen Thron", "Akt 3: Erforsche die Dampfmaschine", "Akt 3: Schlag den Schwarzen Herzog zurück!"]
+
+var world
+var st := 0
+var pages: Array = []
+var bosses := {}           # erledigte Bosse
+var heart := false
+var a3 := -1               # −1 = Akt 3 noch nicht begonnen
+var ruin := Vector3.ZERO
+var bear_p := Vector3.ZERO
+var page_objs := {}        # Seitennummer → Node3D in der Welt
+var _t := 0.0
+var _a3_warn := -1.0
+var boss_bar: ProgressBar
+var boss_lbl: Label
+var lbl: Label
+
+func setup(w) -> void:
+	world = w
+	var rng := RandomNumberGenerator.new(); rng.seed = 777
+	ruin = _site(rng, 45.0, 75.0, 30.0)
+	bear_p = _site(rng, 90.0, 135.0, 40.0)
+	_build_ruin()
+	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl)
+	lbl = Label.new(); lbl.position = Vector2(16, 196)
+	lbl.add_theme_font_size_override("font_size", 16); lbl.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
+	lbl.add_theme_color_override("font_outline_color", Color.BLACK); lbl.add_theme_constant_override("outline_size", 6)
+	cl.add_child(lbl)
+	var bx := VBoxContainer.new(); bx.set_anchors_preset(Control.PRESET_CENTER_TOP); bx.position = Vector2(-260, 18); bx.custom_minimum_size = Vector2(520, 0)
+	cl.add_child(bx)
+	boss_lbl = Label.new(); boss_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; boss_lbl.add_theme_font_size_override("font_size", 20)
+	boss_lbl.add_theme_color_override("font_outline_color", Color.BLACK); boss_lbl.add_theme_constant_override("outline_size", 6); bx.add_child(boss_lbl)
+	boss_bar = ProgressBar.new(); boss_bar.custom_minimum_size = Vector2(520, 16); boss_bar.show_percentage = false
+	var fg := StyleBoxFlat.new(); fg.bg_color = Color(0.75, 0.1, 0.08); var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.1, 0.05, 0.05, 0.8)
+	boss_bar.add_theme_stylebox_override("fill", fg); boss_bar.add_theme_stylebox_override("background", bg); bx.add_child(boss_bar)
+	bx.visible = false; boss_bar.set_meta("box", bx)
+
+func _site(rng: RandomNumberGenerator, r0: float, r1: float, avoid: float) -> Vector3:
+	for k in 4000:
+		var a := rng.randf() * TAU; var r := rng.randf_range(r0, r1)
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		var y: float = world.h(p.x, p.z)
+		if y < world.WATER_H + 1.5 or y > 12.0: continue
+		var g := Vector2(world.h(p.x + 1, p.z) - world.h(p.x - 1, p.z), world.h(p.x, p.z + 1) - world.h(p.x, p.z - 1)).length() * 0.5
+		if g > 0.35: continue
+		var ok := true
+		for pl in world.realm.places:
+			if (pl["pos"] as Vector3).distance_to(p) < avoid + 15.0: ok = false
+		for cp in world.creatures.camps:
+			if Vector2(cp["pos"].x, cp["pos"].z).distance_to(Vector2(p.x, p.z)) < avoid: ok = false
+		if not ok: continue
+		p.y = y
+		return p
+	return Vector3(60, world.h(60, -60), -60)
+
+## Alte Ruine: zerbrochene Mauern, Säulen, Geröll
+func _build_ruin() -> void:
+	var n := Node3D.new(); n.name = "Ruine"; add_child(n)
+	world.clear_area(ruin, 10.0)
+	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/paint.gdshader")
+	sm.set_shader_parameter("col", Color(0.66, 0.63, 0.57)); sm.set_shader_parameter("moss", 0.6)
+	var rng := RandomNumberGenerator.new(); rng.seed = 31
+	var walls := [[Vector3(-4, 0, -4), Vector3(8, 2.6, 0.7), 0.0], [Vector3(-4.3, 0, 0), Vector3(0.7, 1.7, 7.0), 0.0],
+		[Vector3(3.5, 0, -1.5), Vector3(0.7, 3.2, 4.0), 0.0], [Vector3(1.5, 0, 3.8), Vector3(3.0, 1.1, 0.7), 0.0]]
+	for wl in walls:
+		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = wl[1]; bm.material = sm; mi.mesh = bm
+		var p: Vector3 = ruin + wl[0]
+		p.y = world.h(p.x, p.z) + (wl[1] as Vector3).y * 0.5 - 0.3
+		mi.position = p; mi.rotation = Vector3(rng.randf_range(-0.04, 0.04), rng.randf_range(-0.1, 0.1), rng.randf_range(-0.04, 0.04)); n.add_child(mi)
+		var b := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = wl[1]; cs.shape = bs; b.add_child(cs)
+		b.transform = mi.transform; n.add_child(b)
+	for k in 4:
+		var cp := ruin + Vector3(-2.0 + k * 1.6, 0, -2.6)
+		var hgt: float = [3.6, 1.4, 2.6, 0.9][k]
+		var cm := CylinderMesh.new(); cm.top_radius = 0.32; cm.bottom_radius = 0.38; cm.height = hgt; cm.material = sm
+		var mi := MeshInstance3D.new(); mi.mesh = cm; mi.position = Vector3(cp.x, world.h(cp.x, cp.z) + hgt * 0.5 - 0.1, cp.z); n.add_child(mi)
+	for k in 7:
+		var rp := ruin + Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))
+		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(rng.randf_range(0.4, 0.9), rng.randf_range(0.3, 0.6), rng.randf_range(0.4, 0.9)); bm.material = sm
+		mi.mesh = bm; mi.position = Vector3(rp.x, world.h(rp.x, rp.z) + 0.15, rp.z); mi.rotation = Vector3(rng.randf(), rng.randf() * TAU, rng.randf()); n.add_child(mi)
+	load("res://scripts/merge.gd").merge(n)
+	world.add_obstacle(ruin, 5.5)
+
+# ---------- Tagebuchseiten ----------
+func _page_pos(nr: int) -> Vector3:
+	match nr:
+		1: return world.hut.global_transform * Vector3(0, 0.05, -1.55)
+		2: return Vector3(ruin.x + 1.0, world.h(ruin.x + 1.0, ruin.z - 1.0) + 0.05, ruin.z - 1.0)
+	return Vector3.INF
+
+func _make_page(nr: int, at: Vector3) -> void:
+	if page_objs.has(nr) or nr in pages: return
+	var g := Node3D.new(); add_child(g); g.global_position = at
+	var cover := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.46, 0.08, 0.34)
+	var m1 := StandardMaterial3D.new(); m1.albedo_color = Color(0.35, 0.2, 0.09); bm.material = m1; cover.mesh = bm; cover.position.y = 0.04; g.add_child(cover)
+	var pg := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(0.42, 0.02, 0.3)
+	var m2 := StandardMaterial3D.new(); m2.albedo_color = Color(0.95, 0.9, 0.78); m2.emission_enabled = true; m2.emission = Color(1, 0.9, 0.6); m2.emission_energy_multiplier = 0.4
+	pm.material = m2; pg.mesh = pm; pg.position.y = 0.09; g.add_child(pg)
+	var l := OmniLight3D.new(); l.light_color = Color(1, 0.85, 0.5); l.light_energy = 0.8; l.omni_range = 2.5; l.position.y = 0.5; g.add_child(l)
+	page_objs[nr] = g
+
+func page_near(pos: Vector3) -> int:
+	for nr in page_objs:
+		if (page_objs[nr] as Node3D).global_position.distance_to(pos) < 1.9: return nr
+	return -1
+
+func read_page(nr: int) -> void:
+	if page_objs.has(nr): page_objs[nr].queue_free(); page_objs.erase(nr)
+	if not (nr in pages): pages.append(nr)
+	st = maxi(st, nr)
+	world.sound.play("page")
+	show_page(nr)
+	if st >= 5 and not heart:
+		heart = true
+	_spawn_stage()
+
+func show_page(nr: int) -> void:
+	var ui = world.ui
+	var panel := PanelContainer.new(); panel.add_theme_stylebox_override("panel", ui.box(Color(0.93, 0.87, 0.72, 0.98), Color(0.45, 0.3, 0.15), 10, 3))
+	panel.custom_minimum_size = Vector2(760, 0); ui.add_child(panel)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); panel.add_child(v)
+	v.add_child(ui.lbl("Eriks Tagebuch · Seite %d/5 – %s" % [nr, PAGES[nr - 1][0]], 24, Color(0.35, 0.18, 0.05)))
+	var t: Label = ui.lbl(PAGES[nr - 1][1], 19, Color(0.18, 0.12, 0.06)); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size = Vector2(720, 0); v.add_child(t)
+	v.add_child(ui.lbl(("Nächstes Ziel: " + STG[mini(5, st)]) if st < 5 else "Geschichte abgeschlossen!", 17, Color(0.3, 0.2, 0.5)))
+	var ok := Button.new(); ok.text = "Weiter"; ok.custom_minimum_size = Vector2(0, 50); v.add_child(ok)
+	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	ui.modal = panel
+	ok.pressed.connect(func(): panel.queue_free(); ui.open = false; ui._cap(true))
+	await get_tree().process_frame
+	if is_instance_valid(panel): panel.position = (ui.get_viewport().get_visible_rect().size / get_tree().root.content_scale_factor - panel.size) / 2.0
+
+## Was für die aktuelle Stufe in der Welt liegen/leben muss
+func _spawn_stage() -> void:
+	if st == 0: _make_page(1, _page_pos(1))
+	if st == 1: _make_page(2, _page_pos(2))
+	if st == 2 and not bosses.has("kraehe") and not _boss_alive("kraehe"):
+		var cp: Vector3 = world.creatures.camps[0]["pos"] if world.creatures.camps.size() > 0 else ruin
+		var b = world.creatures.spawn("kraehe", Vector3(cp.x + 1.5, world.h(cp.x + 1.5, cp.z), cp.z))
+		b.set_meta("boss", "kraehe")
+	if st == 4 and not bosses.has("urkeiler") and not _boss_alive("urkeiler"):
+		var b = world.creatures.spawn("urkeiler", bear_p)
+		b.set_meta("boss", "urkeiler")
+
+func _boss_alive(id: String) -> bool:
+	for c in world.creatures.list:
+		if c.get_meta("boss", "") == id and c.alive(): return true
+	return false
+
+## Höhle betreten: in Höhle 0 wartet der Steinwächter (Stufe 3)
+func on_cave(i: int) -> void:
+	if i == 0 and st == 3 and not bosses.has("steinwaechter") and not _boss_alive("steinwaechter"):
+		var c: Vector3 = world.caves.caves[0]["c"]
+		var b = world.creatures.spawn("steinwaechter", c + Vector3(0, 0, -8.0))
+		b.cave = 0; b.home = c + Vector3(0, 0, -8.0); b.set_meta("boss", "steinwaechter")
+
+func on_death(c, _by) -> void:
+	var id: String = c.get_meta("boss", "")
+	if id == "": return
+	bosses[id] = true
+	var at: Vector3 = c.global_position
+	match id:
+		"kraehe":
+			world.toast("Der Banditenkönig Krähe ist besiegt! Er trug einen Brief bei sich …")
+			_drop_page(3, at)
+		"steinwaechter":
+			world.toast("Der Steinwächter zerfällt! +8 Obsidian, +8 Golderz. Dazwischen liegt eine Tagebuchseite …")
+			_drop_page(4, at)
+		"urkeiler":
+			world.toast("Der Urkeiler ist besiegt! Bei ihm liegt Eriks Beutel …")
+			_drop_page(5, at)
+		"herzog":
+			a3 = 4
+			world.realm.rank = maxi(world.realm.rank, 5)
+			world.surv.add("coin", 150)
+			_banner("Sieg!", "Der Schwarze Herzog ist besiegt. Dein Volk krönt dich zum König des Tals.")
+	world.surv.save_game()
+
+func _drop_page(nr: int, at: Vector3) -> void:
+	var y: float = at.y + 0.05
+	_make_page(nr, Vector3(at.x, y, at.z))
+
+# ---------- Akt 3 ----------
+func _a3_tick() -> void:
+	if a3 < 0:
+		if st >= 5:
+			a3 = 0
+			_banner("Akt 3: Die Krone von Kingdawn", "Ein Bote bringt schlechte Nachricht: Der Schwarze Herzog will das ganze Tal unterwerfen. Mach deine Siedlung stark genug, um ihm zu trotzen.")
+		return
+	if a3 == 0 and world.settlers.stage >= 4:
+		a3 = 1; world.toast("Deine Siedlung ist eine Stadt! Jetzt braucht sie einen Herrschersitz – bau einen Thron.")
+	elif a3 == 1 and world.build.find_any(35):
+		a3 = 2; world.toast("Der Thron steht. Mit der Kraft der Dampfmaschine kannst du dich rüsten – erforsche sie.")
+	elif a3 == 2 and world.research.has("steam"):
+		a3 = 3; _a3_warn = 60.0
+		_banner("Der Schwarze Herzog marschiert!", "In einer Minute steht sein Heer vor deiner Stadt. Besetze Mauern und Türme!")
+	elif a3 == 3 and _a3_warn > 0.0:
+		_a3_warn -= 1.0
+		if _a3_warn <= 0.0: _army()
+	elif a3 == 3 and _a3_warn <= 0.0 and not _boss_alive("herzog") and not bosses.has("herzog"):
+		_a3_warn = 300.0
+		world.toast("Der Herzog ist entkommen und sammelt neue Truppen – in 5 Minuten greift er wieder an.")
+
+func _army() -> void:
+	var base: Vector3 = world.settlers.base()
+	var a := randf() * TAU
+	var from := base + Vector3(cos(a), 0, sin(a)) * 70.0
+	from.x = clampf(from.x, -150, 150); from.z = clampf(from.z, -150, 150)
+	world.toast("Das Heer des Schwarzen Herzogs greift an!")
+	world.sound.play("growl", from)
+	for k in 9:
+		var p := from + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+		p.y = world.h(p.x, p.z)
+		var c = world.creatures.spawn("herzog" if k == 0 else "soeldner", p)
+		c.raid = true
+		if k == 0: c.set_meta("boss", "herzog")
+
+func _banner(title: String, text: String) -> void:
+	world.toast(title + " – " + text)
+	world.sound.ui("open")
+
+# ---------- Anzeige ----------
+func target() -> Variant:
+	match st:
+		0: return world.hut.global_position
+		1: return ruin
+		2: return world.creatures.camps[0]["pos"] if world.creatures.camps.size() > 0 else null
+		3: return world.caves.caves[0]["door"] if world.caves.caves.size() > 0 else null
+		4: return bear_p
+	return null
+
+func line() -> String:
+	if st < 5: return "Geschichte: " + STG[st]
+	if a3 >= 0 and a3 < 4: return A3T[a3]
+	return ""
+
+func _process(dt: float) -> void:
+	# Boss-Leiste: nächster Boss in 35 m
+	var bx: Control = boss_bar.get_meta("box")
+	var best = null
+	var pp: Vector3 = world.player.global_position
+	for c in world.creatures.list:
+		if c.get_meta("boss", "") != "" and c.alive() and c.global_position.distance_to(pp) < 35.0: best = c
+	bx.visible = best != null and world.ui.visible
+	if best:
+		boss_lbl.text = "%s  ·  %d/%d" % [best.spec["nm"], maxi(0, int(best.hp)), int(best.max_hp)]
+		boss_bar.max_value = best.max_hp; boss_bar.value = maxf(0.0, best.hp)
+	_t += dt
+	if _t < 1.0: return
+	_t = 0.0
+	lbl.get_parent().visible = world.ui.visible
+	lbl.text = line()
+	_a3_tick()
+
+func save_state() -> Dictionary:
+	return {"st": st, "pages": pages, "bosses": bosses, "heart": heart, "a3": a3}
+
+func load_state(d: Dictionary) -> void:
+	st = int(d.get("st", 0)); pages = d.get("pages", []).map(func(x): return int(x)); bosses = d.get("bosses", {})
+	heart = bool(d.get("heart", false)); a3 = int(d.get("a3", -1))
+	for nr in page_objs.keys(): page_objs[nr].queue_free()
+	page_objs.clear()
+
+## Nach dem Laden bzw. beim Start: Welt passend zur Stufe füllen
+func start() -> void:
+	_spawn_stage()
+	# heruntergefallene Seiten, die noch nicht gelesen wurden (Boss tot, Seite liegt)
+	if st == 2 and bosses.has("kraehe"): _make_page(3, world.creatures.camps[0]["pos"] + Vector3(1.5, 0.05, 0))
+	if st == 3 and bosses.has("steinwaechter"): _make_page(4, world.caves.caves[0]["c"] + Vector3(0, 0.05, -8.0))
+	if st == 4 and bosses.has("urkeiler"): _make_page(5, bear_p + Vector3(0, 0.05, 0))

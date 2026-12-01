@@ -64,6 +64,7 @@ func set_tool(t: String) -> void:
 	elif t in ["musket", "rifle", "repeat"]: _tool_node = _gun(t)
 	elif t == "xbow": _tool_node = _xbow()
 	elif t == "rod": _tool_node = _rod()
+	elif t == "torch": _tool_node = _torch()
 	if _tool_node:
 		_tool_node.position = AXE_POS; _tool_node.rotation_degrees = AXE_ROT
 		if t in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword"]:
@@ -333,6 +334,18 @@ func _xbow() -> Node3D:
 	arc.mesh = am; arc.position = Vector3(0, 0.03, -0.3); root.add_child(arc)
 	return root
 
+## Fackel: Stab mit glühendem Kopf und Licht
+func _torch() -> Node3D:
+	var root := Node3D.new()
+	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.4, 0.26, 0.14)
+	var st := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.03; cm.bottom_radius = 0.025; cm.height = 0.6; cm.material = wood
+	st.mesh = cm; st.position = Vector3(0, 0.25, 0); root.add_child(st)
+	var fl := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.08; sm.height = 0.2
+	var fm := StandardMaterial3D.new(); fm.albedo_color = Color(1, 0.55, 0.15); fm.emission_enabled = true; fm.emission = Color(1, 0.5, 0.1); fm.emission_energy_multiplier = 6.0
+	sm.material = fm; fl.mesh = sm; fl.position = Vector3(0, 0.6, 0); root.add_child(fl)
+	var l := OmniLight3D.new(); l.light_color = Color(1, 0.62, 0.3); l.light_energy = 1.2; l.omni_range = 6.0; l.position = Vector3(0, 0.7, 0); root.add_child(l)
+	return root
+
 ## Angel: langer dünner Stock
 func _rod() -> Node3D:
 	var root := Node3D.new()
@@ -426,6 +439,8 @@ func _physics_process(dt: float) -> void:
 				if chop_kind == "tree":
 					w.chop_hit(chop_tree, global_position)
 					if not w.trees[chop_tree]["alive"]: chop_tree = -1
+				elif chop_kind == "ore":
+					if not w.caves.vein_hit(chop_tree, global_position): chop_tree = -1
 				else:
 					w.rock_hit(chop_tree, global_position)
 					if not w.res[chop_tree]["alive"]: chop_tree = -1

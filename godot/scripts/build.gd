@@ -282,7 +282,7 @@ func _smelt(dt: float) -> void:
 			p["store"]["t"] = 0.0
 			var job: Dictionary = q.pop_front()
 			var fo: Dictionary = p["store"].get("fo", {})
-			for k in job["out"]: fo[k] = int(fo.get(k, 0)) + int(job["out"][k])
+			for k in job["out"]: fo[k] = int(fo.get(k, 0)) + int(job["out"][k]) * (2 if world.story and world.story.heart and k in ["ibar", "gbar"] else 1)
 			p["store"]["fo"] = fo
 			if world.player.global_position.distance_to(p["pos"]) < 25.0:
 				world.toast("Fertig im Schmelzofen: %s – zum Abholen hingehen (E)." % job["nm"])
@@ -326,7 +326,7 @@ func _works(dt: float) -> void:
 				if id == 6: p["store"]["on"] = 0.0
 				break
 			for k in inp: world.settlers.take(k, int(inp[k]))
-			for k in WORKS[id][1]: world.settlers.put(k, int(WORKS[id][1][k]))
+			for k in WORKS[id][1]: world.settlers.put(k, int(WORKS[id][1][k]) * (2 if id == 8 and world.story and world.story.heart else 1))
 			if id == 6: p["store"]["on"] = 1.0
 
 ## Steht an dieser Stelle ein Bauteil, das man nicht durchlaufen kann? (für Lebewesen)

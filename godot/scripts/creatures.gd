@@ -42,6 +42,25 @@ var SPEC := {
 	"goblin": {"nm": "Goblin", "models": [N + "Goblin_Male.glb", N + "Goblin_Female.glb"], "scale": 0.42, "rot": 0.0, "height": 1.3, "hp": 25,
 		"ai": "hostile", "walk": 1.8, "run": 5.4, "dmg": 6, "reach": 1.4, "atk_cd": 1.3, "atk_len": 0.8, "hit_at": 0.4, "aggro_r": 18.0,
 		"leash": 200.0, "roam": 10.0, "blood": Color(0.25, 0.4, 0.1), "loot": {"coin": [1, 6], "ore": [0, 1]}},
+	"hoehlenwolf": {"nm": "Höhlenwolf", "model": A + "Wolf.glb", "scale": 0.14, "rot": 90.0, "height": 1.0, "hp": 50, "ai": "hostile", "tint": Color(0.32, 0.28, 0.26),
+		"walk": 1.6, "run": 6.0, "run_anim": 1.6, "dmg": 10, "reach": 1.7, "atk_cd": 1.3, "atk_len": 0.6, "hit_at": 0.25, "aggro_r": 14.0,
+		"leash": 30.0, "roam": 6.0, "carcass": true, "loot": {"hide": 3, "meat": 2, "bone": [1, 2]}, "anims": {"attack": "Walking"}},
+	# Bosse der Geschichte
+	"kraehe": {"nm": "Banditenkönig Krähe", "boss": true, "role": "bandit", "weapon": P + "Sword_Bronze.gltf", "scale": 1.12, "tint": Color(0.25, 0.22, 0.28),
+		"height": 2.0, "hp": 180, "ai": "hostile", "walk": 1.6, "run": 4.6, "dmg": 13, "reach": 1.9, "atk_cd": 1.6, "atk_len": 1.0, "hit_at": 0.5,
+		"aggro_r": 16.0, "leash": 30.0, "roam": 4.0, "warn": true, "loot": {"coin": 40, "ibar": 2}},
+	"steinwaechter": {"nm": "Der Steinwächter", "boss": true, "role": "ritter", "scale": 1.5, "tint": Color(0.52, 0.5, 0.48), "height": 2.7, "hp": 320,
+		"ai": "hostile", "walk": 1.0, "run": 2.6, "dmg": 18, "reach": 2.5, "atk_cd": 2.2, "atk_len": 1.3, "hit_at": 0.65, "aggro_r": 13.0,
+		"leash": 30.0, "roam": 3.0, "warn": true, "loot": {"obs": 8, "gold": 8}},
+	"urkeiler": {"nm": "Der Urkeiler", "boss": true, "model": A + "Pig.glb", "scale": 0.36, "rot": 0.0, "tint": Color(0.2, 0.14, 0.1), "height": 1.7, "hp": 260,
+		"ai": "hostile", "walk": 1.2, "run": 7.2, "dmg": 16, "reach": 2.2, "atk_cd": 1.8, "atk_len": 0.8, "hit_at": 0.35, "aggro_r": 18.0,
+		"leash": 60.0, "roam": 14.0, "warn": true, "carcass": true, "loot": {"hide": 12, "meat": 10, "bone": 6}},
+	"herzog": {"nm": "Der Schwarze Herzog", "boss": true, "role": "ritter", "weapon": P + "Sword_Bronze.gltf", "scale": 1.25, "tint": Color(0.14, 0.12, 0.15),
+		"height": 2.3, "hp": 450, "ai": "hostile", "walk": 1.5, "run": 4.2, "dmg": 20, "reach": 2.1, "atk_cd": 1.7, "atk_len": 1.1, "hit_at": 0.55,
+		"aggro_r": 30.0, "leash": 400.0, "roam": 4.0, "warn": true, "loot": {"coin": 150, "gbar": 3}},
+	"soeldner": {"nm": "Söldner des Herzogs", "role": "wache", "weapon": P + "Sword_Bronze.gltf", "tint": Color(0.35, 0.15, 0.15), "height": 1.8, "hp": 60,
+		"ai": "hostile", "walk": 1.6, "run": 4.4, "dmg": 10, "reach": 1.7, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 30.0, "leash": 400.0,
+		"roam": 6.0, "warn": true, "loot": {"coin": [5, 12]}},
 }
 
 var world
@@ -117,7 +136,7 @@ func _spawn_wildlife() -> void:
 func _count(kind: String) -> int:
 	var n := 0
 	for c in list:
-		if c.kind == kind and c.alive(): n += 1
+		if c.kind == kind and c.alive() and c.cave < 0: n += 1
 	return n
 
 # ---------------- Banditenlager ----------------
@@ -174,6 +193,7 @@ func _process(dt: float) -> void:
 	for c in list.duplicate():
 		if not is_instance_valid(c): continue
 		var d: float = Vector2(c.position.x - pp.x, c.position.z - pp.z).length()
+		if absf(c.position.y - pp.y) > 40.0: d = 999.0     # Höhle ↔ Oberfläche
 		var vis := d < 160.0
 		if c.visible != vis: c.visible = vis
 		if d < 90.0: c.tick(dt, true)
@@ -250,6 +270,7 @@ func alarm(c) -> void:
 			o.aggro = true
 
 func died(c, by) -> void:
+	if world.story: world.story.on_death(c, by)
 	if c.fortress >= 0 and world.realm: world.realm.guard_died(c)
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1

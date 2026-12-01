@@ -57,6 +57,8 @@ func _ready() -> void:
 	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
+	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
+	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
 	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
@@ -71,6 +73,7 @@ func _ready() -> void:
 			p["tag"] = k
 		pass
 	on_equip(surv.equipped())
+	story.start()
 	_load_quality(); set_quality(quality)
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
 	if OS.has_feature("mobile"): Engine.max_fps = 30
@@ -98,6 +101,8 @@ func _ready() -> void:
 		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--ridetest="): _ridetest(s.substr(11)); return
+	for s in a:
+		if s.begins_with("--cavetest="): _cavetest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
@@ -222,6 +227,7 @@ func set_quality(q: int) -> void:
 	var cf := ConfigFile.new(); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
 
 func _apply_tod() -> void:
+	if caves and caves.current >= 0: return
 	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
 	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
@@ -402,6 +408,8 @@ var farm                 # farm.gd (Tierhaltung im Gehege)
 var fishing              # fishing.gd (Angeln)
 var ride                 # ride.gd (Reiten)
 var seasons              # seasons.gd (Jahreszeiten)
+var caves                # caves.gd (Höhlen mit Erz)
+var story                # story.gd (Eriks Tagebuch, Akt 3)
 var rewards              # rewards.gd (Tagesbelohnung, Erfolge)
 var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
 var goals
@@ -426,6 +434,18 @@ func _res_show(r: Dictionary, on: bool) -> void:
 
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
+	if story:
+		var pg: int = story.page_near(pos)
+		if pg > 0: return {"k": "page", "n": pg}
+	if caves:
+		if caves.current >= 0:
+			if caves.near_exit(pos): return {"k": "cave_exit"}
+			if caves.chest_near(pos): return {"k": "cave_chest"}
+			var vi: int = caves.vein_in_front(pos, fwd)
+			if vi >= 0: return {"k": "vein", "i": vi}
+		else:
+			var di: int = caves.near_door(pos)
+			if di >= 0: return {"k": "cave", "i": di}
 	if creatures:
 		var c = creatures.in_front(pos, fwd, 2.4)
 		if c: return {"k": "creature", "c": c}
@@ -456,12 +476,17 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 					bd = dl; best = i
 	if best >= 0: return {"k": "res", "i": best}
 	var ahead := pos + fwd * 1.6
-	if h(ahead.x, ahead.z) < WATER_H - 0.05: return {"k": "water"}
+	if (caves == null or caves.current < 0) and h(ahead.x, ahead.z) < WATER_H - 0.05: return {"k": "water"}
 	return {}
 
 func target_text(tg: Dictionary) -> String:
 	match tg.get("k", ""):
 		"door": return "E  Tür öffnen / schließen"
+		"page": return "E  Tagebuchseite lesen"
+		"cave": return "E  Höhle betreten" + ("" if surv.owns("torch") else "  (dunkel – eine Fackel hilft)")
+		"cave_exit": return "E  Höhle verlassen"
+		"cave_chest": return "E  Schatztruhe öffnen"
+		"vein": return caves.vein_text(tg["i"])
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
 		"water": return "E  Trinken"
 		"creature":
@@ -517,6 +542,13 @@ func interact(pl) -> void:
 	var tg := target
 	match tg.get("k", ""):
 		"door": hut.toggle_door()
+		"page": story.read_page(tg["n"])
+		"cave": caves.enter(tg["i"])
+		"cave_exit": caves.leave()
+		"cave_chest": caves.open_chest()
+		"vein":
+			if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
+			pl.start_swing("ore", tg["i"], caves.vein_xf(tg["i"]))
 		"piece":
 			var p: Dictionary = build.placed[tg["i"]]
 			if int(p["id"]) == 14:
@@ -622,7 +654,8 @@ func save_state() -> Dictionary:
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
 	var p: Vector3 = player.global_position
-	return {"pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	if caves and caves.surface_pos() != null: p = caves.surface_pos()
+	return {"story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -633,6 +666,8 @@ func load_state(d: Dictionary) -> void:
 	realm.load_state(d.get("rl", {}))
 	if goals: goals.idx = int(d.get("goal", 0))
 	ride.load_state(d.get("ride", {}))
+	story.load_state(d.get("story", {}))
+	caves.load_state(d.get("caves", {}))
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
@@ -1397,6 +1432,68 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _cavetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45
+	print("CAVE Höhlen: ", caves.caves.map(func(c): return c["door"]), " Ruine ", story.ruin, " Geschichte ", story.line())
+	# Seite 1 in der Hütte
+	var p1: Vector3 = story._page_pos(1)
+	player.global_position = p1 + Vector3(0, 0.3, 1.0); player.yaw = 0.0
+	await get_tree().create_timer(0.3).timeout
+	target = find_target(player.global_position, Vector3(0, 0, -1))
+	print("CAVE Ziel in der Hütte: ", target, " · ", target_text(target))
+	interact(player); await get_tree().create_timer(0.5).timeout
+	_shot(path + "_seite1.png")
+	await get_tree().process_frame; ui.modal.queue_free(); ui.open = false
+	print("CAVE nach Seite 1: ", story.line())
+	# Ruine
+	var r: Vector3 = story.ruin
+	player.global_position = r + Vector3(0, 2, 9); player.yaw = 0.0; player.pitch = -0.2
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_ruine.png")
+	story.read_page(2); await get_tree().process_frame; ui.modal.queue_free(); ui.open = false
+	print("CAVE nach Seite 2: ", story.line(), " Krähe lebt ", story._boss_alive("kraehe"))
+	# Höhleneingang
+	var cv: Dictionary = caves.caves[0]
+	var d: Vector3 = cv["door"]
+	player.global_position = d + Vector3(sin(cv["yaw"]), 0, cos(cv["yaw"])) * 6.0 + Vector3(0, 1, 0)
+	player.yaw = cv["yaw"]; player.pitch = -0.05
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_eingang.png")
+	var dc0 := Camera3D.new(); add_child(dc0)
+	dc0.global_position = d + Vector3(sin(cv["yaw"]), 0, cos(cv["yaw"])) * 11.0 + Vector3(0, 4, 0); dc0.look_at(d + Vector3(0, 1.5, 0)); dc0.make_current()
+	await get_tree().create_timer(0.3).timeout; _shot(path + "_eingang2.png"); dc0.queue_free(); cam.make_current()
+	# Stufe 3: Steinwächter
+	story.st = 3; story.bosses["kraehe"] = true
+	surv.give_tool("pick"); surv.give_tool("torch"); surv.select(surv.hotbar.find("torch"))
+	caves.enter(0)
+	await get_tree().create_timer(1.5).timeout
+	player.pitch = -0.1
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_innen.png")
+	var dc := Camera3D.new(); add_child(dc); dc.fov = 70
+	dc.global_position = caves.caves[0]["c"] + Vector3(0, 5, 12); dc.look_at(caves.caves[0]["c"] + Vector3(0, 0, -2)); dc.make_current()
+	await get_tree().create_timer(0.3).timeout; _shot(path + "_innen2.png")
+	dc.queue_free(); cam.make_current()
+	player.yaw = 0.0
+	print("CAVE drin: ", caves.current, " Lebewesen in Höhle ", creatures.list.filter(func(c): return c.cave == 0).size(), " Boss ", story._boss_alive("steinwaechter"))
+	var o0: int = surv.count("ore") + surv.count("coal") + surv.count("gold")
+	for k in 3: caves.vein_hit(k, player.global_position)
+	print("CAVE Erz abgebaut: ", surv.count("ore") + surv.count("coal") + surv.count("gold") - o0)
+	for c in creatures.list.duplicate():
+		if c.get_meta("boss", "") == "steinwaechter": c.take_damage(9999.0, player)
+	await get_tree().create_timer(0.5).timeout
+	print("CAVE Seite 4 liegt: ", story.page_objs.has(4), " Obsidian ", surv.count("obs"))
+	story.read_page(4); await get_tree().process_frame; ui.modal.queue_free(); ui.open = false
+	print("CAVE Stufe ", story.st, " ", story.line(), " Urkeiler lebt ", story._boss_alive("urkeiler"))
+	player.global_position = cv["c"] + Vector3(0, 0.4, -(caves.R - 3.5)); await get_tree().process_frame
+	print("CAVE Truhe: ", caves.chest_near(player.global_position)); caves.open_chest()
+	var st := save_state()
+	print("CAVE Speicher-Pos draußen: ", st["pos"])
+	caves.leave(); await get_tree().create_timer(1.0).timeout
+	print("CAVE draußen: ", caves.current, " Spieler ", player.global_position)
+	get_tree().quit()
+
 func _ridetest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.42
