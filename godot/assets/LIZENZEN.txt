@@ -9,3 +9,4 @@ Symbole (assets/ui/icons): game-icons.net – Lorc, Delapouite, Skoll, sbed u. a
   https://game-icons.net · https://creativecommons.org/licenses/by/3.0/ (eingefärbt und mit Kontur versehen)
 Schriften (assets/ui/fonts): Cinzel (Natanael Gama) und Alegreya Sans (Huerta Tipográfica) – SIL Open Font License 1.1
 Rahmen, Knöpfe, Leisten, Logo (assets/ui/*.png): selbst erzeugt für Kingdawn
+Herzschlag (assets/sound/heartbeat.wav): selbst synthetisiert für Kingdawn (numpy), frei nutzbar.

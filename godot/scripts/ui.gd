@@ -56,6 +56,9 @@ func _mobile() -> bool: return "--touch" in OS.get_cmdline_user_args() or OS.has
 func setup(s) -> void:
 	surv = s
 	get_tree().node_added.connect(_on_node_added)
+	# leichte Kino-Vignette über der Welt (unter dem HUD) – Blick wird zur Mitte geführt
+	var vg := TextureRect.new(); vg.texture = UT.tex("vignette"); vg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; vg.mouse_filter = Control.MOUSE_FILTER_IGNORE; vg.modulate.a = 0.28; add_child(vg)
 	surv.changed.connect(refresh)
 	# Statusleisten oben links: Symbol + Leiste
 	var st := VBoxContainer.new(); st.name = "Status"; st.position = Vector2(18, 16); st.add_theme_constant_override("separation", 5); add_child(st)
@@ -585,6 +588,7 @@ func hitmark(kill := false) -> void:
 ## Wenig Leben: pulsierender roter Rand
 var _low: TextureRect
 var _low_t := 0.0
+var _hb_t := 0.0
 func _low_hp(dt: float) -> void:
 	if surv == null: return
 	var k := clampf(1.0 - surv.hp / 30.0, 0.0, 1.0)
@@ -592,8 +596,15 @@ func _low_hp(dt: float) -> void:
 	if _low == null:
 		_low = TextureRect.new(); _low.texture = UT.tex("vignette"); _low.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_low.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _low.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_low); move_child(_low, 0)
-	_low_t += dt * (3.0 + 4.0 * k)
-	_low.modulate = Color(0.85, 0.05, 0.02, k * (0.55 + 0.3 * sin(_low_t)))
+	# Herzschlag: schneller und lauter, je weniger Leben; der rote Rand pulsiert im Takt
+	_hb_t -= dt
+	if k > 0.0 and _hb_t <= 0.0 and surv.hp > 0.0:
+		_hb_t = lerpf(1.15, 0.55, k)
+		if surv.world.sound: surv.world.sound.ui("heartbeat", lerpf(-16.0, -3.0, k))
+		_low_t = 0.0
+	_low_t += dt
+	var pulse := exp(-_low_t * 7.0) + 0.6 * exp(-maxf(_low_t - 0.28, 0.0) * 8.0) * float(_low_t > 0.28)
+	_low.modulate = Color(0.85, 0.05, 0.02, k * (0.4 + 0.35 * pulse))
 	_low.visible = k > 0.0
 
 ## Jeder Knopf im Spiel klickt hörbar und reagiert auf Überfahren

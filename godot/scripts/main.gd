@@ -1012,7 +1012,21 @@ func _unhandled_input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and surv: surv.save_game()
 
+## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
+var _dof := 0.0
+func _menu_blur(dt: float) -> void:
+	if cam == null: return
+	var want: float = 1.0 if quality >= 1 and (ui.open or (title and title.mode == "pause")) else 0.0
+	_dof = move_toward(_dof, want, dt * 4.0)
+	if _dof <= 0.001:
+		if cam.attributes: cam.attributes.dof_blur_far_enabled = false
+		return
+	if cam.attributes == null: cam.attributes = CameraAttributesPractical.new()
+	var a := cam.attributes as CameraAttributesPractical
+	a.dof_blur_far_enabled = true; a.dof_blur_far_distance = 1.5; a.dof_blur_far_transition = 5.0; a.dof_blur_amount = 0.11 * _dof
+
 func _process(dt: float) -> void:
+	_menu_blur(dt)
 	_dyn_res(dt)
 	_auto_quality(dt)
 	_lawn_follow()

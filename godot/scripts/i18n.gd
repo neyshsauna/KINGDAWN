@@ -9,16 +9,27 @@ var D: Dictionary = {}
 var T: Array = []          # [RegEx, deutsche Vorlage]
 var idx := 0
 var cache := {}
+var log_miss := "--i18nlog" in OS.get_cmdline_user_args()   # Test: nicht übersetzte Texte sammeln
+
+func _log(s: String) -> void:
+	var f := FileAccess.open("/tmp/i18n_runtime.txt", FileAccess.READ_WRITE)
+	if f == null: f = FileAccess.open("/tmp/i18n_runtime.txt", FileAccess.WRITE)
+	f.seek_end(); f.store_line(s.json_escape())
 
 func load_data() -> void:
 	if not D.is_empty(): return
 	D = JSON.parse_string(FileAccess.get_file_as_string("res://data/i18n.json"))
-	var keys: Array = D.keys().filter(func(k): return String(k).contains("%") and String(k).length() > 4)
+	# Vorlagen ohne echtes Wort („%s %s  ·  %s“) würden Sätze zerstückeln → weglassen, das machen die Trenner-Regeln
+	var keys: Array = D.keys().filter(func(k): return String(k).contains("%") and String(k).length() > 4 and _has_word(String(k)))
 	keys.sort_custom(func(a, b): return _lit(a) > _lit(b))
 	for k in keys:
 		var re := RegEx.new()
 		var pat := "^" + _esc(String(k)) + "$"
 		if re.compile(pat) == OK: T.append([re, k])
+
+static func _has_word(s: String) -> bool:
+	var r := RegEx.new(); r.compile("%[-0-9.]*[sdf]")
+	return RegEx.create_from_string("[A-Za-zÄÖÜäöüß]{2}").search(r.sub(s, "", true)) != null
 
 static func _lit(s: String) -> int:
 	var r := RegEx.new(); r.compile("%[-0-9.]*[sdf]|%%")
@@ -46,6 +57,7 @@ func _get_message(src_message: StringName, _context: StringName) -> StringName:
 	if s.length() < 2: return src_message
 	if cache.has(s): return cache[s]
 	var r := _tr(s, 0)
+	if r == s and log_miss: _log(s)
 	if cache.size() > 3000: cache.clear()
 	cache[s] = r
 	return r
@@ -68,6 +80,13 @@ func _tr(s: String, depth: int) -> String:
 			var tp := parts.map(func(x): return _tr(x, depth + 1))
 			if tp != parts: return sep.join(tp)
 	if s.begins_with("E  "): return "E  " + _tr(s.substr(3), depth + 1)
+	if s.contains(", "):   # Aufzählungen („Stufe Dorf, Bootssteg, …“)
+		var ps := Array(s.split(", ")); var tps := ps.map(func(x): return _tr(x, depth + 1))
+		if tps != ps: return ", ".join(tps)
+	var nm := RegEx.create_from_string("^([0-9]+|✓|✗) (.+)$").search(s)   # „4 Weizen“, „✓ 2 Siedler“
+	if nm:
+		var rest := _tr(nm.get_string(2), depth + 1)
+		if rest != nm.get_string(2): return nm.get_string(1) + " " + rest
 	var cp := s.find(": ")
 	if cp > 0 and cp < 40:
 		var a := _tr(s.substr(0, cp), depth + 1); var b := _tr(s.substr(cp + 2), depth + 1)
