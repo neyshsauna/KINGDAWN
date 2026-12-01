@@ -183,6 +183,112 @@ func header_card(ic: String, title: String, sub: String) -> PanelContainer:
 	pc.set_meta("v", v); pc.set_meta("h", h)
 	return pc
 
+## Fenster (Händler, Hof, Bittsteller, Belohnung …): abgedunkelter Hintergrund,
+## Kopfzeile mit Symbol, Titel, Untertitel und Schließen-Knopf. Gibt den Inhaltsbereich zurück.
+func window(title: String, ic: String, w: float, sub := "", max_h := 0.0, closable := true) -> VBoxContainer:
+	close_window(false)
+	if panel and panel.visible: panel.visible = false
+	var vsz: Vector2 = get_viewport().get_visible_rect().size
+	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_STOP; add_child(root)
+	var dim := ColorRect.new(); dim.color = Color(0.03, 0.02, 0.01, 0.0); dim.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(dim)
+	var vig := TextureRect.new(); vig.texture = UT.tex("vignette"); vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; vig.mouse_filter = Control.MOUSE_FILTER_IGNORE; vig.modulate.a = 0.0; root.add_child(vig)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(cc)
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.panel()); pc.custom_minimum_size.x = minf(w, vsz.x - 24.0); cc.add_child(pc)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); pc.add_child(v)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); v.add_child(h)
+	if ic != "": h.add_child(icon_rect(ic, 44))
+	var tv := VBoxContainer.new(); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; tv.add_theme_constant_override("separation", 0)
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(tv)
+	tv.add_child(UT.title_label(title, 26))
+	var sl := lbl(sub, 15, UT.TEXT_DIM); sl.visible = sub != ""; tv.add_child(sl); root.set_meta("sub", sl)
+	if closable:
+		var x := Button.new(); x.icon = UT.icon("_close"); x.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; x.add_theme_constant_override("icon_max_width", 22); x.custom_minimum_size = Vector2(46, 46)
+		x.size_flags_vertical = Control.SIZE_SHRINK_CENTER; x.tooltip_text = "Schließen"; x.pressed.connect(close_window); h.add_child(x)
+	v.add_child(HSeparator.new())
+	var body := VBoxContainer.new(); body.add_theme_constant_override("separation", 10)
+	if max_h > 0.0:
+		var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size.y = minf(max_h, vsz.y - 190.0); v.add_child(sc)
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(body)
+	else: v.add_child(body)
+	root.set_meta("closable", closable)
+	open = true; modal = root; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if surv.world.sound: surv.world.sound.ui("open")
+	pc.modulate.a = 0.0
+	pc.resized.connect(func(): pc.pivot_offset = pc.size / 2.0)
+	pc.scale = Vector2(0.96, 0.96)
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.18); tw.tween_property(pc, "scale", Vector2.ONE, 0.22)
+	tw.tween_property(dim, "color:a", 0.55, 0.2); tw.tween_property(vig, "modulate:a", 0.8, 0.2)
+	return body
+
+func set_window_sub(t: String) -> void:
+	if modal and is_instance_valid(modal) and modal.has_meta("sub"):
+		var l: Label = modal.get_meta("sub"); l.text = t; l.visible = t != ""
+
+func close_window(recapture := true) -> void:
+	if modal and is_instance_valid(modal):
+		modal.queue_free()
+		if recapture and surv.world.sound: surv.world.sound.ui("close")
+	modal = null
+	if recapture: open = false; _cap(true)
+
+## Großes Banner in der Bildmitte für wichtige Ereignisse (Eroberung, Titel, Zeitalter, Boss)
+var _banner: Control
+func banner(title: String, sub := "", ic := "", col := UT.GOLD) -> void:
+	if _banner and is_instance_valid(_banner): _banner.queue_free()
+	var vsz: Vector2 = get_viewport().get_visible_rect().size
+	var root := Control.new(); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); _banner = root
+	var band := TextureRect.new(); band.texture = UT.tex("banner"); band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; band.stretch_mode = TextureRect.STRETCH_SCALE
+	band.size = Vector2(minf(900.0, vsz.x - 40.0), 150.0); band.position = Vector2((vsz.x - band.size.x) / 2.0, vsz.y * 0.2); band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(band)
+	var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.position = band.position; v.size = band.size
+	v.add_theme_constant_override("separation", 2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(v)
+	var th := HBoxContainer.new(); th.alignment = BoxContainer.ALIGNMENT_CENTER; th.add_theme_constant_override("separation", 14); v.add_child(th)
+	if ic != "": th.add_child(icon_rect(ic, 46))
+	var tl := UT.title_label(title, 40, col); tl.add_theme_constant_override("outline_size", 6); tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7)); th.add_child(tl)
+	if sub != "":
+		var sl := hud_lbl(sub, 19, UT.TEXT); sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(sl)
+	root.modulate.a = 0.0; v.scale = Vector2(1.08, 1.08); v.pivot_offset = v.size / 2.0
+	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(root, "modulate:a", 1.0, 0.35); tw.parallel().tween_property(v, "scale", Vector2.ONE, 0.6)
+	tw.tween_interval(3.2); tw.tween_property(root, "modulate:a", 0.0, 0.8); tw.tween_callback(root.queue_free)
+	if surv.world.sound: surv.world.sound.ui("ok")
+
+## Erfolg freigeschaltet: Karte gleitet oben herein
+func achievement_pop(nm: String, desc: String, reward: int) -> void:
+	var vsz: Vector2 = get_viewport().get_visible_rect().size
+	var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("toast", 18, Vector4(18, 12, 22, 12))); pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pc)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); pc.add_child(h)
+	h.add_child(icon_rect("_trophy", 50))
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 0); h.add_child(v)
+	v.add_child(UT.title_label("Erfolg freigeschaltet", 14, UT.GOLD_DIM))
+	var nl := lbl(nm, 20, UT.GOLD); nl.add_theme_font_override("font", UT.font_bold()); v.add_child(nl)
+	v.add_child(lbl(desc + ("   ·   +%d Münzen" % reward if reward > 0 else ""), 14, UT.TEXT_DIM))
+	await get_tree().process_frame
+	pc.position = Vector2((vsz.x - pc.size.x) / 2.0, -pc.size.y - 10.0)
+	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "position:y", 18.0, 0.5); tw.tween_interval(4.0)
+	tw.tween_property(pc, "modulate:a", 0.0, 0.6); tw.tween_callback(pc.queue_free)
+	if surv.world.sound: surv.world.sound.ui("ok")
+
+## Todesbildschirm: rote Abblende, Titel, Hinweis, dann wieder aufblenden
+func death_screen(sub: String) -> void:
+	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(root)
+	var bg := ColorRect.new(); bg.color = Color(0.12, 0.0, 0.0, 1.0); bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(bg)
+	var vig := TextureRect.new(); vig.texture = UT.tex("vignette"); vig.set_anchors_preset(Control.PRESET_FULL_RECT); vig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; vig.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(vig)
+	var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); cc.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(cc)
+	var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 14); cc.add_child(v)
+	var ic := icon_rect("_skull", 72); ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; ic.modulate = Color(0.9, 0.75, 0.7); v.add_child(ic)
+	var t := UT.title_label("Du bist gefallen", 54, Color(0.92, 0.32, 0.25)); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
+	var dv := TextureRect.new(); dv.texture = UT.tex("divider"); dv.custom_minimum_size = Vector2(420, 18); dv.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; dv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; v.add_child(dv)
+	var s := lbl(sub, 19, UT.TEXT); s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(s)
+	root.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(root, "modulate:a", 1.0, 0.6); tw.tween_interval(2.6); tw.tween_property(root, "modulate:a", 0.0, 1.2); tw.tween_callback(root.queue_free)
+
 ## Inventarplatz mit Symbol und Anzahl
 func item_slot(k: String, n: int, size := 74.0, dur := -1.0) -> PanelContainer:
 	var p := PanelContainer.new(); p.custom_minimum_size = Vector2(size, size)
@@ -244,7 +350,8 @@ func card_row(ic: String, title: String, desc: String, cost: Dictionary, btn_t: 
 var modal: Control = null     # Händler, Hof, Bittsteller – Tab/Esc schließt
 func toggle() -> void:
 	if modal and is_instance_valid(modal):
-		modal.queue_free(); modal = null; open = false; _cap(true); return
+		if not modal.has_meta("closable") or modal.get_meta("closable"): close_window()
+		return
 	if chest_panel and chest_panel.visible: return close_chest()
 	open = not open
 	panel.visible = open

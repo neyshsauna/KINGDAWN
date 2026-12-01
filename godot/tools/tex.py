@@ -149,6 +149,17 @@ def side():
         for y in range(H): px[x,y]=(12,8,6,a)
     im.save(O+'side.png')
 side()
+def banner():
+    import math
+    W,H=1024,160; im=Image.new('RGBA',(W,H)); px=im.load()
+    for x in range(W):
+        fx=math.sin(math.pi*x/(W-1))**0.7
+        for y in range(H):
+            fy=1-abs(y-H/2)/(H/2)*0.25
+            a=int(215*fx*fy); px[x,y]=(14,9,6,a)
+            if y in (10,11,H-12,H-11): px[x,y]=(214,170,96,int(255*fx**1.4))
+    im.save(O+'banner.png')
+banner()
 # Logo
 def logo():
     f=ImageFont.truetype('/home/claude/kingdawn/godot/assets/ui/fonts/Cinzel.ttf',150)

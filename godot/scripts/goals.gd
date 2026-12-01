@@ -62,7 +62,7 @@ func setup(w) -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl)
 	# Auftrags-Karte links: Ziel + Geschichte
-	card = PanelContainer.new(); card.position = Vector2(16, 228)
+	card = PanelContainer.new(); card.position = Vector2(16, 244)
 	var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.035, 0.025, 0.62); st.set_corner_radius_all(10)
 	st.border_color = Color(0.79, 0.64, 0.38, 0.45); st.border_width_left = 3
 	st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 8; st.content_margin_bottom = 10
@@ -77,7 +77,7 @@ func setup(w) -> void:
 
 var _t := 0.0
 func _process(dt: float) -> void:
-	if card: card.visible = not world.ui.open
+	if card: card.visible = not world.ui.open and not (world.map and world.map.visible)
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0

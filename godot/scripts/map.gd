@@ -3,6 +3,7 @@ extends Control
 
 var world
 var tex: ImageTexture
+const UT := preload("res://scripts/ui_theme.gd")
 const N := 256
 
 func setup(w) -> void:
@@ -11,18 +12,29 @@ func setup(w) -> void:
 	visible = false
 
 func _make_tex() -> void:
+	# Kartografischer Stil: Pergament, Höhenlinien, getöntes Wasser
 	var img := Image.create(N, N, false, Image.FORMAT_RGB8)
 	var S: float = world.SIZE
+	var hs := PackedFloat32Array(); hs.resize(N * N)
 	for y in N:
 		for x in N:
-			var wx := (x + 0.5) / N * S - S * 0.5
-			var wz := (y + 0.5) / N * S - S * 0.5
-			var hy: float = world.h(wx, wz)
+			hs[y * N + x] = world.h((x + 0.5) / N * S - S * 0.5, (y + 0.5) / N * S - S * 0.5)
+	var paper := Color(0.87, 0.8, 0.64)
+	for y in N:
+		for x in N:
+			var hy: float = hs[y * N + x]
 			var c: Color
-			if hy < world.WATER_H: c = Color(0.25, 0.45, 0.62).darkened(clampf((world.WATER_H - hy) * 0.08, 0.0, 0.4))
-			elif hy < world.WATER_H + 0.6: c = Color(0.82, 0.76, 0.56)
-			else: c = Color(0.42, 0.56, 0.3).lerp(Color(0.55, 0.5, 0.42), clampf((hy - 4.0) / 14.0, 0.0, 1.0))
-			c = c.lightened(clampf((world.h(wx + 2, wz + 2) - hy) * -0.05, -0.15, 0.15))
+			if hy < world.WATER_H:
+				c = Color(0.5, 0.64, 0.66).darkened(clampf((world.WATER_H - hy) * 0.05, 0.0, 0.3))
+			else:
+				c = paper.lerp(Color(0.7, 0.74, 0.5), clampf(1.0 - (hy - world.WATER_H) / 10.0, 0.0, 0.55))
+				c = c.lerp(Color(0.66, 0.56, 0.42), clampf((hy - 9.0) / 14.0, 0.0, 0.8))
+				var hx: float = hs[y * N + mini(x + 1, N - 1)]; var hz: float = hs[mini(y + 1, N - 1) * N + x]
+				c = c.lightened(clampf((hy - hx + hy - hz) * 0.06, -0.12, 0.12))
+				if floori(hy / 2.5) != floori(hx / 2.5) or floori(hy / 2.5) != floori(hz / 2.5): c = c.darkened(0.22)
+				if hy < world.WATER_H + 0.5: c = c.darkened(0.35)   # Küstenlinie
+			var n := float(hash(x * 7919 + y * 104729) % 1000) / 1000.0
+			c = c.darkened(n * 0.05)
 			img.set_pixel(x, y, c)
 	tex = ImageTexture.create_from_image(img)
 
@@ -38,39 +50,86 @@ func _w2m(p: Vector3, r: Rect2) -> Vector2:
 	var S: float = world.SIZE
 	return r.position + Vector2((p.x + S * 0.5) / S, (p.z + S * 0.5) / S) * r.size
 
+const LEG := [["_settle", "Deine Siedlung"], ["_person", "Dorf"], ["_realm", "Festung"], ["_swords", "Banditenlager"], ["_lock", "Höhle"], ["_story", "Ruine"], ["_goal", "Geschichte"]]
+
+func _icon_mark(p: Vector2, ic: String, ring: Color, rad := 13.0) -> void:
+	draw_circle(p + Vector2(0, 2), rad + 1.0, Color(0, 0, 0, 0.35))
+	draw_circle(p, rad, Color(0.13, 0.09, 0.06, 0.95))
+	draw_arc(p, rad, 0, TAU, 28, ring, 2.0, true)
+	var t: Texture2D = UT.icon(ic)
+	if t: draw_texture_rect(t, Rect2(p - Vector2(rad, rad) * 0.72, Vector2(rad, rad) * 1.44), false)
+
 func _draw() -> void:
 	if tex == null: return
 	var vs := get_viewport_rect().size
-	var side: float = minf(vs.x, vs.y) * 0.86
-	var r := Rect2((vs - Vector2(side, side)) * 0.5, Vector2(side, side))
-	draw_rect(r.grow(10), Color(0.12, 0.08, 0.05, 0.95))
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.015, 0.01, 0.6))
+	var legw: float = 230.0 if vs.x > 700.0 else 0.0
+	var side: float = minf(vs.y * 0.84, vs.x - legw - 90.0)
+	var tot := Vector2(side + legw + 40.0, side + 70.0)
+	var o := (vs - tot) * 0.5
+	draw_style_box(UT.panel(), Rect2(o - Vector2(22, 22), tot + Vector2(44, 44)))
+	var ft: Font = UT.font_title(); var fb: Font = UT.font_body(); var fbo: Font = UT.font_bold()
+	draw_string(ft, o + Vector2(0, 26), tr("Karte des Tals"), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, UT.GOLD)
+	var r := Rect2(o + Vector2(0, 48), Vector2(side, side))
+	draw_rect(r.grow(4), Color(0.3, 0.22, 0.13))
 	draw_texture_rect(tex, r, false)
-	var f := ThemeDB.fallback_font
-	var mark := func(p: Vector3, col: Color, txt: String, rad := 7.0):
+	draw_rect(r.grow(1), Color(0.2, 0.14, 0.08), false, 2.0)
+	# Kompassrose
+	var cp := r.position + Vector2(side - 46, 46)
+	draw_circle(cp, 26, Color(0.87, 0.8, 0.64, 0.7)); draw_arc(cp, 26, 0, TAU, 32, Color(0.35, 0.25, 0.15), 1.5, true)
+	for k in 4:
+		var d := Vector2.UP.rotated(k * PI / 2.0)
+		draw_colored_polygon(PackedVector2Array([cp + d * 22, cp + d.rotated(PI / 2) * 5, cp - d * 2, cp + d.rotated(-PI / 2) * 5]), Color(0.55, 0.15, 0.1) if k == 0 else Color(0.3, 0.22, 0.14))
+	draw_string(fbo, cp + Vector2(-5, -29), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.35, 0.12, 0.08))
+	var lab := func(m: Vector2, txt: String):
+		if txt == "": return
+		draw_string_outline(fbo, m + Vector2(16, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.95, 0.9, 0.78, 0.9))
+		draw_string(fbo, m + Vector2(16, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.22, 0.14, 0.08))
+	var mark := func(p: Vector3, ic: String, ring: Color, txt: String, rad := 12.0):
 		var m := _w2m(p, r)
-		draw_circle(m, rad, Color(0, 0, 0, 0.6)); draw_circle(m, rad - 2.0, col)
-		if txt != "":
-			draw_string_outline(f, m + Vector2(10, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.8))
-			draw_string(f, m + Vector2(10, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 0.96, 0.88))
-	mark.call(world.HUT_POS, Color(0.95, 0.8, 0.4), "Starthütte")
-	if world.build.find_any(2): mark.call(world.settlers.base(), Color(1.0, 0.55, 0.2), "Deine Siedlung", 9.0)
+		_icon_mark(m, ic, ring, rad); lab.call(m, txt)
+	mark.call(world.HUT_POS, "_settle", UT.GOLD_DIM, "Starthütte", 10.0)
+	if world.build.find_any(2): mark.call(world.settlers.base(), "_settle", UT.GOLD, "Deine Siedlung", 14.0)
 	for pl in world.realm.places:
-		var col := Color(0.3, 0.55, 1.0) if pl["own"] else (Color(0.4, 0.85, 0.4) if pl["t"] == "v" else Color(0.9, 0.2, 0.2))
-		mark.call(pl["pos"], col, pl["nm"] + (" (dein)" if pl["own"] else ""), 9.0)
+		var col: Color = Color(0.35, 0.6, 1.0) if pl["own"] else (UT.GREEN if pl["t"] == "v" else UT.RED)
+		mark.call(pl["pos"], "_person" if pl["t"] == "v" else "_realm", col, pl["nm"], 13.0)
 	for c in world.creatures.camps:
-		if not c["cleared"]: mark.call(c["pos"], Color(0.5, 0.1, 0.1), "Banditenlager")
-	for s in world.settlers.wanderers(): mark.call(s.position, Color(0.9, 0.9, 0.9), "", 5.0)
-	for cv in world.caves.caves: mark.call(cv["door"], Color(0.45, 0.4, 0.38), "Höhle")
-	mark.call(world.story.ruin, Color(0.75, 0.7, 0.6), "Alte Ruine")
-	if not world.story.bosses.has("jarl"): mark.call(world.story.island, Color(0.9, 0.2, 0.2), "Nordmänner-Insel")
+		if not c["cleared"]: mark.call(c["pos"], "_swords", UT.RED, "Banditenlager", 11.0)
+	for sw in world.settlers.wanderers():
+		var m2 := _w2m(sw.position, r); draw_circle(m2, 4.5, Color(0.1, 0.07, 0.05)); draw_circle(m2, 3.0, Color(0.98, 0.95, 0.88))
+	for cv in world.caves.caves: mark.call(cv["door"], "_lock", Color(0.6, 0.55, 0.5), "Höhle", 10.0)
+	mark.call(world.story.ruin, "_story", Color(0.75, 0.7, 0.6), "Alte Ruine", 11.0)
+	if not world.story.bosses.has("jarl"): mark.call(world.story.island, "_swords", UT.RED, "Nordmänner-Insel", 12.0)
 	var stp = world.story.target()
-	if stp != null: mark.call(stp, Color(0.6, 0.85, 1.0), "Geschichte", 6.0)
+	if stp != null:
+		var sm := _w2m(stp, r); var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		draw_arc(sm, 16.0 + pulse * 6.0, 0, TAU, 32, Color(0.6, 0.85, 1.0, 1.0 - pulse * 0.7), 2.5, true)
+		_icon_mark(sm, "_goal", Color(0.6, 0.85, 1.0), 11.0)
 	if world.defense:
-		for q in world.defense.radar_marks: mark.call(q, Color(1.0, 0.1, 0.1), "", 5.0)
+		for q in world.defense.radar_marks:
+			var qm := _w2m(q, r); draw_circle(qm, 5.0, Color(0, 0, 0, 0.5)); draw_circle(qm, 3.5, Color(1.0, 0.15, 0.1))
 	# Spieler als Pfeil
 	var pp := _w2m(world.player.global_position, r)
 	var fwd := Vector2(-sin(world.player.yaw), -cos(world.player.yaw))
-	var side_v := Vector2(-fwd.y, fwd.x)
-	draw_colored_polygon(PackedVector2Array([pp + fwd * 14, pp - fwd * 8 + side_v * 8, pp - fwd * 4, pp - fwd * 8 - side_v * 8]), Color(1, 0.2, 0.2))
-	draw_string_outline(f, r.position + Vector2(10, 26), tr("Karte  (M schließt)  ·  weiß = Wanderer") + (tr("  ·  rot = Feinde (Radar)") if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color.BLACK)
-	draw_string(f, r.position + Vector2(10, 26), tr("Karte  (M schließt)  ·  weiß = Wanderer") + (tr("  ·  rot = Feinde (Radar)") if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
+	var sv := Vector2(-fwd.y, fwd.x)
+	var arrow := PackedVector2Array([pp + fwd * 15, pp - fwd * 8 + sv * 9, pp - fwd * 3, pp - fwd * 8 - sv * 9])
+	var shadow := PackedVector2Array()
+	for q in arrow: shadow.append(q + Vector2(0, 2))
+	draw_colored_polygon(shadow, Color(0, 0, 0, 0.4))
+	draw_colored_polygon(arrow, Color(0.85, 0.15, 0.1))
+	draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color(1, 0.95, 0.85), 1.5, true)
+	# Legende
+	if legw > 0.0:
+		var lp := Vector2(r.end.x + 30.0, r.position.y)
+		draw_string(ft, lp + Vector2(0, 18), tr("Legende"), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UT.GOLD)
+		var y := 52.0
+		for e in LEG:
+			_icon_mark(lp + Vector2(14, y), e[0], UT.GOLD_DIM, 12.0)
+			draw_string(fb, lp + Vector2(36, y + 6), tr(e[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UT.TEXT)
+			y += 36.0
+		draw_colored_polygon(PackedVector2Array([lp + Vector2(14, y - 10), lp + Vector2(6, y + 8), lp + Vector2(14, y + 3), lp + Vector2(22, y + 8)]), Color(0.85, 0.15, 0.1))
+		draw_string(fb, lp + Vector2(36, y + 6), tr("Du"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UT.TEXT); y += 30.0
+		draw_circle(lp + Vector2(14, y), 3.5, Color(0.98, 0.95, 0.88)); draw_string(fb, lp + Vector2(36, y + 6), tr("Wanderer"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UT.TEXT); y += 30.0
+		if world.defense and world.defense.has_radar():
+			draw_circle(lp + Vector2(14, y), 3.5, Color(1.0, 0.15, 0.1)); draw_string(fb, lp + Vector2(36, y + 6), tr("Feinde (Radar)"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UT.TEXT); y += 30.0
+		draw_string(fb, Vector2(lp.x, r.end.y - 4), tr("M schließt die Karte"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UT.TEXT_DIM)

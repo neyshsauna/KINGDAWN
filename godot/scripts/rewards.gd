@@ -91,15 +91,14 @@ func _process(dt: float) -> void:
 		if _cond(a[0]):
 			got[a[0]] = true; _save()
 			if int(a[3]) > 0: world.surv.add("coin", int(a[3]), false)
-			world.toast("Erfolg: %s! %s%s" % [a[1], a[2], ("  (+%d Münzen)" % a[3]) if int(a[3]) > 0 else ""])
-			world.sound.ui("ok")
+			world.ui.achievement_pop(a[1], a[2], int(a[3]))
 			return
 
 ## Tagesbelohnung: einmal pro echtem Kalendertag
-func _daily() -> void:
-	if OS.get_cmdline_user_args().size() > 0: return   # nicht in Tests
+func _daily(force := false) -> void:
+	if not force and OS.get_cmdline_user_args().size() > 0: return   # nicht in Tests
 	var today := Time.get_date_string_from_system()
-	if today == last_day: return
+	if today == last_day and not force: return
 	var yest := Time.get_date_string_from_unix_time(Time.get_unix_time_from_system() - 86400)
 	streak = streak + 1 if last_day == yest else 1
 	last_day = today; _save()
@@ -107,26 +106,27 @@ func _daily() -> void:
 	var coins := 10 * d
 	var bonus: Array = {1: ["ration", 3], 2: ["arw", 10], 3: ["cmeat", 3], 4: ["ibar", 2], 5: ["bread", 4], 6: ["gbar", 1], 7: ["ibar", 5]}[d]
 	world.surv.add("coin", coins, false); world.surv.add(bonus[0], bonus[1], false)
-	var ui = world.ui
-	var panel := PanelContainer.new(); panel.add_theme_stylebox_override("panel", ui.box(Color(0.12, 0.085, 0.05, 0.96), ui.EDGE, 14, 3))
-	panel.custom_minimum_size = Vector2(560, 0); ui.add_child(panel)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
-	v.add_child(ui.lbl("Tagesbelohnung", 30, Color(1, 0.82, 0.4)))
-	v.add_child(ui.lbl("%d. Tag in Folge%s" % [streak, " – Höchstbonus!" if streak >= 7 else ""], 18))
-	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 6); v.add_child(row)
+	var ui = world.ui; var UT = ui.UT
+	var body: VBoxContainer = ui.window("Tagesbelohnung", "_chest", 720.0, "%d. Tag in Folge%s" % [streak, " – Höchstbonus!" if streak >= 7 else ""], 0.0, false)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); row.alignment = BoxContainer.ALIGNMENT_CENTER; body.add_child(row)
 	for i in range(1, 8):
-		var c := PanelContainer.new(); c.custom_minimum_size = Vector2(70, 60)
-		c.add_theme_stylebox_override("panel", ui.box(Color(0.35, 0.25, 0.1) if i <= d else Color(0.18, 0.14, 0.1), ui.EDGE if i == d else Color(0.4, 0.3, 0.2), 8, 2))
-		var l = ui.lbl("Tag %d\n%d M" % [i, 10 * i], 14); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(l); row.add_child(c)
-	v.add_child(ui.lbl("Heute: %d Münzen + %d %s" % [coins, bonus[1], world.surv.NM.get(bonus[0], bonus[0])], 20, Color(0.8, 1.0, 0.7)))
-	v.add_child(ui.lbl("Komm morgen wieder, dann gibt es mehr!", 15, Color(0.8, 0.75, 0.65)))
-	var ok := Button.new(); ok.text = "Abholen"; ok.custom_minimum_size = Vector2(0, 52); v.add_child(ok)
-	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var c := PanelContainer.new(); c.custom_minimum_size = Vector2(84, 104)
+		c.add_theme_stylebox_override("panel", UT.slot("sel" if i == d else ("" if i > d else "hover")))
+		if i < d: c.modulate = Color(0.75, 0.75, 0.75)
+		var cv := VBoxContainer.new(); cv.alignment = BoxContainer.ALIGNMENT_CENTER; cv.add_theme_constant_override("separation", 2); c.add_child(cv)
+		var tl = ui.lbl("Tag %d" % i, 13, UT.GOLD if i == d else UT.TEXT_DIM); tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cv.add_child(tl)
+		var ic = ui.icon_rect("_check" if i < d else "_coin", 34); ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; cv.add_child(ic)
+		var cl = ui.lbl("%d" % (10 * i), 15); cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; cl.add_theme_font_override("font", UT.font_bold()); cv.add_child(cl)
+		row.add_child(c)
+	body.add_child(ui._section("Heute", ""))
+	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", 12); gh.alignment = BoxContainer.ALIGNMENT_CENTER; body.add_child(gh)
+	for it in [["coin", coins], [bonus[0], bonus[1]]]:
+		gh.add_child(ui.item_slot(it[0], it[1], 72.0))
+		var nl = ui.lbl("%d× %s" % [it[1], world.surv.NM.get(it[0], it[0])], 17); nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; gh.add_child(nl)
+	body.add_child(ui.lbl("Komm morgen wieder – die Belohnung wächst bis zum 7. Tag.", 15, UT.TEXT_DIM))
+	var ok: Button = UT.icon_button("Abholen", "_chest", true); ok.custom_minimum_size = Vector2(0, 54); body.add_child(ok)
 	world.sound.play("coin")
-	await get_tree().process_frame
-	panel.position = (ui.get_viewport().get_visible_rect().size - panel.size) / 2.0
-	ok.pressed.connect(func(): panel.queue_free(); ui.open = false; ui._cap(true); world.surv.changed.emit())
-	ui.modal = panel
+	ok.pressed.connect(func(): ui.close_window(); world.surv.changed.emit())
 
 ## Liste für das Pausemenü
 func list_text() -> String:

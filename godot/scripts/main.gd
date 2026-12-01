@@ -969,7 +969,7 @@ func _build_hud() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	var UT = load("res://scripts/ui_theme.gd")
 	# Info-Chips: Tag/Jahreszeit/Uhrzeit und Münzen
-	var chips := HBoxContainer.new(); chips.position = Vector2(16, 124); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
+	var chips := HBoxContainer.new(); chips.position = Vector2(16, 144); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
 	for k in ["day", "coin"]:
 		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("pill", 14, Vector4(8, 2, 14, 2))); chips.add_child(pc)
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); pc.add_child(h)
@@ -978,7 +978,7 @@ func _build_hud() -> void:
 		var l := Label.new(); l.add_theme_font_size_override("font_size", 17); l.add_theme_font_override("font", UT.font_bold())
 		l.add_theme_color_override("font_color", UT.GOLD if k == "coin" else Color(0.95, 0.91, 0.82)); h.add_child(l)
 		hud_chip[k] = [ic, l]
-	hud = Label.new(); hud.position = Vector2(18, 160)
+	hud = Label.new(); hud.position = Vector2(18, 180)
 	hud.add_theme_font_size_override("font_size", 15); hud.add_theme_color_override("font_color", Color(0.88, 0.84, 0.76))
 	hud.add_theme_color_override("font_outline_color", Color(0.04, 0.025, 0.015, 0.9)); hud.add_theme_constant_override("outline_size", 5)
 	cl.add_child(hud)
@@ -1464,7 +1464,7 @@ var spawn_pos := Vector3.INF
 func player_die() -> void:
 	player_dead = true; surv.hp = 0.0
 	player.model.play("Death01", 0.1)
-	toast("Du bist gestorben …")
+	ui.death_screen("Du erwachst " + ("in deinem Bett …" if spawn_pos != Vector3.INF else "bei deiner Hütte …") + "\nDeine Sachen liegen noch dort, wo du gefallen bist.")
 	await get_tree().create_timer(3.5).timeout
 	var p: Vector3 = spawn_pos
 	if p == Vector3.INF: p = HUT_POS + Vector3(4.5, 0, 3.0)
@@ -1522,6 +1522,14 @@ func _uitest(path: String) -> void:
 	ui.toggle()
 	ui.open_chest(build.placed[0]); await get_tree().create_timer(0.4).timeout; _shot(path + "_truhe.png"); ui.close_chest()
 	harbor.trade(); await get_tree().create_timer(0.4).timeout; _shot(path + "_handel.png"); ui.toggle()
+	realm.court(); await get_tree().create_timer(0.4).timeout; _shot(path + "_hof.png"); ui.toggle()
+	rewards.streak = 2; rewards.last_day = ""; rewards._daily(true); await get_tree().create_timer(0.5).timeout; _shot(path + "_tagesbonus.png"); ui.close_window()
+	research.show_card(research.LRN.keys()[0], true); await get_tree().create_timer(0.4).timeout; _shot(path + "_quiz.png"); ui.close_window()
+	map.toggle(); await get_tree().create_timer(0.4).timeout; _shot(path + "_karte.png"); map.toggle()
+	ui.banner("Burg Rabenstein erobert", "Die Festung gehört jetzt dir.", "_swords"); ui.achievement_pop("Funkenschläger", "Ein Lagerfeuer bauen", 5)
+	await get_tree().create_timer(0.9).timeout; _shot(path + "_banner.png")
+	ui.death_screen("Du erwachst bei deiner Hütte …\nDeine Sachen liegen noch dort, wo du gefallen bist."); await get_tree().create_timer(1.0).timeout; _shot(path + "_tod.png")
+	title.show_pause(); title.show_achievements(); await get_tree().create_timer(0.5).timeout; _shot(path + "_erfolge.png")
 	story.show_page(1); await get_tree().create_timer(0.4).timeout; _shot(path + "_tagebuch.png"); ui.toggle()
 	title.show_pause(); await get_tree().create_timer(0.5).timeout; _shot(path + "_pause.png")
 	title.show_create(); await get_tree().create_timer(0.5).timeout; _shot(path + "_figur.png")

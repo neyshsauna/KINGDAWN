@@ -81,43 +81,47 @@ func research(t: Array) -> void:
 	done.append(id)
 	world.toast("Erforscht: " + String(t[0]))
 	var after := era_unlocked()
-	if after > before: world.toast("Neues Zeitalter: %s!" % ERA_PLAIN[after])
+	if after > before: world.ui.banner(ERA_PLAIN[after], "Ein neues Zeitalter beginnt", "_era%d" % after)
 	world.surv.save_game()
 	if LRN.has(id): show_card(id, true)
 
 # ---------- Wissenskarte + Quiz ----------
-var card: PanelContainer
 func show_card(id: String, ask: bool) -> void:
-	var ui = world.ui
-	if card: card.queue_free()
-	card = PanelContainer.new(); card.add_theme_stylebox_override("panel", ui.box(Color(0.14, 0.1, 0.06, 0.97), Color(0.9, 0.75, 0.4), 14, 3))
-	card.custom_minimum_size = Vector2(760, 0)
-	ui.add_child(card)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); card.add_child(v)
+	var ui = world.ui; var UT = ui.UT
 	var t: Array = TECH.filter(func(x): return String(x[3]) == id)[0]
-	v.add_child(ui.lbl("Wissen: " + String(t[0]), 24, Color(1, 0.86, 0.5)))
-	var txt = ui.lbl(String(LRN[id][0]), 17); txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; txt.custom_minimum_size.x = 720; v.add_child(txt)
+	var was_open: bool = ui.panel.visible
+	var body: VBoxContainer = ui.window(String(t[0]), "_quiz", 800.0, "Wissen aus der echten Geschichte", 0.0, not (ask and not quiz.has(id)))
+	var txt = ui.lbl(String(LRN[id][0]), 18); txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; txt.custom_minimum_size.x = 720; body.add_child(txt)
 	if ask and not quiz.has(id):
-		v.add_child(ui.lbl(String(LRN[id][1]), 19, Color(0.95, 0.9, 0.7)))
+		body.add_child(ui._section("Quiz", "+15 Münzen für die richtige Antwort"))
+		var q = ui.lbl(String(LRN[id][1]), 19, UT.GOLD); q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; q.custom_minimum_size.x = 720; body.add_child(q)
 		var ans: Array = LRN[id][2].duplicate()
 		var right := String(ans[0])
 		ans.shuffle()
+		var btns: Array = []
 		for a in ans:
-			var b := Button.new(); b.text = String(a); b.custom_minimum_size = Vector2(700, 44); b.add_theme_font_size_override("font_size", 16)
+			var b := Button.new(); b.text = String(a); b.custom_minimum_size = Vector2(0, 48); b.add_theme_font_size_override("font_size", 17)
+			btns.append(b); body.add_child(b)
 			b.pressed.connect(func():
-				quiz[id] = 1 if String(a) == right else 2
-				if String(a) == right:
-					world.surv.add("coin", 15); world.toast("Richtig! +15 Münzen")
-				else: world.toast("Leider falsch. Richtig wäre: " + right)
-				card.queue_free(); card = null)
-			v.add_child(b)
+				var ok := String(a) == right
+				quiz[id] = 1 if ok else 2
+				for x in btns:
+					(x as Button).disabled = true
+					if (x as Button).text == right: (x as Button).theme_type_variation = "PrimaryButton"
+				if ok: world.surv.add("coin", 15); world.toast("Richtig! +15 Münzen"); world.sound.play("coin")
+				else: world.toast("Leider falsch. Richtig wäre: " + right); world.sound.ui("error")
+				var cont := Button.new(); cont.text = "Weiter"; cont.custom_minimum_size = Vector2(0, 48)
+				cont.pressed.connect(func(): _back(was_open))
+				body.add_child(cont))
 	else:
-		if quiz.has(id): v.add_child(ui.lbl("Quiz: " + ("richtig beantwortet" if quiz[id] == 1 else "falsch beantwortet"), 15, Color(0.7, 0.7, 0.6)))
-		var b := Button.new(); b.text = "Schließen"; b.custom_minimum_size = Vector2(200, 44)
-		b.pressed.connect(func(): card.queue_free(); card = null); v.add_child(b)
-	await world.get_tree().process_frame
-	if card: card.position = (ui.get_viewport().get_visible_rect().size - card.size) / 2.0
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if quiz.has(id): body.add_child(ui.lbl("Quiz: " + ("richtig beantwortet" if quiz[id] == 1 else "falsch beantwortet"), 15, UT.TEXT_DIM))
+		var b := Button.new(); b.text = "Zurück"; b.custom_minimum_size = Vector2(0, 46)
+		b.pressed.connect(func(): _back(was_open)); body.add_child(b)
+
+func _back(was_open: bool) -> void:
+	var ui = world.ui
+	ui.close_window(not was_open)
+	if was_open: ui.open = true; ui.panel.visible = true
 
 # ---------- Menü-Seite ----------
 func fill(box: VBoxContainer) -> void:

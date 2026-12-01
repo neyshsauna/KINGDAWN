@@ -168,10 +168,28 @@ func show_pause() -> void:
 	if not OS.has_feature("mobile"): _btn(v, "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
 
 func show_achievements() -> void:
-	var v := _panel(720)
+	var ui = world.ui; var UT = ui.UT; var rw = world.rewards
+	var v := _panel(820)
 	_head(v, "Erfolge")
-	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(680, 420); v.add_child(sc)
-	var l: Label = world.ui.lbl(world.rewards.list_text(), 17); sc.add_child(l)
+	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 12); v.add_child(top)
+	top.add_child(ui.icon_rect("_trophy", 40))
+	var tv := VBoxContainer.new(); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(tv)
+	tv.add_child(ui.lbl("%d von %d freigeschaltet" % [rw.got.size(), rw.ACH.size()], 17))
+	tv.add_child(ui.mini_bar("", rw.got.size(), "gold", 600.0, float(rw.ACH.size())))
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(780, minf(420.0, get_viewport().get_visible_rect().size.y - 300.0))
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc)
+	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10)
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(g)
+	for a in rw.ACH:
+		var got: bool = rw.got.has(a[0])
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g.add_child(pc)
+		if not got: pc.modulate = Color(0.72, 0.72, 0.72)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); pc.add_child(h)
+		h.add_child(ui.icon_rect("_trophy" if got else "_lock", 38))
+		var cv := VBoxContainer.new(); cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cv.add_theme_constant_override("separation", 0); h.add_child(cv)
+		var nl = ui.lbl(a[1], 16, UT.GOLD if got else UT.TEXT); nl.add_theme_font_override("font", UT.font_bold()); cv.add_child(nl)
+		var dl = ui.lbl(a[2], 14, UT.TEXT_DIM); dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; cv.add_child(dl)
+		if a.size() > 3: h.add_child(ui.badge("+%d" % int(a[3]), UT.GREEN if got else UT.TEXT_DIM))
 	_btn(v, "Zurück", func(): show_pause())
 
 # ---------- Optionen ----------

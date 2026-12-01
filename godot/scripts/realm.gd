@@ -171,67 +171,59 @@ func _conquer(pl: Dictionary) -> void:
 	_set_flag(pl, Color(0.15, 0.35, 0.75))
 	fame += 20
 	world.surv.add("coin", 60)
-	world.toast("%s ist erobert! +20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben." % pl["nm"])
+	world.toast("+20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben.")
+	world.ui.banner("%s erobert" % pl["nm"], "Die Festung gehört jetzt dir.", "_swords")
 
 # ---------------- Handel ----------------
 func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
-	var ui = world.ui
+	var ui = world.ui; var UT = ui.UT
 	var pl = _place_of(trader)
 	var f: float = 1.0 if pl == null or not pl["own"] else 0.85
 	f /= sell_mult
-	var panel := PanelContainer.new(); panel.add_theme_stylebox_override("panel", ui.box(Color(0.12, 0.085, 0.05, 0.96), ui.EDGE, 12, 3))
-	panel.custom_minimum_size = Vector2(900, 560); ui.add_child(panel)
-	var v := VBoxContainer.new(); panel.add_child(v)
-	var head = ui.lbl("", 22, Color(1, 0.86, 0.55)); v.add_child(head)
-	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(870, 440); v.add_child(sc)
-	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 12); sc.add_child(g)
-	var close := Button.new(); close.text = "Schließen"; close.custom_minimum_size = Vector2(200, 44); v.add_child(close)
+	var body: VBoxContainer = ui.window(String(trader.nm), "_anchor" if not extra.is_empty() else "_scales", 980.0, "", 470.0)
 	var fill := func(): pass
-	fill = func():
-		head.text = "%s  ·  Münzen: %d" % [trader.nm, world.surv.count("coin")]
-		for ch in g.get_children(): ch.queue_free()
-		# Sonderwaren (Handelsschiff)
-		for k in extra:
-			var pr: int = int(extra[k])
-			g.add_child(ui.lbl("%s  (du hast %d)" % [world.surv.NM.get(k, k), world.surv.count(k)], 15, Color(0.7, 0.85, 1.0)))
-			var xb := Button.new(); xb.text = "1 kaufen: %d M" % pr; xb.custom_minimum_size = Vector2(170, 36)
-			xb.disabled = world.surv.count("coin") < pr
-			xb.pressed.connect(func():
-				world.surv.inv["coin"] -= pr
-				if k in ["saddle", "boat"]: world.surv.give_tool(k)
-				else: world.surv.add(k, 1, false)
+	var row := func(k: String, note: String, acts: Array) -> void:
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; body.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); pc.add_child(h)
+		h.add_child(ui.item_slot(k, 1, 54.0))
+		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 0); v.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(v)
+		var nl = ui.lbl(world.surv.NM.get(k, k), 17); nl.add_theme_font_override("font", UT.font_bold()); v.add_child(nl)
+		v.add_child(ui.lbl(("Im Besitz: %d" % world.surv.count(k)) + ("   ·   " + note if note != "" else ""), 14, UT.TEXT_DIM))
+		for a in acts:
+			var bt := Button.new(); bt.text = a[0]; bt.icon = UT.icon("_coin"); bt.add_theme_constant_override("icon_max_width", 20)
+			bt.custom_minimum_size = Vector2(178, 42); bt.size_flags_vertical = Control.SIZE_SHRINK_CENTER; bt.disabled = not a[1]
+			if a.size() > 3 and a[3]: bt.theme_type_variation = "PrimaryButton"
+			bt.pressed.connect(func():
+				a[2].call()
+				if world.sound: world.sound.play("coin")
 				fill.call())
-			g.add_child(xb); g.add_child(ui.lbl("Ware von weit her", 13, Color(0.7, 0.7, 0.6))); g.add_child(Control.new())
-		# Nutztiere (für das Gehege)
+			h.add_child(bt)
+	fill = func():
+		ui.set_window_sub("Deine Münzen: %d" % world.surv.count("coin"))
+		for ch in body.get_children(): ch.queue_free()
+		var coins: int = world.surv.count("coin")
+		if not extra.is_empty():
+			body.add_child(ui._section("Waren von weit her", "nur auf dem Handelsschiff"))
+			for k in extra:
+				var pr: int = int(extra[k])
+				var cb := func():
+					world.surv.inv["coin"] -= pr
+					if k in ["saddle", "boat"]: world.surv.give_tool(k)
+					else: world.surv.add(k, 1, false)
+				row.call(k, "", [["1 kaufen · %d" % pr, coins >= pr, cb, true]])
+		body.add_child(ui._section("Nutztiere", "kommen ins Gehege"))
 		for kd in world.farm.KIND:
 			var ik: String = world.farm.item(kd)
 			var pr: int = int(round(world.farm.KIND[kd]["price"] * f))
-			g.add_child(ui.lbl("%s  (du hast %d)" % [world.surv.NM.get(ik, ik), world.surv.count(ik)], 15, Color(0.75, 1.0, 0.7)))
-			var ab := Button.new(); ab.text = "1 kaufen: %d M" % pr; ab.custom_minimum_size = Vector2(170, 36)
-			ab.disabled = world.surv.count("coin") < pr
-			ab.pressed.connect(func(): world.surv.inv["coin"] -= pr; world.surv.add(ik, 1, false); fill.call())
-			g.add_child(ab)
-			var hint = ui.lbl("→ ins Gehege setzen", 13, Color(0.7, 0.7, 0.6)); g.add_child(hint)
-			g.add_child(Control.new())
+			row.call(ik, "", [["1 kaufen · %d" % pr, coins >= pr, func(): world.surv.inv["coin"] -= pr; world.surv.add(ik, 1, false)]])
+		body.add_child(ui._section("Waren", "je 5 Stück" + ("  ·  Rabatt in deinem Dorf" if f < 1.0 else "")))
 		for k in TR:
 			var buy: int = maxi(1, int(round(TR[k] * 1.2 * f)))
 			var sell: int = maxi(1, int(round(TR[k] * 0.85 / f)))
-			g.add_child(ui.lbl("%s  (du hast %d)" % [world.surv.NM.get(k, k), world.surv.count(k)], 15))
-			var bb := Button.new(); bb.text = "5 kaufen: %d M" % (buy * 5); bb.custom_minimum_size = Vector2(170, 36)
-			bb.disabled = world.surv.count("coin") < buy * 5
-			bb.pressed.connect(func(): world.surv.inv["coin"] -= buy * 5; world.surv.add(k, 5, false); fill.call())
-			g.add_child(bb)
-			var sb := Button.new(); sb.text = "5 verkaufen: %d M" % (sell * 5); sb.custom_minimum_size = Vector2(170, 36)
-			sb.disabled = world.surv.count(k) < 5
-			sb.pressed.connect(func(): world.surv.inv[k] -= 5; world.surv.add("coin", sell * 5, false); fill.call())
-			g.add_child(sb)
-			g.add_child(Control.new())
+			row.call(k, "", [["Kaufen · %d" % (buy * 5), coins >= buy * 5, func(): world.surv.inv["coin"] -= buy * 5; world.surv.add(k, 5, false)],
+				["Verkaufen · %d" % (sell * 5), world.surv.count(k) >= 5, func(): world.surv.inv[k] -= 5; world.surv.add("coin", sell * 5, false)]])
 		world.surv.changed.emit()
 	fill.call()
-	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	panel.position = (ui.get_viewport().get_visible_rect().size - panel.custom_minimum_size) / 2.0
-	close.pressed.connect(func(): panel.queue_free(); ui.open = false; ui._cap(true))
-	ui.modal = panel
 
 func _place_of(npc) -> Variant:
 	for pl in places:
@@ -270,49 +262,49 @@ func need(r: int) -> Array:
 	return []
 
 func court() -> void:
-	var ui = world.ui
-	var panel := PanelContainer.new(); panel.add_theme_stylebox_override("panel", ui.box(Color(0.14, 0.08, 0.06, 0.97), Color(0.9, 0.7, 0.3), 14, 3))
-	panel.custom_minimum_size = Vector2(760, 0); ui.add_child(panel)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
-	v.add_child(ui.lbl("Hof halten  ·  Titel: %s  ·  Ruhm %d" % [TTL[rank], fame], 24, Color(1, 0.85, 0.45)))
-	v.add_child(ui.lbl("Jeder Titel: +2 Siedlerplätze, +10 % Abgaben.  Einwohner: %d  ·  Besitz: %d Orte" % [pop(), own_n()], 15))
-	if rank < 5:
-		var nd := need(rank + 1)
-		var ok := true
-		for r in nd: ok = ok and r[1]
-		v.add_child(ui.lbl("Nächster Titel – %s: %s" % [TTL[rank + 1], ", ".join(nd.map(func(r): return ("✓ " if r[1] else "✗ ") + r[0]))], 16))
-		var b := Button.new(); b.text = "Krönung: %s werden" % TTL[rank + 1]; b.custom_minimum_size = Vector2(400, 48); b.disabled = not ok
-		b.pressed.connect(func():
-			rank += 1; fame += 5
-			world.toast("Du bist jetzt %s! Fanfaren erklingen." % TTL[rank])
-			panel.queue_free(); ui.open = false; ui._cap(true))
-		v.add_child(b)
-	var c := Button.new(); c.text = "Schließen"; c.custom_minimum_size = Vector2(200, 44)
-	c.pressed.connect(func(): panel.queue_free(); ui.open = false; ui._cap(true)); v.add_child(c)
-	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; ui.modal = panel
-	await get_tree().process_frame
-	panel.position = (ui.get_viewport().get_visible_rect().size - panel.size) / 2.0
+	var ui = world.ui; var UT = ui.UT
+	var body: VBoxContainer = ui.window("Hof halten", "_crown", 780.0, "Titel: %s   ·   Ruhm %d" % [TTL[rank], fame])
+	var stats := HBoxContainer.new(); stats.add_theme_constant_override("separation", 10); body.add_child(stats)
+	for st in [["_person", "Einwohner", str(pop())], ["_realm", "Besitz", "%d Orte" % own_n()], ["_trophy", "Ruhm", str(fame)]]:
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; stats.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); pc.add_child(h)
+		h.add_child(ui.icon_rect(st[0], 34))
+		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 0); h.add_child(v)
+		v.add_child(ui.lbl(st[1], 13, UT.TEXT_DIM)); var n = ui.lbl(st[2], 20); n.add_theme_font_override("font", UT.font_bold()); v.add_child(n)
+	body.add_child(ui.lbl("Jeder Titel bringt +2 Siedlerplätze und +10 % Abgaben.", 15, UT.TEXT_DIM))
+	if rank >= 5:
+		body.add_child(UT.title_label("Du trägst die höchste Krone des Tals.", 22)); return
+	var nd := need(rank + 1)
+	var ok := true
+	for r in nd: ok = ok and r[1]
+	body.add_child(ui._section("Nächster Titel: %s" % TTL[rank + 1], ""))
+	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 8); body.add_child(g)
+	for r in nd:
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); h.custom_minimum_size.x = 340; g.add_child(h)
+		h.add_child(ui.icon_rect("_check" if r[1] else "_lock", 24))
+		h.add_child(ui.lbl(r[0], 16, UT.TEXT if r[1] else UT.TEXT_DIM))
+	var b: Button = UT.icon_button("Krönung: %s werden" % TTL[rank + 1], "_crown", true); b.custom_minimum_size = Vector2(0, 54); b.disabled = not ok
+	b.pressed.connect(func():
+		rank += 1; fame += 5
+		ui.close_window()
+		ui.banner(TTL[rank], "Fanfaren erklingen – das Tal huldigt dir.", "_crown"))
+	body.add_child(b)
 
 ## Bittsteller vor dem Thron (Original EVS)
 func petition(npc) -> void:
-	var ui = world.ui
+	var ui = world.ui; var UT = ui.UT
 	var ev: Dictionary = npc.get_meta("ev")
-	var panel := PanelContainer.new(); panel.add_theme_stylebox_override("panel", ui.box(Color(0.14, 0.1, 0.06, 0.97), Color(0.9, 0.75, 0.4), 14, 3))
-	panel.custom_minimum_size = Vector2(760, 0); ui.add_child(panel)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 10); panel.add_child(v)
-	v.add_child(ui.lbl("Bittsteller: " + String(ev["t"]), 22, Color(1, 0.86, 0.5)))
-	var d = ui.lbl(String(ev["d"]), 17); d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; d.custom_minimum_size.x = 720; v.add_child(d)
+	var body: VBoxContainer = ui.window(String(ev["t"]), "_scroll", 780.0, "Ein Bittsteller tritt vor deinen Thron", 0.0, false)
+	var d = ui.lbl(String(ev["d"]), 18); d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; d.custom_minimum_size.x = 700; body.add_child(d)
+	body.add_child(ui._section("Dein Urteil", ""))
 	for o in ev["o"]:
-		var b := Button.new(); b.text = String(o[0]); b.custom_minimum_size = Vector2(700, 44)
+		var b := Button.new(); b.text = String(o[0]); b.custom_minimum_size = Vector2(0, 48)
 		b.disabled = not _can_effect(o[1])
 		b.pressed.connect(func():
 			_effect(o[1]); world.toast(String(o[2]))
-			panel.queue_free(); ui.open = false; ui._cap(true)
+			ui.close_window()
 			world.settlers.list.erase(npc); npc.queue_free(); petitioner = null)
-		v.add_child(b)
-	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; ui.modal = panel
-	await get_tree().process_frame
-	panel.position = (ui.get_viewport().get_visible_rect().size - panel.size) / 2.0
+		body.add_child(b)
 
 const EFF_KEY := {"coin": "coin", "wood": "wood", "stone": "stone"}
 func _can_effect(e: Dictionary) -> bool:
