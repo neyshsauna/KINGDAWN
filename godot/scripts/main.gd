@@ -1525,7 +1525,14 @@ func apply_opts() -> void:
 	var base: float = 1.25 if touch and touch.on else 1.0
 	get_tree().root.content_scale_factor = base * float(opt("ui"))
 ## Sicherer Bereich (Notch, abgerundete Ecken) in logischen Pixeln: links, oben, rechts, unten
+var _safe_v := Vector4.ZERO
+var _safe_t := -1.0
 func safe_ins() -> Vector4:
+	# shortcut: einmal pro Sekunde neu berechnet (Drehen des Geräts wirkt mit bis zu 1 s Verzögerung)
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _safe_t > 1.0: _safe_t = now; _safe_v = _calc_safe()
+	return _safe_v
+func _calc_safe() -> Vector4:
 	var ss := DisplayServer.screen_get_size()
 	var sa := DisplayServer.get_display_safe_area()
 	if ss.x <= 0 or sa.size.x <= 0 or get_window().size.x <= 0: return Vector4.ZERO
