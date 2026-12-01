@@ -182,7 +182,7 @@ func _build_env() -> void:
 	# Sea-of-Thieves-Richtung: warmes Sonnenlicht, kühle lila-blaue Schatten, kräftige Farben, klarer Vordergrund
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.3; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_radius = 1.0; env.ssao_intensity = 1.3; env.ssao_power = 1.4
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
@@ -191,7 +191,7 @@ func _build_env() -> void:
 	env.fog_density = 0.55; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
 	env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(0.95, 0.9, 0.85)
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.08
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.2; env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
