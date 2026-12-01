@@ -60,10 +60,12 @@ func _draw() -> void:
 	for c in world.creatures.camps:
 		if not c["cleared"]: mark.call(c["pos"], Color(0.5, 0.1, 0.1), "Banditenlager")
 	for s in world.settlers.wanderers(): mark.call(s.position, Color(0.9, 0.9, 0.9), "", 5.0)
+	if world.defense:
+		for q in world.defense.radar_marks: mark.call(q, Color(1.0, 0.1, 0.1), "", 5.0)
 	# Spieler als Pfeil
 	var pp := _w2m(world.player.global_position, r)
 	var fwd := Vector2(-sin(world.player.yaw), -cos(world.player.yaw))
 	var side_v := Vector2(-fwd.y, fwd.x)
 	draw_colored_polygon(PackedVector2Array([pp + fwd * 14, pp - fwd * 8 + side_v * 8, pp - fwd * 4, pp - fwd * 8 - side_v * 8]), Color(1, 0.2, 0.2))
-	draw_string_outline(f, r.position + Vector2(10, 26), "Karte  (M schließt)  ·  weiß = Wanderer", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color.BLACK)
-	draw_string(f, r.position + Vector2(10, 26), "Karte  (M schließt)  ·  weiß = Wanderer", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))
+	draw_string_outline(f, r.position + Vector2(10, 26), "Karte  (M schließt)  ·  weiß = Wanderer" + ("  ·  rot = Feinde (Radar)" if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color.BLACK)
+	draw_string(f, r.position + Vector2(10, 26), "Karte  (M schließt)  ·  weiß = Wanderer" + ("  ·  rot = Feinde (Radar)" if world.defense and world.defense.has_radar() else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.6))

@@ -1,0 +1,209 @@
+extends Node3D
+## Tierhaltung: Nutztiere (beim Händler gekauft) leben im Gehege, brauchen Futter und liefern Eier, Wolle, Milch.
+## Ein Bauer in der Siedlung füttert aus dem Lager und bringt die Erträge ins Lager.
+## Pen-Daten liegen im Bauteil (p["store"]): an = [Arten], feed = Futter, pr = {Ertrag: Anzahl}, t = Zeit bis Ertrag je Tier.
+
+const A := "res://assets/animals/"
+## Art → Modell, Maßstab, Ertrag, Sekunden je Ertrag, Preis
+const KIND := {
+	"huhn": {"nm": "Huhn", "model": A + "Chicken.glb", "scale": 0.045, "prod": "egg", "every": 60.0, "price": 10, "walk": "Walk", "idle": "Eating"},
+	"schaf": {"nm": "Schaf", "model": A + "Sheep.glb", "scale": 0.2, "prod": "wool", "every": 150.0, "price": 20, "walk": "WalkSlow", "idle": "Idle"},
+	"kuh": {"nm": "Kuh", "model": A + "Cow.glb", "scale": 0.28, "prod": "milk", "every": 90.0, "price": 35, "walk": "WalkSlow", "idle": "Idle"},
+	"pferd": {"nm": "Pferd", "model": A + "Horse.glb", "scale": 0.25, "prod": "", "every": 0.0, "price": 60, "walk": "WalkSlow", "idle": "Idle"},
+}
+const FEED := ["wheat", "carrot", "potato", "berry"]
+const MAX_AN := 4
+const MAX_PR := 8
+
+var world
+var vis := {}        # Pen-Schlüssel → Array von Tier-Knoten
+var _t := 0.0
+
+func setup(w) -> void:
+	world = w
+
+static func item(kind: String) -> String: return "a_" + kind
+
+func _pens() -> Array:
+	return world.build.placed.filter(func(p): return int(p["id"]) == 20)
+
+func _key(p: Dictionary) -> String: return "%d_%d" % [int(p["pos"].x * 10), int(p["pos"].z * 10)]
+
+func _farmer() -> bool:
+	for s in world.settlers.settlers():
+		if s.job == 3: return true
+	return false
+
+func _process(dt: float) -> void:
+	_t += dt
+	_animate(dt)
+	if _t < 1.0: return
+	var step := _t; _t = 0.0
+	var live := {}
+	for p in _pens():
+		var k := _key(p); live[k] = true
+		_tick(p, step)
+		_sync(p, k)
+	for k in vis.keys():
+		if not live.has(k):
+			for n in vis[k]: n.queue_free()
+			vis.erase(k)
+
+func _tick(p: Dictionary, dt: float) -> void:
+	var st: Dictionary = p["store"]
+	var an: Array = st.get("an", [])
+	if an.is_empty(): return
+	var tt: Array = st.get("t", [])
+	while tt.size() < an.size(): tt.append(float(KIND[an[tt.size()]]["every"]))
+	var pr: Dictionary = st.get("pr", {})
+	var farmer := _farmer()
+	for i in an.size():
+		var kd: Dictionary = KIND[an[i]]
+		if kd["prod"] == "": continue
+		tt[i] = float(tt[i]) - dt
+		if tt[i] > 0.0: continue
+		# Futter: aus dem Trog, sonst holt der Bauer welches aus dem Lager
+		if int(st.get("feed", 0)) <= 0 and farmer:
+			for f in FEED:
+				if world.settlers.take(f, 1): st["feed"] = 3; break
+		if int(st.get("feed", 0)) <= 0: tt[i] = 5.0; continue
+		var prod: String = kd["prod"]
+		if int(pr.get(prod, 0)) >= MAX_PR and not farmer: tt[i] = 5.0; continue
+		st["feed"] = int(st["feed"]) - 1
+		tt[i] = float(kd["every"])
+		if farmer: world.settlers.put(prod, 1)
+		else: pr[prod] = int(pr.get(prod, 0)) + 1
+	st["t"] = tt; st["pr"] = pr
+
+## Was passiert bei E am Gehege?
+func action(p: Dictionary) -> String:
+	var st: Dictionary = p["store"]
+	var an: Array = st.get("an", [])
+	var pr: Dictionary = st.get("pr", {})
+	for k in pr:
+		if int(pr[k]) > 0: return "collect"
+	if an.size() < MAX_AN:
+		for kd in KIND:
+			if world.surv.count(item(kd)) > 0: return "put"
+	if not an.is_empty() and int(st.get("feed", 0)) < 10:
+		for f in FEED:
+			if world.surv.count(f) > 0: return "feed"
+	return ""
+
+func text(p: Dictionary) -> String:
+	var st: Dictionary = p["store"]
+	var an: Array = st.get("an", [])
+	var info := "Gehege: %d/%d Tiere · Futter %d" % [an.size(), MAX_AN, int(st.get("feed", 0))]
+	match action(p):
+		"collect": return "E  Erträge einsammeln  ·  " + info
+		"put":
+			for kd in KIND:
+				if world.surv.count(item(kd)) > 0: return "E  %s ins Gehege setzen  ·  %s" % [KIND[kd]["nm"], info]
+		"feed": return "E  Füttern (Weizen, Karotten, Rüben oder Beeren)  ·  " + info
+	if an.is_empty(): return info + "  ·  Tiere kaufst du beim Dorfhändler"
+	if int(st.get("feed", 0)) <= 0: return info + "  ·  Die Tiere hungern – bring Weizen oder Karotten"
+	return info
+
+func use(p: Dictionary) -> void:
+	var st: Dictionary = p["store"]
+	var an: Array = st.get("an", [])
+	match action(p):
+		"collect":
+			var pr: Dictionary = st.get("pr", {})
+			for k in pr:
+				if int(pr[k]) > 0: world.surv.add(k, int(pr[k]))
+			st["pr"] = {}
+			if world.sound: world.sound.play("coin")
+		"put":
+			for kd in KIND:
+				if world.surv.count(item(kd)) > 0:
+					world.surv.inv[item(kd)] -= 1; world.surv.changed.emit()
+					an.append(kd); st["an"] = an
+					world.toast("%s lebt jetzt im Gehege. Füttere es, dann gibt es %s." % [KIND[kd]["nm"],
+						world.surv.NM.get(KIND[kd]["prod"], "nichts – reite es (Pferd: Taste H)") if KIND[kd]["prod"] != "" else "keinen Ertrag, aber du kannst es reiten (H)"])
+					_sync(p, _key(p))
+					return
+		"feed":
+			var n := 0
+			for f in FEED:
+				while world.surv.count(f) > 0 and int(st.get("feed", 0)) < 10:
+					world.surv.inv[f] -= 1; st["feed"] = int(st.get("feed", 0)) + 1; n += 1
+			world.surv.changed.emit()
+			world.toast("%d Futter in den Trog gelegt." % n)
+
+## Pferd aus einem Gehege holen (zum Reiten) – gibt true zurück, wenn eins da war
+func take_horse() -> bool:
+	for p in _pens():
+		var an: Array = p["store"].get("an", [])
+		var i := an.find("pferd")
+		if i >= 0:
+			an.remove_at(i)
+			var tt: Array = p["store"].get("t", [])
+			if i < tt.size(): tt.remove_at(i)
+			_sync(p, _key(p))
+			return true
+	return false
+
+func return_horse() -> bool:
+	for p in _pens():
+		var an: Array = p["store"].get("an", [])
+		if an.size() < MAX_AN:
+			an.append("pferd"); p["store"]["an"] = an; _sync(p, _key(p)); return true
+	return false
+
+# ---------- Darstellung: Tiere laufen im Gehege umher ----------
+func _sync(p: Dictionary, k: String) -> void:
+	var an: Array = p["store"].get("an", [])
+	var list: Array = vis.get(k, [])
+	var kinds := list.map(func(n): return n.get_meta("kind"))
+	if kinds == an: return
+	for n in list: n.queue_free()
+	list = []
+	for i in an.size():
+		var kd: Dictionary = KIND[an[i]]
+		var holder := Node3D.new(); holder.set_meta("kind", an[i]); add_child(holder)
+		var m: Node3D = (load(kd["model"]) as PackedScene).instantiate()
+		m.scale = Vector3.ONE * float(kd["scale"]); holder.add_child(m)
+		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		holder.set_meta("ap", ap)
+		holder.set_meta("pen", p)
+		var off := Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
+		holder.set_meta("off", off); holder.set_meta("goal", off); holder.set_meta("wait", randf_range(1.0, 5.0))
+		_place(holder)
+		if ap and ap.has_animation(kd["idle"]): ap.play(kd["idle"])
+		if world.animlod and ap: world.animlod.register(ap, holder)
+		list.append(holder)
+	vis[k] = list
+
+func _place(n: Node3D) -> void:
+	var p: Dictionary = n.get_meta("pen")
+	var wp: Vector3 = p["pos"] + (n.get_meta("off") as Vector3).rotated(Vector3.UP, float(p["rot"]))
+	wp.y = world.h(wp.x, wp.z)
+	n.global_position = wp
+
+func _animate(dt: float) -> void:
+	if world.player == null: return
+	var pp: Vector3 = world.player.global_position
+	for k in vis:
+		for n in vis[k]:
+			var p: Dictionary = n.get_meta("pen")
+			if (p["pos"] as Vector3).distance_to(pp) > 70.0: continue
+			var kd: Dictionary = KIND[n.get_meta("kind")]
+			var ap: AnimationPlayer = n.get_meta("ap")
+			var w: float = n.get_meta("wait")
+			if w > 0.0:
+				n.set_meta("wait", w - dt)
+				if w - dt <= 0.0:
+					n.set_meta("goal", Vector3(randf_range(-2.8, 2.8), 0, randf_range(-2.8, 2.8)))
+					if ap and ap.has_animation(kd["walk"]): ap.play(kd["walk"])
+				continue
+			var off: Vector3 = n.get_meta("off"); var goal: Vector3 = n.get_meta("goal")
+			var d := goal - off
+			if d.length() < 0.1:
+				n.set_meta("wait", randf_range(3.0, 9.0))
+				if ap and ap.has_animation(kd["idle"]): ap.play(kd["idle"])
+				continue
+			off += d.normalized() * minf(d.length(), 0.6 * dt)
+			n.set_meta("off", off)
+			n.rotation.y = atan2(d.x, d.z) + float(p["rot"])
+			_place(n)

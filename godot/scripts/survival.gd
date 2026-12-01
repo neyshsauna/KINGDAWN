@@ -21,6 +21,8 @@ const NM := {
 	"arm": "Lederrüstung", "arm2": "Eisenrüstung", "shield": "Holzschild", "shield2": "Eisenschild", "hat": "Strohhut", "coat": "Wollmantel",
 	"bnd": "Verband", "wsk": "Wasserschlauch", "spear": "Speer", "sword2": "Obsidianschwert", "gsword": "Zweihänder", "whammer": "Kriegshammer",
 	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",
+	"musket": "Muskete", "rifle": "Gewehr", "repeat": "Repetiergewehr",
+	"a_huhn": "Huhn (lebend)", "a_schaf": "Schaf (lebend)", "a_kuh": "Kuh (lebend)", "a_pferd": "Pferd",
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }
 ## Nährwerte (Original EAT)

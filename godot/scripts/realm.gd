@@ -189,6 +189,17 @@ func trade_open(trader) -> void:
 	fill = func():
 		head.text = "%s  ·  Münzen: %d" % [trader.nm, world.surv.count("coin")]
 		for ch in g.get_children(): ch.queue_free()
+		# Nutztiere (für das Gehege)
+		for kd in world.farm.KIND:
+			var ik: String = world.farm.item(kd)
+			var pr: int = int(round(world.farm.KIND[kd]["price"] * f))
+			g.add_child(ui.lbl("%s  (du hast %d)" % [world.surv.NM.get(ik, ik), world.surv.count(ik)], 15, Color(0.75, 1.0, 0.7)))
+			var ab := Button.new(); ab.text = "1 kaufen: %d M" % pr; ab.custom_minimum_size = Vector2(170, 36)
+			ab.disabled = world.surv.count("coin") < pr
+			ab.pressed.connect(func(): world.surv.inv["coin"] -= pr; world.surv.add(ik, 1, false); fill.call())
+			g.add_child(ab)
+			var hint = ui.lbl("→ ins Gehege setzen", 13, Color(0.7, 0.7, 0.6)); g.add_child(hint)
+			g.add_child(Control.new())
 		for k in TR:
 			var buy: int = maxi(1, int(round(TR[k] * 1.2 * f)))
 			var sell: int = maxi(1, int(round(TR[k] * 0.85 / f)))

@@ -182,8 +182,9 @@ const GROW := {"wheat": 300.0, "carrot": 240.0, "potato": 270.0, "pumpkin": 420.
 const YIELD := {"wheat": {"wheat": 4, "fiber": 2}, "carrot": {"carrot": 4}, "potato": {"potato": 4}, "pumpkin": {"pumpkin": 2}}
 const SEED_ORDER := ["wheat", "carrot", "potato", "pumpkin"]
 
-func grow_time(c: String) -> float:
+func grow_time(c: String, pos = null) -> float:
 	var g: float = GROW[c]
+	if pos != null and world.defense and world.defense.pump_near(pos): g *= 0.6   # Pumpenhaus bewässert
 	if world.research.has("agri"): g *= 0.75
 	if world.research.has("irrig"): g *= 0.7
 	return g
@@ -192,11 +193,11 @@ func field_stage(p: Dictionary) -> int:
 	var c: String = p["store"].get("c", "")
 	if c == "": return 0
 	var el: float = world.clock - float(p["store"].get("t", 0.0))
-	return clampi(1 + int(3.0 * el / grow_time(c)), 1, 4)
+	return clampi(1 + int(3.0 * el / grow_time(c, p["pos"])), 1, 4)
 
 func field_ripe(p: Dictionary) -> bool:
 	var c: String = p["store"].get("c", "")
-	return c != "" and world.clock - float(p["store"].get("t", 0.0)) >= grow_time(c)
+	return c != "" and world.clock - float(p["store"].get("t", 0.0)) >= grow_time(c, p["pos"])
 
 func field_yield(c: String) -> Dictionary:
 	var y: Dictionary = YIELD[c].duplicate()
@@ -223,7 +224,7 @@ func field_use(p: Dictionary, who = null) -> String:
 				return "%s gesät – reif in %d Minuten." % [s.NM.get(k, k), int(GROW[k] / 60.0)]
 		return "Du brauchst Saatgut: Weizen findest du beim Fasern-Rupfen im hohen Gras, Karotten und Rüben an Beerenbüschen."
 	if not field_ripe(p):
-		return "%s wächst noch (%d %%)." % [s.NM.get(c, c), int(100.0 * (world.clock - float(p["store"]["t"])) / grow_time(c))]
+		return "%s wächst noch (%d %%)." % [s.NM.get(c, c), int(100.0 * (world.clock - float(p["store"]["t"])) / grow_time(c, p["pos"]))]
 	var y := field_yield(c)
 	for k in y: s.add(k, int(y[k]))
 	p["store"] = {}

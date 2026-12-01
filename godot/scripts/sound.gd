@@ -35,7 +35,9 @@ func setup(w) -> void:
 
 func _load(n: String) -> AudioStream:
 	if cache.has(n): return cache[n]
-	var s: AudioStream = load(D + n + ".ogg") if ResourceLoader.exists(D + n + ".ogg") else null
+	var s: AudioStream = null
+	for ext in [".ogg", ".wav"]:
+		if ResourceLoader.exists(D + n + ext): s = load(D + n + ext); break
 	cache[n] = s
 	return s
 

@@ -49,6 +49,9 @@ func _ready() -> void:
 	animlod = load("res://scripts/animlod.gd").new(); animlod.name = "AnimLOD"; animlod.world = self; add_child(animlod)
 	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
+	farm = load("res://scripts/farm.gd").new(); farm.name = "Farm"; add_child(farm); farm.setup(self)
+	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
+	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
@@ -87,6 +90,10 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--crtest="): _crtest(s.substr(9)); return
 	for s in a:
+		if s.begins_with("--farmtest="): _farmtest(s.substr(11)); return
+	for s in a:
+		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
+	for s in a:
 		if s.begins_with("--wpntest="): _wpntest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--bautest="): _bautest(s.substr(10)); return
@@ -104,7 +111,7 @@ func _ready() -> void:
 	var testing := false
 	for s in a:
 		if s.contains("test") or s.begins_with("--shot") or s.begins_with("--chopshots"): testing = true
-	if not testing and not Engine.get_meta("skip_title", false): title.show_title()
+	if not testing and not Engine.get_meta("skip_title", false): title.show_title(); warmup()
 	elif not testing and FileAccess.file_exists("user://kingdawn_save.json") == false: pass
 	Engine.set_meta("skip_title", false)
 	for s in a:
@@ -386,6 +393,9 @@ var sound                # sound.gd
 var title                # title.gd (Titel, Pause, Optionen)
 var player_look := {}
 var animlod              # animlod.gd (Animations-Detailstufen)
+var farm                 # farm.gd (Tierhaltung im Gehege)
+var fishing              # fishing.gd (Angeln)
+var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
 var goals
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
@@ -475,13 +485,14 @@ func target_text(tg: Dictionary) -> String:
 					var c: String = p["store"].get("c", "")
 					if c == "": t = "E  Säen"
 					elif build.field_ripe(p): t = "E  %s ernten" % surv.NM.get(c, c)
-					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.grow_time(c))]
+					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.grow_time(c, p["pos"]))]
 				22: t = "E  Wasser trinken"
 				28: t = "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen")
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
 				35: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
 				14: t = "E  Truhe öffnen"
+				20: t = farm.text(p)
 				_: t = build.pname(int(p["id"]))
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
@@ -511,6 +522,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 28: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) == 35: realm.court()
+			elif int(p["id"]) == 20: farm.use(p)
 			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
 			elif has_method("piece_use"): call("piece_use", p)
 		"tree":
@@ -759,6 +771,38 @@ func _dyn_res(dt: float) -> void:
 		_drs_good += 1
 		if _drs_good >= 3: vp.scaling_3d_scale = minf(res_max, vp.scaling_3d_scale + 0.04); _drs_good = 0
 	else: _drs_good = 0
+## Auto-Grafik: bleibt die Bildrate trotz kleinster Auflösung zu niedrig, eine Stufe runter (nur Handy)
+var _aq_t := 0.0
+var _aq_low := 0.0
+func _auto_quality(dt: float) -> void:
+	if not OS.has_feature("mobile") or quality == 0 or get_tree().paused: return
+	_aq_t += dt
+	if _aq_t < 1.0: return
+	_aq_t = 0.0
+	var fps := Engine.get_frames_per_second()
+	if fps < 24.0 and get_viewport().scaling_3d_scale <= 0.6: _aq_low += 1.0
+	else: _aq_low = maxf(0.0, _aq_low - 0.5)
+	if _aq_low >= 8.0:
+		_aq_low = 0.0
+		set_quality(quality - 1)
+		toast("Grafik automatisch auf „%s“ gesenkt" % QN[quality])
+
+## Shader vorwärmen: Effekte einmal kurz vor der Kamera zeigen, solange das Titelbild offen ist,
+## damit beim ersten Hieb/Feuer nichts hakt (wie Shader-Precompile in großen Spielen)
+func warmup() -> void:
+	if cam == null: return
+	var at := cam.global_position + (-cam.global_transform.basis.z) * 3.0
+	var keep := []
+	for c in [Color(0.7, 0.05, 0.05), Color(0.6, 0.6, 0.6)]:
+		fx_hit(at, c)
+	fx_smoke(at)
+	_chips(at, at + Vector3.RIGHT)
+	for n in get_children():
+		if n is CPUParticles3D: n.process_mode = Node.PROCESS_MODE_ALWAYS; keep.append(n)
+	await get_tree().create_timer(0.6, true).timeout
+	for n in keep:
+		if is_instance_valid(n): n.queue_free()
+
 func _build_lawn(tier := 1) -> void:
 	for l in lawns: (l[0] as Node3D).queue_free()
 	lawns.clear(); _lawn_tier = tier
@@ -860,6 +904,7 @@ func _notification(what: int) -> void:
 
 func _process(dt: float) -> void:
 	_dyn_res(dt)
+	_auto_quality(dt)
 	_lawn_follow()
 	clock += dt
 	if int(clock * 2.0) != int((clock - dt) * 2.0): _res_regrow()
@@ -867,7 +912,10 @@ func _process(dt: float) -> void:
 		var fwd := Basis(Vector3.UP, player.yaw if player.first_person else player.model_yaw) * Vector3(0, 0, -1)
 		target = find_target(player.global_position, fwd)
 		if target.is_empty(): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
-		if build.ghost == null: ui.set_prompt("" if ui.open else target_text(target))
+		if build.ghost == null:
+			var fp: String = fishing.prompt() if fishing else ""
+			if fp == "" and surv.equipped() == "rod" and fishing.can_cast(): fp = "E  Angel auswerfen"
+			ui.set_prompt("" if ui.open else (fp if fp != "" else target_text(target)))
 	tod = fmod(tod + dt * tod_speed * (60.0 if Input.is_key_pressed(KEY_T) else 1.0), 1.0)
 	_apply_tod()
 	foto_t -= dt
@@ -1335,6 +1383,98 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+func _deftest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	tod = 0.45
+	var base := HUT_POS + Vector3(16, 0, 14)
+	clear_area(base, 18.0)
+	# Feuerwaffe: Gewehr gegen Banditen
+	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.3, base.z + 14.0)
+	player.yaw = 0.0; player.pitch = -0.05
+	surv.give_tool("rifle"); surv.add("patr", 10); surv.select(surv.hotbar.find("rifle"))
+	var b = creatures.spawn("bandit", Vector3(base.x, h(base.x, base.z), base.z))
+	b.spec = b.spec.duplicate(); b.spec["ai"] = "none"; b.state = "idle"; b.t_state = 999.0
+	await get_tree().create_timer(0.5).timeout
+	var hp0: float = b.hp
+	for i in 3:
+		var d: Vector3 = b.global_position + Vector3(0, 1.1, 0) - (player.global_position + Vector3(0, 1.45, 0))
+		player.yaw = atan2(-d.x, -d.z); player.pitch = asin(clampf(d.normalized().y, -1, 1))
+		await get_tree().process_frame
+		player.shoot_cd = 0.0; player.shoot()
+		if i == 0:
+			await get_tree().create_timer(0.03).timeout; _shot(path + "_schuss.png")
+		await get_tree().create_timer(0.4).timeout
+	print("DEF Gewehr: Bandit Leben ", hp0, " -> ", b.hp, " tot=", not b.alive(), " Patronen ", surv.count("patr"))
+	creatures.remove(b)
+	# Verteidigung: Falle, Elektrozaun mit Generator, Kanone, Radar
+	surv.add("coal", 20)
+	build.add(29, Vector3(base.x - 6, h(base.x - 6, base.z), base.z), 0.0)
+	var gen: Dictionary = build.add(6, Vector3(base.x + 6, h(base.x + 6, base.z + 6), base.z + 6), 0.0); gen["store"]["on"] = 1.0
+	build.add(51, Vector3(base.x + 2, h(base.x + 2, base.z), base.z), 0.0)
+	build.add(49, Vector3(base.x, h(base.x, base.z + 8), base.z + 8), 0.0)
+	build.add(52, Vector3(base.x - 8, h(base.x - 8, base.z + 8), base.z + 8), 0.0)
+	var foes := []
+	for q in [Vector3(base.x - 6, 0, base.z), Vector3(base.x + 2, 0, base.z + 0.6), Vector3(base.x, 0, base.z - 14)]:
+		var g = creatures.spawn("goblin", Vector3(q.x, h(q.x, q.z), q.z))
+		g.spec = g.spec.duplicate(); g.spec["walk"] = 0.0; g.spec["run"] = 0.0; g.spec["aggro_r"] = 0.0; g.spec["roam"] = 0.0; g.state = "idle"; g.t_state = 999.0
+		foes.append([g, g.hp])
+	await get_tree().create_timer(6.0).timeout
+	for f in foes: print("DEF Goblin ", ["Falle", "Zaun", "Kanone"][foes.find(f)], ": ", f[1], " -> ", f[0].hp)
+	print("DEF Radar-Punkte: ", defense.radar_marks.size())
+	# Angeln
+	var wp := Vector3.ZERO
+	for r in range(10, 120, 2):
+		for k in 24:
+			var q := HUT_POS + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * r
+			if h(q.x, q.z) < WATER_H - 0.4 and wp == Vector3.ZERO:
+				wp = q
+	var dir := (wp - HUT_POS); dir.y = 0; dir = dir.normalized()
+	var stand := wp - dir * 1.0
+	for i in 30:
+		if h(stand.x, stand.z) > WATER_H + 0.05: break
+		stand -= dir * 0.5
+	stand -= dir * 0.6
+	player.global_position = Vector3(stand.x, h(stand.x, stand.z) + 0.3, stand.z)
+	player.yaw = atan2(-dir.x, -dir.z); player.pitch = -0.25
+	surv.give_tool("rod"); surv.select(surv.hotbar.find("rod"))
+	await get_tree().create_timer(0.5).timeout
+	print("DEF Angeln Hinweis: ", fishing.can_cast())
+	fishing.act()
+	await get_tree().create_timer(1.2).timeout
+	_shot(path + "_warten.png")
+	fishing.t = 0.05
+	await get_tree().create_timer(0.3).timeout
+	print("DEF Angeln Zustand: ", fishing.state, " · ", fishing.prompt(), " bob ", fishing.bob.global_position, fishing.bob.visible, " spieler ", player.global_position, " anim ", player.model.cur)
+	_shot(path + "_angeln.png")
+	var f0: int = surv.count("fish"); fishing.act()
+	print("DEF Fisch gefangen: ", surv.count("fish") - f0)
+	get_tree().quit()
+
+func _farmtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	tod = 0.42
+	var base := HUT_POS + Vector3(16, 0, 14)
+	clear_area(base, 12.0)
+	var pen: Dictionary = build.add(20, Vector3(base.x, h(base.x, base.z), base.z), 0.0)
+	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.3, base.z + 7.0)
+	player.yaw = 0.0; player.pitch = -0.3; player.model_yaw = 0.0
+	surv.add("coin", 200)
+	for k in ["a_huhn", "a_huhn", "a_schaf", "a_kuh", "a_pferd"]: surv.add(k, 1)
+	surv.add("wheat", 12)
+	for i in 6: farm.use(pen)
+	print("FARM Tiere: ", pen["store"].get("an"), " Futter ", pen["store"].get("feed"), " Text: ", farm.text(pen))
+	await get_tree().create_timer(4.0).timeout
+	_shot(path + "_gehege.png")
+	farm._tick(pen, 200.0)
+	print("FARM nach 200 s: ", pen["store"].get("pr"), " Futter ", pen["store"].get("feed"), " Text: ", farm.text(pen))
+	var e0: int = surv.count("egg"); farm.use(pen)
+	print("FARM eingesammelt: Eier ", surv.count("egg") - e0, " Wolle ", surv.count("wool"), " Milch ", surv.count("milk"))
+	print("FARM Pferd holen: ", farm.take_horse(), " Tiere ", pen["store"].get("an"))
+	surv.save_game()
+	get_tree().quit()
+
 func _crtest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	for c in creatures.list.duplicate(): creatures.remove(c)
