@@ -103,7 +103,7 @@ func _rand_spot(min_d: float, max_d: float, center: Vector3, tries := 40, fixed 
 		var p := center + Vector3(cos(a) * r, 0, sin(a) * r)
 		var half: float = world.SIZE * 0.5 - 8.0
 		if absf(p.x) > half or absf(p.z) > half: continue
-		if world.walkable(p):
+		if world.walkable(p) and not world.in_lake(p, 10.0):
 			p.y = world.h(p.x, p.z); return p
 	return Vector3.INF
 

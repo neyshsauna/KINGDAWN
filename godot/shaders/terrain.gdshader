@@ -22,7 +22,7 @@ void fragment(){
 	float n2=texture(patch_noise,wp.xz*0.031+vec2(0.3,0.7)).r;
 	float rk=smoothstep(0.2,0.36,slope+n2*0.06);
 	float sd=smoothstep(1.4,0.4,wp.y-water_h)*(1.0-rk);
-	float dt=smoothstep(0.58,0.68,n)*(1.0-rk)*(1.0-sd)*smoothstep(16.0,24.0,length(wp.xz));
+	float dt=smoothstep(0.66,0.74,n)*(1.0-rk)*(1.0-sd)*smoothstep(16.0,24.0,length(wp.xz));
 	float gr=clamp(1.0-rk-sd-dt,0.0,1.0);
 	vec2 uv=UV; vec2 uv2=mat2(vec2(0.8,-0.6),vec2(0.6,0.8))*UV*0.29;
 	float lg=lum(texture(grass_d,uv).rgb*0.7+texture(grass_d,uv2).rgb*0.3)/0.49;

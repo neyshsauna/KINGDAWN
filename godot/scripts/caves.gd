@@ -53,7 +53,7 @@ func _find_sites(n: int) -> Array:
 			if (cp["pos"] as Vector3).distance_to(Vector3(p.x, cp["pos"].y, p.z)) < 35.0: ok = false
 		for o in out:
 			if (o[0] as Vector3).distance_to(p) < 80.0: ok = false
-		if Vector2(p.x, p.z).distance_to(world.LAKE) < 55.0: ok = false
+		if world.in_lake(p, 15.0): ok = false
 		if not ok: continue
 		# Eingang schaut den Hang hinab
 		var face := Vector3(g.x, 0, g.y).normalized()   # zeigt bergauf

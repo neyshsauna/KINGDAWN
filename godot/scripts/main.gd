@@ -4,7 +4,22 @@ extends Node3D
 const SIZE := 320.0         # Weltbreite in m
 const RES := 1.0            # Gitterabstand in m
 const WATER_H := -1.2
-const LAKE := Vector2(48, 36)
+const LAKE := Vector2(48, 36)          # alter kleiner See (nur für Spielstände mit Bauten im neuen Seegebiet)
+const LAKE2 := Vector2(74, 58)         # großer See ab 2.7
+const ISLE := Vector2(80, 64)          # Nordmänner-Insel
+const ISLE_V := Vector2(75.5, 59.5)    # flaches Dorfplateau auf der Insel (zur Landestelle hin)
+var lake2 := true
+func lake_c() -> Vector2: return LAKE2 if lake2 else LAKE
+func in_lake(p: Vector3, margin := 0.0) -> bool: return Vector2(p.x, p.z).distance_to(lake_c()) < (64.0 if lake2 else 40.0) + margin
+## Großer See nur, wenn im neuen Seegebiet nichts vom Spieler steht (sonst stünde es unter Wasser)
+func _pick_lake() -> void:
+	if not FileAccess.file_exists("user://kingdawn_save.json"): return
+	var sv = JSON.parse_string(FileAccess.get_file_as_string("user://kingdawn_save.json"))
+	if typeof(sv) != TYPE_DICTIONARY: return
+	var wd: Dictionary = sv.get("world", {})
+	if wd.has("lake2"): lake2 = bool(wd["lake2"]); return
+	for pc in wd.get("build", []):
+		if Vector2(float(pc[1]), float(pc[3])).distance_to(LAKE2) < 72.0: lake2 = false; return
 
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
@@ -51,6 +66,7 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("cloud_tex", ct)
 	RenderingServer.global_shader_parameter_set("cloud_amt", 0.3)
 	_build_env()
+	_pick_lake()
 	_build_terrain()
 	_build_water()
 	await patch_tex.changed
@@ -147,6 +163,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--perftest="): _perftest(s.substr(11)); return
 	for s in a:
+		if s.begins_with("--isletest="): _isletest(s.substr(11)); return
+	for s in a:
 		if s.begins_with("--shot="):
 			_shots(s.substr(7))
 	var testing := false
@@ -164,9 +182,24 @@ func _ready() -> void:
 func h(x: float, z: float) -> float:
 	var v := noise.get_noise_2d(x, z) * 11.0 + detail.get_noise_2d(x, z) * 0.8
 	v += smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.5 + 99.0, z * 0.5) * 0.5 + 0.7)
-	var ld := Vector2(x, z).distance_to(LAKE)
-	v = lerp(v, WATER_H - 3.2, smoothstep(40.0, 22.0, ld))           # großer See
-	v = lerp(v, 1.4 + detail.get_noise_2d(x * 2.0, z * 2.0) * 0.4, smoothstep(17.0, 6.0, ld))   # Nordmänner-Insel
+	if lake2:
+		# großer See mit unregelmäßigem Ufer, tiefer zur Mitte
+		var dv := Vector2(x, z) - LAKE2; var d := dv.length(); var a := atan2(dv.y, dv.x)
+		var rr := 50.0 + noise.get_noise_2d(cos(a) * 60.0 + 300.0, sin(a) * 60.0 + 300.0) * 14.0
+		var deep := WATER_H - 2.2 - 2.6 * smoothstep(rr - 8.0, rr * 0.45, d)
+		v = lerp(v, deep, smoothstep(rr + 8.0, rr - 9.0, d))
+		# Insel: Strand zur Landestelle, Dorfplateau, felsiger Hügel auf der Rückseite
+		var iv := Vector2(x, z) - ISLE; var di := iv.length(); var ai := atan2(iv.y, iv.x)
+		var ir := 23.0 + noise.get_noise_2d(cos(ai) * 40.0 + 700.0, sin(ai) * 40.0 + 700.0) * 7.0
+		var top := 2.0 + detail.get_noise_2d(x * 1.5, z * 1.5) * 0.5
+		var hd := Vector2(x, z).distance_to(ISLE + Vector2(9, 8))
+		top += pow(clampf(1.0 - hd / 15.0, 0.0, 1.0), 1.4) * 9.0
+		v = lerp(v, top, smoothstep(ir + 5.0, ir - 7.0, di))
+		v = lerp(v, 2.3 + detail.get_noise_2d(x * 3.0, z * 3.0) * 0.08, smoothstep(13.5, 10.0, Vector2(x, z).distance_to(ISLE_V)))
+	else:
+		var ld := Vector2(x, z).distance_to(LAKE)
+		v = lerp(v, WATER_H - 3.2, smoothstep(40.0, 22.0, ld))           # alter See
+		v = lerp(v, 1.4 + detail.get_noise_2d(x * 2.0, z * 2.0) * 0.4, smoothstep(17.0, 6.0, ld))   # alte Insel
 	v = lerp(v, 0.6, smoothstep(18.0, 6.0, Vector2(x, z).length()))  # flache Lichtung am Start
 	return v
 
@@ -704,7 +737,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -912,13 +945,14 @@ func _build_lawn(tier := 1) -> void:
 	var ht := ImageTexture.create_from_image(img)
 	var mesh := _blade_mesh(); var sh: Shader = load("res://shaders/lawn.gdshader")
 	# [Abstand, Radius, Parameter] – Nah-Ring dicht, Fern-Ring 1/4 Dichte mit breiteren Halmen
-	var near := [0.24, 30.0, {"thin0": 16.0, "thin1": 30.0, "thin_to": 0.25, "end0": 28.0, "end1": 30.0, "wscale": 1.12}]
-	if tier == 0: near = [0.36, 24.0, {"thin0": 14.0, "thin1": 24.0, "thin_to": 0.15, "end0": 22.0, "end1": 24.0, "wscale": 1.45}]
+	# dichter Nah-Ring: der Boden soll auf Grasflächen nicht durchscheinen
+	var near := [0.2, 30.0, {"thin0": 18.0, "thin1": 30.0, "thin_to": 0.3, "end0": 28.0, "end1": 30.0, "wscale": 1.15}]
+	if tier == 0: near = [0.3, 24.0, {"thin0": 15.0, "thin1": 24.0, "thin_to": 0.2, "end0": 22.0, "end1": 24.0, "wscale": 1.7}]
 	for cfg in [near,
 			[0.4, 75.0, {"fade_in0": 28.0, "fade_in1": 30.0, "thin0": 60.0, "thin1": 75.0, "thin_to": 0.0, "end0": 72.0, "end1": 75.0, "wscale": 1.6}]]:
 		var sp: float = cfg[0]; var r: float = cfg[1]; var k := int(r / sp)
 		var m := ShaderMaterial.new(); m.shader = sh
-		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex)
+		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("grass_mask", _gmask_tex())
 		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
 		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
@@ -939,6 +973,25 @@ func _build_lawn(tier := 1) -> void:
 				mi.custom_aabb = AABB(Vector3(i0 * sp - 1.0, -60, j0 * sp - 1.0), Vector3(tk * sp + 2.0, 120, tk * sp + 2.0))
 				ring.add_child(mi)
 		lawns.append([ring, m, sp * 4.0])
+
+## Graslos-Maske (1 Pixel = 1 m): unter Häusern, Langhäusern usw. wächst kein Gras durch den Boden
+var _gmask: Image
+var _gmask_t: ImageTexture
+func _gmask_tex() -> ImageTexture:
+	if _gmask_t == null:
+		_gmask = Image.create(int(SIZE), int(SIZE), false, Image.FORMAT_L8); _gmask.fill(Color.WHITE)
+		_gmask_t = ImageTexture.create_from_image(_gmask)
+	return _gmask_t
+func no_grass(c: Vector3, half: Vector2, rot := 0.0) -> void:
+	_gmask_tex()
+	var r := int(ceil(half.length())) + 1; var b := Basis(Vector3.UP, -rot)
+	for j in range(-r, r + 1):
+		for i in range(-r, r + 1):
+			var q := b * Vector3(i, 0, j)
+			if absf(q.x) > half.x or absf(q.z) > half.y: continue
+			var px := int(c.x + i + SIZE * 0.5); var pz := int(c.z + j + SIZE * 0.5)
+			if px >= 0 and pz >= 0 and px < int(SIZE) and pz < int(SIZE): _gmask.set_pixel(px, pz, Color.BLACK)
+	_gmask_t.update(_gmask)
 
 func _lawn_follow() -> void:
 	var c := get_viewport().get_camera_3d()
@@ -2179,6 +2232,31 @@ func _tourtest(path: String) -> void:
 
 
 ## Leistungsmessung: Zeichenaufrufe, Objekte, Dreiecke, Skript-/Physikzeit an 3 Orten
+## Test: Nordmänner-Insel aus mehreren Blickwinkeln + Wiese
+func _isletest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.42
+	ui.visible = false; hud.visible = false; hud_chips.visible = false
+	story._spawn_norse()
+	print("ISLE lake2=", lake2, " island=", story.island, " Nordmänner=", creatures.list.filter(func(c): return c.kind in ["nordmann", "jarl"]).size())
+	for pl in realm.places: print("ISLE Ort ", pl["nm"], " ", pl["pos"], " im See: ", in_lake(pl["pos"]))
+	for cp in creatures.camps: print("ISLE Lager ", cp["pos"], " im See: ", in_lake(cp["pos"]))
+	player.set_physics_process(false); player.visible = false
+	var I: Vector3 = story.island
+	var land := Vector3(-I.x, 0, -I.z).normalized()
+	var side := Vector3(-land.z, 0, land.x)
+	var views := [[I + land * 55.0 + Vector3(0, 6, 0), I + Vector3(0, 3, 0)], [I + land * 30.0 + side * 25.0 + Vector3(0, 28, 0), I],
+		[I + land * 22.0 + side * 3.0 + Vector3(0, 3.5, 0), I + land * 10.0 + Vector3(0, 2.5, 0)], [I + land * 7.0 + side * 6.0 + Vector3(0, 3.0, 0), I + Vector3(-3, 3, -4)],
+		[Vector3(6, h(6, 10) + 1.6, 10), Vector3(16, h(16, 22) + 0.3, 22)], [Vector3(-20, h(-20, -20) + 2.2, -20), Vector3(-34, h(-34, -40), -40)]]
+	for i in views.size():
+		var v: Array = views[i]
+		cam.global_position = v[0]; if cam.global_position.y < h(v[0].x, v[0].z) + 0.5: cam.global_position.y = h(v[0].x, v[0].z) + 1.6
+		cam.look_at(v[1])
+		_lawn_follow()
+		await get_tree().create_timer(0.8).timeout
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [path, i])
+	get_tree().quit()
+
 func _perftest(path: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--q="): set_quality(int(a.substr(4)))

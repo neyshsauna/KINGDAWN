@@ -5,6 +5,7 @@ render_mode cull_disabled;
 #include "res://shaders/paint.gdshaderinc"
 uniform sampler2D hmap : filter_linear;
 uniform sampler2D patch_noise : repeat_enable, filter_linear;
+uniform sampler2D grass_mask : filter_linear;   // 1 = Gras, 0 = kein Gras (unter Gebäuden)
 uniform float size = 320.0;
 uniform float texn = 321.0;
 uniform float water_h = -1.2;
@@ -47,28 +48,34 @@ void vertex(){
 	float n3 = textureLod(patch_noise, p * 0.017 + vec2(0.61, 0.2), 0.0).r;
 	float rk = smoothstep(0.2, 0.36, slope + n2 * 0.06);
 	float sd = smoothstep(1.4, 0.4, y - water_h) * (1.0 - rk);
-	float dt = smoothstep(0.58, 0.68, n) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p));
+	float dt = smoothstep(0.66, 0.74, n) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p));
 	float gr = clamp(1.0 - rk - sd - dt, 0.0, 1.0);
 	float inside = step(abs(p.x), size * 0.5 - 1.0) * step(abs(p.y), size * 0.5 - 1.0);
 	// Dichte: Bodenart × Ausdünnen mit Entfernung × Ringgrenzen
 	float keep = mix(1.0, thin_to, smoothstep(thin0, thin1, d));
 	keep *= smoothstep(end1, end0, d);
 	if (fade_in1 > 0.0) keep *= smoothstep(fade_in0, fade_in1, d);
-	float alive = step(r3, gr * keep) * inside;
+	float msk = textureLod(grass_mask, (p + size * 0.5) / size, 0.0).r;
+	float alive = step(r3, gr * keep * msk) * inside;
 	vec2 hq = p - no_grass.xy; hq = mat2(vec2(cos(no_grass_rot), -sin(no_grass_rot)), vec2(sin(no_grass_rot), cos(no_grass_rot))) * hq;
 	alive *= 1.0 - step(abs(hq.x), no_grass.z) * step(abs(hq.y), no_grass.w);
 	// Höhe: Wiese höher, an Rändern (Erde/Ufer) kurz, weit weg leicht kleiner
-	float tall = mix(0.7, 1.5, smoothstep(0.4, 0.75, n3)) * mix(0.75, 1.25, r4);
+	// kurzer Rasen (≈15 cm) und hohe Wiesen (≈65 cm) in großen Flecken
+	float meadow = smoothstep(0.45, 0.68, n3);
+	float tall = mix(0.55, 2.2, meadow) * mix(0.8, 1.2, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
 	tall *= alive * (1.0 - season_snow * 0.75);
 	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
 	float ang = r1 * 6.2831;
 	mat2 R = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
 	vec3 v = VERTEX; v.xz = R * v.xz; v.x *= wscale; v.z *= wscale; v.y *= tall;
-	// Wind: Böen über die Wiese + Flattern
-	float g = sin(TIME * 1.1 + p.x * 0.13 + p.y * 0.07) * 0.5 + 0.5;
-	float s = sin(TIME * 2.2 + p.x * 0.9 + p.y * 0.6) * 0.35 + g * 0.9;
-	v.x += s * th * th * 0.09 * wind * tall; v.z += (sin(TIME * 1.7 + p.y * 0.8) * 0.3 + g * 0.4) * th * th * 0.06 * wind * tall;
+	// Wind: Böen laufen in Windrichtung über die Wiese; hohes Gras wogt kräftig, kurzer Rasen zittert nur
+	float g = sin(TIME * 1.3 - p.x * 0.11 - p.y * 0.06 + n * 3.0) * 0.5 + 0.5;
+	g = g * g;
+	float flut = sin(TIME * 3.1 + p.x * 1.7 + p.y * 1.3) * 0.25;
+	float amp = tall * tall * 0.05 * wind;
+	vec2 wd = normalize(vec2(1.0, 0.55));
+	v.xz += wd * (g * 1.1 + 0.25 + flut) * th * th * amp;
 	VERTEX = v + vec3(p.x - o.x, y - o.y - 0.02, p.y - o.z);
 	// Farbe passend zum Boden darunter (gleiche Palette wie terrain.gdshader): tiefes Grün, frisches Grün, trockene Flecken
 	vec3 cg = mix(vec3(0.13, 0.31, 0.09), vec3(0.33, 0.50, 0.14), smoothstep(0.25, 0.8, n2));

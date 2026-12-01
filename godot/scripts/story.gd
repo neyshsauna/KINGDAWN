@@ -39,7 +39,8 @@ func setup(w) -> void:
 	ruin = _site(rng, 45.0, 75.0, 30.0)
 	bear_p = _site(rng, 90.0, 135.0, 40.0)
 	_build_ruin()
-	island = Vector3(world.LAKE.x, world.h(world.LAKE.x, world.LAKE.y), world.LAKE.y)
+	var ic: Vector2 = world.ISLE_V if world.lake2 else world.LAKE
+	island = Vector3(ic.x, world.h(ic.x, ic.y), ic.y)
 	_build_island()
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl)
 	lbl = Label.new(); lbl.position = Vector2(16, 196)
@@ -61,7 +62,7 @@ func _site(rng: RandomNumberGenerator, r0: float, r1: float, avoid: float) -> Ve
 		var a := rng.randf() * TAU; var r := rng.randf_range(r0, r1)
 		var p := Vector3(cos(a) * r, 0, sin(a) * r)
 		var y: float = world.h(p.x, p.z)
-		if y < world.WATER_H + 1.5 or y > 12.0: continue
+		if y < world.WATER_H + 1.5 or y > 12.0 or world.in_lake(p, 8.0): continue
 		var g := Vector2(world.h(p.x + 1, p.z) - world.h(p.x - 1, p.z), world.h(p.x, p.z + 1) - world.h(p.x, p.z - 1)).length() * 0.5
 		if g > 0.35: continue
 		var ok := true
@@ -103,7 +104,97 @@ func _build_ruin() -> void:
 	world.add_obstacle(ruin, 5.5)
 
 ## Nordmänner-Lager: Langhaus (Zelt), Feuer, Banner, Palisaden-Reste
+## Nordmänner-Dorf: großes Langhaus des Jarls, zwei Wohnhäuser, Palisade mit Tor und Türmen, Steg mit Langschiff,
+## zweites Schiff am Strand, Runenstein, Trockengestelle, Waffenständer, Fackeln. (Alte Welten: kleines Lager.)
+var isle_root: Node3D
+func _iso(lp: Vector3) -> Vector3:   # lokale Inselkoordinate → Welt (y auf Boden)
+	var w: Vector3 = island + _ib * Vector3(lp.x, 0, lp.z)
+	w.y = world.h(w.x, w.z)
+	return w
+var _ib := Basis()
+func _iput(n: Node3D, lp: Vector3, ry := 0.0, dy := 0.0) -> Node3D:
+	var w := _iso(lp)
+	isle_root.add_child(n); n.global_position = w + Vector3(0, dy, 0); n.global_rotation.y = _ib.get_euler().y + ry
+	return n
+
 func _build_island() -> void:
+	if not world.lake2: return _build_island_old()
+	var N := load("res://scripts/norse.gd")
+	var land := Vector3(-island.x, 0, -island.z).normalized()          # Richtung Landestelle (zum Start hin)
+	_ib = Basis(Vector3.UP, atan2(land.x, land.z))
+	isle_root = Node3D.new(); isle_root.name = "Nordinsel"; add_child(isle_root); isle_root.global_position = island
+	world.clear_area(island, 16.0)
+	# Küste in Richtung Landestelle suchen
+	var shore := 14.0
+	while shore < 40.0 and world.h(_iso(Vector3(0, 0, shore)).x, _iso(Vector3(0, 0, shore)).z) > world.WATER_H + 0.1: shore += 0.5
+	# Häuser
+	for hd in [[Vector3(-4.5, 0, -3.0), 0.0, 16.0, 7.5, true], [Vector3(6.5, 0, -4.5), 0.12, 10.0, 5.5, false], [Vector3(7.5, 0, 5.0), PI / 2 + 0.1, 9.0, 5.0, false]]:
+		var lh: Node3D = N.longhouse(hd[2], hd[3], hd[4])
+		var lp: Vector3 = hd[0]
+		var top := -1e9
+		for o in [Vector3(-2, 0, -4), Vector3(2, 0, -4), Vector3(-2, 0, 4), Vector3(2, 0, 4)]:
+			var q := _iso(lp + Basis(Vector3.UP, hd[1]) * o); top = maxf(top, q.y)
+		_iput(lh, lp, hd[1]); lh.global_position.y = top + 0.1
+		var wc := _iso(lp)
+		world.no_grass(wc, Vector2(hd[3] / 2 + 0.6, hd[2] / 2 + 0.6), _ib.get_euler().y + hd[1])
+		var ax: Vector3 = (_ib * Basis(Vector3.UP, hd[1])) * Vector3(0, 0, 1)
+		for k in range(-2, 3): world.add_obstacle(wc + ax * (hd[2] / 5.0) * k, hd[3] * 0.55)
+	# Palisade mit Tor zur Landestelle, Tortürme
+	var R := 13.0
+	for k in 24:
+		var a := TAU * k / 24.0
+		if absf(wrapf(a, -PI, PI)) < 0.33: continue
+		var lp := Vector3(sin(a) * R, 0, cos(a) * R)
+		var seg: Node3D = load("res://scripts/pieces.gd").palisade()
+		_iput(seg, lp, a + PI / 2, -0.35)
+		seg.scale.x = 0.9
+		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(3.6, 3.0, 0.5)
+		cs.shape = bs; cs.position.y = 1.5; body.add_child(cs); seg.add_child(body)
+	for sx in [-1.0, 1.0]:
+		var tw: Node3D = load("res://scripts/pieces.gd").tower()
+		_iput(tw, Vector3(sx * 3.9, 0, R + 0.4), 0.0, -0.2)
+		world.add_obstacle(_iso(Vector3(sx * 3.9, 0, R + 0.4)), 1.8)
+		var tc: Node3D = load("res://scripts/pieces.gd").torch(false); _iput(tc, Vector3(sx * 2.6, 0, R + 1.6))
+	var wt: Node3D = load("res://scripts/pieces.gd").tower(); _iput(wt, Vector3(-9.0, 0, -8.5)); world.add_obstacle(_iso(Vector3(-9.0, 0, -8.5)), 1.8)
+	# Platz: großes Feuer, Kessel, Runenstein, Banner, Fackeln
+	var fire: Node3D = load("res://scripts/pieces.gd").campfire(); _iput(fire, Vector3(1.0, 0, 6.5)); fire.scale = Vector3.ONE * 1.5
+	world.add_obstacle(_iso(Vector3(1.0, 0, 6.5)), 1.0)
+	var caul: Node3D = load("res://scripts/pieces.gd").fit("res://assets/props/Cauldron.gltf", 0.9, 0.9); _iput(caul, Vector3(2.6, 0, 7.6))
+	var rs: Node3D = N.runestone(); _iput(rs, Vector3(5.5, 0, R + 4.5), 0.4); world.add_obstacle(_iso(Vector3(5.5, 0, R + 4.5)), 0.9)
+	for t in [Vector3(-2.5, 0, 9.5), Vector3(4.0, 0, 3.0), Vector3(-8.5, 0, 6.0)]:
+		var tc: Node3D = load("res://scripts/pieces.gd").torch(false); _iput(tc, t)
+	for bp in [Vector3(-1.6, 0, 5.6), Vector3(-7.4, 0, 5.6)]:
+		var pole: MeshInstance3D = N._cyl(0.06, 4.0, "dark", Vector3(0, 2.0, 0)); var bn := Node3D.new(); bn.add_child(pole)
+		var q := QuadMesh.new(); q.size = Vector2(0.9, 1.6)
+		var fm := StandardMaterial3D.new(); fm.albedo_color = Color(0.55, 0.1, 0.07); fm.cull_mode = BaseMaterial3D.CULL_DISABLED; q.material = fm
+		var fl := MeshInstance3D.new(); fl.mesh = q; fl.position = Vector3(0.5, 3.1, 0); bn.add_child(fl)
+		_iput(bn, bp)
+	# Handwerk: Trockengestelle, Waffenständer, Fässer, Kisten
+	_iput(N.drying_rack(), Vector3(-9.5, 0, 1.0), 1.2)
+	_iput(N.drying_rack(), Vector3(9.5, 0, -0.5), -1.3)
+	_iput(N.weapon_rack(), Vector3(-1.0, 0, 7.8), PI)
+	_iput(N.weapon_rack(), Vector3(9.0, 0, 9.6), -0.8)
+	var props := [["Barrel", Vector3(-8.6, 0, 3.4), 0.7], ["Barrel", Vector3(-9.3, 0, 4.1), 0.7], ["Crate_Wooden", Vector3(4.2, 0, 10.5), 0.9],
+		["Crate_Wooden", Vector3(5.0, 0, 11.1), 0.8], ["Barrel", Vector3(1.5, 0, shore - 1.5), 0.7], ["Crate_Wooden", Vector3(-1.4, 0, shore - 2.0), 0.9]]
+	for pr in props:
+		var o: Node3D = load("res://scripts/pieces.gd").fit("res://assets/props/%s.gltf" % pr[0], pr[2], pr[2]); _iput(o, pr[1], randf() * TAU)
+	# Steg und Langschiffe
+	var jt: Node3D = load("res://scripts/pieces.gd").jetty()
+	_iput(jt, Vector3(0, 0, shore + 2.5), 0.0); jt.global_position.y = world.WATER_H + 0.12
+	var ship: Node3D = N.longship(true)
+	_iput(ship, Vector3(3.6, 0, shore + 7.0), 0.05); ship.global_position.y = world.WATER_H - 0.35
+	var ship2: Node3D = N.longship(false)
+	_iput(ship2, Vector3(-11.0, 0, shore - 1.0), -0.9); ship2.global_position.y = world.WATER_H - 0.05; ship2.rotation.x = -0.04
+	world.add_obstacle(_iso(Vector3(-11.0, 0, shore - 1.0)), 3.0)
+	load("res://scripts/merge.gd").merge(isle_root)
+	for m in isle_root.find_children("*", "GeometryInstance3D", true, false):
+		(m as GeometryInstance3D).visibility_range_end = 230.0
+
+## Spawnplätze der Nordmänner (lokal) und des Jarls
+const NORSE_AT := [Vector3(-3.0, 0, 14.5), Vector3(3.0, 0, 14.5), Vector3(3.0, 0, 5.0), Vector3(-1.5, 0, 8.5), Vector3(5.0, 0, 8.0),
+	Vector3(-8.0, 0, 2.5), Vector3(8.0, 0, 1.0), Vector3(1.5, 0, 17.5), Vector3(-2.5, 0, 18.0), Vector3(-6.0, 0, 9.5)]
+
+func _build_island_old() -> void:
 	var n: Node3D = world.creatures._camp_props(island)
 	n.name = "Nordinsel"
 	var pole := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.06; cm.bottom_radius = 0.07; cm.height = 4.5
@@ -122,12 +213,23 @@ func _spawn_norse() -> void:
 	if bosses.has("jarl"): return
 	for c in world.creatures.list:
 		if c.kind in ["nordmann", "jarl"]: return
-	for k in 5:
-		var a := TAU * k / 5.0 + 0.3
-		var p := island + Vector3(cos(a), 0, sin(a)) * 3.5
-		p.y = world.h(p.x, p.z)
-		world.creatures.spawn("nordmann", p)
-	var j = world.creatures.spawn("jarl", island + Vector3(0, 0, -1.5))
+	if not world.lake2:
+		for k in 5:
+			var a := TAU * k / 5.0 + 0.3
+			var p := island + Vector3(cos(a), 0, sin(a)) * 3.5
+			p.y = world.h(p.x, p.z)
+			world.creatures.spawn("nordmann", p)
+		var j0 = world.creatures.spawn("jarl", island + Vector3(0, 0, -1.5))
+		j0.set_meta("boss", "jarl")
+		return
+	for lp in NORSE_AT:
+		var p := _iso(lp)
+		if p.y < world.WATER_H + 0.3: continue
+		var n = world.creatures.spawn("nordmann", p)
+		n.home = p
+	var jp := _iso(Vector3(-4.5, 0, 7.2))
+	var j = world.creatures.spawn("jarl", jp)
+	j.home = jp
 	j.set_meta("boss", "jarl")
 
 # ---------- Tagebuchseiten ----------

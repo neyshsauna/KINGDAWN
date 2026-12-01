@@ -35,7 +35,7 @@ func setup(w) -> void:
 			var a := rng.randf() * TAU; var r := rng.randf_range(95.0, world.SIZE * 0.44)
 			var q: Vector3 = world.HUT_POS + Vector3(cos(a) * r, 0, sin(a) * r)
 			if absf(q.x) > world.SIZE * 0.44 or absf(q.z) > world.SIZE * 0.44: continue
-			if not _flat_ok(q, 16.0): continue
+			if world.in_lake(q, 25.0) or not _flat_ok(q, 16.0): continue
 			var far := true
 			for o in spots:
 				if o.distance_to(q) < 75.0: far = false
@@ -87,6 +87,7 @@ func _make_village(c: Vector3, nm: String) -> void:
 		var dc := Vector3(-hd[2] * 0.5 + 1.3, 0, hd[3] * 0.5 + 1.0).rotated(Vector3.UP, hd[1])
 		h.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
 		world.add_obstacle(gp, maxf(hd[2], hd[3]) * 0.55 + 0.4)
+		world.no_grass(gp, Vector2(hd[2] * 0.5 + 0.5, hd[3] * 0.5 + 0.5), hd[1])
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y, 0); root.add_child(well)
 	world.add_obstacle(c, 1.1)
 	var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
@@ -144,6 +145,7 @@ func _make_fortress(c: Vector3, nm: String) -> void:
 		top = maxf(top, world.h(c.x + o.x, c.z - 5 + o.y))
 	keep.position = Vector3(0, top + 0.08 - c.y, -5.0); keep.rotation.y = PI; root.add_child(keep)
 	world.add_obstacle(c + Vector3(0, 0, -5), 3.9)
+	world.no_grass(c + Vector3(0, 0, -5), Vector2(4.2, 4.2))
 	for tx in [-9.0, 9.0]:
 		var t: Node3D = Pieces.tower(); t.position = Vector3(tx, world.h(c.x + tx, c.z + 6) - c.y, 6.0); root.add_child(t)
 		world.add_obstacle(c + Vector3(tx, 0, 6), 1.8)
