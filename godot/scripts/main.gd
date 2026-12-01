@@ -78,6 +78,7 @@ func _ready() -> void:
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
 	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
+	load_opts()
 	sound.process_mode = Node.PROCESS_MODE_ALWAYS
 	map = load("res://scripts/map.gd").new(); ui.add_child(map); map.set_anchors_preset(Control.PRESET_FULL_RECT); map.setup(self)
 	if not surv.load_game():
@@ -251,7 +252,7 @@ func set_quality(q: int) -> void:
 	env.fog_depth_end = [120.0, 175.0, 260.0, 320.0][quality]
 	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
-	var cf := ConfigFile.new(); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
+	var cf := ConfigFile.new(); cf.load("user://settings.cfg"); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
 
 func _apply_tod() -> void:
 	if caves and caves.current >= 0: return
@@ -949,7 +950,7 @@ func _build_player() -> void:
 	player = CharacterBody3D.new(); player.set_script(load("res://scripts/player.gd"))
 	var cs := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.35; cap.height = 1.8; cs.shape = cap; cs.position.y = 0.9
 	player.add_child(cs)
-	cam = Camera3D.new(); cam.fov = 70.0; cam.far = 600.0; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.fov = float(opt("fov")); cam.far = 600.0; add_child(cam); cam.current = true
 	player.position = Vector3(0, h(0, 0) + 0.2, 6)
 	add_child(player)
 	# Aussehen aus der Charakter-Erstellung (neues Spiel) bzw. aus dem Spielstand
@@ -969,7 +970,7 @@ func _build_hud() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	var UT = load("res://scripts/ui_theme.gd")
 	# Info-Chips: Tag/Jahreszeit/Uhrzeit und Münzen
-	var chips := HBoxContainer.new(); chips.position = Vector2(16, 144); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
+	var chips := HBoxContainer.new(); hud_chips = chips; chips.position = Vector2(16, 144); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
 	for k in ["day", "coin"]:
 		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("pill", 14, Vector4(8, 2, 14, 2))); chips.add_child(pc)
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); pc.add_child(h)
@@ -1032,10 +1033,11 @@ func _process(dt: float) -> void:
 			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn]
 			hud_chip["day"][0].texture = load("res://scripts/ui_theme.gd").icon("_sun" if is_day() else "_moon")
 			hud_chip["coin"][1].text = str(surv.count("coin"))
+			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 144 + ins.y); hud.position = Vector2(18 + ins.x, 180 + ins.y)
 		hud.text = "%s %s  ·  %s" % [tr(realm.TTL[realm.rank]), player_look.get("name", ""), tr(settlers.STAGES[settlers.stage])]
 		if seasons.cold: hud.text += "  ·  Dir ist kalt! (Wollmantel/Feuer)"
 		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
-		if clock < 150.0 or perf_on:
+		if (clock < 150.0 and bool(opt("hints"))) or perf_on:
 			if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
 			else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "")
 		if perf_on:
@@ -1460,6 +1462,59 @@ func damage_player(dmg: float, from) -> void:
 	if surv.hp <= 0.0: player_die()
 	surv.changed.emit()
 
+## Schadenszahl über dem Ziel (immer gleich groß auf dem Bildschirm)
+func dmg_number(at: Vector3, v: float) -> void:
+	if not opt_dmgnum: return
+	var UT = load("res://scripts/ui_theme.gd")
+	var big := v >= 40.0
+	var l := Label3D.new(); l.text = str(int(round(v))); l.font = UT.font_bold(); l.font_size = 56 if big else 44
+	l.fixed_size = true; l.pixel_size = 0.0009; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true
+	l.modulate = Color(1.0, 0.78, 0.3) if big else Color(1, 0.95, 0.85); l.outline_size = 12; l.outline_modulate = Color(0.1, 0.03, 0.02, 0.95)
+	l.render_priority = 10; l.outline_render_priority = 9
+	add_child(l); l.global_position = at + Vector3(randf_range(-0.25, 0.25), 0, randf_range(-0.25, 0.25))
+	l.scale = Vector3.ONE * 1.5
+	var tw := create_tween().set_parallel()
+	tw.tween_property(l, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "global_position:y", at.y + 0.9, 0.85).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.35).set_delay(0.5)
+	tw.chain().tween_callback(l.queue_free)
+
+## Kurzes Einfrieren beim Treffer – macht Schläge wuchtig
+func hitstop(t: float) -> void:
+	if not opt_shake or Engine.time_scale < 1.0: return
+	Engine.time_scale = 0.06
+	await get_tree().create_timer(t, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+var hud_chips: HBoxContainer
+var opt_dmgnum := true
+var opt_shake := true
+## Spieler-Einstellungen (user://settings.cfg, Abschnitt "opt")
+const OPT_DEF := {"sens": 1.0, "invert": false, "fov": 70.0, "ui": 1.0, "shake": true, "dmgnum": true, "hints": true, "hold_run": false}
+var opts := {}
+func opt(k: String) -> Variant: return opts.get(k, OPT_DEF[k])
+func load_opts() -> void:
+	var cf := ConfigFile.new(); cf.load("user://settings.cfg")
+	for k in OPT_DEF: opts[k] = cf.get_value("opt", k, OPT_DEF[k])
+	apply_opts()
+func set_opt(k: String, v) -> void:
+	opts[k] = v
+	var cf := ConfigFile.new(); cf.load("user://settings.cfg"); cf.set_value("opt", k, v); cf.save("user://settings.cfg")
+	apply_opts()
+func apply_opts() -> void:
+	opt_shake = bool(opt("shake")); opt_dmgnum = bool(opt("dmgnum"))
+	if cam: cam.fov = float(opt("fov"))
+	var base: float = 1.25 if touch and touch.on else 1.0
+	get_tree().root.content_scale_factor = base * float(opt("ui"))
+## Sicherer Bereich (Notch, abgerundete Ecken) in logischen Pixeln: links, oben, rechts, unten
+func safe_ins() -> Vector4:
+	var ss := DisplayServer.screen_get_size()
+	var sa := DisplayServer.get_display_safe_area()
+	if ss.x <= 0 or sa.size.x <= 0 or get_window().size.x <= 0: return Vector4.ZERO
+	if get_window().mode != Window.MODE_FULLSCREEN and get_window().mode != Window.MODE_EXCLUSIVE_FULLSCREEN and not OS.has_feature("mobile"): return Vector4.ZERO
+	var k: float = get_viewport().get_visible_rect().size.x / float(get_window().size.x)
+	return Vector4(sa.position.x, sa.position.y, ss.x - sa.end.x, ss.y - sa.end.y) * k
+
 var spawn_pos := Vector3.INF
 func player_die() -> void:
 	player_dead = true; surv.hp = 0.0
@@ -1533,7 +1588,9 @@ func _uitest(path: String) -> void:
 	story.show_page(1); await get_tree().create_timer(0.4).timeout; _shot(path + "_tagebuch.png"); ui.toggle()
 	title.show_pause(); await get_tree().create_timer(0.5).timeout; _shot(path + "_pause.png")
 	title.show_create(); await get_tree().create_timer(0.5).timeout; _shot(path + "_figur.png")
-	title.show_options("title"); await get_tree().create_timer(0.6).timeout; _shot(path + "_optionen.png")
+	for ot in 4:
+		title._opt_tab = ot; title.show_options("title"); await get_tree().create_timer(0.5).timeout; _shot(path + "_optionen%d.png" % ot)
+	title.show_credits("title"); await get_tree().create_timer(0.5).timeout; _shot(path + "_credits.png")
 	title.show_title(); await get_tree().create_timer(1.0).timeout; _shot(path + "_titel.png")
 	for c in title.root.get_children(): print("UI titel ", c.get_class(), " ", c.size, " ", c.position, " vis ", c.visible)
 	print("UI root ", title.root.size)

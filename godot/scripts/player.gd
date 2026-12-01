@@ -101,7 +101,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _act()
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _just_captured: _act()
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= e.relative.x * 0.0025; pitch = clamp(pitch - e.relative.y * 0.0025, -1.35, 1.2)
+		var sn: float = 0.0025 * float(get_parent().opt("sens"))
+		yaw -= e.relative.x * sn; pitch = clamp(pitch - e.relative.y * sn * (-1.0 if get_parent().opt("invert") else 1.0), -1.35, 1.2)
 	if e is InputEventMouseButton and e.pressed and not first_person:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP: cam_dist = maxf(cam_dist - 0.4, 1.4)
 		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN: cam_dist = minf(cam_dist + 0.4, 6.0)
@@ -267,7 +268,8 @@ class Arrow extends MeshInstance3D:
 				stuck = true; life = 12.0; return
 		_orient()
 
-func shake(t: float) -> void: shake_t = maxf(shake_t, t)
+func shake(t: float) -> void:
+	if get_parent().opt_shake: shake_t = maxf(shake_t, t)
 
 ## Schlagen (Baum mit Axt, Felsen mit Spitzhacke): an die Trefferstelle rücken, Animation, Treffer bei 75 %
 func start_swing(kind: String, i: int, t: Transform3D) -> void:

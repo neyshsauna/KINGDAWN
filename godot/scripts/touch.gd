@@ -30,10 +30,11 @@ func setup(w) -> void:
 	cv = Control.new(); cv.set_anchors_preset(Control.PRESET_FULL_RECT); cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cv); cv.draw.connect(_paint)
 	visible = on
-	if on: get_tree().root.content_scale_factor = 1.25   # alles größer für Finger
+	if on: get_tree().root.content_scale_factor = 1.25 * float(world.opt("ui"))   # alles größer für Finger
 
 func _vs() -> Vector2:
-	return get_viewport().get_visible_rect().size
+	# rechter Rand ohne Notch-Bereich
+	return get_viewport().get_visible_rect().size - Vector2(world.safe_ins().z, 0)
 
 ## Welche Knöpfe gerade gebraucht werden und wo sie liegen
 func _layout() -> void:
@@ -96,8 +97,9 @@ func _input(e: InputEvent) -> void:
 			stick_v = (d / R).limit_length(1.0)
 		elif e.index == look_id and world.player:
 			var p = world.player
-			p.yaw -= e.relative.x * LOOK
-			p.pitch = clampf(p.pitch - e.relative.y * LOOK, -1.35, 1.2)
+			var lk: float = LOOK * float(world.opt("sens"))
+			p.yaw -= e.relative.x * lk
+			p.pitch = clampf(p.pitch - e.relative.y * lk * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)
 
 func _press(k: String) -> void:
 	var p = world.player

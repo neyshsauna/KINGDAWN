@@ -56,11 +56,11 @@ func play(kind: String, pos = null, vol_db := 0.0, pitch := 1.0) -> void:
 	p.pitch_scale = pitch * randf_range(0.94, 1.06)
 	p.play()
 
-func ui(kind: String) -> void:
-	var map := {"click": "ui_click_001", "ok": "ui_confirmation_001", "error": "ui_error_004", "select": "ui_select_001", "open": "ui_open_001", "close": "ui_close_001"}
+func ui(kind: String, db := -4.0) -> void:
+	var map := {"click": "ui_click_001", "ok": "ui_confirmation_001", "error": "ui_error_004", "select": "ui_select_001", "hover": "metalClick", "open": "ui_open_001", "close": "ui_close_001"}
 	var st := _load(map.get(kind, kind))
 	if st == null or vol_sfx <= 0.01: return
-	var a := AudioStreamPlayer.new(); a.stream = st; a.volume_db = linear_to_db(vol_sfx) - 4.0; add_child(a); a.play()
+	var a := AudioStreamPlayer.new(); a.stream = st; a.volume_db = linear_to_db(vol_sfx) + db; add_child(a); a.play()
 	a.finished.connect(a.queue_free)
 
 func set_volumes(sfx: float, mus: float) -> void:

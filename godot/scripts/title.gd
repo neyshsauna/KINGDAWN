@@ -41,7 +41,8 @@ func _backdrop(dim_a: float) -> void:
 
 func _sub(t: String) -> Label:
 	var UT = load("res://scripts/ui_theme.gd")
-	return UT.title_label(t.to_upper(), 14, UT.GOLD_DIM)
+	var l: Label = UT.title_label(tr(t).to_upper(), 14, UT.GOLD_DIM); l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	return l
 
 ## Überschrift + Zierlinie für Menüseiten
 func _head(v: VBoxContainer, t: String) -> void:
@@ -52,7 +53,7 @@ func _head(v: VBoxContainer, t: String) -> void:
 func _btn(v: VBoxContainer, t: String, f: Callable, dis := false, primary := false) -> Button:
 	var b := Button.new(); b.text = t; b.custom_minimum_size = Vector2(0, 54); b.add_theme_font_size_override("font_size", 21); b.disabled = dis
 	if primary: b.theme_type_variation = "PrimaryButton"
-	b.pressed.connect(func(): world.sound.ui("click"); f.call())
+	b.pressed.connect(func(): f.call())
 	v.add_child(b)
 	return b
 
@@ -193,39 +194,100 @@ func show_achievements() -> void:
 	_btn(v, "Zurück", func(): show_pause())
 
 # ---------- Optionen ----------
+var _opt_tab := 0
+const OPT_TABS := [["Grafik", "_gfx"], ["Audio", "_music"], ["Steuerung", "_cam"], ["Spiel", "_menu"]]
+
 func show_options(back: String) -> void:
-	var v := _panel(620)
+	var ui = world.ui; var UT = ui.UT
+	var v := _panel(820)
 	_head(v, "Optionen")
-	v.add_child(_sub("Grafik"))
-	var gr := HBoxContainer.new(); v.add_child(gr)
-	for q in 4:
-		var b := Button.new(); b.text = world.QN[q]; b.custom_minimum_size = Vector2(140, 46); b.toggle_mode = true; b.button_pressed = world.quality == q
-		b.theme_type_variation = "TabButton"
-		b.pressed.connect(func(): world.set_quality(q); show_options(back))
-		gr.add_child(b)
-	for e in [["Musik", "music"], ["Effekte", "sfx"]]:
-		v.add_child(_sub(e[0]))
-		var s := HSlider.new(); s.min_value = 0; s.max_value = 1; s.step = 0.05; s.custom_minimum_size = Vector2(560, 36)
-		s.value = world.sound.vol_music if e[1] == "music" else world.sound.vol_sfx
-		s.value_changed.connect(func(x):
-			if e[1] == "music": world.sound.set_volumes(world.sound.vol_sfx, x)
-			else: world.sound.set_volumes(x, world.sound.vol_music))
-		v.add_child(s)
-	v.add_child(_sub("Sprache"))
-	var lr := HBoxContainer.new(); v.add_child(lr)
-	for lg in [["de", "Deutsch"], ["en", "English"], ["tr", "Türkçe"]]:
-		var b := Button.new(); b.text = lg[1]; b.custom_minimum_size = Vector2(186, 46); b.toggle_mode = true; b.theme_type_variation = "TabButton"
-		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		b.button_pressed = TranslationServer.get_locale().begins_with(lg[0])
-		b.pressed.connect(func():
-			var I = load("res://scripts/i18n.gd")
-			I.apply(lg[0]); I.save_lang(lg[0]); show_options(back))
-		lr.add_child(b)
-	if not OS.has_feature("mobile"):
-		var fs := CheckBox.new(); fs.text = "Vollbild"; fs.add_theme_font_size_override("font_size", 18)
-		fs.button_pressed = world.get_window().mode == Window.MODE_FULLSCREEN
-		fs.toggled.connect(func(on): world.get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_WINDOWED); v.add_child(fs)
-	_btn(v, "Zurück", func(): show_title() if back == "title" else show_pause())
+	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", 6); v.add_child(tabs)
+	for i in OPT_TABS.size():
+		var tb: Button = UT.icon_button(OPT_TABS[i][0], OPT_TABS[i][1]); tb.theme_type_variation = "TabButton"; tb.toggle_mode = true
+		tb.button_pressed = i == _opt_tab; tb.custom_minimum_size = Vector2(0, 46); tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.pressed.connect(func(): _opt_tab = i; show_options(back)); tabs.add_child(tb)
+	var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 12); c.custom_minimum_size = Vector2(760, 330); v.add_child(c)
+	match _opt_tab:
+		0:
+			c.add_child(_sub("Qualität"))
+			var gr := HBoxContainer.new(); gr.add_theme_constant_override("separation", 6); c.add_child(gr)
+			for q in 4:
+				var b := Button.new(); b.text = world.QN[q]; b.custom_minimum_size = Vector2(0, 46); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.toggle_mode = true; b.button_pressed = world.quality == q; b.theme_type_variation = "TabButton"
+				b.pressed.connect(func(): world.set_quality(q); show_options(back)); gr.add_child(b)
+			c.add_child(ui.lbl(["Für ältere Handys: kürzere Sichtweite, einfache Schatten.", "Ausgewogen für Tablets und die meisten Handys.", "Schöne Schatten, mehr Gras und Weitsicht.", "Alles auf Maximum – für starke PCs."][world.quality], 15, UT.TEXT_DIM))
+			_slider(c, "Sichtfeld", 55.0, 95.0, 1.0, float(world.opt("fov")), "%d°", func(x): world.set_opt("fov", x))
+			_slider(c, "Größe der Oberfläche", 0.8, 1.3, 0.05, float(world.opt("ui")), "%d %%", func(x): world.set_opt("ui", x), 100.0, true)
+			if not OS.has_feature("mobile"):
+				_check(c, "Vollbild", world.get_window().mode == Window.MODE_FULLSCREEN, func(on): world.get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_WINDOWED)
+		1:
+			_slider(c, "Musik", 0.0, 1.0, 0.05, world.sound.vol_music, "%d %%", func(x): world.sound.set_volumes(world.sound.vol_sfx, x), 100.0)
+			_slider(c, "Effekte", 0.0, 1.0, 0.05, world.sound.vol_sfx, "%d %%", func(x): world.sound.set_volumes(x, world.sound.vol_music), 100.0)
+		2:
+			_slider(c, "Empfindlichkeit", 0.3, 2.5, 0.05, float(world.opt("sens")), "%d %%", func(x): world.set_opt("sens", x), 100.0)
+			_check(c, "Y-Achse umkehren", bool(world.opt("invert")), func(on): world.set_opt("invert", on))
+			c.add_child(_sub("Tasten"))
+			var keys := GridContainer.new(); keys.columns = 2; keys.add_theme_constant_override("h_separation", 24); keys.add_theme_constant_override("v_separation", 6); c.add_child(keys)
+			for kk in [["W A S D", "Laufen"], ["Shift", "Rennen"], ["Leertaste", "Springen"], ["E / Linksklick", "Benutzen, Schlagen"], ["Rechtsklick", "Blocken"], ["1 – 9", "Werkzeug wählen"], ["Tab", "Menü"], ["M", "Karte"], ["H", "Pferd rufen"], ["Esc", "Pause"]]:
+				var kh := HBoxContainer.new(); kh.add_theme_constant_override("separation", 10); keys.add_child(kh)
+				var cap := PanelContainer.new(); cap.add_theme_stylebox_override("panel", UT.sb("keycap", 10, Vector4(10, 3, 10, 6))); cap.custom_minimum_size.x = 120
+				var kl = ui.lbl(kk[0], 14); kl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if kk[0] in ["W A S D", "M", "H", "Tab", "1 – 9"] else Node.AUTO_TRANSLATE_MODE_INHERIT
+				kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; kl.add_theme_font_override("font", UT.font_bold()); kl.add_theme_color_override("font_color", Color(0.2, 0.13, 0.06))
+				cap.add_child(kl); kh.add_child(cap)
+				var dl = ui.lbl(kk[1], 15, UT.TEXT_DIM); dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; kh.add_child(dl)
+		3:
+			_check(c, "Kamerawackeln und Treffer-Stopp", bool(world.opt("shake")), func(on): world.set_opt("shake", on))
+			_check(c, "Schadenszahlen anzeigen", bool(world.opt("dmgnum")), func(on): world.set_opt("dmgnum", on))
+			_check(c, "Steuerungshinweise am Anfang", bool(world.opt("hints")), func(on): world.set_opt("hints", on))
+			c.add_child(_sub("Sprache"))
+			var lr := HBoxContainer.new(); lr.add_theme_constant_override("separation", 6); c.add_child(lr)
+			for lg in [["de", "Deutsch"], ["en", "English"], ["tr", "Türkçe"]]:
+				var b := Button.new(); b.text = lg[1]; b.custom_minimum_size = Vector2(0, 46); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+				b.button_pressed = TranslationServer.get_locale().begins_with(lg[0])
+				b.pressed.connect(func():
+					var I = load("res://scripts/i18n.gd")
+					I.apply(lg[0]); I.save_lang(lg[0]); show_options(back))
+				lr.add_child(b)
+	var bot := HBoxContainer.new(); bot.add_theme_constant_override("separation", 10); v.add_child(bot)
+	var cr: Button = UT.icon_button("Mitwirkende", "_scroll"); cr.custom_minimum_size = Vector2(0, 48); cr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cr.pressed.connect(func(): show_credits(back)); bot.add_child(cr)
+	var bk := Button.new(); bk.text = "Zurück"; bk.theme_type_variation = "PrimaryButton"; bk.custom_minimum_size = Vector2(0, 48); bk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bk.pressed.connect(func(): show_title() if back == "title" else show_pause()); bot.add_child(bk)
+
+func _slider(c: Control, t: String, mn: float, mx: float, st: float, val: float, fmt: String, cb: Callable, mul := 1.0, on_release := false) -> void:
+	var ui = world.ui
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); c.add_child(h)
+	var l = ui.lbl(t, 17); l.custom_minimum_size.x = 230; h.add_child(l)
+	var s := HSlider.new(); s.min_value = mn; s.max_value = mx; s.step = st; s.value = val; s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER; s.custom_minimum_size.y = 32; h.add_child(s)
+	var vl = ui.lbl(fmt % int(round(val * mul)), 17, ui.UT.GOLD); vl.custom_minimum_size.x = 70; vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; h.add_child(vl)
+	s.value_changed.connect(func(x):
+		vl.text = fmt % int(round(x * mul))
+		if not on_release: cb.call(x))
+	if on_release: s.drag_ended.connect(func(_ch): cb.call(s.value))
+
+func _check(c: Control, t: String, on: bool, cb: Callable) -> void:
+	var b := CheckBox.new(); b.text = t; b.button_pressed = on; b.add_theme_font_size_override("font_size", 18)
+	b.toggled.connect(func(x): cb.call(x)); c.add_child(b)
+
+func show_credits(back: String) -> void:
+	var ui = world.ui; var UT = ui.UT
+	var v := _panel(760)
+	var lg := TextureRect.new(); lg.texture = UT.tex("logo"); lg.custom_minimum_size = Vector2(420, 126); lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; lg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; v.add_child(lg)
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(700, minf(380.0, get_viewport().get_visible_rect().size.y - 330.0)); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc)
+	var cv := VBoxContainer.new(); cv.add_theme_constant_override("separation", 6); cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sc.add_child(cv)
+	for blk in [["Spiel", ["Kingdawn – ein Überlebens- und Aufbauspiel von der Steinzeit bis ins Industriezeitalter", "Gebaut mit Godot Engine 4.5 (MIT-Lizenz)"]],
+			["Grafik", ["3D-Modelle und Animationen: Quaternius (CC0)", "Hirsch, Reh und Huhn: OpenGameArt.org (CC0)", "Symbole: game-icons.net – Lorc, Delapouite, Skoll, sbed u. a. (CC BY 3.0)", "Rahmen, Knöpfe und Logo: eigens für Kingdawn erstellt"]],
+			["Schriften", ["Cinzel – Natanael Gama (SIL OFL 1.1)", "Alegreya Sans – Huerta Tipográfica (SIL OFL 1.1)"]],
+			["Klang", ["Kenney – RPG Audio und Interface Sounds (CC0)", "StarNinjas – Monster Growls (CC0)", "Musik: Medieval – Kings Feast, Forest Exploration (CC0)"]]]:
+		cv.add_child(_sub(blk[0]))
+		for ln in blk[1]:
+			var l = ui.lbl(ln, 16); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 660; cv.add_child(l)
+	cv.add_child(ui.lbl("Danke fürs Spielen!", 18, UT.GOLD))
+	_btn(v, "Zurück", func(): show_options(back))
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:

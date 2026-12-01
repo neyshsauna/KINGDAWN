@@ -315,6 +315,10 @@ func take_damage(dmg: float, from) -> void:
 	world.sound.play("hit", global_position + Vector3(0, 1, 0), -3.0)
 	world.fx_hit(global_position + Vector3(0, float(spec.get("height", 1.0)) * 0.6, 0), spec.get("blood", Color(0.55, 0.05, 0.05)))
 	if from == world.player:
+		if dmg < 900.0:
+			world.dmg_number(global_position + Vector3(0, float(spec.get("height", 1.0)) + 0.3, 0), dmg)
+			world.ui.hitmark(hp <= 0.0)
+			world.hitstop(0.07 if hp <= 0.0 else 0.035)
 		aggro = true
 		if fortress >= 0 and world.diplomacy: world.diplomacy.on_attack_fortress(fortress)
 		if spec.get("ai", "") == "passive": state = "flee"; t_state = 8.0

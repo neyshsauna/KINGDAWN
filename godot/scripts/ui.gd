@@ -55,9 +55,10 @@ func _mobile() -> bool: return "--touch" in OS.get_cmdline_user_args() or OS.has
 
 func setup(s) -> void:
 	surv = s
+	get_tree().node_added.connect(_on_node_added)
 	surv.changed.connect(refresh)
 	# Statusleisten oben links: Symbol + Leiste
-	var st := VBoxContainer.new(); st.position = Vector2(18, 16); st.add_theme_constant_override("separation", 5); add_child(st)
+	var st := VBoxContainer.new(); st.name = "Status"; st.position = Vector2(18, 16); st.add_theme_constant_override("separation", 5); add_child(st)
 	for k in [["hp", "Leben"], ["hun", "Hunger"], ["thr", "Durst"], ["sta", "Ausdauer"]]:
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); st.add_child(row)
 		var ic := TextureRect.new(); ic.texture = UT.icon("_" + k[0]); ic.custom_minimum_size = Vector2(26, 26)
@@ -491,9 +492,13 @@ func note(name: String, n: int, key := "") -> void:
 	_note[name] = [row, n, 2.6, l]
 
 func _process(dt: float) -> void:
+	_low_hp(dt)
 	if surv: bars["sta"].value = surv.sta
 	var vs := get_viewport().get_visible_rect().size
-	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 16.0)
+	var ins: Vector4 = surv.world.safe_ins() if surv else Vector4.ZERO
+	(get_node("Status") as Control).position = Vector2(18 + ins.x, 16 + ins.y)
+	notes.position.x = vs.x - 250.0 - ins.z
+	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 16.0 - ins.w)
 	prompt_box.position = Vector2((vs.x - prompt_box.size.x) / 2.0, vs.y - _hb.size.y - 74.0)
 	if sel_name:
 		_sel_t -= dt
@@ -562,6 +567,44 @@ func _move_all(side: int) -> void:
 
 ## Treffer: roter Rand blitzt auf
 var _hurt: ColorRect
+## Treffer-Markierung in der Bildmitte (bei Kill rot und größer)
+var _hm: Control
+func hitmark(kill := false) -> void:
+	if _hm == null:
+		_hm = Control.new(); _hm.mouse_filter = Control.MOUSE_FILTER_IGNORE; _hm.set_anchors_preset(Control.PRESET_CENTER); add_child(_hm)
+		_hm.draw.connect(func():
+			var c: Color = _hm.get_meta("c", Color.WHITE); var r: float = _hm.get_meta("r", 9.0)
+			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				_hm.draw_line(d.normalized() * r * 0.5 + Vector2(0, 1), d.normalized() * r * 1.4 + Vector2(0, 1), Color(0, 0, 0, 0.5 * c.a), 4.0, true)
+				_hm.draw_line(d.normalized() * r * 0.5, d.normalized() * r * 1.4, c, 2.0, true))
+	_hm.position = get_viewport().get_visible_rect().size / 2.0
+	_hm.set_meta("c", Color(1, 0.25, 0.2) if kill else Color(1, 1, 1)); _hm.set_meta("r", 13.0 if kill else 9.0)
+	_hm.modulate.a = 1.0; _hm.queue_redraw()
+	var tw := create_tween(); tw.tween_interval(0.12); tw.tween_property(_hm, "modulate:a", 0.0, 0.2)
+
+## Wenig Leben: pulsierender roter Rand
+var _low: TextureRect
+var _low_t := 0.0
+func _low_hp(dt: float) -> void:
+	if surv == null: return
+	var k := clampf(1.0 - surv.hp / 30.0, 0.0, 1.0)
+	if k <= 0.0 and _low == null: return
+	if _low == null:
+		_low = TextureRect.new(); _low.texture = UT.tex("vignette"); _low.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_low.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; _low.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_low); move_child(_low, 0)
+	_low_t += dt * (3.0 + 4.0 * k)
+	_low.modulate = Color(0.85, 0.05, 0.02, k * (0.55 + 0.3 * sin(_low_t)))
+	_low.visible = k > 0.0
+
+## Jeder Knopf im Spiel klickt hörbar und reagiert auf Überfahren
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("snd"):
+		n.set_meta("snd", true)
+		(n as BaseButton).pressed.connect(func():
+			if surv and surv.world.sound: surv.world.sound.ui("click", -6.0))
+		(n as BaseButton).mouse_entered.connect(func():
+			if surv and surv.world.sound and not (n as BaseButton).disabled: surv.world.sound.ui("hover", -22.0))
+
 func hurt() -> void:
 	if _hurt == null:
 		_hurt = ColorRect.new(); _hurt.color = Color(0.7, 0.0, 0.0, 0.0); _hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE

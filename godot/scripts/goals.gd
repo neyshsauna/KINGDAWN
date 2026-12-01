@@ -77,7 +77,9 @@ func setup(w) -> void:
 
 var _t := 0.0
 func _process(dt: float) -> void:
-	if card: card.visible = not world.ui.open and not (world.map and world.map.visible)
+	if card:
+		card.visible = not world.ui.open and not (world.map and world.map.visible)
+		var ins: Vector4 = world.safe_ins(); card.position = Vector2(16 + ins.x, 244 + ins.y)
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0
