@@ -5,17 +5,45 @@ const SIZE := 320.0         # Weltbreite in m
 const RES := 1.0            # Gitterabstand in m
 const WATER_H := -1.2
 const LAKE := Vector2(48, 36)          # alter kleiner See (nur für Spielstände mit Bauten im neuen Seegebiet)
-const LAKE2 := Vector2(74, 58)         # großer See ab 2.7
-const ISLE := Vector2(80, 64)          # Nordmänner-Insel
-const ISLE_V := Vector2(75.5, 59.5)    # flaches Dorfplateau auf der Insel (zur Landestelle hin)
+var LAKE2 := Vector2(74, 58)           # großer See ab 2.7 (bei Zufallswelten um den Ursprung gedreht)
+var ISLE := Vector2(80, 64)            # Nordmänner-Insel
+var ISLE_V := Vector2(75.5, 59.5)      # flaches Dorfplateau auf der Insel (zur Landestelle hin)
+## Welt-Saatwert: 0 = feste Welt (alte Spielstände, Tests, Titelbild), sonst Zufallswelt aus „Neues Spiel“
+var world_seed := 0
+var _save_cache = null
+func _save_dict():
+	if _save_cache == null and FileAccess.file_exists("user://kingdawn_save.json"):
+		_save_cache = JSON.parse_string(FileAccess.get_file_as_string("user://kingdawn_save.json"))
+	return _save_cache if typeof(_save_cache) == TYPE_DICTIONARY else null
+func _pick_world() -> void:
+	var sv = _save_dict()
+	if sv != null: world_seed = int(sv.get("world", {}).get("seed", 0))
+	elif Engine.has_meta("new_seed"): world_seed = int(Engine.get_meta("new_seed"))
+	if Engine.has_meta("new_seed"): Engine.remove_meta("new_seed")
+	for a0 in OS.get_cmdline_user_args():
+		if a0.begins_with("--seed="): world_seed = int(a0.substr(7))   # Test: Zufallswelt erzwingen
+	if world_seed != 0:
+		var a := float(world_seed % 3600) / 3600.0 * TAU
+		LAKE2 = LAKE2.rotated(a); ISLE = ISLE.rotated(a); ISLE_V = ISLE_V.rotated(a)
+## Zufallswelt: Startplatz irgendwo im Tal (trocken, flach, nicht am See, nicht am Rand)
+func _pick_start() -> void:
+	if world_seed == 0: return
+	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 7 + 1
+	for k in 3000:
+		var p := Vector3(rng.randf_range(-115, 115), 0, rng.randf_range(-115, 115))
+		var y := h(p.x, p.z)
+		if y < WATER_H + 1.2 or y > 9.0 or in_lake(p, 18.0): continue
+		var g := Vector2(h(p.x + 2, p.z) - h(p.x - 2, p.z), h(p.x, p.z + 2) - h(p.x, p.z - 2)).length() * 0.25
+		if g > 0.12: continue
+		HUT_POS = Vector3(p.x, 0, p.z); return
 var lake2 := true
 func lake_c() -> Vector2: return LAKE2 if lake2 else LAKE
 func in_lake(p: Vector3, margin := 0.0) -> bool: return Vector2(p.x, p.z).distance_to(lake_c()) < (64.0 if lake2 else 40.0) + margin
 ## Großer See nur, wenn im neuen Seegebiet nichts vom Spieler steht (sonst stünde es unter Wasser)
 func _pick_lake() -> void:
 	if not FileAccess.file_exists("user://kingdawn_save.json"): return
-	var sv = JSON.parse_string(FileAccess.get_file_as_string("user://kingdawn_save.json"))
-	if typeof(sv) != TYPE_DICTIONARY: return
+	var sv = _save_dict()
+	if sv == null: return
 	var wd: Dictionary = sv.get("world", {})
 	if wd.has("lake2"): lake2 = bool(wd["lake2"]); return
 	for pc in wd.get("build", []):
@@ -58,8 +86,9 @@ func _ready() -> void:
 		if a0.begins_with("--lang="): lg = a0.substr(7)
 	I18n.apply(lg)
 	get_tree().root.theme = load("res://scripts/ui_theme.gd").build()
-	noise.seed = 7; noise.frequency = 0.008; noise.fractal_octaves = 4
-	detail.seed = 3; detail.frequency = 0.05
+	_pick_world()
+	noise.seed = 7 if world_seed == 0 else world_seed; noise.frequency = 0.008; noise.fractal_octaves = 4
+	detail.seed = 3 if world_seed == 0 else world_seed * 31 + 3; detail.frequency = 0.05
 	patch_tex = _noise_tex(0.004, 5, false)
 	# Wolkenschatten, die über das Tal ziehen (Gelände, Gras, Bäume, Holz/Fels)
 	var ct := _noise_tex(0.006, 4, false); ct.width = 256; ct.height = 256
@@ -67,12 +96,14 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("cloud_amt", 0.3)
 	_build_env()
 	_pick_lake()
+	_pick_start()
 	_build_terrain()
 	_build_water()
 	await patch_tex.changed
 	patch_img = patch_tex.get_image()
 	_scatter()
-	_build_hut()
+	if world_seed == 0: _build_hut()
+	else: _build_start_camp()
 	_build_player()
 	_build_hud()
 	surv = load("res://scripts/survival.gd").new(); surv.name = "Surv"; surv.world = self; add_child(surv)
@@ -102,8 +133,8 @@ func _ready() -> void:
 	sound.process_mode = Node.PROCESS_MODE_ALWAYS
 	map = load("res://scripts/map.gd").new(); ui.add_child(map); map.set_anchors_preset(Control.PRESET_FULL_RECT); map.setup(self)
 	if not surv.load_game():
-		# Neues Spiel – wie im Original: zwei Truhen in der Starthütte
-		var ht: Transform3D = hut.global_transform
+		# Neues Spiel: zwei Truhen in der Starthütte (alte Welt) bzw. am Handkarren (Zufallswelt)
+		var ht: Transform3D = start_xf()
 		for k in 2:
 			var lp := Vector3(1.15 if k == 0 else -1.15, 0.0, -1.2)
 			var p: Dictionary = build.add(14, ht * lp, ht.basis.get_euler().y, {}, 1)
@@ -176,7 +207,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--titleshot="): _titleshot(s.substr(12))
 	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
-		get_tree().create_timer(2.0).timeout.connect(func(): toast("Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." % player_look.get("name", "")))
+		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Am Karren stehen deine zwei Kisten. Such dir danach irgendwo im Tal deinen Platz."
+		get_tree().create_timer(2.0).timeout.connect(func(): toast(wt % player_look.get("name", "")))
 
 # ---------- Höhe ----------
 func h(x: float, z: float) -> float:
@@ -200,7 +232,7 @@ func h(x: float, z: float) -> float:
 		var ld := Vector2(x, z).distance_to(LAKE)
 		v = lerp(v, WATER_H - 3.2, smoothstep(40.0, 22.0, ld))           # alter See
 		v = lerp(v, 1.4 + detail.get_noise_2d(x * 2.0, z * 2.0) * 0.4, smoothstep(17.0, 6.0, ld))   # alte Insel
-	v = lerp(v, 0.6, smoothstep(18.0, 6.0, Vector2(x, z).length()))  # flache Lichtung am Start
+	if world_seed == 0: v = lerp(v, 0.6, smoothstep(18.0, 6.0, Vector2(x, z).length()))  # flache Lichtung an der Starthütte
 	return v
 
 func _noise_tex(freq: float, oct: int, normal: bool) -> NoiseTexture2D:
@@ -408,7 +440,7 @@ func _grassy(x: float, z: float) -> bool:
 
 func _tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new(); rng.seed = 5
+	var rng := RandomNumberGenerator.new(); rng.seed = 5 + world_seed
 	for b in 7:
 		var a := rng.randf() * TAU; var r := rng.randf() * 0.12
 		var o := Vector3(cos(a) * r, 0, sin(a) * r); var hh := rng.randf_range(0.3, 0.6); var w := 0.045
@@ -737,7 +769,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"seed": world_seed, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -779,7 +811,7 @@ func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> MultiMeshInsta
 	return mi
 
 func _scatter() -> void:
-	var rng := RandomNumberGenerator.new(); rng.seed = 42
+	var rng := RandomNumberGenerator.new(); rng.seed = 42 + world_seed
 	_build_lawn()
 	# Quaternius Stylized Nature MegaKit: Bäume, Büsche, Blumen, Farne, Pilze, Steine
 	var placed := []
@@ -1008,7 +1040,7 @@ func _build_player() -> void:
 	var cs := CollisionShape3D.new(); var cap := CapsuleShape3D.new(); cap.radius = 0.35; cap.height = 1.8; cs.shape = cap; cs.position.y = 0.9
 	player.add_child(cs)
 	cam = Camera3D.new(); cam.fov = float(opt("fov")); cam.far = 600.0; add_child(cam); cam.current = true
-	player.position = Vector3(0, h(0, 0) + 0.2, 6)
+	player.position = Vector3(0, h(0, 0) + 0.2, 6) if world_seed == 0 else Vector3(HUT_POS.x + 1.0, h(HUT_POS.x + 1.0, HUT_POS.z + 3.0) + 0.3, HUT_POS.z + 3.0)
 	add_child(player)
 	# Aussehen aus der Charakter-Erstellung (neues Spiel) bzw. aus dem Spielstand
 	player_look = {"male": true, "hair": "SimpleParted", "beard": true, "hair_color": "dunkelbraun", "name": "Ansgar"}
@@ -1323,9 +1355,34 @@ func _set_parts_hidden(tr: Dictionary) -> void:
 
 
 # ---------- Starthütte ----------
-const HUT_POS := Vector3(-8.0, 0.0, -5.0)
+var HUT_POS := Vector3(-8.0, 0.0, -5.0)    # Startpunkt (alte Welt: Starthütte; Zufallswelt: Reiselager)
 const HUT_ROT := 35.0                       # Tür zeigt Richtung Startpunkt
 var hut: Hut
+var camp_node: Node3D
+func start_xf() -> Transform3D: return hut.global_transform if hut else camp_node.global_transform
+
+## Zufallswelt: kein Haus – ein Reiselager mit Handkarren, Plane, Schlafrolle und zwei Kisten (Stufe „Gestrandet“)
+func _build_start_camp() -> void:
+	var P := load("res://scripts/pieces.gd"); var N := load("res://scripts/norse.gd")
+	camp_node = Node3D.new(); camp_node.name = "Reiselager"; add_child(camp_node)
+	camp_node.position = Vector3(HUT_POS.x, h(HUT_POS.x, HUT_POS.z), HUT_POS.z); camp_node.rotation_degrees.y = HUT_ROT
+	clear_area(camp_node.position, 8.0)
+	no_grass(camp_node.position, Vector2(3.2, 4.6), deg_to_rad(HUT_ROT))
+	var cart: Node3D = P.fit("res://assets/village/Prop_Wagon.gltf", 2.0, 3.6); cart.position = Vector3(0, 0, -2.6); cart.rotation.y = 0.25; camp_node.add_child(cart)
+	add_obstacle(camp_node.global_transform * Vector3(0, 0, -2.6), 1.6)
+	# kleines Firstzelt aus Segeltuch (gemaltes Licht wie die Welt)
+	var tent := MeshInstance3D.new(); var pm := PrismMesh.new(); pm.size = Vector3(2.0, 1.35, 2.3)
+	var cm := ShaderMaterial.new(); cm.shader = load("res://shaders/paint.gdshader")
+	cm.set_shader_parameter("col", Color(0.72, 0.64, 0.5)); cm.set_shader_parameter("sat", 0.9)
+	pm.material = cm; tent.mesh = pm; tent.position = Vector3(-0.2, 0.67, 2.3); camp_node.add_child(tent)
+	for z in [1.1, 3.5]: camp_node.add_child(N._cyl(0.035, 1.55, "dark", Vector3(-0.2, 0.75, z)))
+	camp_node.add_child(N._cyl(0.03, 2.6, "dark", Vector3(-0.2, 1.38, 2.3), Vector3(PI / 2, 0, 0)))
+	var roll := MeshInstance3D.new(); var rb := BoxMesh.new(); rb.size = Vector3(0.75, 0.08, 1.8)
+	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.42, 0.24, 0.16); rm.roughness = 0.95; rb.material = rm
+	roll.mesh = rb; roll.position = Vector3(1.4, 0.04, 2.4); roll.rotation.y = 0.3; camp_node.add_child(roll)
+	var ring: Node3D = P.campfire(false); ring.position = Vector3(1.8, 0, 0.6); camp_node.add_child(ring)
+	for o in [["Barrel", Vector3(-1.4, 0, -1.4), 0.6], ["Bag", Vector3(1.2, 0, -1.6), 0.5]]:
+		var m: Node3D = P.fit("res://assets/props/%s.gltf" % o[0], o[2], o[2]); m.position = o[1]; camp_node.add_child(m)
 
 func _build_hut() -> void:
 	hut = Hut.new(); add_child(hut)
@@ -2248,7 +2305,8 @@ func _isletest(path: String) -> void:
 	var side := Vector3(-land.z, 0, land.x)
 	var views := [[I + land * 55.0 + Vector3(0, 6, 0), I + Vector3(0, 3, 0)], [I + land * 30.0 + side * 25.0 + Vector3(0, 28, 0), I],
 		[I + land * 22.0 + side * 3.0 + Vector3(0, 3.5, 0), I + land * 10.0 + Vector3(0, 2.5, 0)], [I + land * 7.0 + side * 6.0 + Vector3(0, 3.0, 0), I + Vector3(-3, 3, -4)],
-		[Vector3(6, h(6, 10) + 1.6, 10), Vector3(16, h(16, 22) + 0.3, 22)], [Vector3(-20, h(-20, -20) + 2.2, -20), Vector3(-34, h(-34, -40), -40)]]
+		[HUT_POS + Vector3(4.5, h(HUT_POS.x + 4.5, HUT_POS.z + 5) + 2.4, 5), HUT_POS + Vector3(0, h(HUT_POS.x, HUT_POS.z) + 0.3, 0)], [Vector3(-20, h(-20, -20) + 2.2, -20), Vector3(-34, h(-34, -40), -40)]]
+	print("ISLE Start ", HUT_POS, " seed ", world_seed)
 	for i in views.size():
 		var v: Array = views[i]
 		cam.global_position = v[0]; if cam.global_position.y < h(v[0].x, v[0].z) + 0.5: cam.global_position.y = h(v[0].x, v[0].z) + 1.6

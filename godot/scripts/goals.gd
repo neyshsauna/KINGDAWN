@@ -31,7 +31,7 @@ func _goals() -> Array:
 	var w = world
 	var s = w.surv
 	return [
-		["Öffne die zwei Truhen in der Starthütte", func(): return s.owns("axe") and s.owns("ham"), 5],
+		["Öffne die zwei Truhen in der Starthütte" if world.hut else "Öffne die zwei Kisten an deinem Karren", func(): return s.owns("axe") and s.owns("ham"), 5],
 		["Fälle Bäume: sammle 10 Holz", func(): return s.count("wood") >= 10, 5],
 		["Sammle 5 Steine (Kiesel oder Felsen)", func(): return s.count("stone") >= 5, 5],
 		["Baue ein Lagerfeuer (Hammer → Tab → Bauen)", func(): return w.build.find_any(2), 10],

@@ -163,7 +163,7 @@ func _count(kind: String) -> int:
 # ---------------- Banditenlager ----------------
 func _build_camps() -> void:
 	var c: Vector3 = world.HUT_POS
-	rng_fixed.seed = 4711
+	rng_fixed.seed = 4711 + world.world_seed
 	for k in 2:
 		var p := _rand_spot(90.0, world.SIZE * 0.46, c, 80, true)
 		if p == Vector3.INF: continue

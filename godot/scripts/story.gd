@@ -11,6 +11,10 @@ const PAGES := [
 	["Im Bauch des Berges", "Ich habe das Herz gefunden, aber der Wächter hat mich schwer verletzt. Ich fliehe in die Wildnis. Dort jagt mich etwas Riesiges – ein Keiler, größer als jedes Tier, das ich je gesehen habe. Die Kraft des Herzens zieht ihn an. Vielleicht ist das mein letzter Eintrag."],
 	["Das Erbe", "Du hast es geschafft. Bei dem Urkeiler lag Eriks Beutel – und darin das Herz des Berges, warm wie Glut. Erik hat das Tal nicht verlassen, er hat es beschützt bis zum Ende. Jetzt ist es dein Tal. (Belohnung: Herz des Berges – Schmelzofen und Fabrik liefern doppelte Barren.)"],
 ]
+## Zufallswelt ohne Starthütte: Erik hat sein Tagebuch in einen Karren gelegt
+const PAGE1_CAMP := "Wer das liest, hat meinen Karren gefunden. Ich heiße Erik und war der Schmied dieses Tals. Seit die Banditen gekommen sind, verschwinden Menschen. Ich habe Hinweise in der alten Ruine versteckt – falls mir etwas zustößt. Such dort nach meiner zweiten Seite. – E."
+func _page_text(nr: int) -> String: return PAGE1_CAMP if nr == 1 and world.hut == null else String(PAGES[nr - 1][1])
+func _stg(i: int) -> String: return "Lies Eriks Tagebuch am Karren" if i == 0 and world.hut == null else String(STG[i])
 const STG := ["Lies Eriks Tagebuch in der Hütte", "Finde Eriks zweite Seite in der alten Ruine", "Besiege den Banditenkönig „Krähe“ in seinem Lager",
 	"Stelle dich dem Steinwächter in der Höhle (Fackel mitnehmen!)", "Jage den Urkeiler in der Wildnis", "Eriks Geschichte ist abgeschlossen"]
 const A2T := ["Akt 2: Baue ein Ruderboot (Werkbank: 20 Holz, 2 Fell)", "Akt 2: Rudere zur Nordmänner-Insel und besiege Jarl Ragnar"]
@@ -35,7 +39,7 @@ var lbl: Label
 
 func setup(w) -> void:
 	world = w
-	var rng := RandomNumberGenerator.new(); rng.seed = 777
+	var rng := RandomNumberGenerator.new(); rng.seed = 777 + world.world_seed
 	ruin = _site(rng, 45.0, 75.0, 30.0)
 	bear_p = _site(rng, 90.0, 135.0, 40.0)
 	_build_ruin()
@@ -240,7 +244,7 @@ func _spawn_norse() -> void:
 # ---------- Tagebuchseiten ----------
 func _page_pos(nr: int) -> Vector3:
 	match nr:
-		1: return world.hut.global_transform * Vector3(0, 0.05, 0.35)
+		1: return world.start_xf() * Vector3(0, 0.05, 0.35)
 		2: return Vector3(ruin.x + 1.0, world.h(ruin.x + 1.0, ruin.z - 1.0) + 0.05, ruin.z - 1.0)
 	return Vector3.INF
 
@@ -277,8 +281,8 @@ func show_page(nr: int) -> void:
 	panel.custom_minimum_size = Vector2(760, 0); ui.add_child(panel)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); panel.add_child(v)
 	v.add_child(ui.lbl("Eriks Tagebuch · Seite %d/5 – %s" % [nr, PAGES[nr - 1][0]], 24, Color(0.35, 0.18, 0.05)))
-	var t: Label = ui.lbl(PAGES[nr - 1][1], 19, Color(0.18, 0.12, 0.06)); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size = Vector2(720, 0); v.add_child(t)
-	v.add_child(ui.lbl(("Nächstes Ziel: " + STG[mini(5, st)]) if st < 5 else "Geschichte abgeschlossen!", 17, Color(0.3, 0.2, 0.5)))
+	var t: Label = ui.lbl(_page_text(nr), 19, Color(0.18, 0.12, 0.06)); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size = Vector2(720, 0); v.add_child(t)
+	v.add_child(ui.lbl(("Nächstes Ziel: " + _stg(mini(5, st))) if st < 5 else "Geschichte abgeschlossen!", 17, Color(0.3, 0.2, 0.5)))
 	var ok := Button.new(); ok.text = "Weiter"; ok.custom_minimum_size = Vector2(0, 50); v.add_child(ok)
 	ui.open = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.modal = panel
@@ -388,7 +392,7 @@ func _banner(title: String, text: String) -> void:
 # ---------- Anzeige ----------
 func target() -> Variant:
 	match st:
-		0: return world.hut.global_position
+		0: return world.start_xf().origin
 		1: return ruin
 		2: return world.creatures.camps[0]["pos"] if world.creatures.camps.size() > 0 else null
 		3: return world.caves.caves[0]["door"] if world.caves.caves.size() > 0 else null
@@ -398,7 +402,7 @@ func target() -> Variant:
 
 func line() -> String:
 	if world.diplomacy and world.diplomacy.war_mode: return "Kriegsmodus: Erobere alle feindlichen Festungen (%d/%d)" % [world.realm.own_f(), world.diplomacy._forts()]
-	if st < 5: return "Geschichte: " + STG[st]
+	if st < 5: return "Geschichte: " + _stg(st)
 	if not bosses.has("jarl"): return A2T[1 if world.surv.owns("boat") else 0]
 	if a3 >= 0 and a3 < 4: return A3T[a3]
 	return ""

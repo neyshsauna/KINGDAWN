@@ -71,6 +71,7 @@ func show_title() -> void:
 	if world.cam:
 		var hp: Vector3 = world.HUT_POS
 		world.cam.global_position = hp + Vector3(-15, 4.5, 13)
+		world.cam.global_position.y = maxf(world.cam.global_position.y, world.h(hp.x - 15, hp.z + 13) + 3.0)
 		world.cam.look_at(hp + Vector3(6, 1.0, -2), Vector3.UP)
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 820; side.size.x = 820; root.add_child(side)
@@ -142,6 +143,7 @@ func show_create() -> void:
 
 func _start_new() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(world.surv.SAVE))
+	Engine.set_meta("new_seed", randi_range(1, 999999))   # jede neue Welt ist anders
 	var f := FileAccess.open("user://new_look.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(look)); f.close()
 	Engine.set_meta("skip_title", true)

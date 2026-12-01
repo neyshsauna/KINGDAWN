@@ -10,8 +10,8 @@ const TTL := ["Anführer", "Häuptling", "Freiherr", "Graf", "Herzog", "König"]
 const TR := {"fish": 3, "cfish": 7, "cloth": 14, "leather": 16, "milk": 3, "wool": 5, "egg": 2, "wheat": 2, "flour": 4, "bread": 6, "carrot": 2,
 	"potato": 2, "pumpkin": 6, "soup": 9, "roast": 12, "bone": 3, "wood": 2, "stone": 3, "ore": 6, "coal": 3, "ibar": 14, "gold": 12, "gbar": 35,
 	"hide": 8, "honey": 4, "met": 7, "meat": 3, "cmeat": 5, "arw": 1, "berry": 1}
-const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried"]
-const FNAMES := ["Burg Rabenstein", "Feste Grauwall", "Burg Wolfseck"]
+const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried", "Mühlbach", "Tannwald", "Hohenau", "Wiesental", "Erlenbrunn", "Steinfurt", "Moosbach"]
+const FNAMES := ["Burg Rabenstein", "Feste Grauwall", "Burg Wolfseck", "Burg Falkenhorst", "Feste Eisenhang", "Burg Drachenfels", "Feste Schwarzwasser"]
 
 var world
 var places: Array = []      # {t:"v"|"f", nm, pos, own, node, guards[], ...}
@@ -27,12 +27,12 @@ var petitioner = null
 func setup(w) -> void:
 	world = w
 	EVS = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_forschung.json"))["EVS"]
-	var rng := RandomNumberGenerator.new(); rng.seed = 90210
+	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
 	var spots := []
 	for k in 4:
 		var p := Vector3.INF
-		for i in 200:
-			var a := rng.randf() * TAU; var r := rng.randf_range(95.0, world.SIZE * 0.44)
+		for i in 800:
+			var a := rng.randf() * TAU; var r := rng.randf_range(95.0 if i < 400 else 70.0, world.SIZE * 0.44 if i < 400 else world.SIZE * 0.6)
 			var q: Vector3 = world.HUT_POS + Vector3(cos(a) * r, 0, sin(a) * r)
 			if absf(q.x) > world.SIZE * 0.44 or absf(q.z) > world.SIZE * 0.44: continue
 			if world.in_lake(q, 25.0) or not _flat_ok(q, 16.0): continue
@@ -45,8 +45,11 @@ func setup(w) -> void:
 		if p == Vector3.INF: continue
 		p.y = world.h(p.x, p.z)
 		spots.append(p)
-		if k < 2: _make_village(p, VNAMES[k])
-		else: _make_fortress(p, FNAMES[k - 2])
+		# alte Welt: feste Namen; Zufallswelt: Namen gemischt
+		var vi: int = k if world.world_seed == 0 else (k * 5 + world.world_seed) % VNAMES.size()
+		var fi: int = k - 2 if world.world_seed == 0 else ((k - 2) * 3 + world.world_seed) % FNAMES.size()
+		if k < 2: _make_village(p, VNAMES[vi])
+		else: _make_fortress(p, FNAMES[fi])
 	# Zusammenfassen + Sichtweite: ferne Orte nicht zeichnen (Leistung, v. a. Handy/Tablet)
 	for pl in places:
 		pl["flag"].set_meta("nomerge", true)

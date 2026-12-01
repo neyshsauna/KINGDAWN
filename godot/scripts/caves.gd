@@ -24,7 +24,7 @@ var rng := RandomNumberGenerator.new()
 
 func setup(w) -> void:
 	world = w
-	rng.seed = 5150
+	rng.seed = 5150 + world.world_seed
 	var sites := _find_sites(2)
 	for i in sites.size():
 		var s: Array = sites[i]

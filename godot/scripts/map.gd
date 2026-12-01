@@ -88,7 +88,7 @@ func _draw() -> void:
 	var mark := func(p: Vector3, ic: String, ring: Color, txt: String, rad := 12.0):
 		var m := _w2m(p, r)
 		_icon_mark(m, ic, ring, rad); lab.call(m, txt)
-	mark.call(world.HUT_POS, "_settle", UT.GOLD_DIM, "Starthütte", 10.0)
+	mark.call(world.HUT_POS, "_settle", UT.GOLD_DIM, "Starthütte" if world.hut else "Reiselager", 10.0)
 	if world.build.find_any(2): mark.call(world.settlers.base(), "_settle", UT.GOLD, "Deine Siedlung", 14.0)
 	for pl in world.realm.places:
 		var col: Color = Color(0.35, 0.6, 1.0) if pl["own"] else (UT.GREEN if pl["t"] == "v" else UT.RED)
