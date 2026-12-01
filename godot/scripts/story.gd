@@ -147,7 +147,7 @@ func _build_island() -> void:
 		var lp := Vector3(sin(a) * R, 0, cos(a) * R)
 		var seg: Node3D = load("res://scripts/pieces.gd").palisade()
 		_iput(seg, lp, a + PI / 2, -0.35)
-		seg.scale.x = 0.9
+		seg.scale.x = 1.05
 		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(3.6, 3.0, 0.5)
 		cs.shape = bs; cs.position.y = 1.5; body.add_child(cs); seg.add_child(body)
 	for sx in [-1.0, 1.0]:
