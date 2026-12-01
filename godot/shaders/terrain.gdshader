@@ -16,6 +16,7 @@ varying vec3 wn;
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
 float lum(vec3 c){ return dot(c,vec3(0.333)); }
 void fragment(){
+	CLOUD_FRAG
 	float slope=1.0-wn.y;
 	float n=texture(patch_noise,wp.xz*0.006).r;
 	float n2=texture(patch_noise,wp.xz*0.031+vec2(0.3,0.7)).r;
@@ -27,7 +28,9 @@ void fragment(){
 	float lg=lum(texture(grass_d,uv).rgb*0.7+texture(grass_d,uv2).rgb*0.3)/0.49;
 	float ld=lum(texture(dirt_d,uv).rgb)/0.5;
 	float lr=lum(texture(rock_d,uv*0.6).rgb)/0.25;
-	vec3 cg=0.85*mix(vec3(0.14,0.38,0.07),vec3(0.36,0.58,0.11),smoothstep(0.25,0.8,n2))*mix(0.78,1.2,clamp(lg-0.6,0.0,1.0));
+	float n3=texture(patch_noise,wp.xz*0.017+vec2(0.61,0.2)).r;
+	vec3 cg=0.8*mix(vec3(0.13,0.31,0.09),vec3(0.33,0.50,0.14),smoothstep(0.25,0.8,n2))*mix(0.82,1.15,clamp(lg-0.6,0.0,1.0));
+	cg=mix(cg,0.8*vec3(0.58,0.55,0.27),smoothstep(0.6,0.85,n3)*0.35);
 	cg=mix(cg,vec3(0.50,0.42,0.14)*mix(0.8,1.15,n2),season_autumn*0.55);
 	vec3 cd=vec3(0.33,0.26,0.17)*clamp(ld,0.55,1.5);
 	vec3 cr=mix(vec3(0.40,0.39,0.36),vec3(0.52,0.49,0.44),n2)*clamp(lr,0.5,1.6);

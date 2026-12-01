@@ -46,6 +46,10 @@ func _ready() -> void:
 	noise.seed = 7; noise.frequency = 0.008; noise.fractal_octaves = 4
 	detail.seed = 3; detail.frequency = 0.05
 	patch_tex = _noise_tex(0.004, 5, false)
+	# Wolkenschatten, die über das Tal ziehen (Gelände, Gras, Bäume, Holz/Fels)
+	var ct := _noise_tex(0.006, 4, false); ct.width = 256; ct.height = 256
+	RenderingServer.global_shader_parameter_set("cloud_tex", ct)
+	RenderingServer.global_shader_parameter_set("cloud_amt", 0.3)
 	_build_env()
 	_build_terrain()
 	_build_water()
@@ -828,13 +832,13 @@ func _scatter() -> void:
 var lawns := []  # [MultiMeshInstance3D, ShaderMaterial, snap]
 
 func _blade_mesh() -> ArrayMesh:
-	# 3 Halme je Büschel, je 2 Segmente (gebogen), Höhe 0.3 m (Shader skaliert)
+	# 5 Halme je Büschel, je 2 Segmente (gebogen), Höhe 0.3 m (Shader skaliert) – dichter Teppich statt einzelner Stifte
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new(); rng.seed = 11
-	for b in 3:
-		var a := rng.randf() * TAU; var o := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.05)
+	for b in 5:
+		var a := rng.randf() * TAU; var o := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.07)
 		var side := Vector3(cos(a + 1.57), 0, sin(a + 1.57)); var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.03, 0.09)
-		var hb := rng.randf_range(0.75, 1.0) * 0.3; var w := 0.022
+		var hb := rng.randf_range(0.6, 1.0) * 0.3; var w := 0.03
 		var p0 := o - side * w; var p1 := o + side * w
 		var m := o + lean * 0.35 + Vector3(0, hb * 0.55, 0)
 		var p2 := m - side * w * 0.7; var p3 := m + side * w * 0.7

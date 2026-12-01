@@ -26,6 +26,7 @@ uniform float no_grass_rot = 0.0;
 varying float th;
 varying vec3 gcol;
 varying vec3 gn;
+varying float gust;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hgt(vec2 p){ vec2 uv = (p + size * 0.5) / size; uv = uv * (texn - 1.0) / texn + 0.5 / texn; return textureLod(hmap, uv, 0.0).r; }
@@ -57,7 +58,7 @@ void vertex(){
 	vec2 hq = p - no_grass.xy; hq = mat2(vec2(cos(no_grass_rot), -sin(no_grass_rot)), vec2(sin(no_grass_rot), cos(no_grass_rot))) * hq;
 	alive *= 1.0 - step(abs(hq.x), no_grass.z) * step(abs(hq.y), no_grass.w);
 	// Höhe: Wiese höher, an Rändern (Erde/Ufer) kurz, weit weg leicht kleiner
-	float tall = mix(0.45, 1.4, smoothstep(0.4, 0.75, n3)) * mix(0.75, 1.25, r4);
+	float tall = mix(0.7, 1.5, smoothstep(0.4, 0.75, n3)) * mix(0.75, 1.25, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
 	tall *= alive * (1.0 - season_snow * 0.75);
 	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
@@ -69,18 +70,26 @@ void vertex(){
 	float s = sin(TIME * 2.2 + p.x * 0.9 + p.y * 0.6) * 0.35 + g * 0.9;
 	v.x += s * th * th * 0.09 * wind * tall; v.z += (sin(TIME * 1.7 + p.y * 0.8) * 0.3 + g * 0.4) * th * th * 0.06 * wind * tall;
 	VERTEX = v + vec3(p.x - o.x, y - o.y - 0.02, p.y - o.z);
-	// Farbe passend zum Boden darunter (gleiche Mischung wie Gelände-Gras), trockener auf Wiesen
-	vec3 cg = mix(vec3(0.15, 0.44, 0.08), vec3(0.40, 0.64, 0.12), smoothstep(0.25, 0.8, n2));
-	cg = mix(cg, vec3(0.66, 0.62, 0.18), smoothstep(0.6, 0.85, n3) * 0.3);
+	// Farbe passend zum Boden darunter (gleiche Palette wie terrain.gdshader): tiefes Grün, frisches Grün, trockene Flecken
+	vec3 cg = mix(vec3(0.13, 0.31, 0.09), vec3(0.33, 0.50, 0.14), smoothstep(0.25, 0.8, n2));
+	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, vec3(0.85, 0.88, 0.92), season_snow * 0.8);
-	gcol = cg * mix(0.9, 1.12, r2);
+	gcol = cg * mix(0.9, 1.1, r2);
+	// Windwellen, die als hellerer Schimmer über die Wiese laufen
+	gust = smoothstep(0.55, 1.0, sin(TIME * 0.9 - p.x * 0.09 - p.y * 0.05 + n * 4.0) * 0.5 + 0.5);
 	gn = nrm;
 	NORMAL = normalize(mix(nrm, NORMAL, 0.25));
 }
 void fragment(){
-	// dunkler Grund, satte gelbgrüne Spitzen → Tiefe statt milchigem Teppich
-	ALBEDO = pow(mix(gcol * 0.72, gcol * 1.1 + vec3(0.04, 0.035, 0.0), smoothstep(0.0, 1.0, th)), vec3(2.2));
-	ROUGHNESS = 0.88; SPECULAR = 0.25;
+	CLOUD_FRAG
+	// Wurzel = Bodenfarbe (kein sichtbarer Teppich-Rand), Spitzen heller und wärmer, Windwellen als Schimmer
+	vec3 root = gcol * 0.8;
+	vec3 tip = gcol * 1.16 + vec3(0.035, 0.03, 0.0);
+	vec3 c = mix(root, tip, smoothstep(0.05, 1.0, th));
+	c = mix(c, c * 1.18 + vec3(0.03, 0.035, 0.02), gust * th * 0.8);
+	ALBEDO = pow(c, vec3(2.2));
+	AO = mix(0.55, 1.0, th); AO_LIGHT_AFFECT = 0.15;
+	ROUGHNESS = 0.82; SPECULAR = 0.3;
 	
 }

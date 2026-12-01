@@ -45,6 +45,14 @@ season_snow={
 "type": "float",
 "value": 0.0
 }
+cloud_tex={
+"type": "sampler2D",
+"value": ""
+}
+cloud_amt={
+"type": "float",
+"value": 0.0
+}
 
 [gui]
 
