@@ -122,33 +122,43 @@ func show_card(id: String, ask: bool) -> void:
 # ---------- Menü-Seite ----------
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()
-	var ui = world.ui
+	var ui = world.ui; var UT = ui.UT
 	var eu := era_unlocked()
-	box.add_child(ui.lbl("Zeitalter: %s   ·   %d / %d erforscht" % [ERA_PLAIN[eu], done.size(), TECH.size()], 22, Color(1, 0.86, 0.55)))
+	var hc: PanelContainer = ui.header_card("_era%d" % eu, ERA_PLAIN[eu], "%d / %d erforscht" % [done.size(), TECH.size()])
+	(hc.get_meta("v") as VBoxContainer).add_child(ui.mini_bar("_research", done.size(), "gold", 320.0, float(TECH.size())))
+	box.add_child(hc)
 	for e in ERA_ORDER.size():
 		var ts := TECH.filter(func(t): return era_of(t) == e)
 		if ts.is_empty(): continue
-		var col := Color(1, 0.86, 0.55) if e <= eu else Color(0.55, 0.5, 0.45)
-		box.add_child(ui.lbl(ERA_PLAIN[e] + ("" if e <= eu else "  (gesperrt)"), 19, col))
+		var sh := HBoxContainer.new(); sh.add_theme_constant_override("separation", 10); box.add_child(sh)
+		sh.add_child(ui.icon_rect("_era%d" % e, 30))
+		sh.add_child(UT.title_label(ERA_PLAIN[e], 21, UT.GOLD if e <= eu else UT.TEXT_DIM))
+		if e > eu: sh.add_child(ui.badge("gesperrt", UT.TEXT_DIM))
+		var grid := GridContainer.new(); grid.columns = 2; grid.add_theme_constant_override("h_separation", 10); grid.add_theme_constant_override("v_separation", 10); box.add_child(grid)
 		for t in ts:
 			var id := String(t[3])
 			var c := cost(t)
-			var ctxt := ", ".join(c.keys().map(func(k): return "%d %s" % [int(c[k]), "Essen" if k == "food" else world.surv.NM.get(k, k)]))
-			if has(id):
-				var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 36
-				b.text = "✓ %s – %s   (Wissen ansehen%s)" % [t[0], t[1], "" if quiz.has(id) else ", Quiz offen"]
-				b.add_theme_font_size_override("font_size", 15); b.add_theme_color_override("font_color", Color(0.6, 0.85, 0.55))
+			var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; pc.custom_minimum_size.x = 490; grid.add_child(pc)
+			var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); pc.add_child(h)
+			var done_t := has(id)
+			var why := "" if done_t else why_not(t)
+			h.add_child(ui.icon_rect("_check" if done_t else ("_lock" if why != "" else "_era%d" % e), 40))
+			var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 2); h.add_child(v)
+			var nl = ui.lbl(String(t[0]), 18, UT.TEXT if why == "" else UT.TEXT_DIM); nl.add_theme_font_override("font", UT.font_bold()); v.add_child(nl)
+			var dl = ui.lbl(String(t[1]), 14, UT.TEXT_DIM); dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.custom_minimum_size.x = 240; v.add_child(dl)
+			if done_t:
+				if not quiz.has(id): v.add_child(ui.badge("Quiz offen", UT.GOLD))
+				var b := Button.new(); b.text = "Wissen"; b.custom_minimum_size = Vector2(120, 42); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				b.pressed.connect(func(): world.ui.toggle(); show_card(id, not quiz.has(id)))
-				box.add_child(b); continue
-			var why := why_not(t)
+				h.add_child(b); continue
 			if why != "":
-				box.add_child(ui.lbl("   %s – %s  (%s)" % [t[0], ctxt, why], 14, Color(0.55, 0.5, 0.45))); continue
-			var b := Button.new(); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 40
-			b.text = "%s   –   %s   ·   %s" % [t[0], ctxt, t[1]]; b.add_theme_font_size_override("font_size", 15)
-			b.disabled = not can_pay(c)
-			if not b.disabled: b.add_theme_color_override("font_color", Color(1, 0.9, 0.55))
-			b.pressed.connect(func(): world.ui.toggle(); research(t))
-			box.add_child(b)
+				v.add_child(ui.lbl(why, 14, UT.RED)); continue
+			v.add_child(ui.cost_row(c))
+			var rb := Button.new(); rb.text = "Erforschen"; rb.custom_minimum_size = Vector2(140, 42); rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			rb.disabled = not can_pay(c)
+			if not rb.disabled: rb.theme_type_variation = "PrimaryButton"
+			rb.pressed.connect(func(): world.ui.toggle(); research(t))
+			h.add_child(rb)
 
 func save_state() -> Dictionary: return {"done": done, "quiz": quiz}
 func load_state(d: Dictionary) -> void:

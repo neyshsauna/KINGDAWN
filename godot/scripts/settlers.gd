@@ -277,30 +277,49 @@ func _stage_check() -> void:
 		world.toast("Deine Siedlung ist jetzt ein %s! (+%d Münzen, neue Bauteile frei)" % [STAGES[stage], coins])
 
 # ---------------- Menü „Siedlung“ ----------------
+const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour"]
+
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()
-	var ui = world.ui
-	box.add_child(ui.lbl("%s  ·  %d / %d Siedler  ·  Zufriedenheit %d %%" % [STAGES[stage], settlers().size(), capacity(), int(_avg_mood())], 22, Color(1, 0.86, 0.55)))
+	var ui = world.ui; var UT = ui.UT
+	var hc: PanelContainer = ui.header_card("_settle", STAGES[stage], "%d / %d Siedler" % [settlers().size(), capacity()])
+	var hv: VBoxContainer = hc.get_meta("v")
+	hv.add_child(ui.mini_bar("_person", _avg_mood(), "gold", 260.0))
 	if stage < 4:
-		var need := stage_need(stage + 1)
-		box.add_child(ui.lbl("Nächste Stufe – %s: %s" % [STAGES[stage + 1], ", ".join(need.map(func(r): return ("✓ " if r[1] else "✗ ") + r[0]))], 15))
-	if world.harbor: box.add_child(ui.lbl(world.harbor.line(), 14, Color(0.7, 0.85, 1.0)))
+		var nr := HFlowContainer.new(); nr.add_theme_constant_override("h_separation", 6); nr.add_theme_constant_override("v_separation", 4)
+		nr.add_child(ui.lbl("Nächste Stufe – %s:" % STAGES[stage + 1], 15, UT.TEXT_DIM))
+		for r in stage_need(stage + 1): nr.add_child(ui.badge(("✓ " if r[1] else "") + String(r[0]), UT.GREEN if r[1] else UT.TEXT_DIM))
+		hv.add_child(nr)
+	if world.harbor: hv.add_child(ui.lbl(world.harbor.line(), 14, Color(0.7, 0.85, 1.0)))
+	box.add_child(hc)
+	# Lager als Symbol-Raster
 	var st := stock()
 	var keys: Array = st.keys().filter(func(k): return typeof(st[k]) in [TYPE_INT, TYPE_FLOAT] and int(st[k]) > 0 and k != "t")
 	keys.sort()
-	box.add_child(ui.lbl("Lager (%s): %s" % ["Lagerhaus" if find_piece(19) else ("Truhe" if _stock_piece() else "dein Inventar"),
-		", ".join(keys.map(func(k): return "%d %s" % [int(st[k]), world.surv.NM.get(k, k)])) if not keys.is_empty() else "leer"], 14, Color(0.85, 0.8, 0.7)))
+	box.add_child(ui._section("Vorräte", "Lagerhaus" if find_piece(19) else ("Truhe" if _stock_piece() else "dein Inventar")))
+	var g := HFlowContainer.new(); g.add_theme_constant_override("h_separation", 6); g.add_theme_constant_override("v_separation", 6); box.add_child(g)
+	if keys.is_empty(): g.add_child(ui.lbl("leer", 15, UT.TEXT_DIM))
+	for k in keys: g.add_child(ui.item_slot(k, int(st[k]), 60.0))
+	# Siedler als Karten
+	box.add_child(ui._section("Siedler", "Beruf wählen: Klick auf das Feld"))
 	if settlers().is_empty():
-		box.add_child(ui.lbl("Noch keine Siedler. Wanderer findest du in der Wildnis – sprich sie an (E) und wirb sie mit 3 Essen an.", 16))
-	for s in settlers():
-		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); box.add_child(row)
-		var l = ui.lbl("%s   ·   Hunger %d   ·   Laune %d" % [s.nm, int(s.hun), int(s.mood)], 16); l.custom_minimum_size.x = 340; row.add_child(l)
-		var ob := OptionButton.new(); ob.custom_minimum_size = Vector2(200, 38)
-		for j in JOBS.size(): ob.add_item(JOBS[j], j)
-		ob.selected = s.job
-		ob.item_selected.connect(func(j): s.set_job(j); world.toast("%s: %s – %s" % [s.nm, JOBS[j], JOB_DS[j]]))
-		row.add_child(ob)
-		row.add_child(ui.lbl(JOB_DS[s.job], 13, Color(0.7, 0.65, 0.58)))
+		box.add_child(ui.lbl("Noch keine Siedler. Wanderer findest du in der Wildnis – sprich sie an (E) und wirb sie mit 3 Essen an.", 16, UT.TEXT_DIM))
+	var grid := GridContainer.new(); grid.columns = 2; grid.add_theme_constant_override("h_separation", 10); grid.add_theme_constant_override("v_separation", 10); box.add_child(grid)
+	for sp in settlers():
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; pc.custom_minimum_size.x = 490; grid.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); pc.add_child(h)
+		h.add_child(ui.icon_rect(JOB_IC[sp.job], 48))
+		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 3); h.add_child(v)
+		var nl = ui.lbl(sp.nm, 18); nl.add_theme_font_override("font", UT.font_bold()); v.add_child(nl)
+		var bars := HBoxContainer.new(); bars.add_theme_constant_override("separation", 14); v.add_child(bars)
+		bars.add_child(ui.mini_bar("_hun", sp.hun, "hun", 90.0)); bars.add_child(ui.mini_bar("_person", sp.mood, "gold", 90.0))
+		var dl = ui.lbl(JOB_DS[sp.job], 14, UT.TEXT_DIM); v.add_child(dl)
+		var ob := OptionButton.new(); ob.custom_minimum_size = Vector2(170, 42); ob.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for j in JOBS.size(): ob.add_icon_item(UT.icon(JOB_IC[j]), JOBS[j], j)
+		ob.add_theme_constant_override("icon_max_width", 22)
+		ob.selected = sp.job
+		ob.item_selected.connect(func(j): sp.set_job(j); world.toast("%s: %s – %s" % [sp.nm, JOBS[j], JOB_DS[j]]); fill(box))
+		h.add_child(ob)
 
 func _avg_mood() -> float:
 	var ss := settlers()

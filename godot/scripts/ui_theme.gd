@@ -127,6 +127,20 @@ static func build() -> Theme:
 	tt.content_margin_left = 12; tt.content_margin_right = 12; tt.content_margin_top = 8; tt.content_margin_bottom = 8
 	t.set_stylebox("panel", "TooltipPanel", tt)
 	t.set_color("font_color", "TooltipLabel", TEXT); t.set_font_size("font_size", "TooltipLabel", 17)
+	# Auswahllisten (Beruf usw.)
+	var pm := StyleBoxFlat.new(); pm.bg_color = Color(0.07, 0.05, 0.035, 0.98); pm.border_color = GOLD_DIM; pm.set_border_width_all(1); pm.set_corner_radius_all(8)
+	pm.content_margin_left = 6; pm.content_margin_right = 6; pm.content_margin_top = 6; pm.content_margin_bottom = 6
+	pm.shadow_color = Color(0, 0, 0, 0.5); pm.shadow_size = 10
+	t.set_stylebox("panel", "PopupMenu", pm)
+	var ph := StyleBoxFlat.new(); ph.bg_color = Color(0.79, 0.64, 0.38, 0.25); ph.set_corner_radius_all(5)
+	t.set_stylebox("hover", "PopupMenu", ph)
+	t.set_color("font_color", "PopupMenu", TEXT); t.set_color("font_hover_color", "PopupMenu", Color(1, 0.95, 0.8))
+	t.set_font_size("font_size", "PopupMenu", 18); t.set_constant("v_separation", "PopupMenu", 10); t.set_constant("icon_max_width", "PopupMenu", 22)
+	t.set_icon("radio_checked", "PopupMenu", tex("check_on")); t.set_icon("radio_unchecked", "PopupMenu", StyleBoxEmpty.new() if false else tex("check_off"))
+	for s in ["normal", "hover", "pressed", "disabled"]:
+		t.set_stylebox(s, "OptionButton", t.get_stylebox(s, "Button"))
+	t.set_font("font", "OptionButton", font_bold())
+	t.set_color("font_color", "OptionButton", Color(0.96, 0.9, 0.76))
 	# Trenner
 	var sep := StyleBoxTexture.new(); sep.texture = tex("divider"); sep.content_margin_top = 6; sep.content_margin_bottom = 6
 	t.set_stylebox("separator", "HSeparator", sep); t.set_constant("separation", "HSeparator", 14)

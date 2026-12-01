@@ -1505,6 +1505,9 @@ func _uitest(path: String) -> void:
 	surv.tools["axe"] = 14
 	surv.select(1); surv.hp = 72; surv.hun = 55; surv.thr = 83
 	build.add(5, player.global_position + Vector3(2, 0, -2), 0.0)
+	for k in 3:
+		var sp = settlers.spawn({"nm": ["Adelheid", "Bertold", "Konrad"][k], "male": k > 0, "rec": true}, player.global_position + Vector3(k, 0, 3))
+		sp.recruited = true; sp.set_job([1, 3, 5][k])
 	toast("Willkommen, Ansgar! Schau dich in der Hütte um – dort stehen zwei Truhen.")
 	pickup_note("wood", 3); pickup_note("berry", 2)
 	ui.set_prompt("E  Baum fällen")

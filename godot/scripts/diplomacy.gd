@@ -75,27 +75,38 @@ func siege_help() -> void:
 # ---------- Reich-Seite im Menü ----------
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()
-	var ui = world.ui
-	box.add_child(ui.lbl("Reich  ·  Titel %s  ·  Ruhm %d  ·  %d Orte gehören dir" % [world.realm.TTL[world.realm.rank], world.realm.fame, world.realm.own_n()], 22, Color(1, 0.86, 0.55)))
-	if war_mode: box.add_child(ui.lbl("Kriegsmodus – Ziel: Erobere alle feindlichen Festungen (%d/%d)" % [world.realm.own_f(), _forts()], 17, Color(1, 0.6, 0.5)))
+	var ui = world.ui; var UT = ui.UT
+	var hc: PanelContainer = ui.header_card("_realm", world.realm.TTL[world.realm.rank], "Ruhm %d  ·  %d Orte gehören dir" % [world.realm.fame, world.realm.own_n()])
+	var hv: VBoxContainer = hc.get_meta("v")
+	if war_mode: hv.add_child(ui.lbl("Kriegsmodus – Ziel: Erobere alle feindlichen Festungen (%d/%d)" % [world.realm.own_f(), _forts()], 16, UT.RED))
 	var fb := Button.new(); fb.text = "Gefolge: Wachen folgen dir – " + ("AN" if follow else "AUS"); fb.custom_minimum_size = Vector2(0, 42)
+	fb.icon = UT.icon("_swords"); fb.add_theme_constant_override("icon_max_width", 24); fb.toggle_mode = true; fb.button_pressed = follow
 	fb.pressed.connect(func(): follow = not follow; world.toast("Gefolge " + ("an: deine Wachen begleiten dich." if follow else "aus: die Wachen bleiben in der Siedlung.")); fill(box))
-	box.add_child(fb)
-	box.add_child(ui.lbl("Geschenk 20 M (+15) · Bündnis 40 M (ab 40) · Frieden 120 M", 14, Color(0.8, 0.75, 0.65)))
+	(hc.get_meta("h") as HBoxContainer).add_child(fb)
+	box.add_child(hc)
+	box.add_child(ui._section("Orte im Tal", "Geschenk 20 M (+15) · Bündnis 40 M (ab 40) · Frieden 120 M"))
+	var stc := {"dein": UT.GOLD, "Krieg": UT.RED, "Bündnis": UT.GREEN, "freundlich": Color(0.6, 0.8, 0.95), "feindselig": Color(0.95, 0.6, 0.4), "neutral": UT.TEXT_DIM}
 	for i in world.realm.places.size():
 		var pl: Dictionary = world.realm.places[i]
-		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); box.add_child(row)
-		var l = ui.lbl("%s (%s) · %s · Beziehung %d" % [pl["nm"], "Dorf" if pl["t"] == "v" else "Festung", status(i), int(rel[i])], 16)
-		l.custom_minimum_size = Vector2(430, 0); row.add_child(l)
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; box.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); pc.add_child(h)
+		h.add_child(ui.icon_rect("_settle" if pl["t"] == "f" else "_person", 46))
+		var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 3); h.add_child(v)
+		var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 10); v.add_child(top)
+		var nl = ui.lbl(pl["nm"], 18); nl.add_theme_font_override("font", UT.font_bold()); top.add_child(nl)
+		top.add_child(ui.lbl("Dorf" if pl["t"] == "v" else "Festung", 15, UT.TEXT_DIM))
+		var stt := status(i); top.add_child(ui.badge(stt, stc.get(stt, UT.TEXT_DIM)))
+		if not pl["own"]: v.add_child(ui.mini_bar("", int(rel[i]) + 100, "gold" if int(rel[i]) >= 0 else "boss", 220.0, 200.0))
 		if pl["own"]: continue
-		var acts := [["Geschenk", func(): gift(i); fill(box)]]
-		if war.has(i): acts.append(["Frieden", func(): peace(i); fill(box)])
+		var acts := [["Geschenk", "_coin", func(): gift(i); fill(box)]]
+		if war.has(i): acts.append(["Frieden", "_check", func(): peace(i); fill(box)])
 		else:
-			if not allied.has(i): acts.append(["Bündnis", func(): ally(i); fill(box)])
-			if pl["t"] == "f": acts.append(["Krieg erklären", func(): declare_war(i); fill(box)])
+			if not allied.has(i): acts.append(["Bündnis", "_realm", func(): ally(i); fill(box)])
+			if pl["t"] == "f": acts.append(["Krieg erklären", "_swords", func(): declare_war(i); fill(box)])
 		for a in acts:
-			var b := Button.new(); b.text = a[0]; b.custom_minimum_size = Vector2(140, 38); b.pressed.connect(a[1]); row.add_child(b)
-	box.add_child(ui.lbl("Karawanen: Dörfer, die dir gehören oder freundlich sind, schicken Waren. Wegelagerer überfallen sie manchmal – hilf ihnen!", 14, Color(0.8, 0.75, 0.65)))
+			var b := Button.new(); b.text = a[0]; b.icon = UT.icon(a[1]); b.add_theme_constant_override("icon_max_width", 22)
+			b.custom_minimum_size = Vector2(150, 42); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; b.pressed.connect(a[2]); h.add_child(b)
+	box.add_child(ui.lbl("Karawanen: Dörfer, die dir gehören oder freundlich sind, schicken Waren. Wegelagerer überfallen sie manchmal – hilf ihnen!", 14, UT.TEXT_DIM))
 
 func _forts() -> int: return world.realm.places.filter(func(p): return p["t"] == "f").size()
 

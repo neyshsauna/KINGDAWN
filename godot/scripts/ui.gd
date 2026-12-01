@@ -148,6 +148,41 @@ func _section(t: String, sub: String) -> Control:
 		var s2 := lbl(sub, 15, UT.TEXT_DIM); s2.size_flags_vertical = Control.SIZE_SHRINK_END; h.add_child(s2)
 	return h
 
+## Kleines Symbol
+func icon_rect(k: String, sz := 28.0) -> TextureRect:
+	var i := TextureRect.new(); i.texture = UT.icon(k); i.custom_minimum_size = Vector2(sz, sz)
+	i.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; i.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return i
+
+## Abzeichen (Status), farbig umrandet
+func badge(t: String, col: Color) -> PanelContainer:
+	var pc := PanelContainer.new(); var st := StyleBoxFlat.new()
+	st.bg_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.9); st.border_color = col; st.set_border_width_all(1); st.set_corner_radius_all(10)
+	st.content_margin_left = 10; st.content_margin_right = 10; st.content_margin_top = 1; st.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", st); pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := lbl(t, 14, col); l.add_theme_font_override("font", UT.font_bold()); pc.add_child(l)
+	return pc
+
+## Schmale Leiste mit Symbol (z. B. Hunger, Laune, Beziehung)
+func mini_bar(ic: String, v: float, kind: String, w := 120.0, mx := 100.0) -> HBoxContainer:
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 5)
+	if ic != "": h.add_child(icon_rect(ic, 20))
+	var pb := ProgressBar.new(); pb.custom_minimum_size = Vector2(w, 12); pb.max_value = mx; pb.value = v; pb.show_percentage = false
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER; pb.add_theme_stylebox_override("fill", UT.bar_fill(kind)); h.add_child(pb)
+	return h
+
+## Überschriftskarte oben auf einer Seite
+func header_card(ic: String, title: String, sub: String) -> PanelContainer:
+	var pc := PanelContainer.new(); pc.theme_type_variation = "Card"
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); pc.add_child(h)
+	h.add_child(icon_rect(ic, 56))
+	var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 2); h.add_child(v)
+	v.add_child(UT.title_label(title, 26))
+	if sub != "": v.add_child(lbl(sub, 16, UT.TEXT_DIM))
+	pc.set_meta("v", v); pc.set_meta("h", h)
+	return pc
+
 ## Inventarplatz mit Symbol und Anzahl
 func item_slot(k: String, n: int, size := 74.0, dur := -1.0) -> PanelContainer:
 	var p := PanelContainer.new(); p.custom_minimum_size = Vector2(size, size)
@@ -176,9 +211,12 @@ func cost_row(c: Dictionary) -> HBoxContainer:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
 	for k in c:
 		var have: int = surv.count(k)
+		if k == "food" and surv.world.research:
+			have = 0
+			for f in surv.world.research.FOODS: have += surv.count(f)
 		var ch := HBoxContainer.new(); ch.add_theme_constant_override("separation", 3)
 		var ic := TextureRect.new(); ic.texture = UT.icon(k); ic.custom_minimum_size = Vector2(24, 24); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.tooltip_text = surv.NM.get(k, k); ch.add_child(ic)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.tooltip_text = "Essen" if k == "food" else surv.NM.get(k, k); ch.add_child(ic)
 		var l := lbl("%d" % int(c[k]), 16, UT.TEXT if have >= int(c[k]) else UT.RED); l.add_theme_font_override("font", UT.font_bold()); ch.add_child(l)
 		h.add_child(ch)
 	return h
