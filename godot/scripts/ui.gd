@@ -499,6 +499,7 @@ func _process(dt: float) -> void:
 	if surv: bars["sta"].value = surv.sta
 	var vs := get_viewport().get_visible_rect().size
 	var ins: Vector4 = surv.world.safe_ins() if surv else Vector4.ZERO
+	if panel.visible: panel.position = ((vs - panel.size) / 2.0).max(Vector2.ZERO)   # Größe steht erst nach dem Layout fest
 	(get_node("Status") as Control).position = Vector2(18 + ins.x, 16 + ins.y)
 	notes.position.x = vs.x - 250.0 - ins.z
 	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 16.0 - ins.w)
