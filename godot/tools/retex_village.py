@@ -33,9 +33,10 @@ def grade(im, sat=0.9, bright=1.0, tint=(1, 1, 1)):
     a = np.array(im).astype(np.float32) * np.array(tint, dtype=np.float32)
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
+OUT = 1024   # gespeichert in 1024² (2048² Fotos blähen den Export um ~90 MB auf)
 def save(name, diff, nor):
-    diff.save(f"{V}/T_{name}_BaseColor.png"); print("ok", name)
-    if nor is not None and os.path.exists(f"{V}/T_{name}_Normal.png"): nor.save(f"{V}/T_{name}_Normal.png")
+    diff.resize((OUT, OUT), Image.LANCZOS).save(f"{V}/T_{name}_BaseColor.png"); print("ok", name)
+    if nor is not None and os.path.exists(f"{V}/T_{name}_Normal.png"): nor.resize((OUT, OUT), Image.LANCZOS).save(f"{V}/T_{name}_Normal.png")
 
 # Dach: Tonziegel
 d = grade(ld("clay_roof_tiles"), 0.85, 0.95); n = ld("clay_roof_tiles", "nor_gl")
@@ -93,4 +94,4 @@ for nm in ["T_Trim_Furniture_BaseColor", "T_Trim_Props_BaseColor", "T_Trim_Metal
     out[rest] = (gray + (out - gray) * 0.7)[rest] * np.clip(grain, 0.93, 1.07)[rest][..., None]
     res = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
     if mode == "RGBA": res = res.convert("RGBA"); res.putalpha(im.getchannel("A"))
-    res.save(f"{P}/{nm}.png"); print("ok", nm)
+    res.resize((OUT, OUT), Image.LANCZOS).save(f"{P}/{nm}.png"); print("ok", nm)
