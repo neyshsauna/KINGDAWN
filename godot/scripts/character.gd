@@ -47,6 +47,7 @@ func build(o: Dictionary) -> void:
 	add_child(body)
 	skel = body.find_child("Skeleton3D", true, false)
 	for mi in skel.find_children("*", "MeshInstance3D", true, false): mi.free()
+	_add_cape_bone()
 	# 2) Kopf, Augen, Augenbrauen vom Grundkörper (Schicht 0, kann von Helmen verdeckt werden)
 	var base: Node3D = (load(DIR + "Superhero_%s_FullBody.gltf" % gname) as PackedScene).instantiate()
 	var skin_tex: Texture2D = load(DIR + ("T_Superhero_Male_Ligh.png" if male else "T_Superhero_Female_Light_BaseColor.png")) if o.get("skin", "Light") == "Light" else null
@@ -119,6 +120,7 @@ func refresh() -> void:
 			_gear_nodes.append(n)
 			if n is MeshInstance3D and (n as MeshInstance3D).skin != null:
 				_layered.append([n, int(it["layer"]), (n as MeshInstance3D).mesh, (n as MeshInstance3D).skin])
+	if _cape_mod: _cape_profile()
 	# Verdecken: jede Schicht verliert die Flächen, die eine höhere Schicht vollständig bedeckt
 	for rec in _layered + _head_layer:
 		var regions := []
@@ -162,6 +164,9 @@ func attach_gear(path: String, mat: Material = null) -> Array:
 		var m := MeshInstance3D.new(); m.mesh = (mi as MeshInstance3D).mesh; m.skin = (mi as MeshInstance3D).skin; m.name = mi.name
 		skel.add_child(m); m.skeleton = m.get_path_to(skel)
 		if mat: m.material_override = mat
+		if path.contains("/Cape_"):
+			var rw := _cape_reweight(m.mesh, m.skin); m.mesh = rw[0]; m.skin = rw[1]
+			_cape_on(); m.set_meta("cape", true)
 		made.append(m)
 	s.queue_free()
 	return made
@@ -257,17 +262,15 @@ func _add_armor(kind: String, o: Dictionary, is_male: bool) -> Array:
 	var made := []
 	var sx := Transform3D()
 	if not is_male: sx = Transform3D(Basis.from_scale(Vector3(0.93, 0.97, 0.93)), Vector3.ZERO)
-	var to_root := Transform3D()
-	var c: Node = skel
-	while c != null and c != self:
-		if c is Node3D: to_root = (c as Node3D).transform * to_root
-		c = c.get_parent()
+	var to_root := _to_root()
 	var bones := {}
 	for i in skel.get_bone_count(): bones[skel.get_bone_name(i)] = i
 	var oo := o.duplicate(); oo["_bones"] = bones; oo["_to_skel"] = to_root.affine_inverse() * sx
+	if kind == "cape": _cape_on()
 	for piece in Armor.build(kind, oo):
 		if piece[0] == "*skin":   # gewichtetes Tuch: direkt am Skelett mit eigenem Skin
 			var sm := MeshInstance3D.new(); sm.mesh = piece[1]; sm.skin = _bind_skin()
+			if kind == "cape": sm.set_meta("cape", true)
 			skel.add_child(sm); sm.skeleton = sm.get_path_to(skel)
 			made.append(sm)
 			continue
@@ -280,6 +283,120 @@ func _add_armor(kind: String, o: Dictionary, is_male: bool) -> Array:
 		ba.add_child(mi)
 		made.append(ba)
 	return made
+
+func _to_root() -> Transform3D:
+	var t := Transform3D()
+	var c: Node = skel
+	while c != null and c != self:
+		if c is Node3D: t = (c as Node3D).transform * t
+		c = c.get_parent()
+	return t
+
+# --- Umhang-Knochen --------------------------------------------------------------
+# Umhänge hängen unten an einem eigenen Knochen hinter den Schulterblättern. CapeMod dreht ihn jedes Bild
+# nach hinten, sobald Knie oder Fuß sonst durchs Tuch stoßen würden, und lässt ihn beim Laufen leicht wehen.
+const CapeMod := preload("res://scripts/cape_mod.gd")
+var _cape_mod: Node
+
+func _add_cape_bone() -> void:
+	if skel.find_bone("cape") >= 0: return
+	var sp := skel.find_bone("spine_03")
+	if sp < 0: return
+	var tr := _to_root()
+	var at := tr.affine_inverse() * Vector3(0, 1.45, -0.17)      # hinter den Schulterblättern (Figurkoordinaten)
+	var i := skel.get_bone_count()
+	skel.add_bone("cape"); skel.set_bone_parent(i, sp)
+	# Ruhelage: Achsen wie das Skelett selbst, nur verschoben → global_rest = (I, at)
+	skel.set_bone_rest(i, skel.get_bone_global_rest(sp).affine_inverse() * Transform3D(Basis(), at))
+	skel.reset_bone_pose(i)
+	_skin_cache = null
+
+func _cape_on() -> void:
+	if _cape_mod or skel.find_bone("cape") < 0: return
+	_cape_mod = CapeMod.new(); _cape_mod.to_root = _to_root()
+	skel.add_child(_cape_mod)
+
+## Abstand des Tuchs zum Körper je Höhe und Seite (für CapeMod): Winkel, unter dem das Tuch in Ruhe hängt.
+## Liegt ein Gewand (Robe) darunter, muss der Umhang dessen Saum ebenfalls freihalten.
+func _cape_profile() -> void:
+	var ib := _to_root().basis.inverse()
+	var down := (ib * Vector3.DOWN).normalized(); var back := (ib * Vector3.FORWARD).normalized(); var left := (ib * Vector3.RIGHT).normalized()
+	var piv: Vector3 = skel.get_bone_global_rest(skel.find_bone("cape")).origin
+	var cape := [[], []]; var robe := []
+	for i in 12:
+		cape[0].append(9.0); cape[1].append(9.0); robe.append(-9.0)
+	for n in _gear_nodes:
+		if not (n is MeshInstance3D): continue
+		var is_cape: bool = n.has_meta("cape")
+		var is_robe: bool = (n as MeshInstance3D).name.contains("Robe") and not is_cape
+		if not is_cape and not is_robe: continue
+		var mesh: Mesh = (n as MeshInstance3D).mesh
+		for si in mesh.get_surface_count():
+			for v: Vector3 in mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				var r := v - piv
+				var ry := r.dot(down); var x := r.dot(left)
+				var bin := int(ry / 0.1)
+				if bin < 2 or bin >= 12 or absf(x) > 0.24: continue
+				var b := r.dot(back)
+				if is_cape:
+					if absf(x) < 0.03: continue
+					var sd := 0 if x > 0.0 else 1
+					cape[sd][bin] = minf(cape[sd][bin], b)
+				else:
+					robe[bin] = maxf(robe[bin], b)
+	var prof := [[], []]; var extra := 0.0
+	for sd in 2:
+		for i in 12:
+			var ry := (i + 0.5) * 0.1
+			var b: float = cape[sd][i] if cape[sd][i] < 8.0 else 0.17 + ry * 0.18
+			prof[sd].append(atan2(b, ry))
+			if robe[i] > -8.0: extra = maxf(extra, atan2(robe[i] + 0.03, ry) - prof[sd][i])
+	_cape_mod.profile = prof; _cape_mod.min_ang = extra
+
+## Gewichte eines Blender-Umhangs umbauen: unten statt an den Oberschenkeln am Umhang-Knochen
+static var _cape_rw := {}
+func _cape_reweight(mesh: Mesh, skin: Skin) -> Array:
+	if _cape_rw.has(mesh): return _cape_rw[mesh]
+	var nskin := skin.duplicate() as Skin
+	var ci := nskin.get_bind_count()
+	var cb := skel.find_bone("cape")
+	nskin.add_named_bind("cape", skel.get_bone_global_rest(cb).affine_inverse())
+	var tr := _to_root()
+	var names := []
+	for b in skin.get_bind_count(): names.append(String(skin.get_bind_name(b)))
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(si)
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bo: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var we: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		var n := bo.size() / vs.size()
+		for v in vs.size():
+			var y := (tr * vs[v]).y
+			var c := clampf((1.32 - y) / 0.42, 0.0, 1.0); c = c * c * (3.0 - 2.0 * c)
+			var pairs := []
+			var keep := 0.0
+			for k in n:
+				var w := we[v * n + k]; var b := bo[v * n + k]
+				if w <= 0.0 or b >= names.size() or String(names[b]).begins_with("thigh") or String(names[b]).begins_with("calf"): continue
+				pairs.append([b, w]); keep += w
+			if keep <= 0.0: pairs = [[names.find("spine_03"), 1.0]]; keep = 1.0
+			for e in pairs: e[1] = e[1] / keep * (1.0 - c)
+			pairs.append([ci, c])
+			pairs.sort_custom(func(a, b): return a[1] > b[1])
+			var tot := 0.0
+			for k in n: tot += float(pairs[k][1]) if k < pairs.size() else 0.0
+			for k in n:
+				if k < pairs.size():
+					bo[v * n + k] = int(pairs[k][0]); we[v * n + k] = float(pairs[k][1]) / maxf(tot, 0.0001)
+				else:
+					bo[v * n + k] = 0; we[v * n + k] = 0.0
+		arr[Mesh.ARRAY_BONES] = bo; arr[Mesh.ARRAY_WEIGHTS] = we
+		var fl := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if n == 8 else 0
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fl)
+		out.surface_set_material(si, mesh.surface_get_material(si))
+	_cape_rw[mesh] = [out, nskin]
+	return _cape_rw[mesh]
 
 ## Mesh mit eigenem Skin an unser Skelett hängen (gleiche Knochen → Skin passt)
 func _attach(src: MeshInstance3D, mesh: Mesh) -> MeshInstance3D:

@@ -18,8 +18,9 @@ func _ready() -> void:
 		var c := Character.make(o)
 		c.position = Vector3((i - (n - 1) / 2.0) * 0.95, 0, 0)
 		if view == "back": c.rotation_degrees.y = 180
+		if view == "side": c.rotation_degrees.y = 90
 		add_child(c)
-		c.play("Walk" if view == "walk" else "Idle")
+		c.play("Walk" if view in ["walk", "side"] else "Idle")
 		if view == "walk": c.anim.seek(0.3 + i * 0.07, true)
 		var lb := Label3D.new(); lb.text = names[i]; lb.position = c.position + Vector3(0, 2.05, 0); lb.font_size = 40; lb.pixel_size = 0.004; add_child(lb)
 	var cam := Camera3D.new(); cam.position = Vector3(0, 1.25, 6.0); cam.fov = 40; add_child(cam); cam.look_at(Vector3(0, 1.0, 0))

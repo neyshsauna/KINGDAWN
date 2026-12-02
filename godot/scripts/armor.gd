@@ -136,6 +136,9 @@ static func skinned_panel(o: Dictionary, top: Vector3, bottom: Vector3, w_top: f
 			for k in [0, 2, 1, 0, 3, 2]:
 				var p: Vector3 = pts[k]
 				var w := _weights(p, legs)
+				if not legs and bones.has("cape"):   # Umhang: unten am Umhang-Knochen (CapeMod hält ihn hinter den Beinen)
+					var c := clampf((1.32 - p.y) / 0.42, 0.0, 1.0); c = c * c * (3.0 - 2.0 * c)
+					w = [["spine_03", 1.0 - c], ["cape", c], ["spine_02", 0.0], ["pelvis", 0.0]]
 				var bi := PackedInt32Array(); var bw := PackedFloat32Array()
 				for e in w:
 					bi.append(int(bones.get(e[0], 0))); bw.append(float(e[1]))
