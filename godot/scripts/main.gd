@@ -122,6 +122,7 @@ func _ready() -> void:
 	rewards = load("res://scripts/rewards.gd").new(); rewards.name = "Rewards"; add_child(rewards); rewards.setup(self)
 	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
+	skills = load("res://scripts/skills.gd").new(); skills.name = "Skills"; add_child(skills); skills.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
@@ -499,6 +500,7 @@ var ui                   # ui.gd
 var touch                # touch.gd (Handy/Tablet)
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
 var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
 var realm                # realm.gd (Dörfer, Festungen, Titel, Handel, Belagerung)
 var map                  # map.gd
@@ -716,14 +718,16 @@ func gather_done(kind: String, i: int) -> void:
 	if i < 0: return
 	var r: Dictionary = res[i]
 	if not r["alive"]: return
+	skills.gain("gather")
+	var x2 := 2 if skills.roll("sammel") else 1   # Sammler: doppelte Ausbeute
 	match kind:
-		"kiesel": surv.add("stone", 1)
-		"pilz": surv.add("mush", 1)
+		"kiesel": surv.add("stone", x2)
+		"pilz": surv.add("mush", x2)
 		"gras":
-			surv.add("fiber", 1)
+			surv.add("fiber", x2)
 			if randf() < 0.25: surv.add("wheat", 1)
 		"busch":
-			surv.add("berry", 2); surv.add("fiber", 1)
+			surv.add("berry", 2 * x2); surv.add("fiber", 1)
 			if randf() < 0.15: surv.add("carrot", 1)
 			elif randf() < 0.12: surv.add("potato", 1)
 			r["back"] = clock + 40.0
@@ -737,7 +741,9 @@ func rock_hit(i: int, from: Vector3, npc = null) -> void:
 	if npc == null: surv.wear("pick")
 	if sound: sound.play("chop", r["t"].origin, -3.0 if npc == null else -9.0, 1.5)
 	r["hp"] -= 1
-	if npc == null: surv.add("stone", (1 if r["hp"] > 0 else 2) * (2 if research.has("iron") else 1))
+	if npc == null:
+		surv.add("stone", (1 if r["hp"] > 0 else 2) * (2 if research.has("iron") else 1) + (1 if skills.roll("stein") else 0))
+		skills.gain("rock")
 	_chips(r["t"].origin + Vector3(0, 0.5, 0), from, 10, Color(0.6, 0.58, 0.55))
 	if r["hp"] <= 0:
 		r["alive"] = false; r["hp"] = 6; r["back"] = clock + RES_BACK["fels"]; _res_show(r, false)
@@ -774,7 +780,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"seed": world_seed, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -782,6 +788,7 @@ func load_state(d: Dictionary) -> void:
 	tod = float(d.get("tod", tod))
 	build.load_state(d.get("build", []))
 	research.load_state(d.get("rs", {}))
+	skills.load_state(d.get("sk", {}))
 	realm.load_state(d.get("rl", {}))
 	if goals: goals.idx = int(d.get("goal", 0))
 	ride.load_state(d.get("ride", {}))
@@ -1269,7 +1276,9 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 		if sound: sound.play("treefall", o + away * 3.0, -2.0)
 		var n := 3 + randi() % 3
 		if research.has("axe2"): n *= 2
-		if to_player: surv.add("wood", n))
+		if to_player:
+			n += skills.wood_bonus(); skills.gain("tree")
+			surv.add("wood", n))
 	tw.tween_interval(2.0)
 	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.tween_callback(pivot.queue_free)
@@ -1653,7 +1662,7 @@ var hud_chips: HBoxContainer
 var opt_dmgnum := true
 var opt_shake := true
 ## Spieler-Einstellungen (user://settings.cfg, Abschnitt "opt")
-const OPT_DEF := {"sens": 1.0, "invert": false, "fov": 70.0, "ui": 1.0, "shake": true, "dmgnum": true, "hints": true, "hold_run": false}
+const OPT_DEF := {"sens": 1.0, "invert": false, "fov": 70.0, "ui": 1.0, "shake": true, "dmgnum": true, "guide": true, "hints": true, "hold_run": false}
 var opts := {}
 func opt(k: String) -> Variant: return opts.get(k, OPT_DEF[k])
 func load_opts() -> void:
@@ -1713,7 +1722,7 @@ func sleep_in_bed(p: Dictionary) -> void:
 	ui.fade(1.2)
 	await get_tree().create_timer(1.2).timeout
 	tod = 0.27
-	surv.hun = maxf(surv.hun - 15.0, 0.0); surv.thr = maxf(surv.thr - 20.0, 0.0); surv.hp = minf(surv.hp + 40.0, 100.0)
+	surv.hun = maxf(surv.hun - 15.0, 0.0); surv.thr = maxf(surv.thr - 20.0, 0.0); surv.hp = minf(surv.hp + 40.0, surv.max_hp())
 	for c in creatures.list.duplicate():
 		if c.kind == "untoter": creatures.remove(c)
 	surv.changed.emit(); surv.save_game()

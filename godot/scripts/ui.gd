@@ -138,6 +138,8 @@ func _build_panel() -> void:
 	inv_box = GridContainer.new(); inv_box.columns = 12; inv_box.add_theme_constant_override("h_separation", 8); inv_box.add_theme_constant_override("v_separation", 8); p0.add_child(inv_box)
 	p0.add_child(_section("Werkzeuge & Ausrüstung", ""))
 	var tg := GridContainer.new(); tg.columns = 12; tg.name = "Tools"; tg.add_theme_constant_override("h_separation", 8); tg.add_theme_constant_override("v_separation", 8); p0.add_child(tg)
+	p0.add_child(_section("Fertigkeiten", "Erfahrung aus Arbeit und Kampf – jede Stufe gibt einen Punkt"))
+	var sk := VBoxContainer.new(); sk.name = "Skills"; sk.add_theme_constant_override("separation", 8); p0.add_child(sk)
 	craft_box = pages[1].get_child(0)
 	build_box = pages[2].get_child(0)
 	extra_box = pages[3].get_child(0)
@@ -379,7 +381,7 @@ func toggle() -> void:
 
 func refresh() -> void:
 	if not surv: return
-	bars["hp"].value = surv.hp; bars["hun"].value = surv.hun; bars["thr"].value = surv.thr; bars["sta"].value = surv.sta
+	bars["hp"].max_value = surv.max_hp(); bars["hp"].value = surv.hp; bars["hun"].value = surv.hun; bars["thr"].value = surv.thr; bars["sta"].value = surv.sta
 	for i in 9:
 		var t: String = surv.hotbar[i]
 		var p: PanelContainer = slots[i][0]; var ic: TextureRect = slots[i][1]; var dur: ProgressBar = slots[i][2]
@@ -429,6 +431,7 @@ func _fill_inv() -> void:
 		var sl := item_slot(t, 1, 74.0, (float(d) / mx) if d > 0 and mx > 0 else -1.0)
 		if d > 0: sl.tooltip_text += "  (%d/%d)" % [d, mx]
 		tg.add_child(sl)
+	if surv.world.get("skills"): surv.world.skills.fill(pages[0].get_child(0).get_node("Skills"), self)
 
 func _fill_craft() -> void:
 	for c in craft_box.get_children(): c.queue_free()

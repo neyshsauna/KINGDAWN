@@ -27,10 +27,28 @@ func add_story(l: Label) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 320
 	l.set_meta("head", h)
 
+## Nächstes passendes Ziel in der Welt (für den Wegweiser); INF = keins
+func _near(pts: Array) -> Vector3:
+	var pp: Vector3 = world.player.global_position
+	var best := Vector3.INF; var bd := 1e9
+	for q: Vector3 in pts:
+		var d: float = pp.distance_squared_to(q)
+		if d < bd: bd = d; best = q
+	return best
+
 func _goals() -> Array:
 	var w = world
 	var s = w.surv
-	return [
+	var T := {
+		0: func(): return w.HUT_POS + Vector3(0, 1.0, 0),
+		1: func(): return _near(w.trees.filter(func(t): return t["alive"]).map(func(t): return (t["t"] as Transform3D).origin + Vector3(0, 2.0, 0))),
+		2: func(): return _near(w.res.filter(func(r): return r["alive"] and r["kind"] in ["fels", "kiesel"]).map(func(r): return (r["t"] as Transform3D).origin + Vector3(0, 1.0, 0))),
+		4: func(): return _near(w.creatures.list.filter(func(c): return is_instance_valid(c) and c.alive() and c.spec.get("ai", "") == "passive").map(func(c): return c.global_position + Vector3(0, 1.2, 0))),
+		7: func(): return _near(w.settlers.wanderers().map(func(c): return c.global_position + Vector3(0, 2.0, 0))),
+		13: func(): return _near(w.creatures.camps.filter(func(c): return not c["cleared"]).map(func(c): return c["pos"] + Vector3(0, 2.5, 0))),
+		17: func(): return _near(w.realm.places.filter(func(p): return p["t"] == "f" and not p["own"]).map(func(p): return p["pos"] + Vector3(0, 4.0, 0))),
+	}
+	var L := [
 		["Öffne die zwei Truhen in der Starthütte" if world.hut else "Öffne die zwei Kisten an deinem Karren", func(): return s.owns("axe") and s.owns("ham"), 5],
 		["Fälle Bäume: sammle 10 Holz", func(): return s.count("wood") >= 10, 5],
 		["Sammle 5 Steine (Kiesel oder Felsen)", func(): return s.count("stone") >= 5, 5],
@@ -54,6 +72,8 @@ func _goals() -> Array:
 		["Werde Herzog", func(): return w.realm.rank >= 4, 100],
 		["Werde König!", func(): return w.realm.rank >= 5, 200],
 	]
+	for i in L.size(): L[i].append(T.get(i, Callable()))
+	return L
 
 var G: Array = []
 func setup(w) -> void:
@@ -74,9 +94,53 @@ func setup(w) -> void:
 	qbox.add_child(lbl)
 	_show()
 	if world.story and world.story.lbl: add_story(world.story.lbl)
+	# Wegweiser: goldene Raute über dem nächsten passenden Ziel (am Bildrand, wenn außer Sicht)
+	mark = VBoxContainer.new(); mark.alignment = BoxContainer.ALIGNMENT_CENTER; mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := TextureRect.new(); ic.texture = UT.icon("_goal"); ic.custom_minimum_size = Vector2(30, 30)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mark.add_child(ic)
+	mark_lbl = Label.new(); mark_lbl.add_theme_font_size_override("font_size", 14); mark_lbl.add_theme_color_override("font_color", Color(0.98, 0.9, 0.62))
+	mark_lbl.add_theme_constant_override("outline_size", 5); mark_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8)); mark_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.add_child(mark_lbl); mark.size = Vector2(60, 50); mark.visible = false
+	cl.add_child(mark)
+
+var mark: VBoxContainer
+var mark_lbl: Label
+var _tgt := Vector3.INF
+var _tgt_t := 0.0
+
+func _update_mark(dt: float) -> void:
+	_tgt_t -= dt
+	if _tgt_t <= 0.0:
+		_tgt_t = 0.5
+		_tgt = Vector3.INF
+		if idx < G.size() and (G[idx][3] as Callable).is_valid() and bool(world.opt("guide")):
+			_tgt = G[idx][3].call()
+	var cam: Camera3D = world.get_viewport().get_camera_3d()
+	var show: bool = _tgt != Vector3.INF and cam != null and world.ui.visible and not world.ui.open and not (world.map and world.map.visible)
+	var dist := 0.0
+	if show:
+		dist = world.player.global_position.distance_to(_tgt)
+		show = dist > 3.0
+	mark.visible = show
+	if not show: return
+	var vs: Vector2 = world.get_viewport().get_visible_rect().size
+	var behind := cam.is_position_behind(_tgt)
+	var sp := cam.unproject_position(_tgt)
+	if behind: sp = vs - sp     # hinter der Kamera: an den gegenüberliegenden Rand spiegeln
+	var m := 48.0
+	var c := vs * 0.5
+	if behind or sp.x < m or sp.y < m or sp.x > vs.x - m or sp.y > vs.y - m:
+		var d := sp - c
+		if d.length() < 1.0: d = Vector2(0, 1)
+		var k := minf((c.x - m) / maxf(absf(d.x), 0.001), (c.y - m) / maxf(absf(d.y), 0.001))
+		sp = c + d * k
+	mark.position = sp - mark.size * 0.5
+	mark_lbl.text = "%d m" % int(dist)
 
 var _t := 0.0
 func _process(dt: float) -> void:
+	if mark: _update_mark(dt)
 	if card:
 		card.visible = not world.ui.open and not (world.map and world.map.visible)
 		var ins: Vector4 = world.safe_ins(); card.position = Vector2(16 + ins.x, 244 + ins.y)
@@ -92,6 +156,8 @@ func _process(dt: float) -> void:
 		world.surv.add("coin", rew)
 		world.toast("Ziel erreicht: %s  (+%d Münzen)" % [G[idx][0], rew])
 		idx += 1
+		if world.skills: world.skills.gain("goal")
+		_tgt_t = 0.0
 	_show()
 
 func _show() -> void:

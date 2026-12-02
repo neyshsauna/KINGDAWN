@@ -392,6 +392,7 @@ func _move(dt: float) -> void:
 # ---------------- Schaden ----------------
 func take_damage(dmg: float, from) -> void:
 	if state in ["dead", "carcass"]: return
+	if from == world.player and dmg < 900.0 and world.skills: dmg *= world.skills.dmg_mul()
 	hp -= dmg
 	hit_t = 0.25
 	world.sound.play("hit", global_position + Vector3(0, 1, 0), -3.0)

@@ -306,6 +306,7 @@ func died(c, by) -> void:
 	if c.fortress >= 0 and world.realm: world.realm.guard_died(c)
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1
+		if world.skills: world.skills.gain("kill", clampi(int(c.max_hp / 4.0), 2, 60))
 	if c.camp >= 0 and c.camp < camps.size():
 		var cp: Dictionary = camps[c.camp]
 		var alive_n := 0

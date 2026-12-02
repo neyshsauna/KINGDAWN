@@ -87,7 +87,7 @@ func show_title() -> void:
 	_btn(v, "Kriegsmodus", func(): Engine.set_meta("war_new", true); _confirm_new() if has_save else show_create())
 	_btn(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _btn(v, "Beenden", func(): world.get_tree().quit())
-	var hint: Label = world.ui.lbl("Version 2.8  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.6, 0.55, 0.48))
+	var hint: Label = world.ui.lbl("Version 2.9  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.6, 0.55, 0.48))
 	root.add_child(hint)
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size
@@ -240,6 +240,7 @@ func show_options(back: String) -> void:
 		3:
 			_check(c, "Kamerawackeln und Treffer-Stopp", bool(world.opt("shake")), func(on): world.set_opt("shake", on))
 			_check(c, "Schadenszahlen anzeigen", bool(world.opt("dmgnum")), func(on): world.set_opt("dmgnum", on))
+			_check(c, "Wegweiser zum aktuellen Ziel", bool(world.opt("guide")), func(on): world.set_opt("guide", on))
 			_check(c, "Steuerungshinweise am Anfang", bool(world.opt("hints")), func(on): world.set_opt("hints", on))
 			c.add_child(_sub("Sprache"))
 			var lr := HBoxContainer.new(); lr.add_theme_constant_override("separation", 6); c.add_child(lr)

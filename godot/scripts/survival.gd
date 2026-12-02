@@ -72,7 +72,7 @@ func _tick10() -> void:
 	var d := 0.0
 	if hun > 30.0 and thr > 30.0: d = 8.0 if world and world.research and world.research.has("med") else 4.0
 	elif hun <= 0.0 or thr <= 0.0: d = -4.0
-	hp = clampf(hp + d, 1.0, 100.0)
+	hp = clampf(hp + d, 1.0, max_hp())
 	changed.emit()
 
 # ---------- Inventar ----------
@@ -123,7 +123,7 @@ func wear(t: String) -> void:
 func give_tool(t: String) -> void:
 	tools[t] = DUR.get(t, 0)
 	if t == "bnd":
-		tools.erase(t); hp = minf(100.0, hp + 35.0); _msg("Verband angelegt: +35 Leben."); changed.emit(); return
+		tools.erase(t); hp = minf(max_hp(), hp + 35.0); _msg("Verband angelegt: +35 Leben."); changed.emit(); return
 	if t in NOHOT: changed.emit(); return
 	if hotbar.find(t) < 0:
 		var free := hotbar.find("")
@@ -138,7 +138,7 @@ func eat(k: String, auto := false) -> void:
 	inv[k] = count(k) - 1
 	hun = minf(100.0, hun + float(EAT[k]))
 	if k == "roast": buff_t = 300.0; _msg("Braten: 5 Minuten +50 % Schaden!")
-	if k == "omelet": hp = minf(100.0, hp + 30.0)
+	if k == "omelet": hp = minf(max_hp(), hp + 30.0)
 	if k == "soup": thr = minf(100.0, thr + 50.0)
 	_msg(("Du isst: " if auto else "Gegessen: ") + NM.get(k, k) + ".")
 	changed.emit()
@@ -162,11 +162,14 @@ func recipe_ok(r: Dictionary) -> String:
 	if r.get("cat", "") == "mill" and not world.build.near(21, pp): return "an der Mühle"
 	return ""
 
+func max_hp() -> float: return world.skills.max_hp() if world and world.get("skills") else 100.0
+
 func craft(r: Dictionary) -> void:
 	if recipe_ok(r) != "": return
 	if not has_cost(r["c"]): return _msg("Dafür fehlt Material.")
 	if r.has("id") and owns(String(r["id"])) and DUR.has(String(r["id"])) == false: return _msg("Hast du schon.")
 	pay(r["c"])
+	if world and world.get("skills"): world.skills.gain("craft")
 	if r.get("furn", 0) and r.has("out") and world and world.build.queue_smelt(r):
 		changed.emit(); return
 	if r.has("out"):

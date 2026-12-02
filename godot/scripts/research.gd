@@ -79,6 +79,7 @@ func research(t: Array) -> void:
 	var before := era_unlocked()
 	pay(c)
 	done.append(id)
+	if world.skills: world.skills.gain("research")
 	world.toast("Erforscht: " + String(t[0]))
 	var after := era_unlocked()
 	if after > before: world.ui.banner(ERA_PLAIN[after], "Ein neues Zeitalter beginnt", "_era%d" % after)

@@ -154,9 +154,12 @@ func _check(id: int, pos: Vector3) -> String:
 func try_place() -> void:
 	if ghost == null: return
 	if not ghost_ok: return world.toast(_check(ghost_id, ghost.position))
-	world.surv.pay(cost(ghost_id)); world.surv.changed.emit()
+	var free: bool = world.skills.roll("bau")
+	if not free: world.surv.pay(cost(ghost_id))
+	world.surv.changed.emit()
+	world.skills.gain("build")
 	add(ghost_id, ghost.position, ghost.rotation.y)
-	world.toast(pname(ghost_id) + " gebaut.")
+	world.toast((pname(ghost_id) + " gebaut – Baumeister: ohne Kosten!") if free else (pname(ghost_id) + " gebaut."))
 	world.surv.save_game()
 	if not world.surv.has_cost(cost(ghost_id)): cancel()
 
