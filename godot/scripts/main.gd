@@ -257,7 +257,7 @@ func _build_env() -> void:
 	# Sea-of-Thieves-Richtung: warmes Sonnenlicht, kühle lila-blaue Schatten, kräftige Farben, klarer Vordergrund
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.1; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.3; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_radius = 1.0; env.ssao_intensity = 1.3; env.ssao_power = 1.4
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
@@ -266,7 +266,7 @@ func _build_env() -> void:
 	env.fog_density = 0.55; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
 	env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(0.95, 0.9, 0.85)
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.0; env.adjustment_contrast = 1.06
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.2; env.adjustment_contrast = 1.08
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -316,10 +316,6 @@ func set_quality(q: int) -> void:
 	var tree_r: float = [85.0, 130.0, 190.0, 0.0][quality]
 	for v in veg:
 		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm
-		elif v.size() > 3 and int(v[3]) == 0: (v[0] as GeometryInstance3D).visibility_range_end = minf([32.0, 42.0, 55.0, 60.0][quality], tree_r)   # Nah-Version des Baums
-		elif v.size() > 3 and int(v[3]) == 1:
-			(v[0] as GeometryInstance3D).visibility_range_begin = [32.0, 42.0, 55.0, 60.0][quality]
-			(v[0] as GeometryInstance3D).visibility_range_end = tree_r; (v[0] as GeometryInstance3D).visibility_range_end_margin = 12.0
 		else:
 			(v[0] as GeometryInstance3D).visibility_range_end = tree_r
 			(v[0] as GeometryInstance3D).visibility_range_end_margin = 12.0
@@ -339,7 +335,7 @@ func _apply_tod() -> void:
 	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
-	sun.light_color = Color(1.0, 0.94, 0.85).lerp(Color(1.0, 0.62, 0.36), warm)
+	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
 	if moon: moon.light_energy = 0.6 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
@@ -352,7 +348,7 @@ func _build_terrain() -> void:
 	var n := int(SIZE / RES) + 1
 	var half := SIZE * 0.5
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader"); terrain_mat = m
-	for k in ["grass", "dirt", "rock", "sand"]:
+	for k in ["grass", "dirt", "rock"]:
 		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
 		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
 	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H)
@@ -532,11 +528,11 @@ const RES_TXT := {"kiesel": "Steine aufheben", "pilz": "Pilze sammeln", "busch":
 const RES_BACK := {"kiesel": 300.0, "pilz": 300.0, "gras": 180.0, "fels": 900.0}
 
 func _res_kind(path: String) -> String:
-	if path.contains("Pebble_") or path.contains("rock_07") or path.contains("rock_09") or path.contains("stone_01"): return "kiesel"
+	if path.contains("Pebble_"): return "kiesel"
 	if path.contains("Mushroom_"): return "pilz"
-	if path.contains("Bush_Common") or path.contains("shrub_04"): return "busch"
-	if path.contains("Grass_Wispy_Tall") or path.contains("Grass_Common_Tall") or path.contains("nettle_plant") or path.contains("weed_plant"): return "gras"
-	if path.contains("Rock_Medium") or path.contains("rock_moss_set"): return "fels"
+	if path.contains("Bush_Common"): return "busch"
+	if path.contains("Grass_Wispy_Tall") or path.contains("Grass_Common_Tall"): return "gras"
+	if path.contains("Rock_Medium"): return "fels"
 	return ""
 
 func _res_show(r: Dictionary, on: bool) -> void:
@@ -848,76 +844,48 @@ func _scatter() -> void:
 		placed.append(Vector2(x, z))
 		var y := h(x, z); var s := rng.randf_range(0.85, 1.35)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
-		# Fotobäume (blender/tree_gen.py): Nadelbäume im Wald und am Berg, sonst Laubbäume, selten abgestorben
-		var kind := "pine_%d" % rng.randi_range(1, 3) if (forest > 0.15 or y > 8.0) else "oak_%d" % rng.randi_range(1, 3)
-		if rng.randf() < 0.015: kind = "dead_%d" % rng.randi_range(1, 2)
-		b = b.scaled(Vector3.ONE * 0.85)
-		add.call("res://assets/trees/%s.glb" % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
-	# Unterholz aus Fotomodellen (Poly Haven, CC0, für Handys reduziert – blender/ph_prep.py)
-	var R := "res://assets/nature_real/%s.glb"
-	var under := []   # [Name, Gewicht, Maßstab]
-	# je Art nur 2 Varianten: jede Variante kostet pro 32-m-Kachel einen Zeichenaufruf (Handy-Budget)
-	for i in [1, 3]: under.append(["shrub_02_%d" % i, 4, 1.0])
-	for i in [2, 3]: under.append(["fern_02_%d" % i, 6, 1.4])
-	for i in [5, 6]: under.append(["nettle_plant_%d" % i, 6, 3.2])     # Brennnesseln (Fasern)
-	for i in [1, 2]: under.append(["weed_plant_02_%d" % i, 5, 2.6])   # Wildkraut (Fasern)
-	for i in [1, 3]: under.append(["dandelion_01_%d" % i, 5, 1.6])
-	for i in [1, 3]: under.append(["flower_empodium_%d" % i, 5, 1.6])
-	under.append(["shrub_04", 6, 3.4])                                      # Beerenbusch
-	under.append(["Mushroom_Common", 1, 1.0]); under.append(["Mushroom_Laetiporus", 1, 1.0])
-	var wsum := 0
-	for u in under: wsum += int(u[1])
+		var kind := "Pine_%d" % rng.randi_range(1, 5) if (forest > 0.15 or y > 8.0) else ("CommonTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.8 else "TwistedTree_%d" % rng.randi_range(1, 5))
+		if rng.randf() < 0.01: kind = "DeadTree_%d" % rng.randi_range(1, 5)
+		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
+	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
+	var under := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Plant_7", "Plant_1_Big", "Plant_7_Big", "Flower_3_Group", "Flower_4_Group", "Flower_3_Single", "Flower_4_Single", "Clover_1", "Clover_2", "Mushroom_Common", "Mushroom_Laetiporus", "Grass_Wispy_Tall", "Grass_Common_Tall"]
 	for i in 5000:
 		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * 140.0
 		var x := cos(a) * r; var z := sin(a) * r
 		if Vector2(x, z).length() < 7.0 or not _grassy(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 5.5: continue
-		var pick := rng.randi() % wsum; var u: Array = under[0]
-		for c in under:
-			pick -= int(c[1])
-			if pick < 0: u = c; break
-		var k: String = u[0]
+		var k: String = under[rng.randi() % under.size()]
 		if k.begins_with("Mushroom") and noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7) < 0.1: continue
-		var s: float = rng.randf_range(0.8, 1.25) * float(u[2])
-		add.call((N if k.begins_with("Mushroom") else R) % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, h(x, z) - 0.03, z)))
-	# Felsen (moosig) und Kiesel
+		var s := rng.randf_range(0.8, 1.3)
+		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, h(x, z) - 0.05, z)))
+	# Steine und Kiesel
 	for i in 900:
 		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
 		if Vector2(x, z).length() < 10.0: continue
 		var y := h(x, z); if y < WATER_H - 0.5: continue
 		var big := rng.randf() < 0.35
-		var k: String = ("rock_moss_set_02_%d" % [1, 3, 5, 7][rng.randi() % 4]) if big else ["rock_07", "stone_01"][rng.randi() % 2]
-		var s := rng.randf_range(0.8, 1.6) * ((1.0 if rng.randf() < 0.75 else 2.0) if big else 2.2)
-		add.call(R % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - (0.15 * s if big else 0.02), z)))
+		var k := ("Rock_Medium_%d" % rng.randi_range(1, 3)) if big else ("Pebble_Round_%d" % rng.randi_range(1, 5) if rng.randf() < 0.5 else "Pebble_Square_%d" % rng.randi_range(1, 6))
+		var s := rng.randf_range(0.7, 1.6) * (2.2 if big and rng.randf() < 0.2 else 1.0)
+		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.1 * s, z)))
 	# In 32-m-Kacheln aufteilen → Kamera-/Schatten-Culling greift, Sichtweite je Art, automatische LOD je Kachel
 	for path in groups:
-		var small: bool = path.contains("Flower") or path.contains("Clover") or path.contains("Pebble") or path.contains("Grass") or path.contains("Mushroom") or path.contains("Fern") or path.contains("Plant_") \
-			or path.contains("fern_") or path.contains("nettle") or path.contains("weed_") or path.contains("dandelion") or path.contains("empodium") or path.contains("rock_07") or path.contains("rock_09") or path.contains("stone_01")
-		var mid: bool = path.contains("Bush") or path.contains("Rock") or path.contains("shrub") or path.contains("rock_moss")
+		var small: bool = path.contains("Flower") or path.contains("Clover") or path.contains("Pebble") or path.contains("Grass") or path.contains("Mushroom") or path.contains("Fern") or path.contains("Plant_")
+		var mid: bool = path.contains("Bush") or path.contains("Rock")
 		var vis: float = 55.0 if small else (140.0 if mid else 0.0)
 		var cells := {}
 		for t in groups[path]:
 			var key := Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))
 			if not cells.has(key): cells[key] = []
 			cells[key].append(t)
-		var is_tree: bool = path.contains("Tree_") or path.contains("Pine_") or path.contains("/trees/")
+		var is_tree: bool = path.contains("Tree_") or path.contains("Pine_")
 		var rkind := _res_kind(path)
-		# Bäume mit Fern-Version: nah die volle, ab 55 m die ausgedünnte (gleiche Form, ~¼ der Dreiecke)
-		var lod_path: String = String(path).replace(".glb", "_lod.glb")
-		var has_lod := is_tree and ResourceLoader.exists(lod_path)
-		var part_list: Array = Models.parts(path).map(func(x): return [x[0], x[1], 0])
-		if has_lod: part_list += Models.parts(lod_path).map(func(x): return [x[0], x[1], 1])
-		for part in part_list:
+		for part in Models.parts(path):
 			for key in cells:
 				var xs := []
 				for t in cells[key]: xs.append(t * (part[1] as Transform3D))
 				var mi := _mm(part[0], xs, null, not small)
 				if vis > 0.0: mi.visibility_range_end = vis; mi.visibility_range_end_margin = 6.0
-				if has_lod:
-					# harter Wechsel (Überblenden zeichnet transparent → auf dem Handy teuer); Formen sind gleich, Wechsel fällt kaum auf
-					if int(part[2]) == 0: mi.visibility_range_end = 55.0
-					else: mi.visibility_range_begin = 55.0
-				veg.append([mi, vis, small, int(part[2]) if has_lod else -1])
+				veg.append([mi, vis, small])
 				if is_tree:
 					for k in cells[key].size():
 						var t: Transform3D = cells[key][k]
@@ -940,22 +908,20 @@ func _scatter() -> void:
 # ---------- Rasen (GPU, wandert mit der Kamera) ----------
 var lawns := []  # [MultiMeshInstance3D, ShaderMaterial, snap]
 
-func _blade_mesh(nb := 12) -> ArrayMesh:
-	# nb schmale Halme je Büschel (≈1–2 cm breit), 2 Segmente, gebogen; Höhe 0.3 m (Shader skaliert).
-	# Farbe.r = Zufallswert je Halm (Shader: trockene/helle Halme), Farbe.g = Halmhöhe 0..1
+func _blade_mesh() -> ArrayMesh:
+	# 5 Halme je Büschel, je 2 Segmente (gebogen), Höhe 0.3 m (Shader skaliert) – dichter Teppich statt einzelner Stifte
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new(); rng.seed = 11
-	for b in nb:
-		var a := rng.randf() * TAU; var o := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.1)
-		var side := Vector3(cos(a + 1.57), 0, sin(a + 1.57)); var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.04, 0.12)
-		var hb := rng.randf_range(0.45, 1.0) * 0.3; var w := rng.randf_range(0.006, 0.011)
+	for b in 5:
+		var a := rng.randf() * TAU; var o := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.07)
+		var side := Vector3(cos(a + 1.57), 0, sin(a + 1.57)); var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.03, 0.09)
+		var hb := rng.randf_range(0.6, 1.0) * 0.3; var w := 0.03
 		var p0 := o - side * w; var p1 := o + side * w
-		var m := o + lean * 0.3 + Vector3(0, hb * 0.55, 0)
-		var p2 := m - side * w * 0.75; var p3 := m + side * w * 0.75
+		var m := o + lean * 0.35 + Vector3(0, hb * 0.55, 0)
+		var p2 := m - side * w * 0.7; var p3 := m + side * w * 0.7
 		var tip := o + lean + Vector3(0, hb, 0)
-		var c := Color(rng.randf(), hb / 0.3, 0)
 		for v in [p0, p1, p3, p0, p3, p2, p2, p3, tip]:
-			st.set_color(c); st.set_normal(Vector3(0, 1, 0)); st.add_vertex(v)
+			st.set_normal(Vector3(0, 1, 0)); st.add_vertex(v)
 	return st.commit()
 
 var _lawn_tier := -1
@@ -1021,13 +987,13 @@ func _build_lawn(tier := 1) -> void:
 		for i in n:
 			img.set_pixel(i, j, Color(h(-half + i * RES, -half + j * RES), 0, 0))
 	var ht := ImageTexture.create_from_image(img)
-	var mesh := _blade_mesh(6 if tier == 0 else 12); var sh: Shader = load("res://shaders/lawn.gdshader")
+	var mesh := _blade_mesh(); var sh: Shader = load("res://shaders/lawn.gdshader")
 	# [Abstand, Radius, Parameter] – Nah-Ring dicht, Fern-Ring 1/4 Dichte mit breiteren Halmen
 	# dichter Nah-Ring: der Boden soll auf Grasflächen nicht durchscheinen
-	var near := [0.2, 30.0, {"thin0": 18.0, "thin1": 30.0, "thin_to": 0.3, "end0": 28.0, "end1": 30.0, "wscale": 1.0}]
-	if tier == 0: near = [0.3, 24.0, {"thin0": 15.0, "thin1": 24.0, "thin_to": 0.2, "end0": 22.0, "end1": 24.0, "wscale": 1.3}]
+	var near := [0.2, 30.0, {"thin0": 18.0, "thin1": 30.0, "thin_to": 0.3, "end0": 28.0, "end1": 30.0, "wscale": 1.15}]
+	if tier == 0: near = [0.3, 24.0, {"thin0": 15.0, "thin1": 24.0, "thin_to": 0.2, "end0": 22.0, "end1": 24.0, "wscale": 1.7}]
 	for cfg in [near,
-			[0.4, 55.0, {"fade_in0": 28.0, "fade_in1": 30.0, "thin0": 42.0, "thin1": 55.0, "thin_to": 0.0, "end0": 52.0, "end1": 55.0, "wscale": 1.6}]]:
+			[0.4, 75.0, {"fade_in0": 28.0, "fade_in1": 30.0, "thin0": 60.0, "thin1": 75.0, "thin_to": 0.0, "end0": 72.0, "end1": 75.0, "wscale": 1.6}]]:
 		var sp: float = cfg[0]; var r: float = cfg[1]; var k := int(r / sp)
 		var m := ShaderMaterial.new(); m.shader = sh
 		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("grass_mask", _gmask_tex())
@@ -1295,7 +1261,6 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
 	var pivot := Node3D.new(); pivot.position = o; add_child(pivot)
 	for p in tr["parts"]:
-		if (p[3] as Array).size() > 2 and int(p[3][2]) == 1: continue   # Fern-Version nicht mitfallen lassen
 		var mi := MeshInstance3D.new(); mi.mesh = p[3][0]
 		mi.transform = Transform3D(t.basis, Vector3.ZERO) * (p[3][1] as Transform3D)
 		pivot.add_child(mi)

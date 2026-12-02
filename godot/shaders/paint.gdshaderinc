@@ -1,5 +1,5 @@
-// Licht: physikalisch (Lambert + Glanz) passend zu den realistischen Figuren; Wolkenschatten und
-// Durchleuchtung (transl) für Laub und Gras.
+// Gemalter Licht-Look (Sea-of-Thieves-Richtung): weicher Licht-Übergang statt harter Lambert-Kurve,
+// warmes Licht, kühle Schatten kommen vom lila-blauen Umgebungslicht, Randlicht zur Sonne.
 uniform float ramp_lo = -0.08;
 uniform float ramp_hi = 0.42;
 uniform float rim = 0.22;
@@ -13,17 +13,13 @@ float cloud_at(vec2 w){
 }
 #define CLOUD_FRAG cld = cloud_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz);
 void light(){
-	// physikalisch: Lambert + normierter Blinn-Phong-Glanz (Fresnel), Wolkenschatten; transl = Licht durch Blätter/Halme
 	float nl = dot(NORMAL, LIGHT);
+	float r = smoothstep(ramp_lo, ramp_hi, nl);
 	float att = ATTENUATION;
 	if (LIGHT_IS_DIRECTIONAL) att *= 1.0 - cld;
-	float lam = max(nl, 0.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * lam * att;
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * transl * max(-nl, 0.0) * att * 0.8;
-	vec3 hv = normalize(LIGHT + VIEW);
-	float r = max(ROUGHNESS, 0.08); float a2 = r * r * r * r;
-	float shin = 2.0 / a2 - 2.0;
-	float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(hv, VIEW), 0.0, 1.0), 5.0);
-	float sp = (shin + 2.0) / 8.0 * pow(max(dot(NORMAL, hv), 0.0), shin) * fr;
-	SPECULAR_LIGHT += LIGHT_COLOR / PI * sp * lam * att * SPECULAR_AMOUNT * 2.0;
+	float lit = r * att;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * lit * 1.15;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * transl * max(-nl, 0.0) * att;
+	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	SPECULAR_LIGHT += LIGHT_COLOR / PI * fr * rim * att * (0.3 + 0.7 * smoothstep(-0.2, 0.6, -dot(VIEW, LIGHT)));
 }

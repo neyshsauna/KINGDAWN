@@ -12,5 +12,3 @@ Rahmen, Knöpfe, Leisten, Logo (assets/ui/*.png): selbst erzeugt für Kingdawn
 Herzschlag (assets/sound/heartbeat.wav): selbst synthetisiert für Kingdawn (numpy), frei nutzbar.
 
 amb_wind.ogg, amb_night.ogg, amb_water.ogg, bird1-4.wav: selbst synthetisiert (numpy), CC0.
-
-Poly Haven (polyhaven.com, CC0): Gelände-, Rinden-, Mauer-, Putz-, Dach- und Holztexturen; Pflanzen-, Fels- und Baumstumpf-Modelle (assets/nature_real, blender/ph_build.sh); Blätter für die Zweigkarten der Bäume (assets/trees, blender/tree_build.sh). Dorf- und Requisiten-Texturen mit tools/retex_village.py auf Fotos umgestellt.

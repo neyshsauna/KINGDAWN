@@ -28,7 +28,6 @@ varying float th;
 varying vec3 gcol;
 varying vec3 gn;
 varying float gust;
-varying float bl;   // Zufallswert je Halm (trocken/hell)
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hgt(vec2 p){ vec2 uv = (p + size * 0.5) / size; uv = uv * (texn - 1.0) / texn + 0.5 / texn; return textureLod(hmap, uv, 0.0).r; }
@@ -66,7 +65,7 @@ void vertex(){
 	float tall = mix(0.55, 2.2, meadow) * mix(0.8, 1.2, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
 	tall *= alive * (1.0 - season_snow * 0.75);
-	th = clamp(VERTEX.y / max(COLOR.g * 0.3, 0.01), 0.0, 1.0);
+	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
 	float ang = r1 * 6.2831;
 	mat2 R = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
 	vec3 v = VERTEX; v.xz = R * v.xz; v.x *= wscale; v.z *= wscale; v.y *= tall;
@@ -78,12 +77,9 @@ void vertex(){
 	vec2 wd = normalize(vec2(1.0, 0.55));
 	v.xz += wd * (g * 1.1 + 0.25 + flut) * th * th * amp;
 	VERTEX = v + vec3(p.x - o.x, y - o.y - 0.02, p.y - o.z);
-	// Farben wie echte Weide (aus Fotos gemessen): gedämpftes Grün, Flecken mit trockenerem Gras
-	vec3 cg = mix(vec3(0.20, 0.29, 0.10), vec3(0.33, 0.42, 0.16), smoothstep(0.25, 0.8, n2));
-	cg = mix(cg, vec3(0.50, 0.47, 0.26), smoothstep(0.6, 0.85, n3) * 0.45);
-	bl = fract(COLOR.r + r4 * 7.13);
-	cg = mix(cg, vec3(0.62, 0.55, 0.34), step(0.9, bl) * 0.75);        // einzelne trockene Halme
-	cg *= mix(0.82, 1.12, fract(bl * 3.7));
+	// Farbe passend zum Boden darunter (gleiche Palette wie terrain.gdshader): tiefes Grün, frisches Grün, trockene Flecken
+	vec3 cg = mix(vec3(0.13, 0.31, 0.09), vec3(0.33, 0.50, 0.14), smoothstep(0.25, 0.8, n2));
+	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, vec3(0.85, 0.88, 0.92), season_snow * 0.8);
 	gcol = cg * mix(0.9, 1.1, r2);
@@ -95,12 +91,12 @@ void vertex(){
 void fragment(){
 	CLOUD_FRAG
 	// Wurzel = Bodenfarbe (kein sichtbarer Teppich-Rand), Spitzen heller und wärmer, Windwellen als Schimmer
-	vec3 root = gcol * 0.6;
-	vec3 tip = gcol * 1.1 + vec3(0.04, 0.035, 0.0);
-	vec3 c = mix(root, tip, smoothstep(0.0, 1.0, th));
-	c = mix(c, c * 1.1, gust * th * 0.6);
+	vec3 root = gcol * 0.8;
+	vec3 tip = gcol * 1.16 + vec3(0.035, 0.03, 0.0);
+	vec3 c = mix(root, tip, smoothstep(0.05, 1.0, th));
+	c = mix(c, c * 1.18 + vec3(0.03, 0.035, 0.02), gust * th * 0.8);
 	ALBEDO = pow(c, vec3(2.2));
-	AO = mix(0.5, 1.0, th); AO_LIGHT_AFFECT = 0.3;
-	ROUGHNESS = 0.6; SPECULAR = 0.35;
+	AO = mix(0.55, 1.0, th); AO_LIGHT_AFFECT = 0.15;
+	ROUGHNESS = 0.82; SPECULAR = 0.3;
 	
 }
