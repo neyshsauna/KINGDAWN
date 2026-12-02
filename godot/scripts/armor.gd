@@ -74,14 +74,14 @@ static func ellip(st: SurfaceTool, c: Vector3, r: Vector3, lat0: float, lat1: fl
 			_quad(st, q, col, Vector2(float(j) / seg * 0.5, uvy))
 
 ## Röhre mit Profil: rings = [[y, rx, rz_vorn, rz_hinten, z_mitte], …], optional nur Vorderseite (lon-Bereich)
-static func tube(st: SurfaceTool, rings: Array, seg := 16, lon0 := -180.0, lon1 := 180.0, col := Color.WHITE, uvy := 0.86) -> void:
+static func tube(st: SurfaceTool, rings: Array, seg := 16, lon0 := -180.0, lon1 := 180.0, col := Color.WHITE, uvy := 0.86, off := Vector3.ZERO) -> void:
 	for i in rings.size() - 1:
 		var A: Array = rings[i]; var B: Array = rings[i + 1]
 		for j in seg:
 			var b0 := deg_to_rad(lerpf(lon0, lon1, float(j) / seg)); var b1 := deg_to_rad(lerpf(lon0, lon1, float(j + 1) / seg))
 			var p := func(R: Array, b: float) -> Vector3:
 				var rz: float = R[2] if cos(b) > 0.0 else R[3]
-				return Vector3(sin(b) * float(R[1]), float(R[0]), float(R[4]) + cos(b) * rz)
+				return off + Vector3(sin(b) * float(R[1]), float(R[0]), float(R[4]) + cos(b) * rz)
 			_quad(st, [p.call(A, b0), p.call(A, b1), p.call(B, b1), p.call(B, b0)], col, Vector2(float(j) / seg * 0.5, uvy))
 
 static func _quad(st: SurfaceTool, q: Array, col: Color, uv: Vector2) -> void:
@@ -271,5 +271,39 @@ static func build(kind: String, o: Dictionary) -> Array:
 			var bk := _st()
 			_quad(bk, [Vector3(-0.025, 1.005, 0.172), Vector3(0.025, 1.005, 0.172), Vector3(0.025, 0.965, 0.172), Vector3(-0.025, 0.965, 0.172)], Color.WHITE, Vector2.ZERO)
 			return [["pelvis", _mesh(st, cloth(Color.WHITE))], ["pelvis", _mesh(bk, gold())]]
+		"wraps":        # Fußlappen des Gestrandeten: Stoffbahnen um Fuß und Wade, mit Schnur gebunden
+			var out := []
+			var lin := Color(0.38, 0.29, 0.18); var dk := Color(0.27, 0.20, 0.13); var cord := Color(0.22, 0.16, 0.10)
+			for sd in [1.0, -1.0]:
+				var x: float = 0.0906 * sd
+				var sfx: String = "_l" if sd > 0.0 else "_r"
+				var cf := _st()   # Wade: überlappende Bahnen (abwechselnd hell/dunkel → gewickelt)
+				for i in 7:
+					var y0 := 0.13 + i * 0.05; var y1 := y0 + 0.058
+					var r0 := lerpf(0.058, 0.066, i / 6.0); var r1 := r0 + 0.004
+					tube(cf, [[y0, r0, r0, r0 + 0.004, -0.04 + i * 0.001], [y1, r1, r1, r1 + 0.004, -0.04 + i * 0.001]], 14, -180, 180, lin if i % 2 == 0 else dk, 0.86, Vector3(x, 0, 0))
+				var cd := _st()
+				for y in [0.17, 0.27, 0.37]:
+					var r: float = lerpf(0.062, 0.071, (float(y) - 0.13) / 0.35)
+					tube(cd, [[y, r, r, r + 0.004, -0.04], [y + 0.012, r, r, r + 0.004, -0.04]], 12, -180, 180, cord, 0.86, Vector3(x, 0, 0))
+				var ft := _st()   # Fuß: Ferse bis Zehen eingeschlagen
+				tube(ft, [[0.0, 0.046, 0.150, 0.060, -0.04], [0.02, 0.054, 0.158, 0.066, -0.04], [0.05, 0.056, 0.150, 0.066, -0.04], [0.08, 0.052, 0.11, 0.064, -0.04], [0.11, 0.050, 0.07, 0.062, -0.04], [0.14, 0.058, 0.06, 0.062, -0.04]], 16, -180, 180, lin.darkened(0.1), 0.86, Vector3(x, 0, 0))
+				var sole := _st()
+				_quad(sole, [Vector3(x - 0.05, 0.002, 0.13), Vector3(x + 0.05, 0.002, 0.13), Vector3(x + 0.05, 0.002, -0.10), Vector3(x - 0.05, 0.002, -0.10)], Color(0.25, 0.2, 0.15), Vector2.ZERO)
+				out.append(["calf" + sfx, _mesh(cf, cloth(Color.WHITE))])
+				out.append(["calf" + sfx, _mesh(cd, cloth(Color.WHITE))])
+				out.append(["foot" + sfx, _mesh(ft, cloth(Color.WHITE))])
+				out.append(["foot" + sfx, _mesh(sole, cloth(Color.WHITE))])
+			return out
+		"rope":         # Strick statt Gürtel, mit Knoten und herabhängenden Enden
+			var rc := Color(0.50, 0.40, 0.26)
+			var st := _st()
+			tube(st, [[1.055, 0.182, 0.172, 0.16, -0.01], [1.07, 0.182, 0.172, 0.16, -0.01]], 22, -180, 180, rc)
+			tube(st, [[1.07, 0.18, 0.17, 0.158, -0.01], [1.084, 0.18, 0.17, 0.158, -0.01]], 22, -180, 180, rc.darkened(0.2))
+			var kn := _st()
+			tube(kn, [[1.045, 0.016, 0.016, 0.016, 0.0], [1.068, 0.022, 0.022, 0.022, 0.0], [1.09, 0.016, 0.016, 0.016, 0.0]], 8, -180, 180, rc.darkened(0.1), 0.86, Vector3(0.07, 0, 0.158))
+			for e in [[0.06, 0.16], [0.085, 0.13]]:
+				tube(kn, [[0.88 + e[1] * 0.3, 0.007, 0.007, 0.007, 0.0], [1.055, 0.008, 0.008, 0.008, 0.0]], 6, -180, 180, rc, 0.86, Vector3(e[0], 0, 0.17))
+			return [["pelvis", _mesh(st, cloth(Color.WHITE))], ["pelvis", _mesh(kn, cloth(Color.WHITE))]]
 	push_warning("Unbekanntes Rüstungsteil: " + kind)
 	return []

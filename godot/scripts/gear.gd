@@ -40,6 +40,8 @@ const ITEMS := {
 	"schuerze":        {"name": "Lederschürze", "slot": "over", "layer": 4, "kind": "proc", "build": "apron", "tier": 1},
 	"guertel":         {"name": "Gürtel", "slot": "belt", "layer": 4, "kind": "proc", "build": "belt", "tier": 0},
 	"gesichtstuch":    {"name": "Gesichtstuch", "slot": "neck", "layer": 3, "kind": "proc", "build": "scarf", "tier": 0},
+	"fusslappen":      {"name": "Fußlappen", "slot": "feet", "layer": 2, "kind": "proc", "build": "wraps", "tier": 0},
+	"strick":          {"name": "Strick", "slot": "belt", "layer": 4, "kind": "proc", "build": "rope", "tier": 0},
 	"umhang_einfach":  {"name": "Umhang", "slot": "back", "layer": 5, "kind": "proc", "build": "cape", "tier": 1},
 	"robe":            {"name": "Robe", "slot": "over", "layer": 4, "kind": "glb", "file": "res://assets/gear/Robe_%s.glb", "mat": "wool", "covers": ["chest", "belly", "hips", "thighs", "calves", "upperarm", "forearm"], "tier": 2},
 	"robe_borte":      {"name": "Borte", "slot": "trim", "layer": 4, "kind": "glb", "file": "res://assets/gear/RobeTrim_%s.glb", "mat": "trim", "tier": 3},

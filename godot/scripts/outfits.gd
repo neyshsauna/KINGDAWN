@@ -7,7 +7,7 @@ const BAUER := ["hemd_bauer", "aermel_bauer", "hose_bauer", "schuhe_bauer"]
 const WALD := ["wams_waldlaeufer", "aermel_waldlaeufer", "hose_waldlaeufer", "stiefel_waldlaeufer"]
 
 const ROLES := {
-	"gestrandet": {"gear": ["hemd_bauer", "aermel_bauer", "hose_bauer", "schuhe_bauer"], "zustand": 0, "hair_override": "Long", "beard": true,
+	"gestrandet": {"gear": ["hemd_bauer", "aermel_bauer", "hose_bauer", "fusslappen", "strick"], "zustand": 0, "hair_override": "Long", "beard": true,
 		"colors": {"stoff1": Color(0.62, 0.58, 0.50, 1), "stoff2": Color(0.30, 0.27, 0.23, 1)}},
 	"bauer": {"zustand": 1, "gear": ["hemd_bauer", "aermel_bauer", "hose_bauer", "schuhe_bauer"]},
 	"baeuerin_rot": {"zustand": 1, "gear": ["hemd_bauer", "aermel_bauer", "hose_bauer", "schuhe_bauer"], "colors": {"b": Color(0.60, 0.22, 0.16, 1), "c": Color(0.20, 0.14, 0.10, 0.6)}},
