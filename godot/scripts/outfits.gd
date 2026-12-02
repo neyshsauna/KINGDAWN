@@ -37,6 +37,7 @@ const ROLES := {
 
 static func role(name: String, base := {}) -> Dictionary:
 	var o: Dictionary = base.duplicate()
+	o["role"] = name
 	var r: Dictionary = ROLES.get(name, ROLES["bauer"])
 	for k in r:
 		if k == "hair_override": o["hair"] = r[k]

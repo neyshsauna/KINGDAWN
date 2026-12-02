@@ -4,7 +4,7 @@ extends CharacterBody3D
 
 var yaw := 0.0
 var pitch := -0.15
-var first_person := false
+var first_person := true   # wie im Web: Ego-Sicht mit Hand und Werkzeug; V/Kamera-Knopf = Schulterkamera
 var cam: Camera3D
 var model: Character
 var model_yaw := 0.0
@@ -71,7 +71,7 @@ func set_tool(t: String) -> void:
 			_tool_node.rotation_degrees = Vector3(180, 0, 0); _tool_node.position = Vector3(0, 0.02, 0.02)
 		if t == "rod": _tool_node.rotation_degrees = Vector3(150, 0, 0)
 		ba.add_child(_tool_node)
-		if first_person: set_first_person(true)
+	if first_person: set_first_person(true)
 
 func cycle_outfit() -> void:
 	var names: Array = Outfits.ROLES.keys()
@@ -376,6 +376,39 @@ func set_first_person(on: bool) -> void:
 	# Ego-Sicht: Figur unsichtbar, wirft aber weiter Schatten
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_vm_build()
+
+## Ego-Sicht wie im Web: klobige Comic-Hand mit dem Werkzeug unten rechts im Bild
+var _vm: Node3D
+var _vm_t := 0.0
+func _vm_build() -> void:
+	if _vm: _vm.queue_free(); _vm = null
+	if not first_person or cam == null: return
+	_vm = Node3D.new(); cam.add_child(_vm)
+	var mat := func(c: Color) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new(); m.albedo_color = c; m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; return m
+	var sleeve := MeshInstance3D.new(); var sb := BoxMesh.new(); sb.size = Vector3(0.12, 0.12, 0.34); sleeve.mesh = sb
+	sleeve.material_override = mat.call(Color(0.36, 0.30, 0.24)); sleeve.position = Vector3(0, -0.01, 0.2); _vm.add_child(sleeve)
+	var hand := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(0.11, 0.11, 0.11); hand.mesh = hb
+	hand.material_override = mat.call(Color8(0xd9, 0xa8, 0x82)); _vm.add_child(hand)
+	if _tool_node:
+		var t := _tool_node.duplicate() as Node3D
+		t.transform = Transform3D(Basis(Vector3.RIGHT, -0.85) * Basis.from_scale(Vector3.ONE * 0.75), Vector3(0, 0.03, 0.0))
+		if tool_kind in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword", "rod"]: t.rotation_degrees.x += 180
+		_vm.add_child(t)
+	for mi in _vm.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vm_tick(0.0, 0.0)
+
+## Hand wippt beim Laufen und schwingt bei Axt, Schwert, Ernte
+func _vm_tick(dt: float, hs: float) -> void:
+	if _vm == null: return
+	_vm_t += dt * (2.0 + hs * 2.2)
+	var bob := sin(_vm_t) * 0.012 * minf(hs, 4.0)
+	var sw := 0.0
+	if model.cur in ["chop", "sword", "punch", "farm", "fix", "interact"] and model.anim.current_animation_length > 0.0:
+		sw = sin(clampf(model.anim.current_animation_position / model.anim.current_animation_length, 0, 1) * PI)
+	_vm.position = Vector3(0.31, -0.22 + bob - sw * 0.06, -0.48 - sw * 0.12)
+	_vm.rotation = Vector3(-sw * 1.3, 0.1 + sw * 0.25, sw * 0.3)
 
 func _physics_process(dt: float) -> void:
 	var wd := get_parent()
@@ -454,6 +487,7 @@ func _physics_process(dt: float) -> void:
 			chop_phase = ph
 	move_and_slide()
 	_animate(dt, dir)
+	_vm_tick(dt, Vector2(velocity.x, velocity.z).length())
 	update_cam(dt)
 
 func _animate(dt: float, dir: Vector3) -> void:

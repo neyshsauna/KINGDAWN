@@ -19,8 +19,9 @@ const LOOP := ["Sword_Block", "Zombie_Idle", "Walk", "Walk_Formal", "Walk_Carry"
 	"Farm_Watering", "Fixing_Kneeling", "Zombie_Scratch", "Sitting_Talking", "Spell_Simple_Idle"]
 static var _head_cache := {}
 
+static var use_pk := true   # Comic-Figuren aus dem Web-Spiel (pk_char.gd); false = alter Baukasten
 static func make(o: Dictionary) -> Character:
-	var c := Character.new(); c.build(o); return c
+	var c: Character = PkChar.new() if use_pk else Character.new(); c.build(o); return c
 
 const Gear := preload("res://scripts/gear.gd")
 ## Alte Rüstungs-Namen (armor.gd) → Ausrüstungs-IDs

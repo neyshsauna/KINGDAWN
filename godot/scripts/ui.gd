@@ -61,7 +61,8 @@ func setup(s) -> void:
 	vg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; vg.mouse_filter = Control.MOUSE_FILTER_IGNORE; vg.modulate.a = 0.28; add_child(vg)
 	surv.changed.connect(refresh)
 	# Statusleisten oben links: Symbol + Leiste
-	var st := VBoxContainer.new(); st.name = "Status"; st.position = Vector2(18, 16); st.add_theme_constant_override("separation", 5); add_child(st)
+	var st := VBoxContainer.new(); st.name = "Status"; st.visible = false; st.position = Vector2(18, 16)   # ersetzt durch hud_web.gd, Leisten bleiben als Datenquelle
+	st.add_theme_constant_override("separation", 5); add_child(st)
 	for k in [["hp", "Leben"], ["hun", "Hunger"], ["thr", "Durst"], ["sta", "Ausdauer"]]:
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); st.add_child(row)
 		var ic := TextureRect.new(); ic.texture = UT.icon("_" + k[0]); ic.custom_minimum_size = Vector2(26, 26)
@@ -506,11 +507,11 @@ func _process(dt: float) -> void:
 	(get_node("Status") as Control).position = Vector2(18 + ins.x, 16 + ins.y)
 	notes.position.x = vs.x - 250.0 - ins.z
 	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 16.0 - ins.w)
-	prompt_box.position = Vector2((vs.x - prompt_box.size.x) / 2.0, vs.y - _hb.size.y - 74.0)
+	prompt_box.position = Vector2((vs.x - prompt_box.size.x) / 2.0, vs.y - _hb.size.y - 140.0)
 	if sel_name:
 		_sel_t -= dt
 		sel_name.modulate.a = clampf(_sel_t, 0.0, 1.0)
-		sel_name.position = Vector2((vs.x - sel_name.size.x) / 2.0, vs.y - _hb.size.y - 44.0)
+		sel_name.position = Vector2((vs.x - sel_name.size.x) / 2.0, vs.y - _hb.size.y - 110.0)
 		prompt_box.position.y -= 0.0 if _sel_t <= 0.0 else 22.0
 	for k in _note.keys():
 		_note[k][2] -= dt

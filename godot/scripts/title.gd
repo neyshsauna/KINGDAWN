@@ -5,7 +5,7 @@ extends CanvasLayer
 var world
 var root: Control
 var mode := ""            # "title", "pause", ""
-var look := {"male": true, "hair": "SimpleParted", "hair_color": "dunkelbraun", "beard": true, "name": "Ansgar"}
+var look := {"male": false, "pk": "Elf_Archer", "hair_color": "blond", "name": "Ansgar"}
 const HAIRS_M := ["SimpleParted", "Buzzed", "Long"]
 const HAIRS_F := ["Long", "Buns", "BuzzedFemale"]
 const HCOL := ["dunkelbraun", "braun", "schwarz", "blond", "rot", "grau"]
@@ -87,7 +87,7 @@ func show_title() -> void:
 	_btn(v, "Kriegsmodus", func(): Engine.set_meta("war_new", true); _confirm_new() if has_save else show_create())
 	_btn(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _btn(v, "Beenden", func(): world.get_tree().quit())
-	var hint: Label = world.ui.lbl("Version 3.1  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.6, 0.55, 0.48))
+	var hint: Label = world.ui.lbl("Version 3.2  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.6, 0.55, 0.48))
 	root.add_child(hint)
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size
@@ -111,30 +111,20 @@ func show_create() -> void:
 	_head(v, "Wer bist du?")
 	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 50)
 	name.add_theme_font_size_override("font_size", 22); name.max_length = 18; v.add_child(name)
-	var row := HBoxContainer.new(); v.add_child(row)
-	for g in [[true, "Mann"], [false, "Frau"]]:
-		var b := Button.new(); b.text = g[1]; b.custom_minimum_size = Vector2(290, 52); b.add_theme_font_size_override("font_size", 20)
-		b.toggle_mode = true; b.button_pressed = look["male"] == g[0]
-		b.pressed.connect(func():
-			look["male"] = g[0]; look["hair"] = (HAIRS_M if g[0] else HAIRS_F)[0]; look["beard"] = g[0]
-			look["name"] = name.text; show_create())
-		row.add_child(b)
-	v.add_child(world.ui.lbl("Frisur", 18))
-	var hr := HBoxContainer.new(); v.add_child(hr)
-	for hname in (HAIRS_M if look["male"] else HAIRS_F):
-		var b := Button.new(); b.text = {"SimpleParted": "Scheitel", "Buzzed": "Kurz", "Long": "Lang", "Buns": "Dutt", "BuzzedFemale": "Kurz"}[hname]
-		b.custom_minimum_size = Vector2(190, 46); b.toggle_mode = true; b.button_pressed = look["hair"] == hname
-		b.pressed.connect(func(): look["hair"] = hname; look["name"] = name.text; show_create())
-		hr.add_child(b)
+	# Figur wie im Web-Spiel (PCH): 3 × 3 Auswahl
+	v.add_child(world.ui.lbl("Figur", 18))
+	var grid := GridContainer.new(); grid.columns = 3; v.add_child(grid)
+	for f in PkChar.PLAYER:
+		var b := Button.new(); b.text = String(f[1]); b.custom_minimum_size = Vector2(190, 46); b.toggle_mode = true
+		b.button_pressed = look.get("pk", "Elf_Archer") == f[0]
+		b.pressed.connect(func(): look["pk"] = f[0]; look["male"] = not f[0] in ["Elf_Archer", "Queen"]; look["name"] = name.text; show_create())
+		grid.add_child(b)
 	v.add_child(world.ui.lbl("Haarfarbe", 18))
 	var cr := HBoxContainer.new(); v.add_child(cr)
 	for c in HCOL:
 		var b := Button.new(); b.text = c; b.custom_minimum_size = Vector2(96, 44); b.toggle_mode = true; b.button_pressed = look["hair_color"] == c
 		b.pressed.connect(func(): look["hair_color"] = c; look["name"] = name.text; show_create())
 		cr.add_child(b)
-	if look["male"]:
-		var bb := CheckBox.new(); bb.text = "Bart"; bb.button_pressed = look.get("beard", true); bb.add_theme_font_size_override("font_size", 18)
-		bb.toggled.connect(func(on): look["beard"] = on); v.add_child(bb)
 	var go := _btn(v, "Los geht's!", func():
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())

@@ -135,6 +135,7 @@ func _ready() -> void:
 	load_opts()
 	sound.process_mode = Node.PROCESS_MODE_ALWAYS
 	map = load("res://scripts/map.gd").new(); ui.add_child(map); map.set_anchors_preset(Control.PRESET_FULL_RECT); map.setup(self)
+	var hw = load("res://scripts/hud_web.gd").new(); ui.add_child(hw); ui.move_child(hw, 1); hw.setup(self)   # Web-HUD (Herzen, Minikarte, Kompass)
 	if not surv.load_game():
 		# Neues Spiel: zwei Truhen in der Starthütte (alte Welt) bzw. am Handkarren (Zufallswelt)
 		var ht: Transform3D = start_xf()
@@ -257,16 +258,16 @@ func _build_env() -> void:
 	# Sea-of-Thieves-Richtung: warmes Sonnenlicht, kühle lila-blaue Schatten, kräftige Farben, klarer Vordergrund
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.3; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.45; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_radius = 1.0; env.ssao_intensity = 1.3; env.ssao_power = 1.4
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 45.0; env.fog_depth_end = 320.0; env.fog_depth_curve = 1.6
-	env.fog_density = 0.55; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.0; env.fog_sun_scatter = 0.1
+	env.fog_density = 0.7; env.fog_aerial_perspective = 0.35; env.fog_sky_affect = 0.3; env.fog_sun_scatter = 0.1
 	env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(0.95, 0.9, 0.85)
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.2; env.adjustment_contrast = 1.08
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.0; env.adjustment_brightness = 1.04   # Web-Look: hell, weich, dunstig
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -323,7 +324,7 @@ func set_quality(q: int) -> void:
 	if not terrain_tiles.is_empty(): _terrain_ranges()
 	if water_mesh: water_mesh.subdivide_width = [48, 96, 160, 160][quality]; water_mesh.subdivide_depth = water_mesh.subdivide_width
 	# Nebel verdeckt das Sichtende (wie in großen Open-World-Spielen)
-	env.fog_depth_begin = [25.0, 35.0, 45.0, 45.0][quality]
+	env.fog_depth_begin = [18.0, 22.0, 26.0, 26.0][quality]
 	env.fog_depth_end = [120.0, 175.0, 260.0, 320.0][quality]
 	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
@@ -339,9 +340,9 @@ func _apply_tod() -> void:
 	sun.light_energy = 2.1 * d
 	if moon: moon.light_energy = 0.6 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
-	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.62, 0.65, 0.76).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
-	env.ambient_light_energy = 0.8 + 0.3 * d
-	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.55, 0.72, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
+	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.70, 0.73, 0.80).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
+	env.ambient_light_energy = 0.8 + 0.45 * d
+	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.78, 0.86, 0.96).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 
 # ---------- Gelände ----------
 func _build_terrain() -> void:
@@ -1086,7 +1087,7 @@ func _build_hud() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	var UT = load("res://scripts/ui_theme.gd")
 	# Info-Chips: Tag/Jahreszeit/Uhrzeit und Münzen
-	var chips := HBoxContainer.new(); hud_chips = chips; chips.position = Vector2(16, 144); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
+	var chips := HBoxContainer.new(); hud_chips = chips; chips.position = Vector2(16, 16); chips.add_theme_constant_override("separation", 8); cl.add_child(chips)
 	for k in ["day", "coin"]:
 		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("pill", 14, Vector4(8, 2, 14, 2))); chips.add_child(pc)
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 6); pc.add_child(h)
@@ -1163,7 +1164,7 @@ func _process(dt: float) -> void:
 			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn]
 			hud_chip["day"][0].texture = load("res://scripts/ui_theme.gd").icon("_sun" if is_day() else "_moon")
 			hud_chip["coin"][1].text = str(surv.count("coin"))
-			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 144 + ins.y); hud.position = Vector2(18 + ins.x, 180 + ins.y)
+			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 16 + ins.y); hud.position = Vector2(18 + ins.x, 52 + ins.y)
 		hud.text = "%s %s  ·  %s" % [tr(realm.TTL[realm.rank]), player_look.get("name", ""), tr(settlers.STAGES[settlers.stage])]
 		if seasons.cold: hud.text += "  ·  Dir ist kalt! (Wollmantel/Feuer)"
 		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
