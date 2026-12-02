@@ -800,11 +800,13 @@ func load_state(d: Dictionary) -> void:
 	settlers.load_state(d.get("st", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	for i in d.get("felled", []):
+		if int(i) >= trees.size(): continue   # Spielstand aus 3.0 (andere Baumzahl): fremde Einträge überspringen
 		var tr: Dictionary = trees[int(i)]
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
 		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 		tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
 	for e in d.get("res", []):
+		if int(e[0]) >= res.size(): continue
 		var r: Dictionary = res[int(e[0])]
 		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
 		if not r["alive"]: _res_show(r, false)
