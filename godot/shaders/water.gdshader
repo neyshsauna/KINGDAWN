@@ -5,8 +5,8 @@ render_mode cull_disabled, depth_draw_always;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D wave_noise : repeat_enable;
-uniform vec3 shallow : source_color = vec3(0.22, 0.66, 0.62);
-uniform vec3 deep : source_color = vec3(0.03, 0.24, 0.33);
+uniform vec3 shallow : source_color = vec3(0.30, 0.42, 0.36);   // natürlicher See: grünlich-klar, kein Karibik-Türkis
+uniform vec3 deep : source_color = vec3(0.04, 0.10, 0.12);
 uniform float day = 1.0;
 varying vec3 wp;
 varying float crest;
@@ -45,12 +45,9 @@ void fragment(){
 	vec3 bottom = texture(screen_tex, ruv).rgb;
 	float tr = exp(-th * 0.45);                        // Durchsicht
 	vec3 body = mix(shallow, deep, 1.0 - exp(-th * 0.16));
-	// Schaum: fester Saum + wandernde, gezeichnete Linien
-	float fz = clamp(1.0 - th / 1.6, 0.0, 1.0);
-	float bands = sin(th * 8.0 - TIME * 1.4 + n1.r * 5.0) * 0.5 + 0.5;
-	float foam = step(0.62, bands * fz + n2.g * 0.35 * fz) + step(th + (n1.g - 0.5) * 0.08, 0.07);
-	foam = clamp(foam, 0.0, 1.0) * smoothstep(0.0, 0.02, th + 0.02);
-	ALBEDO = mix(body * (1.0 - tr) * 0.55, vec3(0.92, 0.97, 1.0), foam);
+	// Schaum: nur ein schmaler, weicher und unregelmäßiger Saum am Ufer (wie an einem echten See)
+	float foam = (1.0 - smoothstep(0.0, 0.10 + n2.g * 0.12, th)) * smoothstep(0.35, 0.75, n1.g + n2.r * 0.4) * 0.55;
+	ALBEDO = mix(body * (1.0 - tr) * 0.55, vec3(0.85, 0.88, 0.86), foam);
 	EMISSION = (bottom * mix(vec3(1.0), shallow * 1.25, 0.55) * tr + body * (1.0 - tr) * 0.32 + shallow * 0.14 * crest) * (1.0 - foam);
 	EMISSION *= mix(0.06, 1.0, day);
 	ALBEDO *= mix(0.35, 1.0, day);

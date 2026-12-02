@@ -7,7 +7,8 @@ uniform float wind = 1.0;
 uniform float sway = 0.12;
 uniform float lift = 1.0;
 uniform vec3 tint : source_color = vec3(1.0);
-uniform float autumn_ok = 1.0;   // Nadelbäume: 0 (bleiben grün)
+uniform float autumn_ok = 1.0;
+uniform float hwind = 0.0;      // 1 = Modelle ohne Wind-Vertexfarbe: Wind wächst mit der Höhe über dem Boden   // Nadelbäume: 0 (bleiben grün)
 global uniform float season_autumn;
 global uniform float season_snow;
 varying float ly;
@@ -18,7 +19,7 @@ void vertex(){
 	vec3 w=(MODEL_MATRIX*vec4(0.0,0.0,0.0,1.0)).xyz;
 	tv=fract(sin(dot(w.xz,vec2(12.9898,78.233)))*43758.5453);
 	wnrm=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz);
-	float k=COLOR.r*wind;
+	float k=mix(COLOR.r,clamp(VERTEX.y*1.6,0.0,1.0),hwind)*wind;
 	float t=TIME*1.6+w.x*0.21+w.z*0.17;
 	VERTEX.x+=sin(t)*sway*k+sin(t*2.3+VERTEX.y)*sway*0.35*k;
 	VERTEX.z+=cos(t*0.8)*sway*0.6*k;
