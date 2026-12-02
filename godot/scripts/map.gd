@@ -98,7 +98,9 @@ func _draw() -> void:
 	mark.call(world.HUT_POS, "_settle", UT.GOLD_DIM, "Starthütte" if world.hut else "Reiselager", 10.0)
 	if world.build.find_any(2): mark.call(world.settlers.base(), "_settle", UT.GOLD, "Deine Siedlung", 14.0)
 	for pl in world.realm.places:
-		var col: Color = Color(0.35, 0.6, 1.0) if pl["own"] else (UT.GREEN if pl["t"] == "v" else UT.RED)
+		var col: Color = Color(0.35, 0.6, 1.0) if pl["own"] else (world.realm.realm_col(pl).lightened(0.25) if int(pl.get("realm", -1)) >= 0 else (UT.GREEN if pl["t"] == "v" else UT.RED))
+		if int(pl.get("realm", -1)) >= 0 and not pl["own"]:   # Reichsgebiet als Farbkreis
+			draw_circle(_w2m(pl["pos"], r), 48.0 / world.SIZE * r.size.x, Color(col, 0.16))
 		mark.call(pl["pos"], "_person" if pl["t"] == "v" else "_realm", col, pl["nm"], 13.0)
 	for c in world.creatures.camps:
 		if not c["cleared"]: mark.call(c["pos"], "_swords", UT.RED, "Banditenlager", 11.0)

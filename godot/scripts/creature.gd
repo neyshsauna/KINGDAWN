@@ -60,10 +60,11 @@ func _build_model() -> void:
 		model = load("res://scripts/siege.gd").catapult(); add_child(model); ap = null
 		base_scale = 1.0
 		return
-	if spec.has("role"):
+	if spec.has("role") or spec.has("pk"):
 		var lk := {"male": randf() < 0.8, "hair": ["Buzzed", "SimpleParted", "Long"].pick_random(), "skin": "Light",
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "rot"].pick_random()}
-		human = Character.make(_vary(Outfits.role(String(spec["role"]), lk)))
+		if spec.has("pk"): human = Character.make({"pk": String((spec["pk"] as Array).pick_random()), "sc": 1.0})   # Web-Figuren: Skelette, Goblins, Golems
+		else: human = Character.make(_vary(Outfits.role(String(spec["role"]), lk)))
 		model = human
 		add_child(model)
 		ap = human.anim

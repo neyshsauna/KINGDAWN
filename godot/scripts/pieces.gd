@@ -439,6 +439,9 @@ static func efence() -> Node3D:
 const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56, 8, 46, 47, 48, 50]
 const NO_COL := [0, 3, 23, 43, 29]
 
+static func _smoky(n: Node3D, at: Vector3, k: float) -> Node3D:
+	load("res://scripts/castle.gd").smoke(n, at, k); return n
+
 static func make(id: int) -> Node3D:
 	match id:
 		2: return campfire()
@@ -455,12 +458,12 @@ static func make(id: int) -> Node3D:
 		20: return pen()
 		21: return mill()
 		22: return well()
-		24: return House.make(6, 6, "brick", "taverne")
+		24: return _smoky(House.make(6, 6, "brick", "taverne"), Vector3(1.5, 5.6, -1.2), 0.5)
 		27: return palisade()
 		28: return palisade_gate()
 		29: return spikes()
-		30: return House.make(4, 4, "brick", "schmiede")
-		31, 32, 33: return House.make(4, 4, "plaster", "werkstatt")
+		30: return _smoky(House.make(4, 4, "brick", "schmiede"), Vector3(1.3, 5.2, -1.2), 1.0)   # Esse: Rauch + Funken
+		31, 32, 33: return _smoky(House.make(4, 4, "plaster", "werkstatt"), Vector3(1.0, 4.8, -1.0), 0.5)
 		35: return throne()
 		34: return jetty()
 		40: return fit(PR + "Table_Large.gltf", 1.6, 0.9)
@@ -480,7 +483,7 @@ static func make(id: int) -> Node3D:
 		51: return efence()
 		52: return dish_tower(false)
 		53: return dish_tower(true)
-		54: return House.make(4, 4, "plaster", "wohnen")
-		55: return House.make(4, 6, "plaster", "wohnen")
-		56: return House.make(6, 6, "brick", "wohnen")
+		54: return _smoky(House.make(4, 4, "plaster", "wohnen"), Vector3(1.0, 4.6, -0.9), 0.35)   # Herdfeuer
+		55: return _smoky(House.make(4, 6, "plaster", "wohnen"), Vector3(1.0, 4.7, -1.5), 0.35)
+		56: return _smoky(House.make(6, 6, "brick", "wohnen"), Vector3(1.5, 5.6, -1.4), 0.4)
 	return box(1, 1, 1)

@@ -53,7 +53,7 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 func _build_model() -> void:
 	if model: model.queue_free()
 	var role: String = mgr.JOB_ROLE.get(job, look.get("role", "bauer")) if recruited else String(look.get("role", "gestrandet"))
-	var o := Outfits.role(role, {"male": male, "hair": look["hair"], "hair_color": look["hair_color"], "skin": "Light"})
+	var o := Outfits.role(role, {"male": male, "hair": look.get("hair", "SimpleParted"), "hair_color": look.get("hair_color", "braun"), "skin": "Light"})
 	if not male: o.erase("beard")
 	model = Character.make(o)
 	add_child(model)

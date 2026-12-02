@@ -4,6 +4,7 @@ extends Node3D
 
 const House := preload("res://scripts/house.gd")
 const Pieces := preload("res://scripts/pieces.gd")
+const Castle := preload("res://scripts/castle.gd")
 
 const TTL := ["Anführer", "Häuptling", "Freiherr", "Graf", "Herzog", "König"]
 ## Händlerpreise (Original TR) in Münzen pro Stück
@@ -26,9 +27,29 @@ var _siege_t := 0.0
 var _warn: Dictionary = {}
 var petitioner = null
 
+## Reiche der großen Welt (Name, Wappenfarbe aus HERALD) – jedes hat eine Königsburg, Burgen und Dörfer
+const REALM_NM := ["Königreich Aldmark", "Herzogtum Grauland", "Fürstentum Waldeck", "Mark Eisenhain"]
+const REALM_COL := [1, 0, 2, 3]
+var realms: Array = []      # {nm, col, cap}
+var mills: Array = []       # Mühlenflügel in fremden Orten (drehen sich)
+var _grow_t := 20.0
+
 func setup(w) -> void:
 	world = w
 	EVS = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_forschung.json"))["EVS"]
+	if world.SIZE > 320.0: _setup_big()
+	else: _setup_small()
+	# Zusammenfassen + Sichtweite: ferne Orte nicht zeichnen (Leistung, v. a. Handy/Tablet)
+	for pl in places:
+		pl["flag"].set_meta("nomerge", true)
+		load("res://scripts/merge.gd").merge(pl["node"])
+		for m in pl["node"].find_children("*", "GeometryInstance3D", true, false):
+			(m as GeometryInstance3D).visibility_range_end = 210.0
+			(m as GeometryInstance3D).visibility_range_end_margin = 10.0
+	world.grass_commit()
+
+## alte Welt (320 m, alte Spielstände): 2 Dörfer + 2 Festungen wie bisher, nur schöner gebaut
+func _setup_small() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
 	var spots := []
 	for k in 4:
@@ -50,15 +71,64 @@ func setup(w) -> void:
 		# alte Welt: feste Namen; Zufallswelt: Namen gemischt
 		var vi: int = k if world.world_seed == 0 else (k * 5 + world.world_seed) % VNAMES.size()
 		var fi: int = k - 2 if world.world_seed == 0 else ((k - 2) * 3 + world.world_seed) % FNAMES.size()
-		if k < 2: _make_village(p, VNAMES[vi])
-		else: _make_fortress(p, FNAMES[fi])
-	# Zusammenfassen + Sichtweite: ferne Orte nicht zeichnen (Leistung, v. a. Handy/Tablet)
-	for pl in places:
-		pl["flag"].set_meta("nomerge", true)
-		load("res://scripts/merge.gd").merge(pl["node"])
-		for m in pl["node"].find_children("*", "GeometryInstance3D", true, false):
-			(m as GeometryInstance3D).visibility_range_end = 210.0
-			(m as GeometryInstance3D).visibility_range_end_margin = 10.0
+		if k < 2: _make_village(p, VNAMES[vi], -1, 0 if world.world_seed == 0 else rng.randi_range(0, 2), rng)
+		else: _make_fortress(p, FNAMES[fi], -1, "old")
+
+## große Welt: 3 Reiche mit Königsburg, weitere Burgen, viele Dörfer (Mauern je nach Stufe)
+func _setup_big() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
+	var E: float = world.SIZE * 0.43
+	var spots := []
+	for i in 6000:
+		if spots.size() >= 16: break
+		var q := Vector3(rng.randf_range(-E, E), 0, rng.randf_range(-E, E))
+		if Vector2(q.x - world.HUT_POS.x, q.z - world.HUT_POS.z).length() < 85.0: continue
+		if world.in_lake(q, 32.0) or not _flat_ok(q, 20.0): continue
+		var far := true
+		for o in spots:
+			if Vector2(o.x - q.x, o.z - q.z).length() < 74.0: far = false; break
+		for c in world.creatures.camps:
+			if Vector2(c["pos"].x - q.x, c["pos"].z - q.z).length() < 50.0: far = false
+		if far: q.y = world.h(q.x, q.z); spots.append(q)
+	var K := clampi(spots.size() / 4, 1, 3)
+	var nf := maxi(K, roundi(2.0 * world.area_f()))
+	var nv := roundi(2.0 * world.area_f()) + 1
+	# Hauptstädte möglichst weit auseinander (und weg vom Start)
+	var caps := []
+	var mind := func(q: Vector3, arr: Array) -> float:
+		var m := 1e9
+		for o in arr: m = minf(m, Vector2(o.x - q.x, o.z - q.z).length())
+		return m
+	while caps.size() < nf and not spots.is_empty():
+		var best: Vector3 = spots[0]; var bd := -1.0
+		for q in spots:
+			var d: float = mind.call(q, caps) if not caps.is_empty() else Vector2(q.x - world.HUT_POS.x, q.z - world.HUT_POS.z).length()
+			if d > bd: bd = d; best = q
+		caps.append(best); spots.erase(best)
+	for k in K: realms.append({"nm": REALM_NM[(k + world.world_seed) % REALM_NM.size()], "col": HERALD[REALM_COL[(k + world.world_seed) % 4]], "cap": -1})
+	var near_realm := func(q: Vector3) -> int:
+		var bi := 0; var bd := 1e9
+		for k in K:
+			var d := Vector2(caps[k].x - q.x, caps[k].z - q.z).length()
+			if d < bd: bd = d; bi = k
+		return bi
+	for i in caps.size():
+		var k: int = i if i < K else near_realm.call(caps[i])
+		if i < K: realms[k]["cap"] = places.size()
+		_make_fortress(caps[i], FNAMES[(i * 3 + world.world_seed) % FNAMES.size()], k, "cap" if i < K else "fort")
+	for i in mini(nv, spots.size()):
+		var q: Vector3 = spots[i]
+		_make_village(q, VNAMES[(i * 5 + world.world_seed) % VNAMES.size()], near_realm.call(q), rng.randi_range(0, 2), rng)
+	print("Reiche: ", K, " Orte: ", places.size(), " (Burgen ", caps.size(), ", Dörfer ", mini(nv, spots.size()), ", Plätze frei ", spots.size(), ")")
+
+func realm_col(pl: Dictionary) -> Color:
+	var k: int = int(pl.get("realm", -1))
+	if k >= 0 and k < realms.size(): return realms[k]["col"]
+	return Color(0.2, 0.35, 0.7) if pl["t"] == "v" else Color(0.7, 0.1, 0.1)
+
+func realm_name(pl: Dictionary) -> String:
+	var k: int = int(pl.get("realm", -1))
+	return String(realms[k]["nm"]) if k >= 0 and k < realms.size() else ""
 
 func set_view(r: float) -> void:
 	for pl in places:
@@ -75,36 +145,37 @@ func _flat_ok(p: Vector3, r: float) -> bool:
 	return hs.max() - hs.min() < 4.5
 
 # ---------------- Dörfer ----------------
-func _make_village(c: Vector3, nm: String) -> void:
-	world.clear_area(c, 20.0)
+## Dorf: Häuser im Kreis um den Dorfplatz, Brunnen, Marktstand, ab Stufe 1 Schmiede (Rauch) und Mühle (dreht sich),
+## ab Stufe 2 Taverne. Mauer: Stufe 1 Palisade, Stufe 2 Steinmauer mit Türmen. Dörfer wachsen mit den Tagen.
+func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: RandomNumberGenerator) -> void:
+	world.clear_area(c, 30.0)
 	var root := Node3D.new(); add_child(root); root.position = c
-	var pl := {"t": "v", "nm": nm, "pos": c, "own": false, "node": root, "npcs": [], "rel": 50}
-	var houses := [[Vector3(-9, 0, -6), 0.6, 4, 4], [Vector3(8, 0, -8), -0.5, 4, 6], [Vector3(-10, 0, 7), 2.4, 4, 4], [Vector3(10, 0, 6), -2.2, 6, 6]]
-	for hd in houses:
-		var lp: Vector3 = hd[0]
-		var gp := c + lp
-		var h: Node3D = House.make(hd[2], hd[3], "plaster" if hd[2] == 4 else "brick", "wohnen")
-		var top := -1e9
-		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)]:
-			top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
-		h.position = Vector3(lp.x, top + 0.08 - c.y, lp.z); h.rotation.y = hd[1]
-		root.add_child(h)
-		var dc := Vector3(-hd[2] * 0.5 + 1.3, 0, hd[3] * 0.5 + 1.0).rotated(Vector3.UP, hd[1])
-		h.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
-		world.add_obstacle(gp, maxf(hd[2], hd[3]) * 0.55 + 0.4)
-		world.no_grass(gp, Vector2(hd[2] * 0.5 + 0.5, hd[3] * 0.5 + 0.5), hd[1])
+	var pl := {"t": "v", "nm": nm, "pos": c, "own": false, "node": root, "npcs": [], "rel": 50, "realm": realm_i, "stage": -1,
+		"base": stage, "day0": world.creatures.day if world.creatures else 0, "slots": [], "houses": 0, "wall": null, "obs": []}
+	var a0 := rng.randf() * TAU
+	pl["a0"] = a0
+	# Hausplätze: 10 Winkel, nicht vor den Toren (Tore an Kante 0 und 5)
+	for i in 10:
+		var a := a0 + TAU * (i + 0.5) / 10.0 + PI / 10.0
+		pl["slots"].append([a, 11.0 + rng.randf_range(-1.0, 1.5), [[4, 4], [4, 6], [6, 6]][rng.randi() % 3]])
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y, 0); root.add_child(well)
 	world.add_obstacle(c, 1.1)
+	var sp := c + Vector3(3.5, 0, 3.0)
 	var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
-	var sp := c + Vector3(3.5, 0, 3.0); stall.position = Vector3(3.5, world.h(sp.x, sp.z) - c.y, 3.0); stall.rotation.y = -0.6; root.add_child(stall)
-	for fz in [-14.0, 14.0]:
-		var fp := c + Vector3(0, 0, fz)
-		var f: Node3D = Pieces.field(); f.position = Vector3(0, world.h(fp.x, fp.z) - c.y + 0.02, fz); root.add_child(f)
-		Pieces.field_crops(f, ["wheat", "carrot"][int(fz > 0)], 3)
-	# Fahne
-	var flag := _flag(Color(0.2, 0.35, 0.7)); flag.position = Vector3(-2.5, world.h(c.x - 2.5, c.z) - c.y, -1.5); root.add_child(flag); pl["flag"] = flag
+	stall.position = Vector3(3.5, world.h(sp.x, sp.z) - c.y, 3.0); stall.rotation.y = -0.6; root.add_child(stall)
+	world.no_grass_px(c, 7.0)
+	# Felder draußen
+	for k in 2:
+		var fa := a0 + PI * 0.5 + k * PI
+		var fp := c + Vector3(cos(fa), 0, sin(fa)) * 33.0
+		if world.in_lake(fp, 4.0): continue
+		var f: Node3D = Pieces.field(); f.position = fp - c + Vector3(0, world.h(fp.x, fp.z) - c.y + 0.02, 0); f.rotation.y = -fa; root.add_child(f)
+		Pieces.field_crops(f, ["wheat", "carrot"][k], 3)
+		world.clear_area(fp, 4.0)
+	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(-2.5, world.h(c.x - 2.5, c.z - 1.5) - c.y, -1.5); root.add_child(flag); pl["flag"] = flag
+	_grow_village(pl, stage, rng)
 	# Bewohner + Händler
-	for i in 5:
+	for i in 3 + pl["houses"]:
 		var male := randf() < 0.5
 		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false}, c + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
 		s.villager = nm; s.wander_home = c
@@ -113,6 +184,56 @@ func _make_village(c: Vector3, nm: String) -> void:
 	tr.villager = nm; tr.trader = true; tr.wander_home = sp + Vector3(0.6, 0, 1.4)
 	pl["npcs"].append(tr)
 	places.append(pl)
+
+## Dorf auf Stufe bringen: fehlende Häuser + Werkstätten bauen, Mauer neu (Palisade → Stein)
+func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
+	if stage <= int(pl["stage"]): return
+	var c: Vector3 = pl["pos"]; var root: Node3D = pl["node"]
+	var want := mini(4 + stage * 2, pl["slots"].size())
+	while int(pl["houses"]) < want:
+		var sl: Array = pl["slots"][pl["houses"]]
+		var a: float = sl[0]; var r: float = sl[1]; var wd: int = sl[2][0]; var dd: int = sl[2][1]
+		var gp := c + Vector3(cos(a), 0, sin(a)) * r
+		var kind := "wohnen"
+		if int(pl["houses"]) == 4: kind = "schmiede"; wd = 4; dd = 4
+		elif int(pl["houses"]) == 6: kind = "taverne"; wd = 6; dd = 6
+		var hn: Node3D = House.make(wd, dd, "plaster" if wd == 4 and kind != "schmiede" else "brick", kind)
+		var top := -1e9
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
+		var rot := atan2(c.x - gp.x, c.z - gp.z)   # Tür (+Z) zum Dorfplatz
+		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot
+		root.add_child(hn)
+		var dc := Vector3(-wd * 0.5 + 1.3, 0, dd * 0.5 + 1.0).rotated(Vector3.UP, rot)
+		hn.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
+		world.clear_area(gp, maxf(wd, dd) * 0.6 + 1.0)
+		world.add_obstacle(gp, maxf(wd, dd) * 0.55 + 0.4)
+		world.no_grass(gp, Vector2(wd * 0.5 + 0.5, dd * 0.5 + 0.5), rot)
+		if kind == "schmiede":   # Esse raucht, Funken am Amboss
+			Castle.smoke(hn, Vector3(1.3, 5.2, -1.2), 1.0)
+		else:
+			Castle.smoke(hn, Vector3(wd * 0.25, 4.6 if wd == 4 else 5.6, -dd * 0.2), 0.45)
+		pl["houses"] = int(pl["houses"]) + 1
+	if stage >= 1 and not pl.has("mill"):
+		var ma: float = float(pl["a0"]) + PI * 1.5
+		var mp := c + Vector3(cos(ma), 0, sin(ma)) * 31.0
+		if not world.in_lake(mp, 4.0):
+			var mill: Node3D = Pieces.mill(); mill.position = mp - c + Vector3(0, world.h(mp.x, mp.z) - c.y - 0.1, 0); mill.rotation.y = atan2(c.x - mp.x, c.z - mp.z)
+			root.add_child(mill); world.clear_area(mp, 3.5); world.add_obstacle(mp, 1.8)
+			pl["mill"] = mill; mill.get_node("Fluegel").set_meta("nomerge", true); mills.append(mill.get_node("Fluegel"))
+	# Mauer neu
+	if stage >= 1:
+		if pl["wall"]: (pl["wall"] as Node3D).queue_free()
+		world.remove_obstacles(pl["obs"])
+		var wn := Node3D.new(); wn.name = "Mauer"; root.add_child(wn); pl["wall"] = wn
+		var n0: int = world.obstacles.size()
+		var stone := stage >= 2
+		var gates: Array = Castle.ring(world, wn, c, 24.0 if not stone else 25.0, 10, "stone" if stone else "pal", [0, 5], realm_col(pl), 5.0, float(pl["a0"]))
+		pl["obs"] = world.obstacles.slice(n0)
+		pl["wallR"] = 26.0
+		if not gates.is_empty():
+			var out: Vector3 = (gates[0] - c); out.y = 0
+			pl["door"] = gates[0] + out.normalized() * 6.0
+	pl["stage"] = stage
 
 func _flag(col: Color) -> Node3D:
 	var n := Node3D.new()
@@ -128,45 +249,81 @@ func _set_flag(pl: Dictionary, col: Color) -> void:
 	var m := StandardMaterial3D.new(); m.albedo_color = col; t.material_override = m
 
 # ---------------- Festungen ----------------
-func _make_fortress(c: Vector3, nm: String) -> void:
-	world.clear_area(c, 20.0)
+## Burg: Steinmauer mit Rundtürmen, Torhaus zum Startplatz hin, Bergfried mit Fahne, Kaserne, Schmiede (Rauch),
+## Stall, Brunnen; Königsburg größer, mit König. Wachen in der Reichsfarbe.
+func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
+	var R: float = {"cap": 27.0, "fort": 20.0, "old": 16.0}[kind]
+	var sides: int = {"cap": 8, "fort": 7, "old": 6}[kind]
+	world.clear_area(c, R + 6.0)
 	var root := Node3D.new(); add_child(root); root.position = c
-	var pl := {"t": "f", "nm": nm, "pos": c, "own": false, "node": root, "guards": []}
-	var R := 15.0
-	var n := 24
-	for i in n:
-		if i == 0: continue   # Toröffnung nach Süden
-		var a := TAU * i / n + PI * 0.5
-		var lp := Vector3(cos(a) * R, 0, sin(a) * R)
-		var gp := c + lp
-		var seg: Node3D = Pieces.palisade(); seg.position = Vector3(lp.x, world.h(gp.x, gp.z) - c.y - 0.1, lp.z); seg.rotation.y = -a + PI * 0.5
-		root.add_child(seg)
-		var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(4.0, 3.0, 0.5); cs.shape = bs; cs.position.y = 1.5
-		sb.add_child(cs); seg.add_child(sb)
-		world.add_obstacle(gp, 1.9)
-	var keep: Node3D = House.make(6, 6, "brick", "taverne")
-	var top := -1e9
-	for o in [Vector2(-3, -3), Vector2(3, -3), Vector2(-3, 3), Vector2(3, 3)]:
-		top = maxf(top, world.h(c.x + o.x, c.z - 5 + o.y))
-	keep.position = Vector3(0, top + 0.08 - c.y, -5.0); keep.rotation.y = PI; root.add_child(keep)
-	world.add_obstacle(c + Vector3(0, 0, -5), 3.9)
-	world.no_grass(c + Vector3(0, 0, -5), Vector2(4.2, 4.2))
-	for tx in [-9.0, 9.0]:
-		var t: Node3D = Pieces.tower(); t.position = Vector3(tx, world.h(c.x + tx, c.z + 6) - c.y, 6.0); root.add_child(t)
-		world.add_obstacle(c + Vector3(tx, 0, 6), 1.8)
-	var flag := _flag(Color(0.7, 0.1, 0.1)); flag.position = Vector3(4, world.h(c.x + 4, c.z) - c.y, 2); root.add_child(flag); pl["flag"] = flag
-	for i in 5:
-		var g = world.creatures.spawn("soldat", c + Vector3(randf_range(-7, 7), 0, randf_range(-2, 9)), {"herald": HERALD[places.size() % HERALD.size()]})
-		g.home = c; g.fortress = places.size()
+	var pl := {"t": "f", "nm": nm, "pos": c, "own": false, "node": root, "guards": [], "realm": realm_i, "cap": kind == "cap"}
+	var col := realm_col(pl)
+	# Tor zeigt zum Startplatz (alte Welt: nach Süden wie bisher)
+	var ga := PI * 0.5 if kind == "old" else atan2(world.HUT_POS.z - c.z, world.HUT_POS.x - c.x)
+	var a0 := ga - PI / sides
+	var gates: Array = Castle.ring(world, root, c, R, sides, "stone", [0], col, 7.0 if kind == "cap" else 6.0, a0)
+	var fwd := Vector3(cos(ga), 0, sin(ga))          # zum Tor
+	var side := Vector3(-fwd.z, 0, fwd.x)
+	var at := func(f: float, s_: float) -> Vector3: return c + fwd * f + side * s_
+	var face := atan2(fwd.x, fwd.z)                  # +Z der Gebäude zum Tor
+	# Bergfried hinten
+	var kw: float = {"cap": 11.0, "fort": 8.5, "old": 8.0}[kind]
+	var kp: Vector3 = at.call(-R * 0.42, 0.0)
+	var ky: float = world.h(kp.x, kp.z)
+	for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]: ky = minf(ky, world.h(kp.x + o.x * kw * 0.5, kp.z + o.y * kw * 0.5))
+	var keep := Castle.keep(kw, 17.0 if kind == "cap" else 13.0, col); keep.position = Vector3(kp.x, ky - 0.2, kp.z) - c; keep.rotation.y = face
+	root.add_child(keep)
+	var kb := BoxShape3D.new(); kb.size = Vector3(kw + 1.0, 18.0, kw + 1.0)
+	Castle._body(root, kb, Vector3(kp.x, ky + 9.0, kp.z) - c, face)
+	world.add_obstacle(kp, kw * 0.72)
+	world.no_grass_px(c, R - 2.0)
+	# Gebäude im Hof
+	var bl: Array = [[R * 0.05, R * 0.55, 4, 6, "wohnen", "brick"], [R * 0.05, -R * 0.55, 4, 4, "schmiede", "brick"]]
+	if kind == "cap": bl.append([-R * 0.1, R * 0.72 - 6.0, 4, 6, "lager", "plaster"]); bl.append([R * 0.35, -R * 0.35, 6, 6, "taverne", "brick"])
+	for b in bl:
+		var gp: Vector3 = at.call(b[0], b[1])
+		var hn: Node3D = House.make(b[2], b[3], b[5], b[4])
+		var top := -1e9
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
+		var rot: float = face + (PI * 0.5 if b[1] > 0 else -PI * 0.5)   # Türen zur Hofmitte
+		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot; root.add_child(hn)
+		var dc := Vector3(-b[2] * 0.5 + 1.3, 0, b[3] * 0.5 + 1.0).rotated(Vector3.UP, rot)
+		hn.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
+		world.add_obstacle(gp, maxf(b[2], b[3]) * 0.55 + 0.4)
+		Castle.smoke(hn, Vector3(1.3, 5.2, -1.2) if b[4] == "schmiede" else Vector3(b[2] * 0.25, 5.0, -b[3] * 0.2), 1.0 if b[4] == "schmiede" else 0.45)
+	var wp: Vector3 = at.call(R * 0.3, R * 0.2)
+	var well: Node3D = Pieces.well(); well.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); root.add_child(well); world.add_obstacle(wp, 1.1)
+	var flag := Castle.flag(col, 7.0); var fp: Vector3 = at.call(R * 0.15, -R * 0.15)
+	flag.position = Vector3(fp.x - c.x, world.h(fp.x, fp.z) - c.y, fp.z - c.z); root.add_child(flag); pl["flag"] = flag
+	# Felder vor der Burg
+	for sx in [-1.0, 1.0]:
+		var ffp: Vector3 = at.call(R + 12.0, sx * 11.0)
+		if world.in_lake(ffp, 4.0): continue
+		var f: Node3D = Pieces.field(); f.position = Vector3(ffp.x - c.x, world.h(ffp.x, ffp.z) - c.y + 0.02, ffp.z - c.z); f.rotation.y = face; root.add_child(f)
+		Pieces.field_crops(f, "wheat", 3); world.clear_area(ffp, 4.0)
+	pl["wallR"] = R + 1.5
+	pl["door"] = gates[0] + fwd * 7.0
+	# Wachen in Reichsfarbe
+	var fi := places.size()
+	var herald: Color = col
+	var ng := 8 if kind == "cap" else 5
+	for i in ng:
+		var gp2: Vector3 = at.call(randf_range(-R * 0.2, R * 0.5), randf_range(-R * 0.4, R * 0.4))
+		var g = world.creatures.spawn("soldat", gp2, {"herald": herald})
+		g.home = c; g.fortress = fi
 		pl["guards"].append(g)
-	var lord = world.creatures.spawn("ritter", c + Vector3(0, 0, 1.0), {"herald": HERALD[places.size() % HERALD.size()]})
-	# Ritter zu Pferd reitet Streife um die Festung
-	var rp: Vector3 = c + Vector3(0, 0, 22); rp.y = world.h(rp.x, rp.z)
-	var rider = world.creatures.spawn("berittener", rp, {"herald": HERALD[places.size() % HERALD.size()]})
-	rider.home = c; rider.fortress = places.size()
-	pl["guards"].append(rider)
-	lord.home = c; lord.fortress = places.size()
+	var lord = world.creatures.spawn("ritter", at.call(-R * 0.42 + kw * 0.5 + 2.0, 0.0), {"herald": herald})
+	lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
+	var rp: Vector3 = at.call(R + 7.0, 0.0); rp.y = world.h(rp.x, rp.z)
+	var rider = world.creatures.spawn("berittener", rp, {"herald": herald})
+	rider.home = c; rider.fortress = fi
+	pl["guards"].append(rider)
+	if kind == "cap":   # König vor dem Bergfried
+		var kpos: Vector3 = at.call(-R * 0.42 + kw * 0.5 + 3.5, 1.5)
+		var king = world.settlers.spawn({"nm": "König von " + realm_name(pl).split(" ")[-1], "male": true, "rec": false, "look": {"male": true, "role": "koenig"}}, kpos)
+		king.villager = nm; king.wander_home = kpos
+		pl["king"] = king
 	places.append(pl)
 
 ## Festungswache gefallen → erobert, wenn keine mehr steht
@@ -343,6 +500,18 @@ func _effect(e: Dictionary) -> void:
 
 # ---------------- Laufzeit ----------------
 func _process(dt: float) -> void:
+	for f in mills: (f as Node3D).rotation.z += dt * 0.55
+	# Dörfer wachsen: alle ~10 Tage eine Stufe (Palisade → Steinmauer), mehr Häuser, Mühle, Schmiede
+	_grow_t -= dt
+	if _grow_t <= 0.0:
+		_grow_t = 45.0
+		for pl in places:
+			if pl["t"] != "v" or int(pl.get("stage", 2)) >= 2: continue
+			var want := mini(2, int(pl["base"]) + (world.creatures.day - int(pl["day0"])) / 10)
+			if want > int(pl["stage"]):
+				_grow_village(pl, want)
+				if world.player.global_position.distance_to(pl["pos"]) < 160.0:
+					world.toast("%s wächst: %s" % [pl["nm"], "neue Steinmauer und Türme" if want >= 2 else "Palisade, Schmiede und Mühle"])
 	_inc_t += dt
 	if _inc_t >= 60.0:
 		_inc_t = 0.0
@@ -374,7 +543,7 @@ func _sieges(dt: float) -> void:
 			var pl: Dictionary = _warn["pl"]
 			var n: int = mini(3 + world.creatures.day / 3, 8)
 			for i in n:
-				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)), {"herald": HERALD[places.find(pl) % HERALD.size()]})
+				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)), {"herald": realm_col(pl)})
 				g.raid = true
 			# ab Tag 10: Katapult vor der Siedlung, dazu ein Ritter zu Pferd
 			var base: Vector3 = world.settlers.base()
@@ -388,7 +557,7 @@ func _sieges(dt: float) -> void:
 				var cat = world.creatures.spawn("katapult", cp)
 				cat.yaw = atan2(base.x - cp.x, base.z - cp.z) + PI; cat.rotation.y = cat.yaw
 				world.toast("Ein Katapult wird vor deiner Siedlung aufgebaut – zerstöre es!")
-			var rider = world.creatures.spawn("berittener", pl["pos"] + Vector3(0, 0, 20), {"herald": HERALD[places.find(pl) % HERALD.size()]})
+			var rider = world.creatures.spawn("berittener", pl["pos"] + Vector3(0, 0, 20), {"herald": realm_col(pl)})
 			rider.raid = true
 			world.toast("Die Truppen von %s greifen an!" % pl["nm"])
 			if world.diplomacy: world.diplomacy.siege_help()

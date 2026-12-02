@@ -1,7 +1,7 @@
 extends Node3D
 ## Kingdawn 2.0 – Welt-Prototyp: Gelände, Gras, Bäume, Steine, See, Himmel, Tag/Nacht, Spieler
 
-const SIZE := 320.0         # Weltbreite in m
+var SIZE := 320.0           # Weltbreite in m: feste Welt/alte Stände 320, neue Zufallswelten 512 (wie die große Web-Welt)
 const RES := 1.0            # Gitterabstand in m
 const WATER_H := -1.2
 const LAKE := Vector2(48, 36)          # alter kleiner See (nur für Spielstände mit Bauten im neuen Seegebiet)
@@ -21,7 +21,9 @@ func _pick_world() -> void:
 	elif Engine.has_meta("new_seed"): world_seed = int(Engine.get_meta("new_seed"))
 	if Engine.has_meta("new_seed"): Engine.remove_meta("new_seed")
 	for a0 in OS.get_cmdline_user_args():
-		if a0.begins_with("--seed="): world_seed = int(a0.substr(7))   # Test: Zufallswelt erzwingen
+		if a0.begins_with("--seed="): world_seed = int(a0.substr(7)); sv = null   # Test: neue Zufallswelt erzwingen
+	if sv != null: SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
+	elif world_seed != 0: SIZE = 512.0
 	if world_seed != 0:
 		var a := float(world_seed % 3600) / 3600.0 * TAU
 		LAKE2 = LAKE2.rotated(a); ISLE = ISLE.rotated(a); ISLE_V = ISLE_V.rotated(a)
@@ -30,13 +32,14 @@ func _pick_start() -> void:
 	if world_seed == 0: return
 	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 7 + 1
 	for k in 3000:
-		var p := Vector3(rng.randf_range(-115, 115), 0, rng.randf_range(-115, 115))
+		var p := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * SIZE * 0.36
 		var y := h(p.x, p.z)
 		if y < WATER_H + 1.2 or y > 9.0 or in_lake(p, 18.0): continue
 		var g := Vector2(h(p.x + 2, p.z) - h(p.x - 2, p.z), h(p.x, p.z + 2) - h(p.x, p.z - 2)).length() * 0.25
 		if g > 0.12: continue
 		HUT_POS = Vector3(p.x, 0, p.z); return
 var lake2 := true
+func area_f() -> float: return (SIZE / 320.0) * (SIZE / 320.0)   # Mengen wachsen mit der Weltfläche
 func lake_c() -> Vector2: return LAKE2 if lake2 else LAKE
 func in_lake(p: Vector3, margin := 0.0) -> bool: return Vector2(p.x, p.z).distance_to(lake_c()) < (64.0 if lake2 else 40.0) + margin
 ## Großer See nur, wenn im neuen Seegebiet nichts vom Spieler steht (sonst stünde es unter Wasser)
@@ -781,7 +784,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"seed": world_seed, "size": SIZE, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -835,16 +838,24 @@ func _scatter() -> void:
 		if not groups.has(path): groups[path] = []
 		groups[path].append(t)
 	var N := "res://assets/nature/%s.gltf"
-	for i in 3200:
-		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
+	var af := (SIZE / 320.0) * (SIZE / 320.0)   # Mengen wachsen mit der Fläche
+	var E := SIZE * 0.47
+	var grid := {}   # 4-m-Raster statt Vergleich mit allen Bäumen (große Welt)
+	for i in int(3200 * af):
+		var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
 		if Vector2(x, z).length() < 18.0 or not _grassy(x, z): continue
 		var forest := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
 		if forest < -0.12 and rng.randf() < 0.85: continue
 		var ok := true
-		for q in placed:
-			if q.distance_to(Vector2(x, z)) < 4.0: ok = false; break
+		var gk := Vector2i(floori(x / 4.0), floori(z / 4.0))
+		for gy in range(-1, 2):
+			for gx in range(-1, 2):
+				for q in grid.get(gk + Vector2i(gx, gy), []):
+					if q.distance_to(Vector2(x, z)) < 4.0: ok = false
 		if not ok: continue
 		placed.append(Vector2(x, z))
+		if not grid.has(gk): grid[gk] = []
+		grid[gk].append(Vector2(x, z))
 		var y := h(x, z); var s := rng.randf_range(0.85, 1.35)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
 		var kind := "Pine_%d" % rng.randi_range(1, 5) if (forest > 0.15 or y > 8.0) else ("CommonTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.8 else "TwistedTree_%d" % rng.randi_range(1, 5))
@@ -852,8 +863,8 @@ func _scatter() -> void:
 		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
 	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
 	var under := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Plant_7", "Plant_1_Big", "Plant_7_Big", "Flower_3_Group", "Flower_4_Group", "Flower_3_Single", "Flower_4_Single", "Clover_1", "Clover_2", "Mushroom_Common", "Mushroom_Laetiporus", "Grass_Wispy_Tall", "Grass_Common_Tall"]
-	for i in 5000:
-		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * 140.0
+	for i in int(5000 * af):
+		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * SIZE * 0.44
 		var x := cos(a) * r; var z := sin(a) * r
 		if Vector2(x, z).length() < 7.0 or not _grassy(x, z): continue
 		if Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 5.5: continue
@@ -862,8 +873,8 @@ func _scatter() -> void:
 		var s := rng.randf_range(0.8, 1.3)
 		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, h(x, z) - 0.05, z)))
 	# Steine und Kiesel
-	for i in 900:
-		var x := rng.randf_range(-150, 150); var z := rng.randf_range(-150, 150)
+	for i in int(900 * af):
+		var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
 		if Vector2(x, z).length() < 10.0: continue
 		var y := h(x, z); if y < WATER_H - 0.5: continue
 		var big := rng.randf() < 0.35
@@ -1177,12 +1188,32 @@ func _process(dt: float) -> void:
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:
 	hud.visible = false
-	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)], "spieler", "huette", "huette2"]
+	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)], "spieler", "huette", "huette2", "oben", "start", "burg", "dorf", "burg2", "dorfnah", "burghof"]
 	player.set_physics_process(false)
 	for i in views.size():
 		if not shot_views.is_empty() and not shot_views.has(i): continue
 		var v = views[i]
-		if v is String and v.begins_with("huette"):
+		if v is String and v == "oben":   # ganze Welt von oben (Orte, Burgen, Straßen)
+			cam.global_position = Vector3(0, SIZE * 0.95, 1); cam.look_at(Vector3.ZERO); cam.far = SIZE * 3.0; env.fog_enabled = false; ui.visible = false; if player._vm: player._vm.visible = false
+		elif v is String and (v == "burg" or v == "dorf" or v == "burg2"):   # erste Burg / erstes Dorf von außen
+			var ps: Array = realm.places.filter(func(q): return q["t"] == ("v" if v == "dorf" else "f"))
+			if ps.size() > (1 if v == "burg2" else 0):
+				var pl: Dictionary = ps[1 if v == "burg2" else 0]
+				var c: Vector3 = pl["pos"]; var dv: Vector3 = (pl.get("door", c + Vector3(0, 0, 30)) - c); dv.y = 0; dv = dv.normalized()
+				var cp: Vector3 = c + dv * 46.0 + Vector3(-dv.z, 0, dv.x) * 16.0; cp.y = h(cp.x, cp.z) + 9.0
+				cam.global_position = cp; cam.look_at(c + Vector3(0, 4, 0))
+		elif v is String and (v == "dorfnah" or v == "burghof"):   # mitten im Dorf / im Burghof
+			var ps: Array = realm.places.filter(func(q): return q["t"] == ("v" if v == "dorfnah" else "f"))
+			var best: Dictionary = ps[0]
+			for q in ps:
+				if v == "dorfnah" and int(q.get("stage", 0)) > int(best.get("stage", 0)): best = q
+			var c: Vector3 = best["pos"]
+			var dv: Vector3 = (best.get("door", c + Vector3(0, 0, 30)) - c); dv.y = 0; dv = dv.normalized()
+			cam.global_position = c + dv * (6.0 if v == "dorfnah" else 10.0) + Vector3(0, h(c.x, c.z) - c.y + 2.2, 0); cam.look_at(c - dv * 12.0 + Vector3(0, h(c.x, c.z) - c.y + 3.5, 0))
+		elif v is String and v == "start":   # Startplatz der Zufallswelt
+			var sp: Vector3 = start_xf().origin
+			cam.global_position = sp + Vector3(9, 6, 9); cam.look_at(sp)
+		elif v is String and v.begins_with("huette"):
 			var hp: Vector3 = hut.global_position
 			var fwd := hut.global_basis * Vector3(0, 0, 1)
 			var side := hut.global_basis * Vector3(1, 0, 0)
@@ -1571,12 +1602,23 @@ func walkable(p: Vector3, from = null) -> bool:
 		var dl := Vector2(p.x - fv.x, p.z - fv.z).length()
 		if dl > 0.05 and absf(hy - h(fv.x, fv.z)) / dl > 1.1: return false
 	if Vector2(p.x - HUT_POS.x, p.z - HUT_POS.z).length() < 3.6: return false
-	for o in obstacles:
+	for o in _obs_grid.get(Vector2i(floori(p.x / 8.0), floori(p.z / 8.0)), []):
 		if Vector2(p.x - o[0].x, p.z - o[0].z).length() < o[1]: return false
 	if build and build.blocked(p): return false
 	return true
 
-func add_obstacle(p: Vector3, r: float) -> void: obstacles.append([p, r])
+func remove_obstacles(arr: Array) -> void:
+	for o in arr:
+		obstacles.erase(o)
+		for k in _obs_grid: (_obs_grid[k] as Array).erase(o)
+var _obs_grid := {}   # 8-m-Raster: Burgmauern bringen Hunderte Hindernisse, walkable() prüft nur die eigene Zelle
+func add_obstacle(p: Vector3, r: float) -> void:
+	var o := [p, r]; obstacles.append(o)
+	for gz in range(floori((p.z - r) / 8.0), floori((p.z + r) / 8.0) + 1):
+		for gx in range(floori((p.x - r) / 8.0), floori((p.x + r) / 8.0) + 1):
+			var k := Vector2i(gx, gz)
+			if not _obs_grid.has(k): _obs_grid[k] = []
+			_obs_grid[k].append(o)
 
 ## Bäume/Sammelbares dort entfernen, wo die Maske (1 px = 1 m) über thr liegt (Straßen)
 func clear_by_mask(img: Image, thr: float) -> void:

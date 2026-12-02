@@ -15,7 +15,7 @@ var _spawn_t := 6.0
 func setup(w) -> void:
 	world = w
 	var t0 := Time.get_ticks_msec()
-	for pl in world.realm.places: nodes.append(pl["pos"])
+	for pl in world.realm.places: nodes.append(pl.get("door", pl["pos"]))   # ummauerte Orte: Straße endet vor dem Tor
 	nodes.append(world.HUT_POS)
 	_plan()
 	var S: float = world.SIZE
@@ -47,6 +47,12 @@ func _plan() -> void:
 		var pts := _astar(nodes[a], nodes[b])
 		if pts.size() >= 2: edges.append([a, b, pts, _len(pts)])
 
+## Innerhalb von Burg-/Dorfmauern keine Straße (sie würde durch die Mauer laufen)
+func _walled(p: Vector3) -> bool:
+	for pl in world.realm.places:
+		if pl.has("wallR") and Vector2(p.x - pl["pos"].x, p.z - pl["pos"].z).length() < float(pl["wallR"]) + 2.0: return true
+	return false
+
 static func _len(pts: Array) -> float:
 	var L := 0.0
 	for i in range(1, pts.size()): L += (pts[i] as Vector3).distance_to(pts[i - 1])
@@ -61,7 +67,7 @@ func _astar(from: Vector3, to: Vector3) -> Array:
 	for j in G:
 		for i in G:
 			var p: Vector3 = c2w.call(Vector2i(i, j))
-			hs[j * G + i] = world.h(p.x, p.z) if not world.in_lake(p, 2.0) else -99.0
+			hs[j * G + i] = world.h(p.x, p.z) if not world.in_lake(p, 2.0) and not _walled(p) else -99.0
 	var s: Vector2i = w2c.call(from); var t: Vector2i = w2c.call(to)
 	var gs := {s: 0.0}; var came := {}
 	var heap := [[0.0, s]]

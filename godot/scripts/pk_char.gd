@@ -53,7 +53,7 @@ static func from_look(o: Dictionary) -> Dictionary:
 
 func build(o: Dictionary) -> void:
 	opts = o
-	var p: Dictionary = o if o.has("pk") and not o.has("role") else from_look(o)
+	var p: Dictionary = o if o.has("pk") and o.has("sc") else from_look(o)   # fertige Web-Optionen (Gegner) oder Look (Spieler, Siedler)
 	var name_: String = String(p["pk"])
 	var sc: PackedScene = load(PK_DIR + name_ + ".scn")
 	if sc == null: sc = load(PK_DIR + "Hero.scn")
