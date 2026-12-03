@@ -34,7 +34,7 @@ var _tool: Node3D
 var _tool_k := ""
 ## Talente 1–5 je Bereich (wie Web v1.93): Kraft (Holz/Stein), Natur (Felder/Jagd/Sammeln), Handwerk (Mühle), Versorgung (Kochen), Kampf (Wache)
 var tal := {}
-const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk"}
+const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk", 9: "handwerk"}
 func _roll_talents() -> void:
 	for k in ["kraft", "natur", "handwerk", "versorgung", "kampf"]: tal[k] = randi_range(1, 3)
 	tal[tal.keys().pick_random()] = randi_range(4, 5)   # jeder kann eine Sache richtig gut
@@ -50,6 +50,8 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 	look = d.get("look", {})
 	tal = d.get("tal", {})
 	if tal.is_empty(): _roll_talents()
+	tk = String(d.get("tk", m.NEED.get(job, "")))   # alte Spielstände: passendes Werkzeug geschenkt
+	tl = float(d.get("tl", 1.0))
 	if look.is_empty():
 		look = {"male": male, "hair": (["Buzzed", "SimpleParted", "Long"] if male else ["Buns", "Long", "BuzzedFemale"]).pick_random(),
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "blond", "rot"].pick_random(), "skin": "Light",
@@ -69,7 +71,42 @@ func _build_model() -> void:
 	world.animlod.register(model.anim, self)
 	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "Hand"; model.skel.add_child(ba)
 	_tool_k = ""
-	_show_tool(mgr.JOB_TOOL.get(job, "") if recruited else "")
+	_show_tool(_hand_tool())
+
+func _hand_tool() -> String:
+	if not recruited: return ""
+	if mgr.NEED.has(job) and not has_tool(): return ""
+	return mgr.JOB_TOOL.get(job, "")
+
+# ---------------- Werkzeug ----------------
+var tk := ""      # Art des Werkzeugs, das der Siedler hat
+var tl := 0.0     # Zustand 0…1
+var _tool_warned := false
+func has_tool() -> bool: return tl > 0.0 and tk == String(mgr.NEED.get(job, ""))
+
+## Passendes Werkzeug sicherstellen: altes zurück in den Vorrat, neues holen
+func check_tool() -> void:
+	var need: String = mgr.NEED.get(job, "")
+	if need == "": return
+	if tk != need:
+		if tk != "" and tl > 0.3: mgr.give_tool(tk)
+		tk = need; tl = 0.0
+	if tl <= 0.0 and mgr.take_tool(need): tl = 1.0; _tool_warned = false
+	_show_tool(_hand_tool())
+
+func _wear(dt: float) -> void:
+	if not mgr.NEED.has(job): return
+	if not has_tool():
+		check_tool()
+		if not has_tool() and not _tool_warned:
+			_tool_warned = true
+			world.toast(tr("%s hat keine %s – arbeitet nur halb so schnell. Siedlung → Werkzeug-Vorrat.") % [nm, tr(mgr.TNM[mgr.NEED[job]])])
+		return
+	tl -= dt / mgr.TOOL_LIFE
+	if tl <= 0.0:
+		tl = 0.0
+		world.toast(tr("%ss %s ist kaputt.") % [nm, tr(mgr.TNM[tk])])
+		check_tool()
 
 func _show_tool(k: String) -> void:
 	if k == _tool_k: return
@@ -89,7 +126,8 @@ func _show_tool(k: String) -> void:
 		ba.add_child(_tool)
 
 func set_job(j: int) -> void:
-	job = j; task = {}; carry = {}; state = "idle"
+	job = j; task = {}; carry = {}; state = "idle"; _tool_warned = false
+	if recruited: check_tool()
 	_build_model()
 
 func _play(n: String, blend := 0.2, spd := 1.0) -> void:
@@ -137,7 +175,9 @@ func tick(dt: float) -> void:
 		_move(dt); return
 	if not carry.is_empty():
 		_deliver(dt); _move(dt); return
-	var wdt: float = dt * mgr.work_mul(self)   # Talent + Erlass Arbeitszeit
+	var wdt: float = dt * mgr.work_mul(self)   # Talent + Erlass Arbeitszeit + Werkzeug
+	if job != 0 and job != 5: _wear(dt)
+	elif job == 5 and foe: _wear(dt)
 	match job:
 		0: _idle_near_base()
 		1: _job_wood(wdt)
@@ -148,6 +188,7 @@ func tick(dt: float) -> void:
 		6: _job_hunt(wdt)
 		7: _job_gather(wdt)
 		8: _job_mill(wdt)
+		9: _job_smith(wdt)
 	_move(dt)
 
 var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
@@ -320,6 +361,24 @@ func _job_mill(dt: float) -> void:
 	if t <= 0.0:
 		t = 8.0; mgr.take("wheat", 3); mgr.put("flour", 2)
 
+## Schmied: an der Schmiede (sonst am Lagerfeuer, langsamer) Werkzeug aus dem Lager schmieden
+var _smith_acc := 0.0
+func _job_smith(dt: float) -> void:
+	var sm = mgr.find_piece(30)
+	var at: Vector3 = sm["pos"] + Vector3(0, 0, 2.2).rotated(Vector3.UP, sm["rot"]) if sm else mgr.base() + Vector3(2, 0, 2)
+	if not _arrive(at, 1.2): return
+	var k: String = mgr.most_needed()
+	if k == "" or not mgr.can_pay_stock(mgr.TCOST[k]): _play("Idle", 0.3); return
+	_play("Interact", 0.2)
+	_smith_acc += dt * (1.0 if sm else 0.5)
+	if _smith_acc >= 40.0:
+		_smith_acc = 0.0
+		for r in mgr.TCOST[k]: mgr.take(r, int(mgr.TCOST[k][r]))
+		mgr.give_tool(k)
+		if world.sound: world.sound.play("metal", position, -6.0)
+		for sp in mgr.settlers():
+			if not sp.has_tool(): sp.check_tool()
+
 func _job_hunt(dt: float) -> void:
 	if task.is_empty() or not is_instance_valid(task.get("c")) or (not task["c"].alive() and task["c"].state != "carcass"):
 		var c = world.creatures.find_game(mgr.base(), 70.0, self)
@@ -427,5 +486,5 @@ func take_damage(dmg: float, from) -> void:
 func alive() -> bool: return hp > 0.0
 
 func save() -> Dictionary:
-	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal,
+	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "tk": tk, "tl": tl,
 		"pos": [position.x, position.z]}

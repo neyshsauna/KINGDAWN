@@ -25,7 +25,11 @@ func _pick_world() -> void:
 	if sv != null:
 		SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
 		for p in sv.get("world", {}).get("tp", []): _pad_add([float(p[0]), float(p[1]), float(p[2]), float(p[3])])   # geebnete Stellen vor dem Geländebau
-	elif world_seed != 0: SIZE = 512.0
+	elif world_seed != 0:
+		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
+		for a1 in OS.get_cmdline_user_args():
+			if a1.begins_with("--size="): SIZE = float(a1.substr(7))
+	if Engine.has_meta("new_size"): Engine.remove_meta("new_size")
 	if world_seed != 0:
 		var a := float(world_seed % 3600) / 3600.0 * TAU
 		LAKE2 = LAKE2.rotated(a); ISLE = ISLE.rotated(a); ISLE_V = ISLE_V.rotated(a)
@@ -71,12 +75,6 @@ var perf_on := false
 var shot_views := []
 var patch_tex: NoiseTexture2D
 var patch_img: Image
-
-func dirt_at(x: float, z: float) -> bool:
-	# gleiche Flecken wie im Gelände-Shader (patch_noise bei wp.xz*0.006)
-	if patch_img == null: return false
-	var u := fposmod(x * 0.006, 1.0) * 511.0; var v := fposmod(z * 0.006, 1.0) * 511.0
-	return patch_img.get_pixel(int(u), int(v)).r > 0.66
 
 ## Beim Beenden eigene Übersetzungen abmelden (sonst stürzt Godot beim Aufräumen ab)
 func _exit_tree() -> void:
@@ -210,6 +208,9 @@ func _ready() -> void:
 		if s.begins_with("--ringtest="): _ringtest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--housetest="): _housetest(s.substr(12)); return
+		if s.begins_with("--tooltest="): _tooltest(s.substr(11)); return
+		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
+		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -297,6 +298,20 @@ func level_ground() -> void:
 
 ## Pad einbauen und alles in der Nähe anpassen: Geländekacheln, Kollision, Rasen-Höhenkarte,
 ## Pflanzen/Blumen/Steine wandern mit dem Boden (keine schwebenden Blumen), Bäume im Kern werden gerodet.
+## Pflanzen unter einem Gebäude-Grundriss ausblenden (sonst wachsen Blumen durch den Boden)
+func clear_veg_rect(c: Vector3, rot: float, hw: float, hd: float) -> void:
+	var r := Vector2(hw, hd).length()
+	var box := AABB(Vector3(c.x - r, -100, c.z - r), Vector3(r * 2, 400, r * 2))
+	var inv := Basis(Vector3.UP, -rot)
+	for v in veg:
+		var mi: MultiMeshInstance3D = v[0]
+		if not is_instance_valid(mi) or not mi.get_aabb().intersects(box): continue
+		var mm := mi.multimesh
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			var l: Vector3 = inv * (t.origin - c)
+			if absf(l.x) < hw and absf(l.z) < hd: mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), t.origin))
+
 func apply_pad(p: Array) -> void:
 	var c := Vector3(p[0], 0, p[1]); var r: float = p[2]; var e: float = r + PAD_EDGE
 	clear_area(c, r * 0.8)
@@ -735,7 +750,7 @@ func target_text(tg: Dictionary) -> String:
 				28: t = "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen")
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
-				35: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
+				35, 57: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
 				14: t = "E  Truhe öffnen"
 				20: t = farm.text(p)
 				54, 55, 56: t = build.house_name(p) + ("    ·    E  ausbauen" if surv.equipped() == "ham" else "")
@@ -777,7 +792,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
 			elif int(p["id"]) == 28: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
-			elif int(p["id"]) == 35: realm.court()
+			elif int(p["id"]) in [35, 57]: realm.court()
 			elif int(p["id"]) == 20: farm.use(p)
 			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
 			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
@@ -1681,7 +1696,21 @@ func _touchtest(path: String) -> void:
 	_tap(2, ib, true); await get_tree().process_frame; _tap(2, ib, false)
 	await get_tree().create_timer(0.5).timeout
 	print("TT Inventar offen: ", ui.open)
+	for k in {"berry": 6, "wood": 12, "stone": 9, "cmeat": 2}: surv.add(k, 6, false)
+	surv.give_tool("axe"); surv.tools["axe"] = 10
+	ui._fill_panel(); await get_tree().create_timer(0.3).timeout
+	var ev := InputEventScreenTouch.new(); ev.pressed = true
+	var first: Control = ui.inv_box.get_child(0)
+	first.gui_input.emit(ev)
+	await get_tree().create_timer(0.3).timeout
+	print("TT Infokarte sichtbar: ", ui._detail.visible)
 	get_viewport().get_texture().get_image().save_png(path + "_inventar.png")
+	var tg: Control = ui.pages[0].get_child(0).get_node("Tools").get_child(0)
+	tg.gui_input.emit(ev); await get_tree().create_timer(0.3).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_werkzeug.png")
+	ui.tab = 1; ui._fill_panel(); await get_tree().create_timer(0.3).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_herstellen.png")
+	ui.tab = 0; ui._fill_panel()
 	_tap(2, ib, true); await get_tree().process_frame; _tap(2, ib, false)
 	await get_tree().process_frame
 	print("TT Inventar zu: ", not ui.open)
@@ -2163,6 +2192,18 @@ func _ridetest(path: String) -> void:
 	_shot(path + "_dampfwagen.png")
 	Input.action_release("move_f")
 	print("CAR Strecke in 1,5 s: %.1f m  Kohle %d" % [p0.distance_to(player.global_position), surv.count("coal")])
+	# gegen einen Baum fahren: der Wagen muss davor stehen bleiben
+	var tb := -1; var tbd := 1e9
+	for i in trees.size():
+		var to: Vector3 = trees[i]["t"].origin
+		var dd: float = Vector2(to.x - player.global_position.x, to.z - player.global_position.z).length()
+		if trees[i]["alive"] and dd < tbd and dd > 12.0 and h(to.x, to.z) > WATER_H + 0.5: tbd = dd; tb = i
+	if tb >= 0:
+		var to: Vector3 = trees[tb]["t"].origin
+		var st0: Vector3 = to + Vector3(0, 0, 7.0); st0.y = h(st0.x, st0.z) + 0.6
+		player.global_position = st0; player.yaw = 0.0
+		Input.action_press("move_f"); await get_tree().create_timer(2.0).timeout; Input.action_release("move_f")
+		print("CAR Baum: Abstand Mitte %.2f m (Stamm bei z=%.1f, Wagen z=%.1f)" % [Vector2(to.x - player.global_position.x, to.z - player.global_position.z).length(), to.z, player.global_position.z])
 	ride.toggle()
 	print("CAR abgestellt: fährt=", ride.riding, " steht ", ride.car_pos, " Hinweis ", ride.prompt(), " save ", save_state()["ride"])
 	# Jahreszeiten
@@ -2795,4 +2836,104 @@ func _battletest(path: String) -> void:
 			await get_tree().create_timer(0.3).timeout; _shot(path + "_noshadow.png")
 			print("BATTLE diag quality ", quality, " ssao war an")
 	print("BATTLE Reich des Dorfs jetzt %d (Angreifer %d)" % [int(pl.get("realm", -1)), k])
+	get_tree().quit()
+
+
+## Test Siedler-Werkzeug: ohne Werkzeug halbes Tempo, Vorrat, Abnutzung, Schmied
+func _tooltest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42
+	var a = settlers.spawn({"nm": "Holger", "male": true, "rec": true}, player.global_position + Vector3(2, 0, 3))
+	a.recruited = true; a.set_job(1)
+	print("TOOL ohne: hat=", a.has_tool(), " mul=%.2f" % settlers.work_mul(a))
+	for k in {"wood": 20, "stone": 20}: surv.add(k, 20, false)
+	settlers._tools_ui(VBoxContainer.new())
+	surv.pay(settlers.TCOST["axe"]); settlers.give_tool("axe"); a.check_tool()
+	print("TOOL mit: hat=", a.has_tool(), " mul=%.2f" % settlers.work_mul(a), " vorrat=", settlers.tstock)
+	a._wear(settlers.TOOL_LIFE * 1.01)
+	print("TOOL nach Verschleiß: hat=", a.has_tool(), " tl=", a.tl)
+	var b = settlers.spawn({"nm": "Wieland", "male": true, "rec": true}, player.global_position + Vector3(-2, 0, 3))
+	b.recruited = true; b.set_job(9)
+	print("TOOL gebraucht: ", settlers.most_needed())
+	build.add(30, player.global_position + Vector3(-6, 0, 6), 0.0)
+	b._smith_acc = 39.5
+	for i in 400:
+		b.tick(0.05)
+		if a.has_tool(): break
+		await get_tree().process_frame
+	print("TOOL Schmied fertig: holger hat=", a.has_tool(), " vorrat=", settlers.tstock, " holz=", settlers.stock().get("wood", 0))
+	var sv: Dictionary = settlers.save_state()
+	print("TOOL save ts=", sv["ts"], " a=", sv["s"][0].get("tk"), "/", sv["s"][0].get("tl"))
+	ui.tab = 3
+	if not ui.open: ui.toggle()
+	else: ui._fill_panel()
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_siedlung.png")
+	get_tree().quit()
+
+
+## Test Feldzug gegen eine Burg: Heer marschiert (Karte), wird nahe beim Spieler sichtbar, stürmt die Burg
+func _camptest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	if fs.is_empty(): print("CAMP keine Burg"); get_tree().quit(); return
+	var pl: Dictionary = fs[0]
+	var k: int = (int(pl.get("realm", 0)) + 1) % realm.realms.size()
+	var c: Vector3 = pl["pos"]
+	var src: Vector3 = realm.realms_cap_pos(k); var dir: Vector3 = (c - src); dir.y = 0; dir = dir.normalized()
+	realm._war_t = 1e9
+	var pp: Vector3 = c - dir * 45.0 + Vector3(-dir.z, 0, dir.x) * 22.0; pp.y = h(pp.x, pp.z) + 1.0
+	player.global_position = pp; player.yaw = atan2(-(c.x - pp.x), -(c.z - pp.z)); player.pitch = -0.05
+	realm.camps.append({"k": k, "ti": realm.places.find(pl), "p": c - dir * 200.0, "units": [], "n": 7})
+	map.toggle(); await get_tree().create_timer(0.5).timeout; _shot(path + "_karte.png"); map.toggle()
+	var sv: Dictionary = realm.save_state()
+	print("CAMP save cp=", sv["cp"])
+	realm.camps[0]["p"] = c - dir * 75.0
+	surv.hp = 9999.0
+	for i in 40:
+		await get_tree().create_timer(3.0).timeout
+		surv.hp = 100.0
+		var cp = realm.camps[0] if not realm.camps.is_empty() else null
+		var g: int = pl["guards"].filter(func(q): return is_instance_valid(q) and q.alive()).size()
+		var au: int = (realm.battle.get("units", []) as Array).filter(func(u): return is_instance_valid(u) and u.alive()).size()
+		print("CAMP t=%d heer=%s einheiten=%d schlacht=%s angreifer=%d besatzung=%d" % [(i + 1) * 3, str(cp != null), (cp["units"] as Array).size() if cp else 0, str(not realm.battle.is_empty()), au, g])
+		if i == 2: _shot(path + "_marsch.png")
+		if not realm.battle.is_empty() and not has_meta("bshot"):
+			set_meta("bshot", 1); await get_tree().create_timer(4.0).timeout; _shot(path + "_sturm.png"); Engine.time_scale = 3.0
+		if cp == null and realm.battle.is_empty(): break
+	print("CAMP Burg %s gehört jetzt Reich %d (Angreifer %d), Besatzung %d" % [pl["nm"], int(pl.get("realm", -1)), k, pl["guards"].size()])
+	realm._set_realm(pl, k, false)
+	await get_tree().create_timer(1.0).timeout
+	print("CAMP nach Eroberung: Reich %d Besatzung %d Schützen %d" % [int(pl["realm"]), pl["guards"].filter(func(q): return is_instance_valid(q)).size(), pl["archers"].size()])
+	var st: Dictionary = realm.save_state(); realm.load_state(st)
+	print("CAMP nach Laden: Reich %d Feldzüge %d" % [int(pl["realm"]), realm.camps.size()])
+	get_tree().quit()
+
+
+## Test Thronsaal: bauen, hineingehen, Podest betreten, am Thron Hof halten
+func _thronetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.75
+	realm.arms = {"s": 3, "c": 1}
+	var q: Vector3 = HUT_POS + Vector3(20, 0, 16); q.y = h(q.x, q.z)
+	clear_area(q, 9.0)
+	var p: Dictionary = build.add(57, q, 0.0)
+	await get_tree().process_frame
+	var n: Node3D = p["node"]
+	var door: Vector3 = n.global_position + Vector3(-3.0 + 1.0, 0.3, 6.0 + 3.0)
+	player.global_position = door; player.yaw = 0.0; player.pitch = 0.0
+	Input.action_press("move_f")
+	await get_tree().create_timer(2.6).timeout
+	Input.action_release("move_f")
+	print("THRON in der Tür? z=%.1f (Saal-Front %.1f)" % [player.global_position.z, n.global_position.z + 6.0])
+	player.global_position = n.global_position + Vector3(0, 0.4, 4.5); player.yaw = 0.0; player.pitch = -0.05
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_saal.png")
+	Input.action_press("move_f")
+	await get_tree().create_timer(2.8).timeout
+	Input.action_release("move_f")
+	await get_tree().create_timer(0.4).timeout
+	print("THRON vor dem Thron: y=%.2f (Boden %.2f) Hinweis: %s" % [player.global_position.y, n.global_position.y, target_text(target)])
+	_shot(path + "_thron.png")
 	get_tree().quit()

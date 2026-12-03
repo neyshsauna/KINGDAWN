@@ -20,7 +20,7 @@ float lum(vec3 c){ return dot(c,vec3(0.333)); }
 void fragment(){
 	CLOUD_FRAG
 	float slope=1.0-wn.y;
-	float n=texture(patch_noise,wp.xz*0.006).r;
+	float n=texture(patch_noise,wp.xz*0.006+texture(patch_noise,wp.xz*0.00093).r*vec2(1.7,1.3)).r;   // Verzerrung gegen sichtbare Wiederholung (Kachel 167 m)
 	float n2=texture(patch_noise,wp.xz*0.031+vec2(0.3,0.7)).r;
 	float rk=smoothstep(0.2,0.36,slope+n2*0.06);
 	float sd=smoothstep(1.4,0.4,wp.y-water_h)*(1.0-rk);

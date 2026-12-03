@@ -3,12 +3,19 @@ extends Node3D
 
 const Settler := preload("res://scripts/settler.gd")
 
-const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller"]
+const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller", "Schmied"]
 const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut Felsen ab → Stein", "sät und erntet auf Feldern",
 	"kocht am Lagerfeuer (Fleisch, Fisch, Rüben, Brot)", "bewacht die Siedlung, kämpft gegen Feinde", "jagt Wild → Fleisch, Fell",
-	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)"]
-const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter"}
-const JOB_TOOL := {1: "axe", 2: "pick", 5: "sword", 6: "bow"}
+	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)", "schmiedet Werkzeug für die Siedler (Schmiede)"]
+const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter", 9: "schmied"}
+const JOB_TOOL := {1: "axe", 2: "pick", 5: "sword", 6: "bow", 9: "pick"}
+## Werkzeug der Siedler (wie im Web-Original): ohne passendes Werkzeug nur halbes Tempo, es nutzt sich ab
+const NEED := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow"}
+const TNM := {"axe": "Axt", "pick": "Spitzhacke", "hoe": "Hacke", "sword": "Schwert", "bow": "Bogen"}
+const TIC := {"axe": "axe", "pick": "pick", "hoe": "spade", "sword": "sword", "bow": "bow"}
+const TCOST := {"axe": {"wood": 2, "stone": 2}, "pick": {"wood": 2, "stone": 3}, "hoe": {"wood": 3, "stone": 1}, "sword": {"wood": 1, "ibar": 2}, "bow": {"wood": 3, "fiber": 2}}
+const TOOL_LIFE := 900.0   # Sekunden Arbeit pro Werkzeug
+var tstock := {}           # Werkzeug-Vorrat der Siedlung (Art → Anzahl)
 const NAMES_M := ["Konrad", "Ulrich", "Heinrich", "Otto", "Walther", "Gottfried", "Bernhard", "Dietrich", "Lothar", "Ruprecht", "Eckhart", "Albrecht", "Wolfram", "Hartmut", "Siegfried", "Leopold"]
 const NAMES_F := ["Adelheid", "Gertrud", "Mechthild", "Hildegard", "Kunigunde", "Irmgard", "Agnes", "Elisabeth", "Margarete", "Richardis", "Gisela", "Brunhild"]
 const STAGES := ["Lager", "Weiler", "Dorf", "Kleinstadt", "Stadt"]
@@ -238,7 +245,33 @@ func _eat_tick() -> void:
 ## Arbeitstempo: Talent (0,8 … 1,2) × Erlass Arbeitszeit (kurz 0,85 / normal 1 / lang 1,2)
 func work_mul(s) -> float:
 	var ed: Dictionary = world.realm.ed if world.realm else {}
-	return (0.7 + 0.1 * s.talent()) * [0.85, 1.0, 1.2][int(ed.get("wk", 1))]
+	var m: float = (0.7 + 0.1 * s.talent()) * [0.85, 1.0, 1.2][int(ed.get("wk", 1))]
+	if NEED.has(s.job) and not s.has_tool(): m *= 0.5
+	return m
+
+## Werkzeug aus dem Vorrat nehmen (true = bekommen)
+func take_tool(k: String) -> bool:
+	if int(tstock.get(k, 0)) <= 0: return false
+	tstock[k] = int(tstock[k]) - 1
+	return true
+
+func give_tool(k: String, n := 1) -> void:
+	tstock[k] = int(tstock.get(k, 0)) + n
+
+## Welches Werkzeug wird am dringendsten gebraucht? (Siedler ohne/mit fast kaputtem Werkzeug, Vorrat < 2)
+func most_needed() -> String:
+	var best := ""; var bn := 0
+	for sp in settlers():
+		var k: String = NEED.get(sp.job, "")
+		if k == "" or int(tstock.get(k, 0)) >= 2: continue
+		var n := 2 if not sp.has_tool() else (1 if sp.tl < 0.35 else 0)
+		if n > bn: bn = n; best = k
+	return best
+
+func can_pay_stock(c: Dictionary) -> bool:
+	for k in c:
+		if int(stock().get(k, 0)) < int(c[k]): return false
+	return true
 
 func mood_target() -> float:
 	var m := 50.0
@@ -284,7 +317,7 @@ func _stage_check() -> void:
 		world.toast("Deine Siedlung ist jetzt ein %s! (+%d Münzen, neue Bauteile frei)" % [STAGES[stage], coins])
 
 # ---------------- Menü „Siedlung“ ----------------
-const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour"]
+const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour", "ham"]
 
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()
@@ -322,13 +355,38 @@ func fill(box: VBoxContainer) -> void:
 		bars.add_child(ui.mini_bar("_hun", sp.hun, "hun", 90.0)); bars.add_child(ui.mini_bar("_person", sp.mood, "gold", 90.0))
 		var tl: Label = ui.lbl("★".repeat(sp.talent()) + "☆".repeat(5 - sp.talent()), 15, ui.UT.GOLD); tl.tooltip_text = tr("Talent für diesen Beruf"); bars.add_child(tl)
 		var dl = ui.lbl(JOB_DS[sp.job], 14, UT.TEXT_DIM); v.add_child(dl)
+		if NEED.has(sp.job):
+			var tk: String = NEED[sp.job]
+			if sp.has_tool(): v.add_child(ui.lbl("%s %d %%" % [tr(TNM[tk]), int(sp.tl * 100.0)], 14, UT.GREEN if sp.tl > 0.3 else UT.GOLD))
+			else: v.add_child(ui.lbl(tr("Ohne %s – halbes Tempo") % tr(TNM[tk]), 14, Color(1.0, 0.45, 0.35)))
 		var ob := OptionButton.new(); ob.custom_minimum_size = Vector2(170, 42); ob.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for j in JOBS.size(): ob.add_icon_item(UT.icon(JOB_IC[j]), JOBS[j], j)
 		ob.add_theme_constant_override("icon_max_width", 22)
 		ob.selected = sp.job
 		ob.item_selected.connect(func(j): sp.set_job(j); world.toast("%s: %s – %s" % [sp.nm, JOBS[j], JOB_DS[j]]); fill(box))
 		h.add_child(ob)
+	_tools_ui(box)
 	world.realm.ring_ui(box, func(): fill(box))
+
+func _tools_ui(box: VBoxContainer) -> void:
+	var ui = world.ui; var UT = ui.UT
+	box.add_child(ui._section("Werkzeug-Vorrat", "Ein Schmied stellt es aus dem Lager her – oder du selbst"))
+	var g := HFlowContainer.new(); g.add_theme_constant_override("h_separation", 8); g.add_theme_constant_override("v_separation", 8); box.add_child(g)
+	for k in TNM:
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; g.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); pc.add_child(h)
+		h.add_child(ui.icon_rect(TIC[k], 34))
+		h.add_child(ui.lbl("%s  ×%d" % [tr(TNM[k]), int(tstock.get(k, 0))], 16))
+		var parts: Array = []
+		for r in TCOST[k]: parts.append("%d %s" % [TCOST[k][r], tr(String(world.surv.NM.get(r, r)))])
+		var b: Button = UT.icon_button(tr("Herstellen"), "ham")
+		b.tooltip_text = ", ".join(parts); b.disabled = not world.surv.has_cost(TCOST[k])
+		b.pressed.connect(func():
+			if not world.surv.has_cost(TCOST[k]): return
+			world.surv.pay(TCOST[k]); give_tool(k); world.surv.changed.emit()
+			for sp in settlers(): sp.check_tool()
+			fill(box))
+		h.add_child(b)
 
 func _avg_mood() -> float:
 	var ss := settlers()
@@ -339,10 +397,11 @@ func _avg_mood() -> float:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"stage": stage, "s": settlers().map(func(s): return s.save())}
+	return {"stage": stage, "s": settlers().map(func(s): return s.save()), "ts": tstock}
 
 func load_state(d: Dictionary) -> void:
 	stage = int(d.get("stage", 0)); world.build.stage = stage
+	tstock = d.get("ts", {})
 	for e in d.get("s", []):
 		var p: Vector3 = base() + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 		if e.has("pos"): p = Vector3(e["pos"][0], 0, e["pos"][1])

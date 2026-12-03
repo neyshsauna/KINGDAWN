@@ -282,6 +282,19 @@ func near_prey(c, r: float) -> Variant:
 		if is_instance_valid(pr) and pr.alive(): return pr
 	var hunts: Array = c.spec.get("hunts", [])
 	var best = null; var bd := r
+	if c.has_meta("btf"):   # Heer stürmt eine Burg: kämpft gegen deren Besatzung
+		var fpl: Dictionary = world.realm.places[int(c.get_meta("btf"))]
+		for g in fpl.get("guards", []):
+			if is_instance_valid(g) and g.alive():
+				var d1: float = c.position.distance_to(g.position)
+				if d1 < bd + 40.0: bd = d1; best = g
+		return best
+	if c.fortress >= 0 and world.realm and not world.realm.battle.is_empty() and world.realm.battle["pl"] == world.realm.places[c.fortress]:
+		for u in world.realm.battle["units"]:   # Besatzung verteidigt die Burg gegen das fremde Heer
+			if is_instance_valid(u) and u.alive():
+				var d2: float = c.position.distance_to(u.position)
+				if d2 < bd + 30.0: bd = d2; best = u
+		if best: return best
 	if c.has_meta("bt"):   # Heer eines Reichs: kämpft gegen die Dorfwachen des Ziels
 		for s in world.settlers.list:
 			if is_instance_valid(s) and s.alive() and s.has_meta("vguard") and s.villager == String(c.get_meta("bt")):

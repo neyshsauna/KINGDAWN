@@ -43,7 +43,7 @@ void vertex(){
 	float hz = hgt(p + vec2(0.0, 1.0)) - hgt(p - vec2(0.0, 1.0));
 	vec3 nrm = normalize(vec3(-hx, 2.0, -hz));
 	float slope = 1.0 - nrm.y;
-	float n = textureLod(patch_noise, p * 0.006, 0.0).r;
+	float n = textureLod(patch_noise, p * 0.006 + textureLod(patch_noise, p * 0.00093, 0.0).r * vec2(1.7, 1.3), 0.0).r;
 	float n2 = textureLod(patch_noise, p * 0.031 + vec2(0.3, 0.7), 0.0).r;
 	float n3 = textureLod(patch_noise, p * 0.017 + vec2(0.61, 0.2), 0.0).r;
 	float rk = smoothstep(0.2, 0.36, slope + n2 * 0.06);

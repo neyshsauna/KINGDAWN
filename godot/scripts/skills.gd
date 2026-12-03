@@ -85,7 +85,7 @@ func fill(box: VBoxContainer, ui) -> void:
 		v.add_child(ui.lbl(tr(String(s["name"])) + "  " + pips, 16))
 		v.add_child(ui.lbl(tr(String(s["desc"])), 13, UT.TEXT_DIM))
 		h.add_child(v)
-		var b := Button.new(); b.text = "+"; b.custom_minimum_size = Vector2(44, 40)
+		var b := Button.new(); b.text = "+"; b.custom_minimum_size = Vector2(60, 52) if (ui._touch_on() or ui._mobile()) else Vector2(44, 40)
 		b.disabled = points <= 0 or get_lv(k) >= MAX
 		b.pressed.connect(func():
 			if spend(k):

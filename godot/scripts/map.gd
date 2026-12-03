@@ -50,7 +50,7 @@ func _w2m(p: Vector3, r: Rect2) -> Vector2:
 	var S: float = world.SIZE
 	return r.position + Vector2((p.x + S * 0.5) / S, (p.z + S * 0.5) / S) * r.size
 
-const LEG := [["_settle", "Deine Siedlung"], ["_person", "Dorf"], ["_realm", "Festung"], ["_swords", "Banditenlager"], ["_lock", "Höhle"], ["_story", "Ruine"], ["_goal", "Geschichte"]]
+const LEG := [["_settle", "Deine Siedlung"], ["_person", "Dorf"], ["_realm", "Festung"], ["_swords", "Banditenlager"], ["_swords", "Heer auf dem Marsch"], ["_lock", "Höhle"], ["_story", "Ruine"], ["_goal", "Geschichte"]]
 
 func _icon_mark(p: Vector2, ic: String, ring: Color, rad := 13.0) -> void:
 	draw_circle(p + Vector2(0, 2), rad + 1.0, Color(0, 0, 0, 0.35))
@@ -102,6 +102,11 @@ func _draw() -> void:
 		if int(pl.get("realm", -1)) >= 0 and not pl["own"]:   # Reichsgebiet als Farbkreis
 			draw_circle(_w2m(pl["pos"], r), 48.0 / world.SIZE * r.size.x, Color(col, 0.16))
 		mark.call(pl["pos"], "_person" if pl["t"] == "v" else "_realm", col, pl["nm"], 13.0)
+	for c in world.realm.camps:   # Feldzüge: Heer mit Marschlinie zum Ziel
+		var hc: Color = world.realm.realms[int(c["k"])]["col"]
+		var a0 := _w2m(c["p"], r); var a1 := _w2m(world.realm.places[int(c["ti"])]["pos"], r)
+		draw_dashed_line(a0, a1, Color(hc.lightened(0.3), 0.8), 2.0, 6.0)
+		mark.call(c["p"], "_swords", hc.lightened(0.25), tr("Heer von %s") % tr(String(world.realm.realms[int(c["k"])]["nm"])), 11.0)
 	for c in world.creatures.camps:
 		if not c["cleared"]: mark.call(c["pos"], "_swords", UT.RED, "Banditenlager", 11.0)
 	for sw in world.settlers.wanderers():

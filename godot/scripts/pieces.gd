@@ -436,7 +436,7 @@ static func efence() -> Node3D:
 	return n
 
 ## Bauteile mit eigener Kollision (begehbare Häuser) oder ohne (Felder, Teppich)
-const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56, 8, 46, 47, 48, 50]
+const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 8, 46, 47, 48, 50]
 const NO_COL := [0, 3, 23, 43, 29]
 
 static func _smoky(n: Node3D, at: Vector3, k: float) -> Node3D:
@@ -486,4 +486,5 @@ static func make(id: int) -> Node3D:
 		54: return _smoky(House.make(4, 4, "plaster", "wohnen"), Vector3(1.0, 4.6, -0.9), 0.35)   # Herdfeuer
 		55: return _smoky(House.make(4, 6, "plaster", "wohnen"), Vector3(1.0, 4.7, -1.5), 0.35)
 		56: return _smoky(House.make(6, 6, "brick", "wohnen"), Vector3(1.5, 5.6, -1.4), 0.4)
+		57: return House.make(6, 12, "brick", "thronsaal")   # begehbarer Thronsaal
 	return box(1, 1, 1)

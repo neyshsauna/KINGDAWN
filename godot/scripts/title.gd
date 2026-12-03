@@ -191,7 +191,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.5  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
+	var hint: Label = world.ui.lbl("Version 3.6  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
 	if _touch():
 		# Handy/Tablet: Logo oben mittig, Karten unten
 		var grad := TextureRect.new(); grad.texture = _vgrad(); grad.set_anchors_preset(Control.PRESET_FULL_RECT); grad.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(grad)
@@ -339,6 +339,19 @@ func show_create() -> void:
 		b.pressed.connect(func():
 			look["dif"] = di
 			for o in dbs: o.set_pressed_no_signal(o == b))
+	if not Engine.get_meta("learn", false):
+		rv.add_child(_sub("Weltgröße"))
+		var wr := HBoxContainer.new(); wr.add_theme_constant_override("separation", 8); rv.add_child(wr)
+		var wbs := []
+		for wi in 2:
+			var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.text = tr(["Normal · 512 m", "Riesig · 768 m"][wi]) + "\n" + tr(["läuft auf jedem Gerät flüssig", "2,25× Fläche, mehr Orte – braucht ein starkes Gerät"][wi])
+			b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; b.add_theme_font_size_override("font_size", 15)
+			b.custom_minimum_size.y = 58 if touch else 52; b.button_pressed = int(look.get("ws", 0)) == wi
+			wbs.append(b); wr.add_child(b)
+			b.pressed.connect(func():
+				look["ws"] = wi
+				for o in wbs: o.set_pressed_no_signal(o == b))
 	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; rv.add_child(fill)
 	var br := HBoxContainer.new(); br.add_theme_constant_override("separation", 10); rv.add_child(br)
 	var bk := Button.new(); bk.text = "Zurück"; bk.custom_minimum_size = Vector2(160, 58 if touch else 52); bk.pressed.connect(func(): show_title()); br.add_child(bk)
@@ -362,6 +375,7 @@ func _start_new() -> void:
 	# jede neue Welt ist anders; Lernwelt = feste Welt mit Hütte, Zielen und Wegweiser (Friedlich)
 	Engine.set_meta("new_seed", 0 if Engine.get_meta("learn", false) else randi_range(1, 999999))
 	if Engine.get_meta("learn", false): look["dif"] = 0
+	Engine.set_meta("new_size", 768.0 if int(look.get("ws", 0)) == 1 and not Engine.get_meta("learn", false) else 512.0)
 	Engine.set_meta("learn", false)
 	var f := FileAccess.open("user://new_look.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(look)); f.close()

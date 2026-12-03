@@ -56,7 +56,9 @@ func build(kind: String) -> void:
 		if lv > 0: _upper_floor(y0, floor_k)
 	var top := (floors + 1) * WALL_H
 	var roof := "Roof_RoundTiles_%dx%d" % [w, d]
-	_put(roof, Vector3(0, top, 0), 0)
+	if ResourceLoader.exists(V % roof): _put(roof, Vector3(0, top, 0), 0)
+	else:   # lange Halle: mehrere quadratische Dachstücke hintereinander
+		for i in d / w: _put("Roof_RoundTiles_%dx%d" % [w, w], Vector3(0, top, -d / 2.0 + w * (i + 0.5)), 0)
 	var gable := "Roof_Front_Brick%d" % w
 	_put(gable, Vector3(0, top, d / 2.0), 0)
 	_put(gable, Vector3(0, top, -d / 2.0), 180)
@@ -150,6 +152,7 @@ func _collision() -> void:
 
 func _interior(kind: String) -> void:
 	var hw := w / 2.0 - 0.6; var hd := d / 2.0 - 0.6
+	if kind == "thronsaal": return _throne_room(hw, hd)
 	match kind:
 		"lager":
 			_prop("Crate_Wooden", Vector3(hw - 0.3, 0, -hd + 0.3), 10); _prop("Crate_Wooden", Vector3(hw - 0.3, 0.9, -hd + 0.3), 35)
@@ -169,3 +172,59 @@ func _interior(kind: String) -> void:
 			if floors == 0:   # mit Obergeschoss stehen die Betten oben, hier ist die Treppe
 				var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
 				bed.position = Vector3(hw - 0.2, 0, -hd + 0.6); add_child(bed)
+
+
+## Thronsaal: Podest mit Thron hinten, roter Läufer von der Tür, Säulen, Wappenbanner (Gruppe „wappen“), Feuerschalen
+func _throne_room(hw: float, hd: float) -> void:
+	var P := load("res://scripts/pieces.gd")
+	var stone := StandardMaterial3D.new(); stone.albedo_color = Color(0.62, 0.6, 0.56); stone.roughness = 0.85
+	var red := StandardMaterial3D.new(); red.albedo_color = Color(0.5, 0.07, 0.07); red.roughness = 1.0
+	var gold := StandardMaterial3D.new(); gold.albedo_color = Color(0.85, 0.66, 0.25); gold.metallic = 0.8; gold.roughness = 0.35
+	var addm := func(m: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+		var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.position = pos; add_child(mi); return mi
+	# Podest (zwei Stufen) mit Kollision, damit man hinaufgeht
+	var sb := StaticBody3D.new(); add_child(sb)
+	for st in [[Vector3(4.6, 0.22, 2.6), Vector3(0, 0.11, -hd + 1.3)], [Vector3(3.2, 0.22, 1.8), Vector3(0, 0.33, -hd + 0.9)]]:
+		var bm := BoxMesh.new(); bm.size = st[0]; addm.call(bm, stone, st[1])
+		var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = st[0]; cs.shape = bs; cs.position = st[1]; sb.add_child(cs)
+	var th: Node3D = P.throne(); th.position = Vector3(0, 0.44, -hd + 0.8); th.scale = Vector3.ONE * 1.25; add_child(th)
+	var crown := TorusMesh.new(); crown.inner_radius = 0.2; crown.outer_radius = 0.28; addm.call(crown, gold, Vector3(0, 3.0, -hd + 0.55))
+	# Läufer: Mitte zum Podest und von der Tür (links vorn) her
+	var run := BoxMesh.new(); run.size = Vector3(1.6, 0.03, d - 3.6); addm.call(run, red, Vector3(0, 0.04, 0.9))
+	var side := BoxMesh.new(); side.size = Vector3(absf(-w / 2.0 + 1.0) + 0.8, 0.03, 1.4); addm.call(side, red, Vector3((-w / 2.0 + 1.0) * 0.5, 0.045, d / 2.0 - 1.4))
+	for x in [-0.82, 0.82]:
+		var trim := BoxMesh.new(); trim.size = Vector3(0.06, 0.035, d - 3.6); addm.call(trim, gold, Vector3(x, 0.045, 0.9))
+	# Säulen und Wappenbanner an den Seitenwänden
+	for zi in 3:
+		var z: float = -hd + 3.2 + zi * 3.0
+		for sx in [-1.0, 1.0]:
+			var col := CylinderMesh.new(); col.top_radius = 0.28; col.bottom_radius = 0.34; col.height = WALL_H
+			addm.call(col, stone, Vector3(sx * (hw - 0.5), WALL_H * 0.5, z))
+			var cap := BoxMesh.new(); cap.size = Vector3(0.8, 0.2, 0.8); addm.call(cap, stone, Vector3(sx * (hw - 0.5), WALL_H - 0.1, z))
+			var ban := QuadMesh.new(); ban.size = Vector2(0.9, 1.6)
+			var bi: MeshInstance3D = addm.call(ban, red, Vector3(sx * (w / 2.0 - 0.22), 1.75, z + 1.5))
+			bi.rotation.y = -sx * PI / 2.0; bi.add_to_group("wappen")
+			var rod := CylinderMesh.new(); rod.top_radius = 0.025; rod.bottom_radius = 0.025; rod.height = 1.05
+			var ri: MeshInstance3D = addm.call(rod, gold, Vector3(sx * (w / 2.0 - 0.24), 2.58, z + 1.5)); ri.rotation.x = PI / 2.0
+	# Großes Banner hinter dem Thron
+	var bb := QuadMesh.new(); bb.size = Vector2(1.6, 2.4)
+	var bbi: MeshInstance3D = addm.call(bb, red, Vector3(0, 2.15, -d / 2.0 + 0.22)); bbi.add_to_group("wappen")
+	# Feuerschalen links und rechts vom Podest
+	for sx in [-1.0, 1.0]:
+		var bp := Vector3(sx * 1.75, 0.44, -hd + 1.4)
+		var stand := CylinderMesh.new(); stand.top_radius = 0.32; stand.bottom_radius = 0.12; stand.height = 0.9
+		addm.call(stand, gold, bp + Vector3(0, 0.45, 0))
+		var fire := GPUParticles3D.new(); fire.amount = 24; fire.lifetime = 0.7; fire.position = bp + Vector3(0, 0.95, 0)
+		var pm := ParticleProcessMaterial.new(); pm.direction = Vector3.UP; pm.spread = 15.0; pm.initial_velocity_min = 0.6; pm.initial_velocity_max = 1.2
+		pm.gravity = Vector3(0, 0.6, 0); pm.scale_min = 0.6; pm.scale_max = 1.0; pm.color = Color(1.0, 0.55, 0.15)
+		fire.process_material = pm
+		var fq := QuadMesh.new(); fq.size = Vector2(0.22, 0.22)
+		var fm := StandardMaterial3D.new(); fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		fm.albedo_color = Color(1.0, 0.6, 0.2); fm.vertex_color_use_as_albedo = true; fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		var gt := GradientTexture2D.new(); gt.fill = GradientTexture2D.FILL_RADIAL; gt.fill_from = Vector2(0.5, 0.5); gt.fill_to = Vector2(0.5, 0.0)
+		var gr := Gradient.new(); gr.set_color(0, Color(1, 1, 1, 1)); gr.set_color(1, Color(1, 1, 1, 0)); gt.gradient = gr
+		fm.albedo_texture = gt; fq.material = fm
+		fire.draw_pass_1 = fq; add_child(fire)
+		var li := OmniLight3D.new(); li.light_color = Color(1.0, 0.65, 0.3); li.light_energy = 1.6; li.omni_range = 7.0; li.position = bp + Vector3(0, 1.4, 0)
+		add_child(li)

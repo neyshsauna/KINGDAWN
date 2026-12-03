@@ -131,6 +131,7 @@ var car: Node3D
 var car_pos = null
 var coal_t := 0.0
 var _wheels: Array = []
+var _car_cs: CollisionShape3D
 
 func near_car(r := 5.0) -> bool:
 	return car_pos != null and (car_pos as Vector3).distance_to(world.player.global_position) < r
@@ -178,6 +179,9 @@ func mount_car() -> void:
 	var pl = world.player
 	pl.add_child(car); car.position = Vector3.ZERO
 	riding = true; vehicle = "car"; car_pos = null
+	# eigene Kollision für den Wagen (sonst fährt er mit der Spieler-Kapsel durch Bäume)
+	_car_cs = CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.5, 1.1, 3.1)
+	_car_cs.shape = bs; _car_cs.position = Vector3(0, 1.05, 0); pl.add_child(_car_cs)
 	pl.model.position.y = 0.85
 	pl.cam_dist = maxf(pl.cam_dist, 5.2)
 	if world.surv.count("coal") <= 0 and coal_t <= 0.0: world.toast("Keine Kohle im Gepäck – der Kessel bleibt kalt. Ohne Kohle schiebst du nur.")
@@ -186,6 +190,7 @@ func mount_car() -> void:
 func _leave_car() -> void:
 	var pl = world.player
 	riding = false; vehicle = "horse"
+	if is_instance_valid(_car_cs): _car_cs.queue_free()
 	pl.model.position = Vector3.ZERO
 	pl.cam_dist = minf(pl.cam_dist, 3.2)
 	var at: Vector3 = pl.global_position
@@ -199,6 +204,7 @@ func _leave_car() -> void:
 func _car_anim(hs: float, model_yaw: float) -> void:
 	var dt := get_process_delta_time()
 	car.rotation.y = model_yaw + PI
+	if is_instance_valid(_car_cs): _car_cs.rotation.y = model_yaw + PI
 	world.player.model.position = Vector3(0, 0.85, 0) + Basis(Vector3.UP, model_yaw) * Vector3(0, 0, -0.9)
 	for w in _wheels: (w as Node3D).rotation.x += hs * dt / 0.45
 	var moving := hs > 0.5

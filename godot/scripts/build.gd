@@ -9,7 +9,7 @@ const CATS := [
 	["Bauernhof", [3, 20, 21, 26]],
 	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
 	["Verteidigung", [27, 28, 29, 4]],
-	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35]],
+	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57]],
 	["Burg", [10, 11, 12, 15]],
 	["Industrie", [8, 46, 47, 48, 49, 6, 7, 50, 51, 52, 53]],
 ]
@@ -26,10 +26,10 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "Schmied: Werkzeug und Waffen",
 	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
-	35: "Hof halten, Titel erlangen", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
+	35: "Hof halten, Titel erlangen", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
 ## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
 var stage := 0
-const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0}
+const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3}
 const USE_R := 3.2                   # so nah muss man an Werkbank/Ofen/Feuer stehen
 
 var PD: Array = []
@@ -48,6 +48,7 @@ func _ready() -> void:
 	PD.append({"id": 54, "nm": "Hütte", "c": {"wood": 20, "stone": 6}, "w": 4.6, "h": 4, "d": 4.6})
 	PD.append({"id": 55, "nm": "Wohnhaus", "c": {"wood": 32, "stone": 12}, "w": 4.6, "h": 4, "d": 6.6})
 	PD.append({"id": 56, "nm": "Steinhaus", "c": {"stone": 45, "wood": 18}, "w": 6.6, "h": 5, "d": 6.6})
+	PD.append({"id": 57, "nm": "Thronsaal", "c": {"stone": 120, "wood": 40, "cloth": 6, "ibar": 4}, "w": 6.6, "h": 6, "d": 12.6})
 	# Maße an die Kit-Häuser anpassen
 	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6
 	PD[19]["w"] = 4.6; PD[19]["d"] = 6.6
@@ -174,6 +175,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 			var q := Vector3(o.x * PD[id]["w"] * 0.45, 0, o.y * PD[id]["d"] * 0.45).rotated(Vector3.UP, rot)
 			top = maxf(top, world.h(pos.x + q.x, pos.z + q.z))
 		n.position.y = top + 0.08
+		world.clear_veg_rect(pos, rot, PD[id]["w"] * 0.5 + 0.2, PD[id]["d"] * 0.5 + 0.2)
 		var dc := Vector3(-PD[id]["w"] * 0.5 + 1.3, 0, PD[id]["d"] * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		n.add_ramp(n.position.y - world.h(pos.x + dc.x, pos.z + dc.z))
 	elif not (id in Pieces.NO_COL):
@@ -184,6 +186,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 		body.add_child(cs); n.add_child(body)
 		if id == 28: body.name = "TorKoerper"
 	if id == 34: n.position.y = world.WATER_H + 0.25
+	if id == 57 and world.realm: world.realm.call_deferred("arms_banners")
 	var p := {"id": id, "pos": pos, "rot": rot, "node": n, "store": store, "start": start}
 	placed.append(p)
 	if id == 3: _field_show(p)
@@ -364,7 +367,8 @@ func in_front(pos: Vector3, fwd: Vector3) -> int:
 		var p: Dictionary = placed[i]
 		var d := Vector2(p["pos"].x - pos.x, p["pos"].z - pos.z)
 		var reach: float = maxf(PD[p["id"]]["w"], PD[p["id"]]["d"]) * 0.5 + 1.4
-		if d.length() < reach and d.length() < bd and (d.length() < 0.9 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.2):
+		var inside: bool = int(p["id"]) == 57 and d.length() < 6.5   # im Thronsaal überall Hof halten
+		if d.length() < reach and d.length() < bd and (inside or d.length() < 0.9 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.2):
 			bd = d.length(); best = i
 	return best
 

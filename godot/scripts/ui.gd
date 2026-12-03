@@ -135,7 +135,8 @@ func _build_panel() -> void:
 		v.add_child(sc); pages.append(sc)
 		var inner := VBoxContainer.new(); inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inner.add_theme_constant_override("separation", 8); sc.add_child(inner)
 	var p0: VBoxContainer = pages[0].get_child(0)
-	p0.add_child(_section("Vorräte", "Antippen zum Essen"))
+	_detail = PanelContainer.new(); _detail.theme_type_variation = "Card"; _detail.visible = false; p0.add_child(_detail)
+	p0.add_child(_section("Vorräte", "Antippen für Infos" if _mobile() else "Klick zum Essen · Rechtsklick für Infos"))
 	inv_box = GridContainer.new(); inv_box.columns = 12; inv_box.add_theme_constant_override("h_separation", 8); inv_box.add_theme_constant_override("v_separation", 8); p0.add_child(inv_box)
 	p0.add_child(_section("Werkzeuge & Ausrüstung", ""))
 	var tg := GridContainer.new(); tg.columns = 12; tg.name = "Tools"; tg.add_theme_constant_override("h_separation", 8); tg.add_theme_constant_override("v_separation", 8); p0.add_child(tg)
@@ -146,6 +147,38 @@ func _build_panel() -> void:
 	extra_box = pages[3].get_child(0)
 
 var extra_box: VBoxContainer
+var _detail: PanelContainer   # Touch: Infokarte zum angetippten Gegenstand (statt Maus-Tooltip)
+
+## Infokarte: Symbol, Name, Anzahl/Zustand, Wirkung und die passende Aktion als großer Knopf
+func show_detail(k: String, n: int, info: String, act: String, cb: Callable, can := true) -> void:
+	for c in _detail.get_children(): c.queue_free()
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); _detail.add_child(h)
+	h.add_child(icon_rect(k, 72))
+	var v := VBoxContainer.new(); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(v)
+	var t := lbl(String(surv.NM.get(k, k)) + ("  ×%d" % n if n > 1 else ""), 22); t.add_theme_font_override("font", UT.font_bold()); v.add_child(t)
+	if info != "":
+		var il := lbl(info, 17, UT.TEXT_DIM); il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; il.custom_minimum_size.x = 400; v.add_child(il)
+	if act != "":
+		var b := Button.new(); b.text = act; b.custom_minimum_size = Vector2(220, 60); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.add_theme_font_size_override("font_size", 20); b.disabled = not can
+		if can: b.theme_type_variation = "PrimaryButton"
+		b.pressed.connect(func():
+			cb.call(); _fill_panel()
+			var left: int = surv.count(k) if not surv.tools.has(k) else 1
+			if left <= 0: _detail.visible = false
+			else: t.text = String(surv.NM.get(k, k)) + ("  ×%d" % left if left > 1 else ""))
+		h.add_child(b)
+	var x := Button.new(); x.text = "✕"; x.custom_minimum_size = Vector2(60, 60); x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	x.pressed.connect(func(): _detail.visible = false); h.add_child(x)
+	_detail.visible = true
+
+## Antippen/Klicken eines Felds: PC = sofort handeln (Rechtsklick = Infos), Touch = Infokarte
+func _slot_input(sl: Control, on_click: Callable, on_info: Callable) -> void:
+	sl.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			if _touch_on() or _mobile() or ev.button_index == MOUSE_BUTTON_RIGHT: on_info.call()
+			elif ev.button_index == MOUSE_BUTTON_LEFT: on_click.call()
+		elif ev is InputEventScreenTouch and ev.pressed: on_info.call())
 
 ## Abschnitts-Überschrift: Titel in Cinzel + leise Unterzeile
 func _section(t: String, sub: String) -> Control:
@@ -351,7 +384,7 @@ func card_row(ic: String, title: String, desc: String, cost: Dictionary, btn_t: 
 	if note_t != "":
 		var nl := lbl(note_t, 15, UT.GOLD_DIM); nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(nl)
 	if btn_t != "":
-		var b := Button.new(); b.text = btn_t; b.custom_minimum_size = Vector2(150, 46); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var b := Button.new(); b.text = btn_t; b.custom_minimum_size = Vector2(170, 58) if (_touch_on() or _mobile()) else Vector2(150, 46); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.disabled = not enabled
 		if enabled: b.theme_type_variation = "PrimaryButton"
 		b.pressed.connect(cb); h.add_child(b)
@@ -369,12 +402,19 @@ func toggle() -> void:
 	_cap(not open)
 	# Größe an den Bildschirm anpassen (Handy, Tablet, PC)
 	var vsz: Vector2 = get_viewport().get_visible_rect().size
-	var pw: float = minf(1080.0, vsz.x - 24.0); var ph: float = minf(640.0, vsz.y - 24.0)
+	# Touch: fast bildschirmfüllend, große Felder und Tabs; PC: kompaktes Fenster mit Maus-Tooltips
+	var tch: bool = _touch_on() or _mobile()
+	var pw: float = (vsz.x - 16.0) if tch else minf(1080.0, vsz.x - 24.0)
+	var ph: float = (vsz.y - 16.0) if tch else minf(640.0, vsz.y - 24.0)
 	panel.custom_minimum_size = Vector2(pw, ph)
-	for pg in pages: (pg as ScrollContainer).custom_minimum_size = Vector2(pw - 50.0, ph - 130.0)
-	var cols: int = clampi(int((pw - 70.0) / 82.0), 5, 12)
+	for pg in pages: (pg as ScrollContainer).custom_minimum_size = Vector2(pw - 50.0, ph - (140.0 if tch else 130.0))
+	var slot_w: float = 100.0 if tch else 82.0
+	var cols: int = clampi(int((pw - 70.0) / slot_w), 5, 12)
 	inv_box.columns = cols; (pages[0].get_child(0).get_node("Tools") as GridContainer).columns = cols
-	for b in tab_btns: (b as Button).custom_minimum_size.x = minf(170.0, (pw - 70.0) / 6.0)
+	for b in tab_btns:
+		(b as Button).custom_minimum_size = Vector2(minf(220.0 if tch else 170.0, (pw - (190.0 if tch else 70.0)) / 6.0), 60.0 if tch else 48.0)   # Touch: Platz für den Schließen-Knopf oben rechts
+		(b as Button).add_theme_font_size_override("font_size", 19 if tch else 18)
+	_detail.visible = tch and _detail.visible
 	refresh()
 	panel.reset_size()
 	var vs := vsz
@@ -420,27 +460,33 @@ func _fill_inv() -> void:
 	var keys: Array = surv.inv.keys().filter(func(k): return int(surv.inv[k]) > 0)
 	keys.sort_custom(func(a, b): return (0 if surv.EAT.has(a) else 1) < (0 if surv.EAT.has(b) else 1) or ((surv.EAT.has(a) == surv.EAT.has(b)) and String(surv.NM.get(a, a)) < String(surv.NM.get(b, b))))
 	if keys.is_empty(): inv_box.add_child(lbl("Leer – sammle Holz, Steine, Beeren …", 16, UT.TEXT_DIM))
+	var tch: bool = _touch_on() or _mobile()
 	for k in keys:
-		var sl := item_slot(k, int(surv.inv[k]))
+		var n := int(surv.inv[k])
+		var sl := item_slot(k, n, 92.0 if tch else 74.0)
 		if surv.EAT.has(k):
-			sl.tooltip_text += "\n" + tr("Antippen zum Essen")
-			sl.gui_input.connect(func(ev: InputEvent):
-				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT: surv.eat(k); _fill_panel())
+			sl.tooltip_text += "\n" + tr("Klick zum Essen")
+			var info: String = tr("Stillt %d Hunger") % int(surv.EAT[k])
+			_slot_input(sl, func(): surv.eat(k); _fill_panel(), func(): show_detail(k, n, info, tr("Jetzt essen"), func(): surv.eat(k)))
+		else:
+			_slot_input(sl, func(): pass, func(): show_detail(k, n, tr("Rohstoff – zum Herstellen und Bauen"), "", func(): pass))
 		inv_box.add_child(sl)
 	var tg: GridContainer = pages[0].get_child(0).get_node("Tools")
 	for c in tg.get_children(): c.queue_free()
 	for t in surv.tools:
 		if t == "hand": continue
 		var d: int = int(surv.tools[t]); var mx: int = int(surv.DUR.get(t, 0))
-		var sl := item_slot(t, 1, 74.0, (float(d) / mx) if d > 0 and mx > 0 else -1.0)
+		var sl := item_slot(t, 1, 92.0 if tch else 74.0, (float(d) / mx) if d > 0 and mx > 0 else -1.0)
 		if d > 0: sl.tooltip_text += "  (%d/%d)" % [d, mx]
 		var rc: Dictionary = surv.repair_cost(t)
-		if d > 0 and d < mx and not rc.is_empty():
-			var parts: Array = []
-			for k in rc: parts.append("%d %s" % [rc[k], tr(String(surv.NM.get(k, k)))])
-			sl.tooltip_text += "\n" + tr("Antippen zum Reparieren") + ": " + ", ".join(parts)
-			sl.gui_input.connect(func(ev: InputEvent):
-				if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed): surv.repair(t); _fill_panel())
+		var parts: Array = []
+		for k in rc: parts.append("%d %s" % [rc[k], tr(String(surv.NM.get(k, k)))])
+		var worn: bool = d > 0 and d < mx and not rc.is_empty()
+		if worn: sl.tooltip_text += "\n" + tr("Klick zum Reparieren") + ": " + ", ".join(parts)
+		var tinfo: String = (tr("Zustand %d / %d") % [d, mx]) if d > 0 else tr("Hält ewig")
+		if worn: tinfo += "\n" + tr("Reparatur") + ": " + ", ".join(parts)
+		_slot_input(sl, func(): if worn: surv.repair(t); _fill_panel(),
+			func(): show_detail(t, 1, tinfo, tr("Reparieren") if worn else "", func(): surv.repair(t), worn and surv.has_cost(rc)))
 		tg.add_child(sl)
 	if surv.world.get("skills"): surv.world.skills.fill(pages[0].get_child(0).get_node("Skills"), self)
 
