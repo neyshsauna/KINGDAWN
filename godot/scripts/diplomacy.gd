@@ -106,6 +106,7 @@ func fill(box: VBoxContainer) -> void:
 		for a in acts:
 			var b := Button.new(); b.text = a[0]; b.icon = UT.icon(a[1]); b.add_theme_constant_override("icon_max_width", 22)
 			b.custom_minimum_size = Vector2(150, 42); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; b.pressed.connect(a[2]); h.add_child(b)
+	world.realm.army_ui(box, func(): fill(box))
 	box.add_child(ui.lbl("Karawanen: Dörfer, die dir gehören oder freundlich sind, schicken Waren. Wegelagerer überfallen sie manchmal – hilf ihnen!", 14, UT.TEXT_DIM))
 
 func _forts() -> int: return world.realm.places.filter(func(p): return p["t"] == "f").size()

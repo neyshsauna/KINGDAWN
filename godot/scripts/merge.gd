@@ -3,7 +3,7 @@ extends RefCounted
 ## alle festen MeshInstance3D unter einem Knoten werden je Material zu EINEM Mesh vereint.
 ## Bewegliche Teile (Namen in KEEP oder Meta "nomerge") bleiben einzeln.
 
-const KEEP := ["Fluegel", "Tor", "Pflanzen", "Licht", "Tuch", "Rohr", "Schuessel", "L", "R", "Tuer", "Door"]
+const KEEP := ["Fluegel", "Tor", "Pflanzen", "Licht", "Tuch", "Rohr", "Schuessel", "L", "R", "Tuer", "Door", "Arm", "Balken", "Leiter"]
 
 static func merge(root: Node3D) -> int:
 	var groups := {}          # Schlüssel → [Material, Format, [[Mesh, Fläche, Transform]]]

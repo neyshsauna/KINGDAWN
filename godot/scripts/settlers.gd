@@ -3,18 +3,23 @@ extends Node3D
 
 const Settler := preload("res://scripts/settler.gd")
 
-const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller", "Schmied"]
+const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller", "Schmied", "Schmelzer", "Weber", "Gerber", "Schneider", "Fischer"]
 const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut Felsen ab → Stein", "sät und erntet auf Feldern",
 	"kocht am Lagerfeuer (Fleisch, Fisch, Rüben, Brot)", "bewacht die Siedlung, kämpft gegen Feinde", "jagt Wild → Fleisch, Fell",
-	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)", "schmiedet Werkzeug für die Siedler (Schmiede)"]
-const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter", 9: "schmied"}
+	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)", "schmiedet Werkzeug für die Siedler (Schmiede)",
+	"schmilzt Erz zu Barren (Schmelzofen: 2 Erz + 1 Kohle)", "webt Tuch (Weberei: 2 Wolle)", "gerbt Leder (Gerberei: 2 Fell)",
+	"näht Kleidung (Schneiderei: 2 Tuch + 1 Leder)", "fängt Fische am Bootssteg"]
+const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter", 9: "schmied", 10: "schmied", 11: "baeuerin_rot", 12: "bauer", 13: "gelehrter", 14: "waldlaeufer"}
 const JOB_TOOL := {1: "axe", 2: "pick", 5: "sword", 6: "bow", 9: "pick"}
 ## Werkzeug der Siedler (wie im Web-Original): ohne passendes Werkzeug nur halbes Tempo, es nutzt sich ab
 const NEED := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow"}
 const TNM := {"axe": "Axt", "pick": "Spitzhacke", "hoe": "Hacke", "sword": "Schwert", "bow": "Bogen"}
 const TIC := {"axe": "axe", "pick": "pick", "hoe": "spade", "sword": "sword", "bow": "bow"}
 const TCOST := {"axe": {"wood": 2, "stone": 2}, "pick": {"wood": 2, "stone": 3}, "hoe": {"wood": 3, "stone": 1}, "sword": {"wood": 1, "ibar": 2}, "bow": {"wood": 3, "fiber": 2}}
-const TOOL_LIFE := 900.0   # Sekunden Arbeit pro Werkzeug
+const TOOL_LIFE := 900.0
+## Werkstatt-Berufe (Web v1.23/1.24): Beruf → [Gebäude, Zutaten, Ergebnis, Sekunden, Höchstmenge im Lager]
+const SHOP := {10: [16, {"ore": 2, "coal": 1}, {"ibar": 1}, 20.0, 99], 11: [31, {"wool": 2}, {"cloth": 1}, 16.0, 99],
+	12: [32, {"hide": 2}, {"leather": 1}, 16.0, 99], 13: [33, {"cloth": 2, "leather": 1}, {"garb": 1}, 24.0, 5], 14: [34, {}, {"fish": 1}, 14.0, 99]}   # Sekunden Arbeit pro Werkzeug
 var tstock := {}           # Werkzeug-Vorrat der Siedlung (Art → Anzahl)
 const NAMES_M := ["Konrad", "Ulrich", "Heinrich", "Otto", "Walther", "Gottfried", "Bernhard", "Dietrich", "Lothar", "Ruprecht", "Eckhart", "Albrecht", "Wolfram", "Hartmut", "Siegfried", "Leopold"]
 const NAMES_F := ["Adelheid", "Gertrud", "Mechthild", "Hildegard", "Kunigunde", "Irmgard", "Agnes", "Elisabeth", "Margarete", "Richardis", "Gisela", "Brunhild"]
@@ -225,6 +230,12 @@ func _eat_tick() -> void:
 	var mt := mood_target()
 	var ra: int = int(world.realm.ed.get("ra", 1)) if world.realm else 1
 	for s in settlers():
+		# Kleidung (Schneider): nackte Siedler holen sich ein Stück aus dem Lager, es nutzt sich ab
+		if s.dr <= 0.0 and int(st.get("garb", 0)) > 0:
+			st["garb"] = int(st["garb"]) - 1; s.dr = 1.0; s._build_model()
+		elif s.dr > 0.0:
+			s.dr = maxf(0.0, s.dr - 0.012)
+			if s.dr <= 0.0: s._build_model()
 		s.hun = maxf(0.0, s.hun - [1.4, 2.0, 2.6][ra])   # Rationen: knapp / normal / üppig
 		if s.hun < 55.0:
 			for k in FOODS:
@@ -286,6 +297,8 @@ func mood_target() -> float:
 	m += minf(food_kinds * 3.0, 12.0)
 	if settlers().size() > capacity(): m -= 20.0
 	m += court_mood
+	var ss := settlers()
+	if not ss.is_empty(): m += 12.0 * float(ss.filter(func(q): return q.dr > 0.0).size()) / ss.size()   # eingekleidet
 	for p in world.build.placed:
 		if int(p["id"]) in [40, 41, 42, 43, 44, 45]: m += 1.0
 	return clampf(m, 0.0, 100.0)
@@ -317,7 +330,7 @@ func _stage_check() -> void:
 		world.toast("Deine Siedlung ist jetzt ein %s! (+%d Münzen, neue Bauteile frei)" % [STAGES[stage], coins])
 
 # ---------------- Menü „Siedlung“ ----------------
-const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour", "ham"]
+const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour", "ham", "ibar", "cloth", "leather", "garb", "fish"]
 
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()
@@ -331,6 +344,7 @@ func fill(box: VBoxContainer) -> void:
 		for r in stage_need(stage + 1): nr.add_child(ui.badge(("✓ " if r[1] else "") + String(r[0]), UT.GREEN if r[1] else UT.TEXT_DIM))
 		hv.add_child(nr)
 	if world.harbor: hv.add_child(ui.lbl(world.harbor.line(), 14, Color(0.7, 0.85, 1.0)))
+	for hint in chain_hints(): hv.add_child(ui.lbl("⚠ " + hint, 14, UT.GOLD))
 	box.add_child(hc)
 	# Lager als Symbol-Raster
 	var st := stock()
@@ -407,3 +421,18 @@ func load_state(d: Dictionary) -> void:
 		if e.has("pos"): p = Vector3(e["pos"][0], 0, e["pos"][1])
 		var s = spawn(e, p)
 		s.recruited = true; s.set_job(int(e.get("job", 0)))
+
+
+## Ketten-Hinweise (Web v2.05): Rohstoffe liegen herum, aber niemand verarbeitet sie
+func chain_hints() -> Array:
+	var out: Array = []
+	var st := stock()
+	var jobs: Array = settlers().map(func(q): return q.job)
+	var chk := [["wheat", 6, 8, 21, "Mühle"], ["meat", 3, 4, 2, "Lagerfeuer"], ["ore", 2, 10, 16, "Schmelzofen"], ["wool", 2, 11, 31, "Weberei"],
+		["hide", 2, 12, 32, "Gerberei"], ["cloth", 2, 13, 33, "Schneiderei"]]
+	for c in chk:
+		if int(st.get(c[0], 0)) < int(c[1]) or int(c[2]) in jobs: continue
+		var nm: String = tr(String(world.surv.NM.get(c[0], c[0])))
+		if find_piece(int(c[3])) == null: out.append(tr("%d %s im Lager – bau eine %s und gib einem Siedler den Beruf %s") % [int(st[c[0]]), nm, tr(String(c[4])), tr(JOBS[int(c[2])])])
+		else: out.append(tr("%d %s im Lager – niemand arbeitet als %s") % [int(st[c[0]]), nm, tr(JOBS[int(c[2])])])
+	return out

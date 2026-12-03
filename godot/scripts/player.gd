@@ -163,6 +163,8 @@ func start_attack() -> void:
 	model.cur = ""; model.play(String(atk_w[2]), 0.08, float(atk_w[5]))
 	w.sound.play("swing", global_position + Vector3(0, 1.3, 0), -6.0)
 
+var combo := 0
+var _last_hit := -9.0
 func _attack_tick(dt: float) -> void:
 	var w := get_parent()
 	var before := atk_t
@@ -172,7 +174,22 @@ func _attack_tick(dt: float) -> void:
 		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
 		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0)
 		if atk_k in ["sword", "sword2", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
+		# Combo (Web v1.52): dritter Treffer innerhalb 0,95 s nach dem vorigen = Volltreffer ×1,6
+		var now := Time.get_ticks_msec() / 1000.0
+		combo = combo + 1 if now - _last_hit < 0.95 else 1
+		var crit := combo >= 3
+		if crit: dmg *= 1.6
 		var n: int = w.creatures.hit_cone(global_position, fwd, float(atk_w[1]), dmg, self)
+		if n > 0:
+			_last_hit = now
+			if crit:
+				combo = 0
+				w.ui.hitmark(true); w.hitstop(0.09); shake(0.25)
+				var l := Label3D.new(); l.text = tr("Volltreffer!"); l.font_size = 40; l.fixed_size = true; l.pixel_size = 0.0009
+				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.modulate = Color(1.0, 0.6, 0.2); l.outline_size = 10
+				w.add_child(l); l.global_position = global_position + fwd * 1.6 + Vector3(0, 2.1, 0)
+				var tw := w.create_tween(); tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 0.8); tw.tween_callback(l.queue_free)
+		else: combo = 0
 		if n > 0:
 			shake(0.12)
 			if w.surv.DUR.has(atk_k): w.surv.wear(atk_k)
@@ -416,6 +433,11 @@ func _physics_process(dt: float) -> void:
 	if wd.player_dead:
 		velocity = Vector3(0, velocity.y - 14.0 * dt, 0); move_and_slide(); update_cam(dt); return
 	shoot_cd = maxf(0.0, shoot_cd - dt); shake_t = maxf(0.0, shake_t - dt); shot_age += dt
+	# Sicherheitsnetz: unter das Gelände gerutscht (Teleport in einen Hang, Jolt schiebt dann nicht hoch) → zurück nach oben
+	if (wd.caves == null or wd.caves.current < 0):
+		var gy: float = wd.h(global_position.x, global_position.z)
+		if global_position.y < gy - 1.2 and gy > wd.WATER_H - 3.0:
+			global_position.y = gy + 0.3; velocity.y = 0.0
 	if reload_t > 0.0:
 		reload_t -= dt
 	if atk_t >= 0.0: _attack_tick(dt)

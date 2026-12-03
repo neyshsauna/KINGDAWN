@@ -12,6 +12,7 @@ const CATS := [
 	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57]],
 	["Burg", [10, 11, 12, 15]],
 	["Industrie", [8, 46, 47, 48, 49, 6, 7, 50, 51, 52, 53]],
+	["Belagerung", [58, 59, 60]],
 ]
 ## Bauteile, die eine Forschung brauchen (wie im Original)
 const PIECE_NEED := {56: "iron", 4: "iron", 10: "mason", 11: "mason", 12: "mason", 15: "mason", 8: "steam", 46: "saw", 47: "brickw",
@@ -26,10 +27,11 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "Schmied: Werkzeug und Waffen",
 	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
-	35: "Hof halten, Titel erlangen", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
+	35: "Hof halten, Titel erlangen", 58: "rollt zum Burgtor, wenn du ihn anschiebst (≤ 9 m), und rammt es alle 2 s",
+	59: "an eine feindliche Burgmauer lehnen – hinauf auf den Wehrgang", 60: "wirft alle 7 s einen Stein aufs Tor (−24) oder auf die Wachen, solange du dabei bist", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
 ## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
 var stage := 0
-const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3}
+const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3, 58: 1, 60: 2}
 const USE_R := 3.2                   # so nah muss man an Werkbank/Ofen/Feuer stehen
 
 var PD: Array = []
@@ -49,6 +51,11 @@ func _ready() -> void:
 	PD.append({"id": 55, "nm": "Wohnhaus", "c": {"wood": 32, "stone": 12}, "w": 4.6, "h": 4, "d": 6.6})
 	PD.append({"id": 56, "nm": "Steinhaus", "c": {"stone": 45, "wood": 18}, "w": 6.6, "h": 5, "d": 6.6})
 	PD.append({"id": 57, "nm": "Thronsaal", "c": {"stone": 120, "wood": 40, "cloth": 6, "ibar": 4}, "w": 6.6, "h": 6, "d": 12.6})
+	# Belagerungsgeräte (nur vor feindlichen Burgen, siegeworks.gd)
+	PD.append({"id": 58, "nm": "Rammbock", "c": {"wood": 30, "ibar": 2}, "w": 2.4, "h": 3, "d": 4.4})
+	PD.append({"id": 59, "nm": "Sturmleiter", "c": {"wood": 10}, "w": 1.0, "h": 1, "d": 1.0})
+	PD.append({"id": 60, "nm": "Katapult", "c": {"wood": 40, "stone": 10, "fiber": 8}, "w": 2.4, "h": 3, "d": 3.4})
+	for i in PD.size(): assert(int(PD[i]["id"]) == i, "Bauteil-Liste: Index muss der Nummer entsprechen")
 	# Maße an die Kit-Häuser anpassen
 	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6
 	PD[19]["w"] = 4.6; PD[19]["d"] = 6.6
@@ -97,6 +104,7 @@ func _process(dt: float) -> void:
 		_slow = 0.0
 		for p in placed:
 			if int(p["id"]) == 3: _field_show(p)
+		_era_tick()
 	for p in placed:
 		if int(p["id"]) == 21:
 			var f: Node3D = p["node"].get_node_or_null("Fluegel")
@@ -123,6 +131,10 @@ func _cost_txt(c: Dictionary) -> String:
 
 ## Darf hier gebaut werden? Leerer Text = ja
 func _check(id: int, pos: Vector3) -> String:
+	if id in [58, 59, 60] and world.siegeworks:
+		var sw: String = world.siegeworks.check(id, pos)
+		if sw != "": return sw
+		if id == 59: return "" if world.surv.has_cost(cost(id)) else "es fehlt " + _cost_txt(cost(id))
 	if id == 34:
 		var fwd := Basis(Vector3.UP, world.player.yaw + ghost_rot) * Vector3(0, 0, -1)
 		var near_end := pos - fwd * 3.5; var far_end := pos + fwd * 3.5
@@ -134,7 +146,7 @@ func _check(id: int, pos: Vector3) -> String:
 	if world.h(pos.x, pos.z) < world.WATER_H + 0.15: return "im Wasser"
 	var hs := []
 	for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]: hs.append(world.h(pos.x + o.x, pos.z + o.y))
-	var lim := 1.6 if id in Pieces.OWN_COL else (0.8 if id in [3, 20, 21, 22, 27, 28, 4] else 0.55)
+	var lim := 1.6 if (id in Pieces.OWN_COL or id in [58, 60]) else (0.8 if id in [3, 20, 21, 22, 27, 28, 4] else 0.55)
 	if hs.max() - hs.min() > lim: return "zu steil"
 	var hp: Vector3 = world.HUT_POS; hp.y = pos.y
 	if Vector2(pos.x - hp.x, pos.z - hp.z).length() < 4.2 + r: return "zu nah an der Hütte"
@@ -191,6 +203,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 	placed.append(p)
 	if id == 3: _field_show(p)
 	if id == 28 and store.get("open", 0): _gate_set(p, true, true)
+	if id in [58, 59, 60] and world.siegeworks: world.siegeworks.placed(p)
 	return p
 
 # ---------- Felder ----------
@@ -432,6 +445,7 @@ func house_menu(p: Dictionary) -> void:
 		body.add_child(ui.lbl("Höher geht es nicht – das Haus hat 3 Geschosse.", 16, ui.UT.TEXT_DIM))
 
 func _rebuild_house(p: Dictionary) -> void:
+	p.erase("era")
 	var i := placed.find(p)
 	var old: Node3D = p["node"]
 	var np := add(int(p["id"]), p["pos"], float(p["rot"]), p["store"], int(p["start"]))
@@ -456,3 +470,54 @@ func load_state(a: Array) -> void:
 		if st.has("t") and int(e[0]) == 3: st["t"] = float(st["t"]) + world.clock
 		var p := add(int(e[0]), Vector3(e[1], e[2], e[3]), float(e[4]), st, int(e[6]))
 		p["tag"] = int(e[7]) if e.size() > 7 else -1
+
+
+# ---------- Zeitalter sichtbar an Häusern (Web v1.15/213): Elektrizität = Wandlampe + leuchtende Fenster, Elektronik = Antenne ----------
+var _era_seen := -1
+var _night_seen := -1
+func _era_tick() -> void:
+	if world.research == null: return
+	var era: int = world.research.era_unlocked()
+	var night := 0 if world.is_day() else 1
+	for p in placed:
+		if not (int(p["id"]) in [54, 55, 56]): continue
+		if int(p.get("era", -1)) != era: _era_deco(p, era)
+	if night != _night_seen or era != _era_seen:
+		_night_seen = night; _era_seen = era
+		for n in get_tree().get_nodes_in_group("era_licht"):
+			if n is OmniLight3D: (n as OmniLight3D).visible = night == 1
+			elif n is MeshInstance3D: ((n as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier = 1.6 if night == 1 else 0.0
+
+func _era_deco(p: Dictionary, era: int) -> void:
+	p["era"] = era
+	var n: Node3D = p["node"]
+	var old := n.get_node_or_null("Zeitalter")
+	if old: old.free()
+	if era < 6: return
+	var dm: Array = HOUSE_DIM[int(p["id"])]
+	var w: float = dm[0]; var d: float = dm[1]
+	var fl: int = int(p["store"].get("fl", 0))
+	var z := Node3D.new(); z.name = "Zeitalter"; n.add_child(z)
+	var N := load("res://scripts/norse.gd")
+	# Wandlampe rechts neben der Tür
+	var lp := Vector3(-w / 2.0 + 2.2, 2.35, d / 2.0 + 0.12)
+	z.add_child(N._box(Vector3(0.08, 0.08, 0.3), "iron", lp + Vector3(0, 0, -0.05)))
+	var bulb := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.11; sm.height = 0.22; bulb.mesh = sm
+	var bm := StandardMaterial3D.new(); bm.albedo_color = Color(1.0, 0.95, 0.8); bm.emission_enabled = true; bm.emission = Color(1.0, 0.92, 0.75)
+	bulb.material_override = bm; bulb.position = lp + Vector3(0, -0.12, 0.12); bulb.add_to_group("era_licht"); z.add_child(bulb)
+	var li := OmniLight3D.new(); li.light_color = Color(1.0, 0.93, 0.8); li.light_energy = 1.2; li.omni_range = 7.0
+	li.position = lp + Vector3(0, -0.2, 0.5); li.add_to_group("era_licht"); z.add_child(li)
+	# leuchtende Seitenfenster (warmes Licht von innen)
+	for lv in fl + 1:
+		for sx in [-1.0, 1.0]:
+			var off: float = -d / 2.0 + 1.0 + int(d / 4) * 2.0
+			var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(1.2, 0.9); q.mesh = qm
+			var qmat := StandardMaterial3D.new(); qmat.albedo_color = Color(0.25, 0.2, 0.12); qmat.emission_enabled = true; qmat.emission = Color(1.0, 0.78, 0.45)
+			q.material_override = qmat; q.position = Vector3(sx * (w / 2.0 - 0.14), 1.55 + lv * 3.12, off); q.rotation.y = sx * PI / 2.0
+			q.add_to_group("era_licht"); z.add_child(q)
+	# Elektronik: Antenne auf dem Dach
+	if era >= 7:
+		var top: float = (fl + 1) * 3.12 + float(w) * 0.42
+		z.add_child(N._cyl(0.04, 2.2, "iron", Vector3(w * 0.22, top + 1.1, -d * 0.2)))
+		for i in 3: z.add_child(N._box(Vector3(0.9 - i * 0.2, 0.04, 0.04), "iron", Vector3(w * 0.22, top + 1.4 + i * 0.35, -d * 0.2)))
+	_night_seen = -1

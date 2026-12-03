@@ -57,3 +57,7 @@ cloud_amt={
 [gui]
 
 theme/custom="res://assets/ui/theme.tres"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"

@@ -131,6 +131,7 @@ func _ready() -> void:
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
+	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
@@ -211,6 +212,9 @@ func _ready() -> void:
 		if s.begins_with("--tooltest="): _tooltest(s.substr(11)); return
 		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
+		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
+		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
+		if s.begins_with("--armytest="): _armytest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -1151,6 +1155,7 @@ func _build_lawn(tier := 1) -> void:
 var terrain_mat: ShaderMaterial
 var roads                # roads.gd (Straßennetz, Reisende)
 var siege                # siege.gd (Katapulte)
+var siegeworks           # siegeworks.gd (eigene Rammböcke, Leitern, Katapulte)
 ## Kreis ohne Gras, ohne sofortiges Hochladen (für viele Punkte, danach grass_commit())
 func no_grass_px(c: Vector3, r: float) -> void:
 	_gmask_tex()
@@ -1458,6 +1463,7 @@ func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42))
 
 var toast_lbl: Label
 var _toast_tw: Tween
+var msg_log: Array = []   # [Zeit, Text] – Pause → Meldungen
 func toast(t: String) -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	if toast_lbl == null:
@@ -1467,6 +1473,10 @@ func toast(t: String) -> void:
 		toast_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84)); toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pc.add_child(toast_lbl)
 	var pcn: PanelContainer = toast_lbl.get_parent()
+	var tt: String = tr(t)
+	if msg_log.is_empty() or msg_log[-1][1] != tt:
+		msg_log.append([tr("Tag %d · %02d:%02d") % [creatures.day if creatures else 1, int(tod * 24.0), int(fmod(tod * 1440.0, 60.0))], tt])
+		if msg_log.size() > 40: msg_log.pop_front()
 	toast_lbl.text = t; pcn.modulate.a = 0.0
 	var vs := get_viewport().get_visible_rect().size
 	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF; toast_lbl.custom_minimum_size.x = 0.0
@@ -2936,4 +2946,151 @@ func _thronetest(path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("THRON vor dem Thron: y=%.2f (Boden %.2f) Hinweis: %s" % [player.global_position.y, n.global_position.y, target_text(target)])
 	_shot(path + "_thron.png")
+	get_tree().quit()
+
+
+## Test Werkstätten: Schmelzer, Weber, Gerber, Schneider; Kleidung, Ketten-Hinweise
+func _shoptest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.4
+	for k in {"wool": 8, "hide": 6, "ore": 6, "coal": 4, "cloth": 2, "leather": 1, "wheat": 9}: surv.add(k, {"wool": 8, "hide": 6, "ore": 6, "coal": 4, "cloth": 2, "leather": 1, "wheat": 9}[k], false)
+	var b: Vector3 = settlers.base()
+	var x := 0.0
+	for id in [16, 31, 32, 33]:
+		var q: Vector3 = b + Vector3(-14 + x, 0, 12); q.y = h(q.x, q.z); x += 7.0
+		clear_area(q, 4.0); build.add(id, q, 0.0)
+	print("SHOP Hinweise vorher: ", settlers.chain_hints())
+	var ss := []
+	for j in [10, 11, 12, 13]:
+		var sp = settlers.spawn({"nm": "W%d" % j, "male": true, "rec": true}, b + Vector3(j - 11, 0, 4))
+		sp.recruited = true; sp.set_job(j); ss.append(sp)
+	Engine.time_scale = 4.0
+	await get_tree().create_timer(40.0).timeout
+	Engine.time_scale = 1.0
+	var st: Dictionary = settlers.stock()
+	print("SHOP nach 80 s×4: ibar=%d cloth=%d leather=%d garb=%d wool=%d hide=%d ore=%d" % [int(st.get("ibar", 0)), int(st.get("cloth", 0)), int(st.get("leather", 0)), int(st.get("garb", 0)), int(st.get("wool", 0)), int(st.get("hide", 0)), int(st.get("ore", 0))])
+	settlers._eat_tick()
+	for q in ss: print("SHOP   %s job %d state %s pos %s ziel %s acc %.1f" % [q.nm, q.job, q.state, q.position, settlers.find_piece(int(settlers.SHOP[q.job][0]))["pos"], q._shop_acc])
+	var c0: int = int(settlers.stock().get("cloth", 0))
+	for i in 40: ss[1]._job_shop(1.0)
+	print("SHOP Weber 40 s direkt: Tuch %d → %d" % [c0, int(settlers.stock().get("cloth", 0))])
+	print("SHOP angezogen: ", ss.map(func(q): return q.dr), " Stimmung-Ziel %.0f" % settlers.mood_target())
+	print("SHOP Hinweise nachher: ", settlers.chain_hints())
+	player.global_position = b + Vector3(-4, 2.0, 6); player.yaw = PI * 0.85; player.pitch = -0.2
+	await get_tree().create_timer(0.6).timeout
+	_shot(path + "_werkstatt.png")
+	get_tree().quit()
+
+
+## Test Belagerung: Burgtor zu bei Krieg, Rammbock bricht es, Katapult trifft, Sturmleiter auf den Wehrgang
+func _siegetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45
+	surv.hp = 9999.0
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	var f: Dictionary = fs[0]
+	var fi: int = realm.places.find(f)
+	realm._war_t = 1e9
+	var out: Vector3 = (f["gate"] - f["pos"]); out.y = 0; out = out.normalized()
+	var side := Vector3(-out.z, 0, out.x)
+	var g: Vector3 = f["gate"]
+	player.global_position = g + out * 18.0 + Vector3(0, 2, 0)
+	diplomacy.declare_war(fi)
+	await get_tree().create_timer(1.2).timeout
+	print("SIEGE Tor zu=%s Kollision aktiv=%s HP %.0f" % [str(realm.gate_closed(f)), str(not (f["gbody"] as CollisionShape3D).disabled), float(f["ghp"])])
+	# Rammbock 14 m vor dem Tor, du schiebst
+	var rp: Vector3 = g + out * 14.0; rp.y = h(rp.x, rp.z)
+	print("SIEGE Rammbock erlaubt: '%s'" % build._check(58, rp))
+	var ram: Dictionary = build.add(58, rp, 0.0)
+	Engine.time_scale = 3.0
+	for i in 20:
+		player.global_position = (ram["pos"] as Vector3) + out * 3.0 + Vector3(0, 1.0, 0); surv.hp = 9999.0
+		await get_tree().create_timer(2.0).timeout
+		if i == 5:
+			player.yaw = atan2(out.x, out.z); player.pitch = -0.15
+			player.global_position = (ram["pos"] as Vector3) + out * 7.0 + side * 3.0 + Vector3(0, 1.5, 0)
+			Engine.time_scale = 1.0; await get_tree().create_timer(0.4).timeout; _shot(path + "_rammbock.png"); Engine.time_scale = 3.0
+		if i % 4 == 0: print("SIEGE   ram %s Abstand %.1f Spieler %.1f" % [ram["pos"], (ram["pos"] as Vector3).distance_to(g), player.global_position.distance_to(ram["pos"])])
+		if bool(f.get("gbroken", false)): break
+	Engine.time_scale = 1.0
+	print("SIEGE Rammbock: Abstand zum Tor %.1f m, Tor-HP %.0f, gebrochen=%s, Tor zu=%s" % [(ram["pos"] as Vector3).distance_to(g), float(f["ghp"]), str(f.get("gbroken")), str(realm.gate_closed(f))])
+	# Katapult: Tor wieder heil
+	f["gbroken"] = false; f["ghp"] = 100.0; realm._gate_apply(f, true)
+	var cp: Vector3 = g + out * 45.0 + side * 8.0; cp.y = h(cp.x, cp.z)
+	print("SIEGE Katapult erlaubt: '%s'" % build._check(60, cp))
+	var cat: Dictionary = build.add(60, cp, 0.0)
+	player.global_position = cp + side * 4.0 + Vector3(0, 1.5, 0)
+	await get_tree().create_timer(14.0).timeout
+	print("SIEGE Katapult nach 14 s: Tor-HP %.0f" % float(f["ghp"]))
+	# Sturmleiter an der Mauer (nicht am Tor)
+	var w: Array = []
+	for ww in f["walk"]:
+		if ((ww[0] as Vector3) - g).length() > 12.0: w = ww; break
+	var top: Vector3 = w[0]; var ow := Vector3(w[1].z, 0, -w[1].x)
+	if (top + ow - f["pos"]).length() < (top - f["pos"]).length(): ow = -ow
+	var lp: Vector3 = top + ow * 6.0; lp.y = h(lp.x, lp.z)
+	print("SIEGE Leiter erlaubt: '%s'" % build._check(59, lp))
+	var lad: Dictionary = build.add(59, lp, 0.0)
+	await get_tree().process_frame
+	var b0: Vector3 = lad["pos"]
+	player.global_position = b0 + ow * 1.2 + Vector3(0, 0.6, 0); player.yaw = atan2(ow.x, ow.z)
+	await get_tree().create_timer(0.3).timeout
+	print("SIEGE Leiter Fuß %s (Mauer %s), Start %s, lt %s" % [b0, top, player.global_position, lad["store"].get("lt")])
+	Input.action_press("move_f")
+	for k in 6:
+		await get_tree().create_timer(0.5).timeout
+		print("SIEGE   t=%.1f pos %s floor=%s" % [k * 0.5, player.global_position, str(player.is_on_floor())])
+	Input.action_release("move_f")
+	print("SIEGE Leiter: Spieler y=%.2f, Wehrgang y=%.2f, Abstand Mauer %.1f m" % [player.global_position.y, top.y, Vector2(player.global_position.x - top.x, player.global_position.z - top.z).length()])
+	player.global_position = b0 + ow * 6.0 + side * 5.0 + Vector3(0, 2.0, 0); player.yaw = atan2((b0 - player.global_position).x * -1.0, (b0 - player.global_position).z * -1.0) ; player.pitch = 0.1
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_leiter.png")
+	get_tree().quit()
+
+
+## Test Heer + Zeitalter-Optik + Meldungsverlauf
+func _armytest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 9999.0
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	for g in fs[0]["guards"]:
+		if is_instance_valid(g): creatures.remove(g)
+	fs[0]["guards"] = []
+	realm._conquer(fs[0])
+	surv.add("coin", 300, false); surv.add("ibar", 10, false)
+	for i in 4: realm.recruit_soldier()
+	print("ARMY angeworben %d / Platz %d, Münzen %d" % [realm.army_alive().size(), realm.army_cap(), surv.count("coin")])
+	var p0: Vector3 = (fs[0]["pos"] as Vector3) + Vector3(0, 0, 40); p0.y = h(p0.x, p0.z) + 1.0
+	player.global_position = p0; player.yaw = 0.0
+	await get_tree().create_timer(3.0).timeout
+	for u in realm.army: print("ARMY   ", u.state, " foe ", u.foe.kind if u.foe and is_instance_valid(u.foe) else "-", " hp ", u.hp, " pos ", u.position, " slot ", realm.army_slot(u), " ai ", u.spec.get("ai"))
+	await get_tree().create_timer(9.0).timeout
+	print("ARMY folgen: Abstände ", realm.army.map(func(u): return snappedf(u.position.distance_to(player.global_position), 0.1)))
+	var wf = creatures.spawn("wolf", player.global_position + Vector3(6, 0, -6))
+	await get_tree().create_timer(10.0).timeout
+	print("ARMY Wolf lebt noch: ", is_instance_valid(wf) and wf.alive())
+	realm.set_army_mode(1)
+	player.global_position += Vector3(25, 0, 0)
+	await get_tree().create_timer(4.0).timeout
+	print("ARMY halten: Abstand zum Haltepunkt ", realm.army.map(func(u): return snappedf(u.position.distance_to(realm.army_hold), 0.1)))
+	realm.set_army_mode(0)
+	await get_tree().create_timer(6.0).timeout
+	var sv: Dictionary = realm.save_state()
+	print("ARMY save ar=", sv["ar"])
+	player.yaw = PI; player.pitch = -0.35
+	player.set_first_person(false)
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_heer.png")
+	# Zeitalter-Optik
+	for t in research.TECH: research.done.append(String(t[3]))
+	var q: Vector3 = player.global_position + Vector3(10, 0, -10); q.y = h(q.x, q.z); clear_area(q, 14.0)
+	var hp: Dictionary = build.add(55, q, 0.0)
+	tod = 0.9
+	await get_tree().create_timer(2.5).timeout
+	print("ARMY Zeitalter %d, Deko da: %s" % [research.era_unlocked(), str(hp["node"].get_node_or_null("Zeitalter") != null)])
+	player.global_position = q + Vector3(-5, 1.5, 7); player.pitch = 0.05
+	player.yaw = atan2(-(q.x - player.global_position.x), -(q.z - player.global_position.z))
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_haus_nacht.png")
+	print("ARMY Meldungen im Verlauf: %d, letzte: %s" % [msg_log.size(), msg_log[-1][1] if not msg_log.is_empty() else ""])
 	get_tree().quit()

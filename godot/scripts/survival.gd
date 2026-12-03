@@ -33,7 +33,7 @@ const NM := {
 	"milk": "Milch", "arw": "Pfeile", "ration": "Dörrfleisch", "soup": "Gemüsesuppe", "roast": "Braten", "omelet": "Omelett",
 	"cake": "Kürbiskuchen", "pumpkin": "Kürbis", "honey": "Honig", "met": "Met", "bone": "Knochen",
 	"hand": "Hand", "axe": "Steinaxt", "pick": "Steinspitzhacke", "ham": "Hammer", "knife": "Jagdmesser", "rod": "Angel",
-	"coin": "Münzen", "patr": "Patronen", "pulver": "Schwarzpulver", "cloth": "Tuch", "leather": "Leder",
+	"coin": "Münzen", "patr": "Patronen", "pulver": "Schwarzpulver", "cloth": "Tuch", "leather": "Leder", "garb": "Kleidung",
 	"arm": "Lederrüstung", "arm2": "Eisenrüstung", "shield": "Holzschild", "shield2": "Eisenschild", "hat": "Strohhut", "coat": "Wollmantel",
 	"bnd": "Verband", "wsk": "Wasserschlauch", "spear": "Speer", "sword2": "Obsidianschwert", "gsword": "Zweihänder", "whammer": "Kriegshammer",
 	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",

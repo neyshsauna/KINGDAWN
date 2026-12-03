@@ -191,7 +191,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.6  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
+	var hint: Label = world.ui.lbl("Version 3.7  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
 	if _touch():
 		# Handy/Tablet: Logo oben mittig, Karten unten
 		var grad := TextureRect.new(); grad.texture = _vgrad(); grad.set_anchors_preset(Control.PRESET_FULL_RECT); grad.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(grad)
@@ -408,6 +408,7 @@ func show_pause() -> void:
 		_card(g, "Speichern", "_chest", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
 		_card(g, "Optionen", "_gfx", func(): show_options("pause"))
 		_card(g, "Erfolge", "_trophy", func(): show_achievements())
+		_card(g, "Meldungen", "_scroll", func(): show_log())
 		_card(g, "Zum Titel", "_crown", save_title)
 		var place := func():
 			var vs: Vector2 = root.get_viewport_rect().size
@@ -425,6 +426,7 @@ func show_pause() -> void:
 	_item(v, "Speichern", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
 	_item(v, "Optionen", func(): show_options("pause"))
 	_item(v, "Erfolge", func(): show_achievements())
+	_item(v, "Meldungen", func(): show_log())
 	_item(v, "Speichern & zum Titel", save_title)
 	_item(v, "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
 	var place := func():
@@ -432,6 +434,23 @@ func show_pause() -> void:
 		v.position = Vector2(96, maxf(30.0, (vs.y - v.size.y) * 0.46)); side.size = Vector2(640, vs.y)
 	v.resized.connect(place); place.call()
 	first.call_deferred("grab_focus")
+
+## Meldungsverlauf (Web v1.56): die letzten 40 Meldungen mit Tag und Uhrzeit
+func show_log() -> void:
+	var ui = world.ui; var UT = ui.UT
+	var v := _panel(820)
+	_head(v, "Meldungen")
+	var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(780, minf(460.0, get_viewport().get_visible_rect().size.y - 260.0))
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; v.add_child(sc)
+	var l := VBoxContainer.new(); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.add_theme_constant_override("separation", 6); sc.add_child(l)
+	if world.msg_log.is_empty(): l.add_child(ui.lbl("Noch keine Meldungen.", 16, UT.TEXT_DIM))
+	for i in range(world.msg_log.size() - 1, -1, -1):
+		var e: Array = world.msg_log[i]
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); l.add_child(h)
+		var tl: Label = ui.lbl(String(e[0]), 14, UT.GOLD_DIM); tl.custom_minimum_size.x = 120; tl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; h.add_child(tl)
+		var ml: Label = ui.lbl(String(e[1]), 16); ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ml.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; h.add_child(ml)
+	_btn(v, "Zurück", func(): show_pause())
 
 func show_achievements() -> void:
 	var ui = world.ui; var UT = ui.UT; var rw = world.rewards

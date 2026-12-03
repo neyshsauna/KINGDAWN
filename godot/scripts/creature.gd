@@ -232,6 +232,7 @@ func tick(dt: float, near: bool) -> void:
 
 ## Verbündeter Krieger: verteidigt die Siedlung
 func _ally() -> void:
+	if has_meta("army"): return _army()
 	var b: Vector3 = world.settlers.base()
 	var h = mgr.nearest_hostile(position, 25.0)
 	if h:
@@ -240,6 +241,34 @@ func _ally() -> void:
 	foe = null
 	if position.distance_to(b) > 10.0: _steer_to(b, float(spec.get("walk", 1.6)) * 1.5); state = "wander"
 	else: _wander()
+
+## Soldat deines Heers: kämpft gegen Feinde in der Nähe, sonst Formationsplatz (folgen/halten/heim)
+func _army() -> void:
+	var R = world.realm
+	var anchor: Vector3 = world.player.global_position if R.army_mode == 0 else position
+	var h = R.army_foe(anchor, 18.0)
+	if h == null: h = R.army_foe(position, 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
+	if h and h.global_position.distance_to(anchor) > 26.0: h = null
+	if h:
+		var hp: Vector3 = h.global_position
+		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp); return
+	foe = null
+	var slot: Vector3 = R.army_slot(self)
+	var d := Vector2(slot.x - position.x, slot.z - position.z).length()
+	if R.army_mode == 0 and (d > 60.0 or absf(world.player.global_position.y - position.y) > 30.0):
+		position = Vector3(slot.x, world.h(slot.x, slot.z), slot.z); return
+	if d > 0.8:
+		_steer_to(slot, float(spec.get("run", 4.6)) if d > 6.0 else float(spec.get("walk", 1.8)) * 1.4); state = "wander"
+		# hängt fest (Mauer, Haus)? nach 4 s ohne Fortschritt an den Platz nachrücken
+		var best_d: float = float(get_meta("ad", 1e9))
+		if d < best_d - 0.5: set_meta("ad", d); set_meta("at", 0.0)
+		else:
+			set_meta("at", float(get_meta("at", 0.0)) + get_process_delta_time())
+			if float(get_meta("at")) > 4.0 and d > 8.0:
+				position = Vector3(slot.x, world.h(slot.x, slot.z), slot.z); set_meta("ad", 1e9); set_meta("at", 0.0)
+	else:
+		speed = 0.0; state = "idle"; set_meta("ad", 1e9)
+		if R.army_mode == 0: yaw = world.player.model_yaw + PI
 
 ## Gezähmter Hund: folgt, verteidigt, kommt mit in Höhlen
 func _pet(dpl: float, pp: Vector3) -> void:

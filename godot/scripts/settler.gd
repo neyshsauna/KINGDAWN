@@ -34,7 +34,7 @@ var _tool: Node3D
 var _tool_k := ""
 ## Talente 1–5 je Bereich (wie Web v1.93): Kraft (Holz/Stein), Natur (Felder/Jagd/Sammeln), Handwerk (Mühle), Versorgung (Kochen), Kampf (Wache)
 var tal := {}
-const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk", 9: "handwerk"}
+const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk", 9: "handwerk", 10: "handwerk", 11: "handwerk", 12: "handwerk", 13: "handwerk", 14: "natur"}
 func _roll_talents() -> void:
 	for k in ["kraft", "natur", "handwerk", "versorgung", "kampf"]: tal[k] = randi_range(1, 3)
 	tal[tal.keys().pick_random()] = randi_range(4, 5)   # jeder kann eine Sache richtig gut
@@ -52,6 +52,7 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 	if tal.is_empty(): _roll_talents()
 	tk = String(d.get("tk", m.NEED.get(job, "")))   # alte Spielstände: passendes Werkzeug geschenkt
 	tl = float(d.get("tl", 1.0))
+	dr = float(d.get("dr", 0.0))
 	if look.is_empty():
 		look = {"male": male, "hair": (["Buzzed", "SimpleParted", "Long"] if male else ["Buns", "Long", "BuzzedFemale"]).pick_random(),
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "blond", "rot"].pick_random(), "skin": "Light",
@@ -66,6 +67,8 @@ func _build_model() -> void:
 	var role: String = mgr.JOB_ROLE.get(job, look.get("role", "bauer")) if recruited else String(look.get("role", "gestrandet"))
 	var o := Outfits.role(role, {"male": male, "hair": look.get("hair", "SimpleParted"), "hair_color": look.get("hair_color", "braun"), "skin": "Light"})
 	if not male: o.erase("beard")
+	if recruited and dr > 0.0 and o.has("gear") and not ("umhang_wolle" in o["gear"]):   # Kleidung vom Schneider: Wollumhang
+		o["gear"] = (o["gear"] as Array) + ["umhang_wolle"]
 	model = Character.make(o)
 	add_child(model)
 	world.animlod.register(model.anim, self)
@@ -79,6 +82,7 @@ func _hand_tool() -> String:
 	return mgr.JOB_TOOL.get(job, "")
 
 # ---------------- Werkzeug ----------------
+var dr := 0.0     # Kleidung vom Schneider (Zustand 0…1)
 var tk := ""      # Art des Werkzeugs, das der Siedler hat
 var tl := 0.0     # Zustand 0…1
 var _tool_warned := false
@@ -189,6 +193,7 @@ func tick(dt: float) -> void:
 		7: _job_gather(wdt)
 		8: _job_mill(wdt)
 		9: _job_smith(wdt)
+		10, 11, 12, 13, 14: _job_shop(wdt)
 	_move(dt)
 
 var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
@@ -379,6 +384,23 @@ func _job_smith(dt: float) -> void:
 		for sp in mgr.settlers():
 			if not sp.has_tool(): sp.check_tool()
 
+## Werkstatt: zum Gebäude gehen, Zutaten aus dem Lager verarbeiten (Takt nach Talent/Erlass)
+var _shop_acc := 0.0
+func _job_shop(dt: float) -> void:
+	var sh: Array = mgr.SHOP[job]
+	var pc = mgr.find_piece(int(sh[0]))
+	if pc == null: _idle_near_base(); return
+	var dock := int(sh[0]) == 34
+	if not _arrive(pc["pos"] + (Vector3.ZERO if dock else Vector3(0, 0, 2.6).rotated(Vector3.UP, pc["rot"])), 4.5 if dock else 1.4): return
+	var outk: String = (sh[2] as Dictionary).keys()[0]
+	if int(mgr.stock().get(outk, 0)) >= int(sh[4]) or not mgr.can_pay_stock(sh[1]): _play("Idle", 0.3); speed = 0.0; return
+	_play("Interact", 0.2)
+	_shop_acc += dt
+	if _shop_acc >= float(sh[3]):
+		_shop_acc = 0.0
+		for r in sh[1]: mgr.take(r, int(sh[1][r]))
+		for r in sh[2]: mgr.put(r, int(sh[2][r]))
+
 func _job_hunt(dt: float) -> void:
 	if task.is_empty() or not is_instance_valid(task.get("c")) or (not task["c"].alive() and task["c"].state != "carcass"):
 		var c = world.creatures.find_game(mgr.base(), 70.0, self)
@@ -486,5 +508,5 @@ func take_damage(dmg: float, from) -> void:
 func alive() -> bool: return hp > 0.0
 
 func save() -> Dictionary:
-	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "tk": tk, "tl": tl,
+	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "tk": tk, "tl": tl, "dr": dr,
 		"pos": [position.x, position.z]}

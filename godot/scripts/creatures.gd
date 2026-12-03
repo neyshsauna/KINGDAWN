@@ -301,6 +301,12 @@ func near_prey(c, r: float) -> Variant:
 				var d0: float = c.position.distance_to(s.position)
 				if d0 < bd + 30.0: bd = d0; best = s
 		return best
+	# Feinde greifen auch dein Heer an
+	if world.realm and (c.fortress < 0 or (world.diplomacy and world.diplomacy.hostile(c.fortress))):
+		for u in world.realm.army:
+			if is_instance_valid(u) and u.alive():
+				var du: float = c.position.distance_to(u.position)
+				if du < bd: bd = du; best = u
 	# Feinde greifen auch Siedler an
 	if world.settlers:
 		for s in world.settlers.settlers():
@@ -357,6 +363,7 @@ func in_front(pos: Vector3, fwd: Vector3, reach: float, want_dead := false) -> V
 		if not is_instance_valid(c): continue
 		if want_dead != (c.state == "carcass"): continue
 		if not want_dead and not c.alive(): continue
+		if c.has_meta("army") or c.spec.get("ai", "") == "ally": continue   # eigene Soldaten nicht anvisieren
 		var d := Vector3(c.position.x - pos.x, 0, c.position.z - pos.z)
 		var l := d.length()
 		if l > reach + float(c.spec.get("height", 1.0)) * 0.3: continue
@@ -375,13 +382,14 @@ func hit_cone(pos: Vector3, fwd: Vector3, reach: float, dmg: float, by) -> int:
 		var l := d.length()
 		if l > reach + 0.4: continue
 		if l > 0.3 and d.normalized().dot(Vector3(fwd.x, 0, fwd.z).normalized()) < 0.4: continue
+		if c.has_meta("army") or c.spec.get("ai", "") in ["ally", "pet"]: continue   # eigene Leute nicht treffen
 		c.take_damage(dmg, by); n += 1
 	return n
 
 ## Pfeil: erstes Lebewesen nahe der Flugbahn
 func hit_point(p: Vector3, r: float) -> Variant:
 	for c in list:
-		if not is_instance_valid(c) or not c.alive(): continue
+		if not is_instance_valid(c) or not c.alive() or c.has_meta("army"): continue
 		var hgt: float = float(c.spec.get("height", 1.0))
 		var cp: Vector3 = c.position
 		if Vector2(p.x - cp.x, p.z - cp.z).length() < r + hgt * 0.25 and p.y > cp.y - 0.2 and p.y < cp.y + hgt + 0.2:

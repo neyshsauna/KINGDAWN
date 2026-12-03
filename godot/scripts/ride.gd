@@ -70,6 +70,7 @@ func mount() -> void:
 	pl.add_child(horse)
 	horse.position = Vector3.ZERO
 	riding = true; free_pos = null
+	if is_instance_valid(_post): _post.queue_free()
 	pl.model.position.y = SADDLE_H
 	pl.cam_dist = maxf(pl.cam_dist, 4.6)
 	world.sound.play("cloth", pl.global_position + Vector3(0, 1, 0), -2.0, 0.8)
@@ -85,10 +86,29 @@ func dismount() -> void:
 	horse.global_position = Vector3(at.x, world.h(at.x, at.z), at.z)
 	horse.rotation.y = pl.model_yaw + PI
 	free_pos = horse.global_position
+	_tie(free_pos, pl.model_yaw)
 	# Spieler steigt seitlich ab
 	var side := Basis(Vector3.UP, pl.model_yaw) * Vector3(1.1, 0, 0)
 	pl.global_position = at + side + Vector3(0, 0.3, 0)
 	if ap: ap.play("Idle")
+
+## Pferd anbinden (Web v1.78): Pfosten mit Strick neben dem Kopf
+var _post: Node3D
+func _tie(at: Vector3, yaw: float) -> void:
+	if is_instance_valid(_post): _post.queue_free()
+	var N := load("res://scripts/norse.gd")
+	_post = Node3D.new(); _post.name = "Pfosten"; world.add_child(_post)
+	var fwd := Basis(Vector3.UP, yaw) * Vector3(0, 0, -1); var side := Basis(Vector3.UP, yaw) * Vector3(1, 0, 0)
+	var pp: Vector3 = at + fwd * 1.6 + side * 0.6; pp.y = world.h(pp.x, pp.z)
+	_post.global_position = pp
+	_post.add_child(N._cyl(0.09, 1.3, "wood", Vector3(0, 0.6, 0)))
+	_post.add_child(N._cyl(0.11, 0.08, "dark", Vector3(0, 1.05, 0)))
+	var head: Vector3 = at + fwd * 1.1 + Vector3(0, 1.45, 0) - pp
+	var rope := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.015; cm.bottom_radius = 0.015
+	var a := Vector3(0, 1.05, 0); var L := a.distance_to(head) + 0.15; cm.height = L
+	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.55, 0.45, 0.3); cm.material = rm; rope.mesh = cm
+	_post.add_child(rope); rope.position = (a + head) * 0.5 - Vector3(0, 0.08, 0)
+	rope.look_at(_post.global_position + head, Vector3.UP); rope.rotate_object_local(Vector3.RIGHT, PI / 2)
 
 ## Tempo-Faktor für den Spieler
 func speed(sprint: bool) -> float:
@@ -119,6 +139,7 @@ func load_state(d: Dictionary) -> void:
 		_make(); world.add_child(horse)
 		free_pos = Vector3(o[0], o[1], o[2]); horse.global_position = free_pos
 		if bool(d.get("riding", false)): mount()
+		else: _tie(free_pos, horse.rotation.y - PI)
 	var c: Array = d.get("car", [])
 	coal_t = float(d.get("ct", 0.0))
 	if c.size() == 3:
