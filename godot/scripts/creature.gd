@@ -288,7 +288,7 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 	if world.player_dead: ar = 0.0
 	# Ziel wählen: Spieler, sonst nächster Siedler/Tier in Reichweite (Wölfe jagen auch Wild)
 	var tgt = null; var td := 1e9
-	if dpl < ar or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl
+	if (dpl < ar and not has_meta("bt")) or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl   # Heere anderer Reiche greifen dich nur an, wenn du sie angreifst
 	if tgt == null and mgr.has_method("near_prey"):
 		var pr = mgr.near_prey(self, ar)
 		if pr: tgt = pr; td = Vector2(pr.global_position.x - position.x, pr.global_position.z - position.z).length()

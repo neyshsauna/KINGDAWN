@@ -122,7 +122,7 @@ func _daily(force := false) -> void:
 	var gh := HBoxContainer.new(); gh.add_theme_constant_override("separation", 12); gh.alignment = BoxContainer.ALIGNMENT_CENTER; body.add_child(gh)
 	for it in [["coin", coins], [bonus[0], bonus[1]]]:
 		gh.add_child(ui.item_slot(it[0], it[1], 72.0))
-		var nl = ui.lbl("%d× %s" % [it[1], world.surv.NM.get(it[0], it[0])], 17); nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; gh.add_child(nl)
+		var nl = ui.lbl("%d× %s" % [it[1], tr(String(world.surv.NM.get(it[0], it[0])))], 17); nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; gh.add_child(nl)
 	body.add_child(ui.lbl("Komm morgen wieder – die Belohnung wächst bis zum 7. Tag.", 15, UT.TEXT_DIM))
 	var ok: Button = UT.icon_button("Abholen", "_chest", true); ok.custom_minimum_size = Vector2(0, 54); body.add_child(ok)
 	world.sound.play("coin")

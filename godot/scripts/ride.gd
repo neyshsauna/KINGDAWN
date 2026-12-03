@@ -37,6 +37,7 @@ func near_free(r := 4.0) -> bool:
 
 func prompt() -> String:
 	if riding: return ""
+	if near_car(): return "H  Dampfwagen fahren"
 	if near_free(): return "H  Aufsitzen"
 	return ""
 
@@ -44,6 +45,8 @@ func prompt() -> String:
 func toggle() -> void:
 	if world.player_dead: return
 	if riding: dismount(); return
+	if world.surv.owns("scar") and (not has_horse() or near_car() or (car_pos == null and not near_free())):
+		mount_car(); return
 	if not world.surv.owns("saddle"):
 		if has_horse(): world.toast("Zum Reiten brauchst du einen Sattel (Tab → Herstellen an der Werkbank: 5 Fell, 3 Holz).")
 		else: world.toast("Du hast kein Pferd. Kauf eins beim Dorfhändler und setz es ins Gehege.")
@@ -73,6 +76,7 @@ func mount() -> void:
 
 func dismount() -> void:
 	var pl = world.player
+	if vehicle == "car": return _leave_car()
 	riding = false
 	pl.model.position = Vector3.ZERO
 	pl.cam_dist = minf(pl.cam_dist, 3.2)
@@ -88,9 +92,13 @@ func dismount() -> void:
 
 ## Tempo-Faktor für den Spieler
 func speed(sprint: bool) -> float:
+	if vehicle == "car":
+		if world.surv.count("coal") <= 0 and coal_t <= 0.0: return 1.6   # ohne Kohle nur Schieben
+		return 15.0 if sprint else 10.0
 	return 11.5 if sprint else 5.2
 
 func animate(hs: float, model_yaw: float) -> void:
+	if riding and vehicle == "car": return _car_anim(hs, model_yaw)
 	if not riding or horse == null: return
 	horse.rotation.y = model_yaw + PI
 	# Reiter sitzt mittig im Sattel (Versatz in Blickrichtung des Pferdes)
@@ -101,8 +109,9 @@ func animate(hs: float, model_yaw: float) -> void:
 	ap.speed_scale = 1.0 if a == "Idle" else clampf(hs / (4.0 if a == "Walk" else 10.0), 0.6, 1.6)
 
 func save_state() -> Dictionary:
-	var p = world.player.global_position if riding else free_pos
-	return {"out": [p.x, p.y, p.z] if p != null else [], "riding": riding}
+	var p = world.player.global_position if riding and vehicle == "horse" else free_pos
+	var cp = world.player.global_position if riding and vehicle == "car" else car_pos
+	return {"out": [p.x, p.y, p.z] if p != null else [], "riding": riding and vehicle == "horse", "car": [cp.x, cp.y, cp.z] if cp != null else [], "ct": coal_t}
 
 func load_state(d: Dictionary) -> void:
 	var o: Array = d.get("out", [])
@@ -110,3 +119,93 @@ func load_state(d: Dictionary) -> void:
 		_make(); world.add_child(horse)
 		free_pos = Vector3(o[0], o[1], o[2]); horse.global_position = free_pos
 		if bool(d.get("riding", false)): mount()
+	var c: Array = d.get("car", [])
+	coal_t = float(d.get("ct", 0.0))
+	if c.size() == 3:
+		_make_car(); world.add_child(car); car_pos = Vector3(c[0], c[1], c[2]); car.global_position = car_pos
+
+# ---------------- Dampfwagen (Industrialisierung, wie Web v1.27) ----------------
+## Fährt wie das Pferd (Taste H), fast dreimal so schnell wie zu Fuß, verbrennt 1 Kohle je 45 s Fahrt.
+var vehicle := "horse"
+var car: Node3D
+var car_pos = null
+var coal_t := 0.0
+var _wheels: Array = []
+
+func near_car(r := 5.0) -> bool:
+	return car_pos != null and (car_pos as Vector3).distance_to(world.player.global_position) < r
+
+func _make_car() -> void:
+	if car: return
+	car = Node3D.new(); car.name = "Dampfwagen"
+	var Pc := load("res://scripts/pieces.gd")
+	var C := load("res://scripts/castle.gd")
+	var iron := StandardMaterial3D.new(); iron.albedo_color = Color(0.16, 0.15, 0.15); iron.metallic = 0.7; iron.roughness = 0.45
+	var brass := StandardMaterial3D.new(); brass.albedo_color = Color(0.78, 0.6, 0.25); brass.metallic = 0.8; brass.roughness = 0.35
+	var red := StandardMaterial3D.new(); red.albedo_color = Color(0.45, 0.08, 0.06); red.roughness = 0.6
+	var add := func(mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = mat; mi.position = pos; mi.rotation = rot; car.add_child(mi); return mi
+	var chassis := BoxMesh.new(); chassis.size = Vector3(1.5, 0.25, 3.0); add.call(chassis, Pc._mat("plank"), Vector3(0, 0.62, 0))
+	var boiler := CylinderMesh.new(); boiler.top_radius = 0.42; boiler.bottom_radius = 0.42; boiler.height = 1.5
+	add.call(boiler, iron, Vector3(0, 1.15, 0.55), Vector3(PI / 2, 0, 0))
+	for z in [0.05, 0.55, 1.05]:
+		var band := CylinderMesh.new(); band.top_radius = 0.44; band.bottom_radius = 0.44; band.height = 0.06
+		add.call(band, brass, Vector3(0, 1.15, z), Vector3(PI / 2, 0, 0))
+	var stack := CylinderMesh.new(); stack.top_radius = 0.16; stack.bottom_radius = 0.11; stack.height = 1.0
+	add.call(stack, iron, Vector3(0, 1.95, 1.05))
+	var seat := BoxMesh.new(); seat.size = Vector3(1.2, 0.5, 0.8); add.call(seat, red, Vector3(0, 0.95, -0.9))
+	var back := BoxMesh.new(); back.size = Vector3(1.2, 0.7, 0.12); add.call(back, red, Vector3(0, 1.3, -1.3))
+	var lamp := SphereMesh.new(); lamp.radius = 0.12; lamp.height = 0.24; add.call(lamp, brass, Vector3(0.5, 1.0, 1.45))
+	add.call(lamp, brass, Vector3(-0.5, 1.0, 1.45))
+	_wheels = []
+	for wz in [1.0, -1.0]:
+		for wx in [-0.8, 0.8]:
+			var w := CylinderMesh.new(); var r := 0.5 if wz < 0.0 else 0.38
+			w.top_radius = r; w.bottom_radius = r; w.height = 0.14
+			var piv := Node3D.new(); piv.position = Vector3(wx, r, wz); car.add_child(piv)
+			var wm := MeshInstance3D.new(); wm.mesh = w; wm.material_override = iron; wm.rotation.z = PI / 2; piv.add_child(wm)
+			var hub := CylinderMesh.new(); hub.top_radius = r * 0.35; hub.bottom_radius = r * 0.35; hub.height = 0.16
+			var hm := MeshInstance3D.new(); hm.mesh = hub; hm.material_override = brass; hm.rotation.z = PI / 2; piv.add_child(hm)
+			_wheels.append(piv)
+	C.smoke(car, Vector3(0, 2.4, 1.05), 0.8)
+	car.get_node("Rauch").emitting = false
+
+func mount_car() -> void:
+	_make_car()
+	if car_pos != null and not near_car():
+		world.toast("Dein Dampfwagen steht noch dort, wo du ihn abgestellt hast (Karte)."); return
+	if car.get_parent(): car.get_parent().remove_child(car)
+	var pl = world.player
+	pl.add_child(car); car.position = Vector3.ZERO
+	riding = true; vehicle = "car"; car_pos = null
+	pl.model.position.y = 0.85
+	pl.cam_dist = maxf(pl.cam_dist, 5.2)
+	if world.surv.count("coal") <= 0 and coal_t <= 0.0: world.toast("Keine Kohle im Gepäck – der Kessel bleibt kalt. Ohne Kohle schiebst du nur.")
+	world.sound.play("hit_wood", pl.global_position, -4.0, 0.6)
+
+func _leave_car() -> void:
+	var pl = world.player
+	riding = false; vehicle = "horse"
+	pl.model.position = Vector3.ZERO
+	pl.cam_dist = minf(pl.cam_dist, 3.2)
+	var at: Vector3 = pl.global_position
+	pl.remove_child(car); world.add_child(car)
+	car.global_position = Vector3(at.x, world.h(at.x, at.z), at.z)
+	car.rotation.y = pl.model_yaw + PI
+	car_pos = car.global_position
+	car.get_node("Rauch").emitting = false
+	pl.global_position = at + Basis(Vector3.UP, pl.model_yaw) * Vector3(1.5, 0, 0) + Vector3(0, 0.3, 0)
+
+func _car_anim(hs: float, model_yaw: float) -> void:
+	var dt := get_process_delta_time()
+	car.rotation.y = model_yaw + PI
+	world.player.model.position = Vector3(0, 0.85, 0) + Basis(Vector3.UP, model_yaw) * Vector3(0, 0, -0.9)
+	for w in _wheels: (w as Node3D).rotation.x += hs * dt / 0.45
+	var moving := hs > 0.5
+	car.get_node("Rauch").emitting = moving and (coal_t > 0.0 or world.surv.count("coal") > 0)
+	if moving:
+		coal_t -= dt
+		if coal_t <= 0.0 and world.surv.count("coal") > 0:
+			world.surv.inv["coal"] -= 1; world.surv.changed.emit(); coal_t = 45.0
+		elif coal_t <= 0.0 and world.surv.count("coal") <= 0 and int(Time.get_ticks_msec() / 1000) % 20 == 0:
+			world.toast("Der Kessel ist kalt – du brauchst Kohle.")

@@ -244,6 +244,9 @@ func close_window(recapture := true) -> void:
 ## Großes Banner in der Bildmitte für wichtige Ereignisse (Eroberung, Titel, Zeitalter, Boss)
 var _banner: Control
 func banner(title: String, sub := "", ic := "", col := UT.GOLD) -> void:
+	var waited := 0.0
+	while open and waited < 120.0:   # nicht über offene Fenster legen – erst nach dem Schließen zeigen
+		await get_tree().create_timer(0.3).timeout; waited += 0.3
 	if _banner and is_instance_valid(_banner): _banner.queue_free()
 	var vsz: Vector2 = get_viewport().get_visible_rect().size
 	var root := Control.new(); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root); _banner = root
@@ -323,7 +326,7 @@ func item_slot(k: String, n: int, size := 74.0, dur := -1.0) -> PanelContainer:
 func cost_row(c: Dictionary) -> HBoxContainer:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10)
 	for k in c:
-		var have: int = surv.count(k)
+		var have: int = surv.avail(k)
 		if k == "food" and surv.world.research:
 			have = 0
 			for f in surv.world.research.FOODS: have += surv.count(f)
@@ -431,6 +434,13 @@ func _fill_inv() -> void:
 		var d: int = int(surv.tools[t]); var mx: int = int(surv.DUR.get(t, 0))
 		var sl := item_slot(t, 1, 74.0, (float(d) / mx) if d > 0 and mx > 0 else -1.0)
 		if d > 0: sl.tooltip_text += "  (%d/%d)" % [d, mx]
+		var rc: Dictionary = surv.repair_cost(t)
+		if d > 0 and d < mx and not rc.is_empty():
+			var parts: Array = []
+			for k in rc: parts.append("%d %s" % [rc[k], tr(String(surv.NM.get(k, k)))])
+			sl.tooltip_text += "\n" + tr("Antippen zum Reparieren") + ": " + ", ".join(parts)
+			sl.gui_input.connect(func(ev: InputEvent):
+				if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed): surv.repair(t); _fill_panel())
 		tg.add_child(sl)
 	if surv.world.get("skills"): surv.world.skills.fill(pages[0].get_child(0).get_node("Skills"), self)
 

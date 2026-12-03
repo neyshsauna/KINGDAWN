@@ -164,7 +164,8 @@ func try_place() -> void:
 	if not world.surv.has_cost(cost(ghost_id)): cancel()
 
 func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictionary:
-	var n := Pieces.make(id); n.position = pos; n.rotation.y = rot; add_child(n)
+	var n := Pieces.make(id) if not (id in [54, 55, 56] and (store.has("fl") or store.has("st"))) else _house_node(id, store)
+	n.position = pos; n.rotation.y = rot; add_child(n)
 	if not (id in Pieces.OWN_COL): load("res://scripts/merge.gd").merge(n)
 	if id in Pieces.OWN_COL:
 		# Häuser: Boden auf die höchste Ecke heben, Fundament reicht in den Hang
@@ -380,6 +381,59 @@ func open_start(p: Dictionary, which: int) -> void:
 	s.save_game()
 
 # ---------- Speichern ----------
+# ---------- Häuser ausbauen (wie Web v1.6/v1.26): Stein statt Fachwerk, bis 2 Obergeschosse ----------
+const HOUSE_DIM := {54: [4, 4, "plaster"], 55: [4, 6, "plaster"], 56: [6, 6, "brick"]}
+func _house_node(id: int, st: Dictionary) -> Node3D:
+	var dm: Array = HOUSE_DIM[id]
+	var fl := int(st.get("fl", 0))
+	var n: Node3D = load("res://scripts/house.gd").make(dm[0], dm[1], String(st.get("st", dm[2])), "wohnen", fl)
+	load("res://scripts/castle.gd").smoke(n, Vector3(dm[0] * 0.25, 4.6 + 0.9 * float(dm[0] == 6) + fl * 3.12, -dm[1] * 0.22), 0.35)
+	return n
+
+func house_name(p: Dictionary) -> String:
+	var st: Dictionary = p["store"]
+	var nm := "Steinhaus" if String(st.get("st", HOUSE_DIM[int(p["id"])][2])) == "brick" else pname(int(p["id"]))
+	var fl := int(st.get("fl", 0))
+	return nm + ("" if fl == 0 else (" · %d Stockwerke" % (fl + 1)))
+
+## Schlafplätze: Grundwert + 2 je Obergeschoss (6×6: 3)
+func beds_of(p: Dictionary) -> int:
+	var id := int(p["id"])
+	var b := int({18: 1, 54: 2, 55: 3, 56: 4}.get(id, 0))
+	if id in [54, 55, 56]: b += int(p["store"].get("fl", 0)) * (3 if id == 56 else 2)
+	return b
+
+func house_menu(p: Dictionary) -> void:
+	var ui = world.ui
+	var body: VBoxContainer = ui.window(house_name(p), "_house", 720.0, "Ausbauen mit dem Hammer – Siedler ziehen ein, sobald Betten frei sind")
+	var st: Dictionary = p["store"]
+	var id := int(p["id"])
+	var fl := int(st.get("fl", 0))
+	var brick := String(st.get("st", HOUSE_DIM[id][2])) == "brick"
+	var eras: int = world.research.era_unlocked() if world.research else 0
+	var maxfl := mini(2, 1 + eras)
+	if not brick:
+		var c := {"stone": 30 + 10 * fl, "wood": 8}
+		body.add_child(ui.card_row("_build", "Zum Steinhaus umbauen", "Bruchstein-Mauern statt Fachwerk – hält Feuer und Katapulten besser stand", c, "Umbauen", world.surv.has_cost(c), func():
+			world.surv.pay(c); world.surv.changed.emit(); st["st"] = "brick"; _rebuild_house(p); ui.close_window(); world.toast("Das Haus ist jetzt ein Steinhaus.")))
+	if fl < 2:
+		var c := {"wood": int(24 * pow(1.5, fl)), "stone": int(16 * pow(1.5, fl)), "coin": 20 * (fl + 1)}
+		var ok: bool = world.surv.has_cost(c) and fl < maxfl
+		var why := "Mit Treppe und %d Betten oben" % (3 if id == 56 else 2)
+		if fl >= maxfl: why = "Braucht ein neues Zeitalter (Forschung)"
+		body.add_child(ui.card_row("_house", "Stockwerk aufsetzen (%d → %d)" % [fl + 1, fl + 2], why, c, "Aufsetzen", ok, func():
+			world.surv.pay(c); world.surv.changed.emit(); st["fl"] = fl + 1; _rebuild_house(p); ui.close_window()
+			world.ui.banner("Neues Stockwerk", "%d Schlafplätze im Haus" % beds_of(p), "_house")))
+	else:
+		body.add_child(ui.lbl("Höher geht es nicht – das Haus hat 3 Geschosse.", 16, ui.UT.TEXT_DIM))
+
+func _rebuild_house(p: Dictionary) -> void:
+	var i := placed.find(p)
+	var old: Node3D = p["node"]
+	var np := add(int(p["id"]), p["pos"], float(p["rot"]), p["store"], int(p["start"]))
+	placed.erase(np); placed[i]["node"] = np["node"]; old.queue_free()
+	world.fx_hit(p["pos"] + Vector3(0, 2, 0), Color(0.6, 0.55, 0.5))
+
 func save_state() -> Array:
 	var out := []
 	for p in placed:

@@ -209,6 +209,10 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--ringtest="): _ringtest(s.substr(11)); return
 	for s in a:
+		if s.begins_with("--housetest="): _housetest(s.substr(12)); return
+	for s in a:
+		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
+	for s in a:
 		if s.begins_with("--isletest="): _isletest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--foetest="): _foetest(s.substr(10)); return
@@ -351,7 +355,7 @@ func _build_env() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.45; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
 	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.ssao_radius = 1.0; env.ssao_intensity = 1.3; env.ssao_power = 1.4
+	env.ssao_radius = 1.0; env.ssao_intensity = 0.75; env.ssao_power = 1.0   # stärker färbte Schatten an Hausfundamenten schwarz
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 45.0; env.fog_depth_end = 320.0; env.fog_depth_curve = 1.6
@@ -432,7 +436,7 @@ func _apply_tod() -> void:
 	if moon: moon.light_energy = 0.6 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
 	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.70, 0.73, 0.80).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
-	env.ambient_light_energy = 0.8 + 0.45 * d
+	env.ambient_light_energy = 0.9 + 0.75 * d   # hellere Schatten (dunkle Erde wirkte im Schatten schwarz)
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.78, 0.86, 0.96).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 
 # ---------- Gelände ----------
@@ -734,6 +738,7 @@ func target_text(tg: Dictionary) -> String:
 				35: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
 				14: t = "E  Truhe öffnen"
 				20: t = farm.text(p)
+				54, 55, 56: t = build.house_name(p) + ("    ·    E  ausbauen" if surv.equipped() == "ham" else "")
 				_: t = build.pname(int(p["id"]))
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
@@ -774,6 +779,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) == 35: realm.court()
 			elif int(p["id"]) == 20: farm.use(p)
+			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
 			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
 			elif has_method("piece_use"): call("piece_use", p)
 		"tree":
@@ -1275,7 +1281,7 @@ func _process(dt: float) -> void:
 		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
 		if (clock < 150.0 and bool(opt("hints"))) or perf_on:
 			if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
-			else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "")
+			else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "") + ("  ·  H Dampfwagen" if surv.owns("scar") else "")
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
 
@@ -1306,7 +1312,7 @@ func _shots(path: String) -> void:
 			cam.global_position = c + dv * (6.0 if v == "dorfnah" else 10.0) + Vector3(0, h(c.x, c.z) - c.y + 2.2, 0); cam.look_at(c - dv * 12.0 + Vector3(0, h(c.x, c.z) - c.y + 3.5, 0))
 		elif v is String and v == "start":   # Startplatz der Zufallswelt
 			var sp: Vector3 = start_xf().origin
-			cam.global_position = sp + Vector3(9, 6, 9); cam.look_at(sp)
+			cam.global_position = sp + Vector3(5, 3.5, 5); cam.look_at(sp)
 		elif v is String and v.begins_with("huette"):
 			var hp: Vector3 = hut.global_position
 			var fwd := hut.global_basis * Vector3(0, 0, 1)
@@ -2139,6 +2145,26 @@ func _ridetest(path: String) -> void:
 	print("RIDE abgesessen: reitet=", ride.riding, " Pferd steht ", ride.free_pos != null, " Hinweis ", ride.prompt())
 	var st := save_state()
 	print("RIDE gespeichert: ", st["ride"])
+	# Dampfwagen
+	var cp := base + Vector3(14, 0, 0)
+	for i in 40:
+		if h(cp.x, cp.z) > WATER_H + 0.5 and cp.distance_to(ride.free_pos) > 6.0: break
+		cp += Vector3(3, 0, 2)
+	player.global_position = cp; player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3
+	surv.give_tool("scar"); surv.add("coal", 2)
+	ride.toggle()
+	print("CAR fährt=", ride.riding, " fahrzeug=", ride.vehicle)
+	p0 = player.global_position
+	player.set_first_person(false)
+	player.yaw = 0.0
+	Input.action_press("move_f")
+	await get_tree().create_timer(1.5).timeout
+	print("CAR v=%.1f soll=%.1f fps=%d" % [Vector2(player.velocity.x, player.velocity.z).length(), ride.speed(false), Engine.get_frames_per_second()])
+	_shot(path + "_dampfwagen.png")
+	Input.action_release("move_f")
+	print("CAR Strecke in 1,5 s: %.1f m  Kohle %d" % [p0.distance_to(player.global_position), surv.count("coal")])
+	ride.toggle()
+	print("CAR abgestellt: fährt=", ride.riding, " steht ", ride.car_pos, " Hinweis ", ride.prompt(), " save ", save_state()["ride"])
 	# Jahreszeiten
 	player.global_position = HUT_POS + Vector3(6, 2, 16); player.yaw = PI; player.pitch = -0.15
 	player.set_first_person(false)
@@ -2460,6 +2486,11 @@ func _titleshot(path: String) -> void:
 	title.show_slots()
 	await get_tree().create_timer(1.0, true).timeout
 	_shot(path + "_slots.png")
+	surv.save_game()
+	print("EXPORT -> ", title._export_save(load("res://scripts/survival.gd").slot()))
+	title.show_import()
+	await get_tree().create_timer(1.0, true).timeout
+	_shot(path + "_import.png")
 	title.show_pause()
 	await get_tree().create_timer(1.0, true).timeout
 	_shot(path + "_pause.png")
@@ -2688,4 +2719,80 @@ func _ringtest(path: String) -> void:
 	player.global_position = pp; player.yaw = 0.0; player.pitch = -0.32
 	await get_tree().create_timer(1.5).timeout
 	_shot(path + "_oben.png")
+	get_tree().quit()
+
+## Test Häuser: Hütte → Steinhaus → 3 Geschosse, Treppe hochlaufen, Bilder außen/innen
+func _housetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	surv.add("wood", 500, false); surv.add("stone", 500, false); surv.add("coin", 500, false)
+	for t in research.TECH: research.done.append(String(t[3]))
+	var shots := []
+	var x := 0.0
+	for id in [54, 55, 56]:
+		var q: Vector3 = HUT_POS + Vector3(16 + x, 0, 14); q.y = h(q.x, q.z); x += 9.0
+		clear_area(q, 5.0)
+		var p: Dictionary = build.add(id, q, 0.0)
+		build.house_menu(p)
+		for b in ui.modal.find_children("*", "Button", true, false):
+			if (b as Button).text.begins_with("Umbauen") or (b as Button).text == tr("Umbauen"): (b as Button).pressed.emit(); break
+		for k in 2:
+			build.house_menu(p)
+			for b in ui.modal.find_children("*", "Button", true, false):
+				if (b as Button).text == tr("Aufsetzen") and not (b as Button).disabled: (b as Button).pressed.emit(); break
+		ui.close_window()
+		shots.append(p)
+	for p in shots: print("HAUS ", build.house_name(p), " Betten ", build.beds_of(p), " fl ", p["store"].get("fl", 0))
+	print("HAUS Platz gesamt ", settlers.capacity())
+	var p0: Dictionary = shots[1]
+	var c: Vector3 = p0["node"].global_position
+	player.global_position = c + Vector3(-1, 0.3, 9); player.yaw = 0.0; player.pitch = 0.15
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_aussen.png")
+	# in die Tür, dann zur Treppe und hoch
+	player.global_position = c + Vector3(1.0 - 0.0, 0.3, 2.3)   # unten an der Treppe (rechts vorne innen)
+	player.yaw = 0.0; player.pitch = 0.2
+	await get_tree().create_timer(0.6).timeout
+	_shot(path + "_treppe.png")
+	Input.action_press("move_f")
+	await get_tree().create_timer(3.0).timeout
+	Input.action_release("move_f")
+	await get_tree().create_timer(0.5).timeout
+	print("HAUS Spieler-Höhe über Hausboden: %.2f (Obergeschoss = 3.12)" % (player.global_position.y - c.y))
+	player.yaw = PI * 0.75
+	await get_tree().create_timer(0.4).timeout
+	_shot(path + "_oben.png")
+	get_tree().quit()
+
+## Test Schlacht: Reich greift ein Dorf an, Spieler schaut zu
+func _battletest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var vs: Array = realm.places.filter(func(q): return q["t"] == "v")
+	var pl: Dictionary = vs[0]
+	for q in vs:
+		if int(q.get("stage", 0)) > int(pl.get("stage", 0)): pl = q
+	var k: int = (int(pl.get("realm", 0)) + 1) % realm.realms.size()
+	var c: Vector3 = pl["pos"]
+	var g0: int = settlers.list.filter(func(q): return q.has_meta("vguard") and q.villager == pl["nm"]).size()
+	realm._battle_start(pl, k)
+	print("BATTLE Dorf %s Stufe %d Wachen %d Angreifer %d" % [pl["nm"], int(pl["stage"]), g0, (realm.battle["units"] as Array).size()])
+	var src: Vector3 = realm.realms_cap_pos(k)
+	var dir: Vector3 = (c - src); dir.y = 0; dir = dir.normalized()
+	var pp: Vector3 = c - dir * 22.0 + Vector3(-dir.z, 0, dir.x) * 14.0; pp.y = h(pp.x, pp.z) + 1.0
+	player.global_position = pp; player.yaw = atan2(-(c.x - pp.x), -(c.z - pp.z)) ; player.pitch = -0.1
+	for i in 6:
+		await get_tree().create_timer(5.0).timeout
+		var au: int = (realm.battle.get("units", []) as Array).filter(func(u): return is_instance_valid(u) and u.alive()).size()
+		var gd: int = settlers.list.filter(func(q): return is_instance_valid(q) and q.alive() and q.has_meta("vguard") and q.villager == pl["nm"]).size()
+		print("BATTLE t=%d Angreifer %d Wachen %d läuft %s HP %d" % [(i + 1) * 5, au, gd, str(not realm.battle.is_empty()), int(surv.hp)])
+		if i == 1 and OS.get_environment("NOON") != "": tod = 0.5
+		if i == 2 and OS.get_environment("HIDEH") != "":
+			(pl["node"] as Node3D).visible = false
+		if i == 2: _shot(path + "_schlacht.png")
+		if i == 2 and OS.get_environment("DIAG") != "":
+			env.ssao_enabled = false; env.ssil_enabled = false
+			await get_tree().create_timer(0.3).timeout; _shot(path + "_noao.png")
+			sun.shadow_enabled = false
+			await get_tree().create_timer(0.3).timeout; _shot(path + "_noshadow.png")
+			print("BATTLE diag quality ", quality, " ssao war an")
+	print("BATTLE Reich des Dorfs jetzt %d (Angreifer %d)" % [int(pl.get("realm", -1)), k])
 	get_tree().quit()

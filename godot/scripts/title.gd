@@ -76,8 +76,8 @@ func _save_info(sl := -1) -> String:
 	return "%s  ·  %s %d  ·  %s  ·  %s" % [String(d.get("look", {}).get("name", "")), tr("Tag"), day, tr("Große Welt") if float(w.get("size", 320)) > 320.0 else tr("Kleine Welt"), dif]
 
 ## Neues Spiel: freien Platz nehmen, sonst nachfragen (überschreibt den aktuellen)
-func _new_game(war: bool) -> void:
-	Engine.set_meta("war_new", war)
+func _new_game(war: bool, learn := false) -> void:
+	Engine.set_meta("war_new", war); Engine.set_meta("learn", learn)
 	var S = world.surv
 	if not FileAccess.file_exists(S.path()): return show_create()
 	for k in [1, 2, 3]:
@@ -103,6 +103,10 @@ func show_slots() -> void:
 			var lb := Button.new(); lb.text = "Laden"; lb.theme_type_variation = "PrimaryButton"; lb.custom_minimum_size = Vector2(130, 56 if hb else 46); h.add_child(lb)
 			lb.pressed.connect(func():
 				S.set_slot(k); Engine.set_meta("skip_title", true); world.get_tree().paused = false; world.get_tree().reload_current_scene())
+			var eb := Button.new(); eb.text = "Exportieren"; eb.custom_minimum_size = Vector2(130, 56 if hb else 46); h.add_child(eb)
+			eb.pressed.connect(func():
+				var out := _export_save(k)
+				world.toast(tr("Gespeichert unter: ") + out if out != "" else tr("Export fehlgeschlagen.")))
 			var db := Button.new(); db.text = "Löschen"; db.custom_minimum_size = Vector2(120, 56 if hb else 46); h.add_child(db)
 			db.pressed.connect(func():
 				if db.text != tr("Sicher?"): db.text = tr("Sicher?"); return
@@ -110,6 +114,11 @@ func show_slots() -> void:
 		else:
 			var nb := Button.new(); nb.text = "Neues Spiel"; nb.custom_minimum_size = Vector2(170, 56 if hb else 46); h.add_child(nb)
 			nb.pressed.connect(func(): S.set_slot(k); Engine.set_meta("war_new", false); show_create())
+	var io := HBoxContainer.new(); io.add_theme_constant_override("separation", 10); v.add_child(io)
+	var imp := Button.new(); imp.text = "Spielstand importieren"; imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; imp.custom_minimum_size.y = 50; io.add_child(imp)
+	imp.pressed.connect(func(): show_import())
+	var hint: Label = world.ui.lbl(tr("Export-Ordner: ") + _export_dir_label(), 13, UT.TEXT_DIM); hint.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	hint.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY; hint.custom_minimum_size.x = 600; v.add_child(hint)   # langer Pfad ohne Leerzeichen
 	_btn(v, "Zurück", func(): show_title())
 
 ## PC-Menüeintrag: flach, Cinzel, goldener Balken beim Darüberfahren
@@ -141,7 +150,7 @@ func _card(h: Control, t: String, ic: String, f: Callable, primary := false, sub
 	var UT = load("res://scripts/ui_theme.gd")
 	var b := Button.new(); b.text = t; b.icon = UT.icon(ic); b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = false; b.add_theme_constant_override("icon_max_width", 34)
-	b.custom_minimum_size = Vector2(250 if primary else 170, 104); b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 20)
+	b.custom_minimum_size = Vector2(205 if primary else 150, 104); b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 20)
 	var sbn := StyleBoxFlat.new(); sbn.bg_color = Color(0.1, 0.075, 0.05, 0.86) if not primary else Color(0.42, 0.29, 0.1, 0.92)
 	sbn.set_corner_radius_all(16); sbn.set_border_width_all(2); sbn.border_color = Color(UT.GOLD, 0.55 if not primary else 0.95)
 	sbn.content_margin_top = 14; sbn.content_margin_bottom = 10; sbn.shadow_color = Color(0, 0, 0, 0.35); sbn.shadow_size = 8
@@ -182,7 +191,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.4  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
+	var hint: Label = world.ui.lbl("Version 3.5  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
 	if _touch():
 		# Handy/Tablet: Logo oben mittig, Karten unten
 		var grad := TextureRect.new(); grad.texture = _vgrad(); grad.set_anchors_preset(Control.PRESET_FULL_RECT); grad.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(grad)
@@ -194,6 +203,7 @@ func show_title() -> void:
 		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); row.alignment = BoxContainer.ALIGNMENT_CENTER; root.add_child(row)
 		if has_save: _card(row, "Weiterspielen", "_story", func(): _resume(), true, info.split("  ·  ")[1] if info.count("  ·  ") >= 1 else "")
 		_card(row, "Neues Spiel", "_settle", func(): new_game.call(false), not has_save)
+		_card(row, "Lernwelt", "_scroll", func(): _new_game(false, true))
 		_card(row, "Spielstände", "_chest", func(): show_slots())
 		_card(row, "Kriegsmodus", "_swords", func(): new_game.call(true))
 		_card(row, "Optionen", "_gfx", func(): show_options("title"))
@@ -218,6 +228,7 @@ func show_title() -> void:
 	if has_save: first = _item(v, "Weiterspielen", func(): _resume(), info)
 	var ng := _item(v, "Neues Spiel", func(): new_game.call(false))
 	if first == null: first = ng
+	_item(v, "Lernwelt", func(): _new_game(false, true))
 	_item(v, "Spielstände", func(): show_slots())
 	_item(v, "Kriegsmodus", func(): new_game.call(true))
 	_item(v, "Optionen", func(): show_options("title"))
@@ -348,7 +359,10 @@ func _preview() -> void:
 func _start_new() -> void:
 	world.surv.set_slot(world.surv.slot())
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(world.surv.path()))
-	Engine.set_meta("new_seed", randi_range(1, 999999))   # jede neue Welt ist anders
+	# jede neue Welt ist anders; Lernwelt = feste Welt mit Hütte, Zielen und Wegweiser (Friedlich)
+	Engine.set_meta("new_seed", 0 if Engine.get_meta("learn", false) else randi_range(1, 999999))
+	if Engine.get_meta("learn", false): look["dif"] = 0
+	Engine.set_meta("learn", false)
 	var f := FileAccess.open("user://new_look.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(look)); f.close()
 	Engine.set_meta("skip_title", true)
@@ -532,3 +546,54 @@ func _unhandled_input(e: InputEvent) -> void:
 		if mode == "pause": _resume(); get_viewport().set_input_as_handled()
 		elif mode == "" and not world.ui.open and world.build.ghost == null and not world.map.visible:
 			show_pause(); get_viewport().set_input_as_handled()
+
+# ---------- Spielstand Export / Import (wie Web v2.12) ----------
+## PC: Downloads/Kingdawn-Spielstaende · iPad/iPhone: App-Ordner „Kingdawn/Export“ (Dateien-App)
+func _export_dir() -> String:
+	if OS.has_feature("mobile"): return "user://Export"
+	var dl := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	return (dl + "/Kingdawn-Spielstaende") if dl != "" else "user://Export"
+
+func _export_dir_label() -> String:
+	return tr("Dateien-App → Auf meinem iPad → Kingdawn → Export") if OS.has_feature("mobile") else ProjectSettings.globalize_path(_export_dir())
+
+func _export_save(k: int) -> String:
+	var src: String = world.surv.path(k)
+	if not FileAccess.file_exists(src): return ""
+	DirAccess.make_dir_recursive_absolute(_export_dir())
+	var d = JSON.parse_string(FileAccess.get_file_as_string(src))
+	var nm := "Spielstand"
+	if d is Dictionary: nm = String(d.get("look", {}).get("name", "Spielstand")).validate_filename()
+	var out := "%s/Kingdawn_%s_%s.json" % [_export_dir(), nm, Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")]
+	var f := FileAccess.open(out, FileAccess.WRITE)
+	if f == null: return ""
+	f.store_string(FileAccess.get_file_as_string(src)); f.close()
+	return ProjectSettings.globalize_path(out)
+
+func show_import() -> void:
+	var UT = load("res://scripts/ui_theme.gd"); var S = world.surv
+	var v := _panel(760.0)
+	_head(v, "Spielstand importieren")
+	var files := []
+	var da := DirAccess.open(_export_dir())
+	if da:
+		for f in da.get_files():
+			if f.ends_with(".json"): files.append(f)
+	files.sort(); files.reverse()
+	if files.is_empty():
+		var l: Label = world.ui.lbl(tr("Keine Dateien gefunden. Leg eine exportierte .json-Datei hier ab:") + "\n" + _export_dir_label(), 15, UT.TEXT_DIM)
+		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY; l.custom_minimum_size.x = 600; v.add_child(l)
+	for f in files.slice(0, 8):
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); v.add_child(row)
+		var l: Label = world.ui.lbl(f, 15); l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.clip_text = true; row.add_child(l)
+		for k in [1, 2, 3]:
+			var b := Button.new(); b.text = "%s %d" % [tr("Platz"), k]; b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; b.custom_minimum_size = Vector2(90, 44); row.add_child(b)
+			b.pressed.connect(func():
+				var txt := FileAccess.get_file_as_string(_export_dir() + "/" + f)
+				var d = JSON.parse_string(txt)
+				# nur echte Kingdawn-Stände übernehmen (Prüfung wie im Web: Felder „world“ und „inv“)
+				if not (d is Dictionary and d.has("world") and d.has("inv")) or txt.length() > 12 * 1024 * 1024:
+					world.toast("Das ist kein gültiger Kingdawn-Spielstand."); return
+				var o := FileAccess.open(S.path(k), FileAccess.WRITE); o.store_string(txt); o.close()
+				world.toast(tr("Importiert auf Platz %d.") % k); show_slots())
+	_btn(v, "Zurück", func(): show_slots())

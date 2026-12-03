@@ -100,13 +100,37 @@ func add(k: String, n: int, show := true) -> void:
 	if k == "coin" and n > 0 and world and world.sound: world.sound.play("coin", null, -6.0)
 	changed.emit()
 
+## Truhen im Umkreis von 12 m zählen beim Herstellen und Bauen mit (wie im Web-Original)
+func near_chests() -> Array:
+	var out: Array = []
+	if world == null or world.build == null or world.player == null: return out
+	var pp: Vector3 = world.player.global_position
+	for p in world.build.placed:
+		if int(p["id"]) == 19 and (p["pos"] as Vector3).distance_to(pp) < 12.0 and p.get("store") is Dictionary: out.append(p["store"])
+	return out
+
+func avail(k: String) -> int:
+	var n := count(k)
+	if k == "coin": return n
+	for st in near_chests(): n += int(st.get(k, 0))
+	return n
+
 func has_cost(c: Dictionary) -> bool:
 	for k in c:
-		if count(k) < int(c[k]): return false
+		if count(k) < int(c[k]) and avail(k) < int(c[k]): return false
 	return true
 
 func pay(c: Dictionary) -> void:
-	for k in c: inv[k] = count(k) - int(c[k])
+	for k in c:
+		var need := int(c[k]) - count(k)
+		inv[k] = maxi(0, count(k) - int(c[k]))
+		if need <= 0 or k == "coin": continue
+		for st in near_chests():
+			var take := mini(need, int(st.get(k, 0)))
+			if take > 0:
+				st[k] = int(st[k]) - take; need -= take
+				if int(st[k]) <= 0: st.erase(k)
+			if need <= 0: break
 
 func owns(t: String) -> bool: return tools.has(t)
 
@@ -134,6 +158,24 @@ func wear(t: String) -> void:
 		if i >= 0: hotbar[i] = ""
 		_msg("%s ist zerbrochen! Stell eine neue her (Tab → Herstellen)." % NM.get(t, t))
 		select(0)
+	changed.emit()
+
+## Reparatur: halbe Herstellkosten (aufgerundet), volle Haltbarkeit
+func repair_cost(t: String) -> Dictionary:
+	for r in recipes:
+		if String(r.get("id", "")) == t:
+			var c := {}
+			for k in r["c"]: c[k] = int(ceil(int(r["c"][k]) * 0.5))
+			return c
+	return {}
+
+func repair(t: String) -> void:
+	var c := repair_cost(t)
+	if c.is_empty() or not tools.has(t) or int(tools[t]) >= int(DUR.get(t, 0)): return
+	if not has_cost(c): return _msg("Für die Reparatur fehlt Material.")
+	pay(c); tools[t] = int(DUR.get(t, 0))
+	_msg("Repariert: " + String(NM.get(t, t)))
+	if world and world.sound: world.sound.ui("ok")
 	changed.emit()
 
 func give_tool(t: String) -> void:

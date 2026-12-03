@@ -121,6 +121,11 @@ func _setup_big() -> void:
 		_make_village(q, VNAMES[(i * 5 + world.world_seed) % VNAMES.size()], near_realm.call(q), rng.randi_range(0, 2), rng)
 	print("Reiche: ", K, " Orte: ", places.size(), " (Burgen ", caps.size(), ", Dörfer ", mini(nv, spots.size()), ", Plätze frei ", spots.size(), ")")
 
+func place_by_name(nm: String):
+	for pl in places:
+		if pl["nm"] == nm: return pl
+	return null
+
 func realm_col(pl: Dictionary) -> Color:
 	var k: int = int(pl.get("realm", -1))
 	if k >= 0 and k < realms.size(): return realms[k]["col"]
@@ -172,6 +177,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		var f: Node3D = Pieces.field(); f.position = fp - c + Vector3(0, world.h(fp.x, fp.z) - c.y + 0.02, 0); f.rotation.y = -fa; root.add_child(f)
 		Pieces.field_crops(f, ["wheat", "carrot"][k], 3)
 		world.clear_area(fp, 4.0)
+		pl["fields"] = pl.get("fields", []) + [fp]
 	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(-2.5, world.h(c.x - 2.5, c.z - 1.5) - c.y, -1.5); root.add_child(flag); pl["flag"] = flag
 	_grow_village(pl, stage, rng)
 	# Bewohner + Händler
@@ -183,6 +189,13 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	var tr = world.settlers.spawn({"nm": "Händler " + ["Jakob", "Fugger", "Hanse"].pick_random(), "male": true, "rec": false, "look": {"male": true, "hair": "SimpleParted", "hair_color": "grau", "role": "gelehrter"}}, sp + Vector3(0.0, 0, 1.4))
 	tr.villager = nm; tr.trader = true; tr.wander_home = sp + Vector3(0.6, 0, 1.4)
 	pl["npcs"].append(tr)
+	_village_guards(pl)
+	if world.SIZE > 320.0:   # Dorfvorsteher (wie Web: Herrscher in befreundeten Dörfern)
+		var lp: Vector3 = c + Vector3(-3.5, 0, -2.0)
+		var lord = world.settlers.spawn({"nm": "Vorsteher " + ["Gerold", "Hartwig", "Bertram", "Wilhelm", "Ottokar"].pick_random(), "male": true, "rec": false,
+			"look": {"male": true, "role": "koenig", "pk_hide": "Crown|Cape"}}, lp)
+		lord.villager = nm; lord.wander_home = lp
+		pl["npcs"].append(lord)
 	places.append(pl)
 
 ## Dorf auf Stufe bringen: fehlende Häuser + Werkstätten bauen, Mauer neu (Palisade → Stein)
@@ -238,6 +251,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 			var out: Vector3 = (gates[0] - c); out.y = 0
 			pl["door"] = gates[0] + out.normalized() * 6.0
 	pl["stage"] = stage
+	if world.settlers: _village_guards(pl)
 
 func _flag(col: Color) -> Node3D:
 	var n := Node3D.new()
@@ -361,7 +375,7 @@ func _conquer(pl: Dictionary) -> void:
 	for a in pl.get("archers", []):   # Mauerschützen ergeben sich
 		if is_instance_valid(a): world.creatures.remove(a)
 	pl["archers"] = []
-	_set_flag(pl, Color(0.15, 0.35, 0.75))
+	_set_flag(pl, my_col())
 	fame += 20
 	world.surv.add("coin", 60)
 	world.toast("+20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben.")
@@ -431,7 +445,7 @@ func villager_talk(npc) -> void:
 	if rank < 2: return world.toast("%s: „Wir zahlen nur einem Freiherrn Abgaben.“ (Titel am Thron erlangen)" % npc.nm)
 	if world.surv.count("coin") < 100: return world.toast("%s: „Ein Schutzbrief kostet 100 Münzen, Herr.“" % npc.nm)
 	world.surv.inv["coin"] -= 100; world.surv.changed.emit()
-	pl["own"] = true; _set_flag(pl, Color(0.15, 0.35, 0.75)); fame += 10
+	pl["own"] = true; _set_flag(pl, my_col()); fame += 10
 	world.toast("%s steht jetzt unter deinem Schutz! +10 Ruhm, Abgaben jede Minute." % pl["nm"])
 
 # ---------------- Titel & Hof ----------------
@@ -456,7 +470,7 @@ func need(r: int) -> Array:
 
 func court() -> void:
 	var ui = world.ui; var UT = ui.UT
-	var body: VBoxContainer = ui.window("Hof halten", "_crown", 780.0, "Titel: %s   ·   Ruhm %d" % [TTL[rank], fame])
+	var body: VBoxContainer = ui.window("Hof halten", "_crown", 860.0, "Titel: %s   ·   Ruhm %d" % [TTL[rank], fame], 640.0)
 	var stats := HBoxContainer.new(); stats.add_theme_constant_override("separation", 10); body.add_child(stats)
 	for st in [["_person", "Einwohner", str(pop())], ["_realm", "Besitz", "%d Orte" % own_n()], ["_trophy", "Ruhm", str(fame)]]:
 		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL; stats.add_child(pc)
@@ -466,7 +480,7 @@ func court() -> void:
 		v.add_child(ui.lbl(st[1], 13, UT.TEXT_DIM)); var n = ui.lbl(st[2], 20); n.add_theme_font_override("font", UT.font_bold()); v.add_child(n)
 	body.add_child(ui.lbl("Jeder Titel bringt +2 Siedlerplätze und +10 % Abgaben.", 15, UT.TEXT_DIM))
 	if rank >= 5:
-		body.add_child(UT.title_label("Du trägst die höchste Krone des Tals.", 22)); return
+		body.add_child(UT.title_label("Du trägst die höchste Krone des Tals.", 22)); _court_extra(body); return
 	var nd := need(rank + 1)
 	var ok := true
 	for r in nd: ok = ok and r[1]
@@ -477,6 +491,7 @@ func court() -> void:
 		h.add_child(ui.icon_rect("_check" if r[1] else "_lock", 24))
 		h.add_child(ui.lbl(r[0], 16, UT.TEXT if r[1] else UT.TEXT_DIM))
 	var b: Button = UT.icon_button("Krönung: %s werden" % TTL[rank + 1], "_crown", true); b.custom_minimum_size = Vector2(0, 54); b.disabled = not ok
+	_court_extra(body)
 	b.pressed.connect(func():
 		rank += 1; fame += 5
 		ui.close_window()
@@ -527,6 +542,7 @@ func _process(dt: float) -> void:
 	for f in mills: (f as Node3D).rotation.z += dt * 0.55
 	_wall_archers(dt)
 	_realm_wars(dt)
+	_battle_tick(dt)
 	# Dörfer wachsen: alle ~10 Tage eine Stufe (Palisade → Steinmauer), mehr Häuser, Mühle, Schmiede
 	_grow_t -= dt
 	if _grow_t <= 0.0:
@@ -545,7 +561,9 @@ func _process(dt: float) -> void:
 		for pl in places:
 			if pl["own"]: inc += 12 if pl["t"] == "f" else 5
 		inc = int(inc * (1.0 + rank * 0.1) * (2.0 if world.research.has("gov") else 1.0))
+		inc += int(ed.get("tax", 1)) * world.settlers.settlers().size()   # Steuern der eigenen Siedler
 		if inc > 0: world.surv.add("coin", inc)
+		_loyalty_tick()
 	# Bittsteller (mit Thron, ab 2 Siedlern)
 	_pet_t -= dt
 	if _pet_t <= 0.0:
@@ -604,22 +622,30 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "rk": places.map(func(p): return int(p.get("realm", -1)))}
+	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1)))}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
 	ring = d.get("ring", {})
+	ed = d.get("ed", {"tax": 1, "ra": 1, "wk": 1, "feast": -9999.0})
+	arms = d.get("arms", {"s": 0, "c": 0})
+	var lo: Array = d.get("loy", [])
+	for i in mini(lo.size(), places.size()): places[i]["loy"] = int(lo[i][0]); places[i]["vogt"] = int(lo[i][1])
 	var rk: Array = d.get("rk", [])
 	for i in mini(rk.size(), places.size()):
 		if int(rk[i]) != int(places[i].get("realm", -1)) and places[i]["t"] == "v": _set_realm(places[i], int(rk[i]), false)
-	if not ring.is_empty(): _ring_build()
 	var o: Array = d.get("own", [])
+	if not ring.is_empty(): _ring_build()
 	for i in mini(o.size(), places.size()):
 		if o[i]:
-			places[i]["own"] = true; _set_flag(places[i], Color(0.15, 0.35, 0.75))
+			places[i]["own"] = true; _set_flag(places[i], my_col())
 			for g in places[i].get("guards", []) + places[i].get("archers", []):
 				if is_instance_valid(g): world.creatures.remove(g)
 			places[i]["archers"] = []
+	if int(arms.get("s", 0)) != 0 or int(arms.get("c", 0)) != 0:
+		var m := StandardMaterial3D.new(); m.albedo_texture = arms_tex(); m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		for pl in places:
+			if pl["own"]: (pl["flag"].get_node("Tuch") as MeshInstance3D).material_override = m
 
 ## Mauerschützen: schießen Pfeile auf den Spieler, wenn die Burg feindlich ist und er näher als 36 m kommt
 func _wall_archers(dt: float) -> void:
@@ -640,7 +666,7 @@ func _wall_archers(dt: float) -> void:
 				_arrow_at(a.position + Vector3(0, 1.5, 0), pp + Vector3(0, 1.2, 0))
 			a.set_meta("cd", cd)
 
-func _arrow_at(from: Vector3, to: Vector3) -> void:
+func _arrow_at(from: Vector3, to: Vector3, hurt := true) -> void:
 	var ar := MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = 0.015; cm.bottom_radius = 0.015; cm.height = 0.8
 	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.55, 0.4, 0.25); cm.material = m
@@ -650,7 +676,7 @@ func _arrow_at(from: Vector3, to: Vector3) -> void:
 	var tw := create_tween(); tw.tween_property(ar, "global_position", to, from.distance_to(to) / 32.0)
 	tw.tween_callback(func():
 		# trifft, wenn der Spieler nicht ausgewichen ist (≤ 1,3 m vom Zielpunkt)
-		if not world.player_dead and world.player.global_position.distance_to(to - Vector3(0, 1.2, 0)) < 1.3: world.damage_player(5.0, null)
+		if hurt and not world.player_dead and world.player.global_position.distance_to(to - Vector3(0, 1.2, 0)) < 1.3: world.damage_player(5.0, null)
 		ar.queue_free())
 
 # ---------------- Ringmauer der eigenen Siedlung (wie Web v1.20) ----------------
@@ -703,7 +729,7 @@ func _ring_build() -> void:
 			if not int(q["id"]) in [27, 28] and Vector2(q["pos"].x - m.x, q["pos"].z - m.z).length() < 4.0: return true
 		return false
 	var sides := maxi(8, int(TAU * r / 9.0))
-	Castle.ring(world, _ring_node, c, r, sides, "stone" if int(ring["lv"]) == 2 else "pal", [0, sides / 2], Color(0.15, 0.35, 0.75), 5.5, 0.3, skip)
+	Castle.ring(world, _ring_node, c, r, sides, "stone" if int(ring["lv"]) == 2 else "pal", [0, sides / 2], my_col(), 5.5, 0.3, skip)
 	_ring_obs = world.obstacles.slice(n0)
 	load("res://scripts/merge.gd").merge(_ring_node)
 
@@ -731,6 +757,8 @@ func _realm_wars(dt: float) -> void:
 	var size_d: int = places.filter(func(q): return dk >= 0 and int(q.get("realm", -1)) == dk).size()
 	var att := 2.0 + size_k; var dfn := 1.0 + size_d * 0.6 + int(best.get("stage", 0))
 	var an: String = String(realms[k]["nm"])
+	if battle.is_empty() and world.player.global_position.distance_to(best["pos"]) < 170.0:
+		_battle_start(best, k); return
 	if randf() * att > randf() * dfn:
 		_set_realm(best, k, true)
 		world.toast("⚔ Kriegsbericht: %s hat %s erobert." % [tr(an), best["nm"]])
@@ -743,3 +771,180 @@ func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
 	var st := int(pl.get("stage", 0))
 	if pl["t"] == "v" and st >= 1:   # Mauer mit neuen Bannern
 		pl["stage"] = st - 1; _grow_village(pl, st)
+
+# ---------------- Erlasse, Wappen, Treue (Herrschaft wie Web v1.47–1.50) ----------------
+var ed := {"tax": 1, "ra": 1, "wk": 1, "feast": -9999.0}   # Steuern, Rationen, Arbeitszeit je 0/1/2; Feiertag-Abklingzeit
+var arms := {"s": 0, "c": 0}                          # Wappen: Zeichen, Farbe
+const ARMS_COL := [Color(0.15, 0.35, 0.75), Color(0.7, 0.12, 0.1), Color(0.12, 0.45, 0.2), Color(0.85, 0.65, 0.12), Color(0.35, 0.18, 0.5), Color(0.1, 0.1, 0.1)]
+const ARMS_NM := ["Kreuz", "Andreaskreuz", "Sparren", "Stern", "Halbmond und Stern", "Kugel", "Turm", "Schrägbalken"]
+
+func my_col() -> Color: return ARMS_COL[int(arms.get("c", 0)) % ARMS_COL.size()]
+
+## Stimmung aus den Erlassen (fließt in die Zufriedenheit der Siedler)
+func edict_mood() -> float:
+	var m: float = [5.0, 0.0, -10.0][int(ed.get("tax", 1))] + [-8.0, 0.0, 8.0][int(ed.get("ra", 1))] + [6.0, 0.0, -8.0][int(ed.get("wk", 1))]
+	if world.clock - float(ed.get("feast", -9999.0)) < 600.0: m += 12.0
+	return m
+
+## Wappenbild: Feld in Farbe, Zeichen hell (wird auf Fahnen eigener Orte und der Ringmauer gezeigt)
+func arms_tex() -> Texture2D:
+	var W := 64; var H := 96
+	var im := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	var bg := my_col(); var fg := Color(0.96, 0.92, 0.8)
+	im.fill(bg)
+	var s := int(arms.get("s", 0))
+	for y in H:
+		for x in W:
+			var u := (x - W * 0.5) / (W * 0.5); var v := (y - H * 0.45) / (H * 0.5)
+			var on := false
+			match s:
+				0: on = absf(u) < 0.16 or absf(v) < 0.11
+				1: on = absf(u * 1.5 - v) < 0.2 or absf(u * 1.5 + v) < 0.2
+				2: on = absf(v + absf(u) * 0.9 - 0.1) < 0.14
+				3:
+					var a := atan2(v, u); var r := sqrt(u * u + v * v)
+					on = r < 0.28 + 0.22 * pow(absf(cos(a * 2.5)), 6.0)
+				4:
+					var r1 := Vector2(u + 0.08, v).length(); var r2 := Vector2(u + 0.22, v).length()
+					on = (r1 < 0.5 and r2 > 0.42) or Vector2(u - 0.42, v).length() < 0.12
+				5: on = Vector2(u, v).length() < 0.42
+				6: on = (absf(u) < 0.36 and v > -0.3 and v < 0.6) or (v > -0.48 and v < -0.3 and int((u + 1.0) * 5.0) % 2 == 0 and absf(u) < 0.42)
+				7: on = absf(u - v * 0.7) < 0.2
+			if on: im.set_pixel(x, y, fg)
+			if x < 3 or x > W - 4 or y < 3 or y > H - 4: im.set_pixel(x, y, Color(0.85, 0.7, 0.3))
+	return ImageTexture.create_from_image(im)
+
+func apply_arms() -> void:
+	var m := StandardMaterial3D.new(); m.albedo_texture = arms_tex(); m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for pl in places:
+		if pl["own"]: (pl["flag"].get_node("Tuch") as MeshInstance3D).material_override = m
+	if not ring.is_empty(): _ring_build()
+
+func _court_extra(body: VBoxContainer) -> void:
+	var ui = world.ui; var UT = ui.UT
+	body.add_child(ui._section("Erlasse", "Gelten für deine Siedler – Stimmung, Steuern und Fleiß"))
+	var rows := [["tax", "Steuern", ["keine", "normal", "hoch"], ["+5 Stimmung", "1 Münze je Siedler/Min", "2 Münzen, −10 Stimmung"]],
+		["ra", "Rationen", ["knapp", "normal", "üppig"], ["spart Essen, −8 Stimmung", "", "mehr Essen, +8 Stimmung"]],
+		["wk", "Arbeitszeit", ["kurz", "normal", "lang"], ["−15 % Arbeit, +6 Stimmung", "", "+20 % Arbeit, −8 Stimmung"]]]
+	for r in rows:
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); body.add_child(h)
+		var l = ui.lbl(r[1], 17); l.custom_minimum_size.x = 150; h.add_child(l)
+		var btns := []
+		for i in 3:
+			var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.text = tr(r[2][i]) + ("" if r[3][i] == "" else "\n" + tr(r[3][i])); b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			b.add_theme_font_size_override("font_size", 14); b.custom_minimum_size.y = 50
+			b.button_pressed = int(ed.get(r[0], 1)) == i
+			btns.append(b); h.add_child(b)
+			b.pressed.connect(func():
+				ed[r[0]] = i
+				for o in btns: o.set_pressed_no_signal(o == b))
+	var fc := {"bread": 0, "coin": 15}
+	var food := 0
+	for k in world.settlers.FOODS: food += world.surv.count(k)
+	var cd: float = 600.0 - (world.clock - float(ed.get("feast", -9999.0)))
+	body.add_child(ui.card_row("_crown", "Feiertag ausrufen", "20 Essen aus dem Lager + 15 Münzen: +12 Stimmung für 10 Minuten" if cd <= 0.0 else "Läuft noch %d Minuten" % ceili(cd / 60.0), {"coin": 15}, "Feiern", cd <= 0.0 and food >= 20 and world.surv.count("coin") >= 15, func():
+		var left := 20
+		for k in world.settlers.FOODS:
+			var n := mini(left, world.surv.count(k))
+			if n > 0: world.surv.inv[k] -= n; left -= n
+		world.surv.inv["coin"] -= 15; world.surv.changed.emit(); ed["feast"] = world.clock; fame += 3
+		world.ui.close_window(); world.ui.banner("Feiertag!", "Musik, Met und Braten – die Siedler jubeln", "_crown")))
+	# Wappen
+	body.add_child(ui._section("Wappen", "Erscheint auf deinen Fahnen und der Ringmauer"))
+	var ah := HBoxContainer.new(); ah.add_theme_constant_override("separation", 14); body.add_child(ah)
+	var prev := TextureRect.new(); prev.texture = arms_tex(); prev.custom_minimum_size = Vector2(64, 96); prev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ah.add_child(prev)
+	var av := VBoxContainer.new(); av.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ah.add_child(av)
+	var sg := GridContainer.new(); sg.columns = 4; av.add_child(sg)
+	for i in ARMS_NM.size():
+		var b := Button.new(); b.text = ARMS_NM[i]; b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.button_pressed = int(arms["s"]) == i
+		b.custom_minimum_size = Vector2(150, 40); sg.add_child(b)
+		b.pressed.connect(func(): arms["s"] = i; apply_arms(); prev.texture = arms_tex(); for o in sg.get_children(): o.set_pressed_no_signal(o == b))
+	var cg := HBoxContainer.new(); cg.add_theme_constant_override("separation", 8); av.add_child(cg)
+	for i in ARMS_COL.size():
+		var b := Button.new(); b.custom_minimum_size = Vector2(40, 40)
+		var sb := StyleBoxFlat.new(); sb.bg_color = ARMS_COL[i]; sb.set_corner_radius_all(20); sb.set_border_width_all(3); sb.border_color = UT.GOLD if int(arms["c"]) == i else Color(1, 1, 1, 0.25)
+		for stn in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(stn, sb)
+		cg.add_child(b)
+		b.pressed.connect(func(): arms["c"] = i; apply_arms(); world.ui.close_window(); court())
+	# Treue der eigenen Orte
+	var mine: Array = places.filter(func(q): return q["own"])
+	if not mine.is_empty():
+		body.add_child(ui._section("Treue deiner Orte", "Unter 12 droht ein Aufstand – ein Vogt hält den Ort bei dir"))
+		for pl in mine:
+			var loy := int(pl.get("loy", 60))
+			var vt := int(pl.get("vogt", 0)) == 1
+			body.add_child(ui.card_row("_realm", "%s  ·  Treue %d → %d" % [pl["nm"], loy, int(_loy_target(pl))], "Vogt eingesetzt" if vt else "Kein Vogt", {} if vt else {"coin": 20}, "Vogt einsetzen" if not vt else "Vogt da", not vt and world.surv.count("coin") >= 20, func():
+				world.surv.inv["coin"] -= 20; world.surv.changed.emit(); pl["vogt"] = 1; world.ui.close_window(); court()))
+
+func _loy_target(pl: Dictionary) -> float:
+	return 55.0 + (20.0 if int(pl.get("vogt", 0)) == 1 else 0.0) + rank * 3.0 - [0.0, 0.0, 10.0][int(ed.get("tax", 1))] + (5.0 if int(ed.get("tax", 1)) == 0 else 0.0)
+
+## jede Minute: Treue bewegt sich zum Ziel; unter 30 Warnung, unter 12 Aufstand (Ort fällt ab)
+func _loyalty_tick() -> void:
+	for pl in places:
+		if not pl["own"]: continue
+		var loy := float(pl.get("loy", 60))
+		loy = move_toward(loy, _loy_target(pl), 4.0)
+		pl["loy"] = int(loy)
+		if loy < 30.0 and loy >= 26.0: world.toast("%s murrt – die Treue sinkt (%d). Setz einen Vogt ein oder senk die Steuern." % [pl["nm"], int(loy)])
+		if loy < 12.0:
+			pl["own"] = false; pl["loy"] = 60; _set_flag(pl, realm_col(pl)); fame -= 15
+			world.ui.banner("Aufstand!", "%s hat sich von dir losgesagt" % pl["nm"], "_swords", Color(0.85, 0.3, 0.25))
+
+## Dorfwachen: 2 Wachen mit Schwert (ab Stufe 1), stehen am Dorfplatz und kämpfen gegen Angreifer
+func _village_guards(pl: Dictionary) -> void:
+	if world.SIZE <= 320.0 or int(pl.get("stage", 0)) < 1: return
+	var have: int = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"]).size()
+	for i in range(have, 2):
+		var gp: Vector3 = pl["pos"] + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+		var g = world.settlers.spawn({"nm": "Wache " + ["Konrad", "Ulrich", "Dietmar", "Volker", "Hagen", "Ruprecht"].pick_random(), "male": true, "rec": false,
+			"look": {"male": true, "role": "wache"}}, gp)
+		g.villager = pl["nm"]; g.wander_home = pl["pos"]; g.set_meta("vguard", true); g.hp = 70.0
+		g._show_tool("sword")
+
+# ---------------- Sichtbare Schlachten ----------------
+## Ist der Spieler in der Nähe (< 170 m), marschiert das Heer wirklich: Soldaten in Reichsfarbe gegen die Dorfwachen.
+var battle := {}
+func _battle_start(pl: Dictionary, k: int) -> void:
+	var src: Vector3 = realms_cap_pos(k)
+	var dir: Vector3 = (pl["pos"] - src); dir.y = 0; dir = dir.normalized() if dir.length() > 1.0 else Vector3.FORWARD
+	var n := mini(3 + places.filter(func(q): return int(q.get("realm", -1)) == k).size(), 7)
+	var units := []
+	for i in n:
+		var sp: Vector3 = pl["pos"] - dir * 48.0 + Vector3(-dir.z, 0, dir.x) * (i - n * 0.5) * 2.2
+		sp.y = world.h(sp.x, sp.z)
+		var u = world.creatures.spawn("soldat", sp, {"herald": realms[k]["col"]})
+		u.raid = true; u.set_meta("bt", pl["nm"]); u.set_meta("btgoal", pl["pos"]); u.home = pl["pos"]
+		units.append(u)
+	_village_guards(pl)
+	battle = {"pl": pl, "k": k, "units": units, "t": 150.0}
+	world.ui.banner("Schlacht bei %s" % pl["nm"], "%s greift an – die Dorfwachen verteidigen" % tr(String(realms[k]["nm"])), "_swords", Color(0.85, 0.35, 0.25))
+
+func realms_cap_pos(k: int) -> Vector3:
+	var ci: int = int(realms[k].get("cap", -1))
+	return places[ci]["pos"] if ci >= 0 else Vector3.ZERO
+
+func _battle_tick(dt: float) -> void:
+	if battle.is_empty(): return
+	battle["t"] = float(battle["t"]) - dt
+	var pl: Dictionary = battle["pl"]
+	var alive_u: Array = (battle["units"] as Array).filter(func(u): return is_instance_valid(u) and u.alive())
+	var guards: Array = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.alive() and q.has_meta("vguard") and q.villager == pl["nm"])
+	var near: int = alive_u.filter(func(u): return u.position.distance_to(pl["pos"]) < 14.0).size()
+	var res := ""
+	if alive_u.is_empty(): res = "hold"
+	elif guards.is_empty() and near > 0: res = "win"
+	elif float(battle["t"]) <= 0.0: res = "win" if alive_u.size() > guards.size() * 2 else "hold"
+	if res == "": return
+	var k: int = battle["k"]
+	if res == "win":
+		_set_realm(pl, k, true)
+		world.toast("⚔ Kriegsbericht: %s hat %s erobert." % [tr(String(realms[k]["nm"])), pl["nm"]])
+	else:
+		world.toast("⚔ Kriegsbericht: %s wurde von %s angegriffen – die Verteidiger hielten stand." % [pl["nm"], tr(String(realms[k]["nm"]))])
+	for u in alive_u:   # Überlebende ziehen ab
+		u.raid = false; u.home = realms_cap_pos(k); u.remove_meta("btgoal")
+		get_tree().create_timer(40.0).timeout.connect(func(): if is_instance_valid(u): world.creatures.remove(u))
+	battle = {}
+	get_tree().create_timer(90.0).timeout.connect(func(): _village_guards(pl))

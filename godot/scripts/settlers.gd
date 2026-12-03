@@ -92,14 +92,14 @@ const BEDS := {18: 1, 54: 2, 55: 3, 56: 4}
 func capacity() -> int:
 	var c := 2
 	if world.realm: c += world.realm.rank * 2
-	for p in world.build.placed: c += int(BEDS.get(int(p["id"]), 0))
+	for p in world.build.placed: c += world.build.beds_of(p)
 	return c
 
 func bed_for(s) -> Vector3:
 	var i := settlers().find(s)
 	var k := 0
 	for p in world.build.placed:
-		var n: int = int(BEDS.get(int(p["id"]), 0))
+		var n: int = world.build.beds_of(p)
 		if i < k + n:
 			if int(p["id"]) == 18: return p["pos"]
 			return p["pos"] + Vector3(-1.3, 0, 3.6).rotated(Vector3.UP, p["rot"])
@@ -181,7 +181,7 @@ func recruit(s) -> void:
 	world.surv.save_game()
 
 func settler_died(s) -> void:
-	world.toast("%s ist gestorben." % s.nm)
+	if s.recruited: world.toast("%s ist gestorben." % s.nm)
 	list.erase(s); s.queue_free()
 
 # ---------------- Laufzeit ----------------
@@ -216,8 +216,9 @@ func _eat_tick() -> void:
 	court_mood = int(move_toward(court_mood, 0, 1))
 	var st := stock()
 	var mt := mood_target()
+	var ra: int = int(world.realm.ed.get("ra", 1)) if world.realm else 1
 	for s in settlers():
-		s.hun = maxf(0.0, s.hun - 2.0)
+		s.hun = maxf(0.0, s.hun - [1.4, 2.0, 2.6][ra])   # Rationen: knapp / normal / üppig
 		if s.hun < 55.0:
 			for k in FOODS:
 				if int(st.get(k, 0)) > 0:
@@ -234,8 +235,14 @@ func _eat_tick() -> void:
 			s.recruited = false; s.wander_home = s.position + Vector3(40, 0, 0); s.set_job(0)
 	if st == world.surv.inv: world.surv.changed.emit()
 
+## Arbeitstempo: Talent (0,8 … 1,2) × Erlass Arbeitszeit (kurz 0,85 / normal 1 / lang 1,2)
+func work_mul(s) -> float:
+	var ed: Dictionary = world.realm.ed if world.realm else {}
+	return (0.7 + 0.1 * s.talent()) * [0.85, 1.0, 1.2][int(ed.get("wk", 1))]
+
 func mood_target() -> float:
 	var m := 50.0
+	if world.realm: m += world.realm.edict_mood()
 	if find_piece(22): m += 8.0          # Brunnen
 	if find_piece(24): m += 10.0         # Taverne
 	if find_piece(2): m += 4.0
@@ -313,6 +320,7 @@ func fill(box: VBoxContainer) -> void:
 		var nl = ui.lbl(sp.nm, 18); nl.add_theme_font_override("font", UT.font_bold()); v.add_child(nl)
 		var bars := HBoxContainer.new(); bars.add_theme_constant_override("separation", 14); v.add_child(bars)
 		bars.add_child(ui.mini_bar("_hun", sp.hun, "hun", 90.0)); bars.add_child(ui.mini_bar("_person", sp.mood, "gold", 90.0))
+		var tl: Label = ui.lbl("★".repeat(sp.talent()) + "☆".repeat(5 - sp.talent()), 15, ui.UT.GOLD); tl.tooltip_text = tr("Talent für diesen Beruf"); bars.add_child(tl)
 		var dl = ui.lbl(JOB_DS[sp.job], 14, UT.TEXT_DIM); v.add_child(dl)
 		var ob := OptionButton.new(); ob.custom_minimum_size = Vector2(170, 42); ob.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for j in JOBS.size(): ob.add_icon_item(UT.icon(JOB_IC[j]), JOBS[j], j)

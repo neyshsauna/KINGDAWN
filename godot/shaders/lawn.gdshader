@@ -69,6 +69,7 @@ void vertex(){
 	float ang = r1 * 6.2831;
 	mat2 R = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
 	vec3 v = VERTEX; v.xz = R * v.xz; v.x *= wscale; v.z *= wscale; v.y *= tall;
+	v *= step(0.5, alive);   // ausgeblendete Halme ganz einklappen (sonst lagen flache dunkle Blätter am Boden → schwarze Flecken im Schatten)
 	// Wind: Böen laufen in Windrichtung über die Wiese; hohes Gras wogt kräftig, kurzer Rasen zittert nur
 	float g = sin(TIME * 1.3 - p.x * 0.11 - p.y * 0.06 + n * 3.0) * 0.5 + 0.5;
 	g = g * g;

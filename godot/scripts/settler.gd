@@ -32,6 +32,13 @@ var atk_cd := 0.0
 var hit_flash := 0.0
 var _tool: Node3D
 var _tool_k := ""
+## Talente 1–5 je Bereich (wie Web v1.93): Kraft (Holz/Stein), Natur (Felder/Jagd/Sammeln), Handwerk (Mühle), Versorgung (Kochen), Kampf (Wache)
+var tal := {}
+const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk"}
+func _roll_talents() -> void:
+	for k in ["kraft", "natur", "handwerk", "versorgung", "kampf"]: tal[k] = randi_range(1, 3)
+	tal[tal.keys().pick_random()] = randi_range(4, 5)   # jeder kann eine Sache richtig gut
+func talent() -> int: return int(tal.get(TAL_OF.get(job, ""), 3))
 
 const WALK := 1.7
 const RUN := 4.4
@@ -41,6 +48,8 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 	nm = d.get("nm", "Siedler"); male = d.get("male", true); job = int(d.get("job", 0)); recruited = d.get("rec", false)
 	hun = float(d.get("hun", 100.0)); mood = float(d.get("mood", 60.0))
 	look = d.get("look", {})
+	tal = d.get("tal", {})
+	if tal.is_empty(): _roll_talents()
 	if look.is_empty():
 		look = {"male": male, "hair": (["Buzzed", "SimpleParted", "Long"] if male else ["Buns", "Long", "BuzzedFemale"]).pick_random(),
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "blond", "rot"].pick_random(), "skin": "Light",
@@ -91,6 +100,10 @@ func _play(n: String, blend := 0.2, spd := 1.0) -> void:
 func tick(dt: float) -> void:
 	t -= dt; atk_cd -= dt
 	if not recruited:
+		if has_meta("vguard"):   # Dorfwache: verteidigt das Dorf gegen Angreifer und Raubtiere
+			var vf = world.creatures.nearest_hostile(position, 18.0)
+			if vf and vf.position.distance_to(wander_home) < 40.0:
+				_show_tool("sword"); _fight(vf, dt); _move(dt); return
 		_wanderer(dt); _move(dt); return
 	# Gefahr: Nicht-Wachen fliehen zur Siedlungsmitte
 	var foe = world.creatures.nearest_hostile(position, 9.0 if job != 5 else 22.0)
@@ -124,19 +137,22 @@ func tick(dt: float) -> void:
 		_move(dt); return
 	if not carry.is_empty():
 		_deliver(dt); _move(dt); return
+	var wdt: float = dt * mgr.work_mul(self)   # Talent + Erlass Arbeitszeit
 	match job:
 		0: _idle_near_base()
-		1: _job_wood(dt)
-		2: _job_stone(dt)
-		3: _job_farm(dt)
-		4: _job_cook(dt)
+		1: _job_wood(wdt)
+		2: _job_stone(wdt)
+		3: _job_farm(wdt)
+		4: _job_cook(wdt)
 		5: _job_guard(dt)
-		6: _job_hunt(dt)
-		7: _job_gather(dt)
-		8: _job_mill(dt)
+		6: _job_hunt(wdt)
+		7: _job_gather(wdt)
+		8: _job_mill(wdt)
 	_move(dt)
 
+var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
 func _wanderer(_dt: float) -> void:
+	if villager != "" and villager != "_pet" and not trader and world.is_day() and _village_work(): return
 	if t <= 0.0:
 		t = randf_range(4.0, 9.0)
 		if randf() < 0.4: state = "idle"; speed = 0.0
@@ -147,6 +163,43 @@ func _wanderer(_dt: float) -> void:
 				var g := wander_home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
 				if world.walkable(g): goal = g; break
 	if state == "go": _steer_to(goal, WALK * 0.8)
+
+## Dorfbewohner arbeiten sichtbar: zum Feld (ernten) oder zu einem Baum (fällen), dann Ertrag zum Dorfplatz tragen
+func _village_work() -> bool:
+	if vwork.is_empty():
+		if randf() > 0.004: return false
+		var pl = world.realm.place_by_name(villager) if world.realm.has_method("place_by_name") else null
+		if pl == null: return false
+		var tree: int = -1
+		if randf() < 0.45:
+			var bd := 40.0
+			for i in world.trees.size():
+				var tr2: Dictionary = world.trees[i]
+				if not tr2["alive"]: continue
+				var dd: float = (tr2["t"].origin as Vector3).distance_to(wander_home)
+				if dd < bd and dd > 26.0: bd = dd; tree = i
+		var fields: Array = pl.get("fields", [])
+		if tree < 0 and fields.is_empty(): return false
+		vwork = {"tree": tree, "to": world.trees[tree]["t"].origin if tree >= 0 else fields.pick_random(), "phase": 0, "until": world.clock + 90.0}
+		t = 0.0
+	if world.clock > float(vwork["until"]): vwork = {}; carry = {}; _show_tool(""); return false   # hängt fest (Mauer) → aufgeben
+	var to: Vector3 = vwork["to"]
+	match int(vwork["phase"]):
+		0:
+			if _arrive(to, 1.6):
+				vwork["phase"] = 1; t = 7.0 if vwork["tree"] >= 0 else 6.0
+				_show_tool("axe" if vwork["tree"] >= 0 else "")
+		1:
+			speed = 0.0
+			_play("TreeChopping" if vwork["tree"] >= 0 else "Farm_Harvest", 0.2)
+			if t <= 0.0:
+				if vwork["tree"] >= 0 and world.trees[vwork["tree"]]["alive"] and randf() < 0.5: world.chop_hit(vwork["tree"], position, self)
+				vwork["phase"] = 2; _show_tool("")
+				carry = {"wood": 2} if vwork["tree"] >= 0 else {"wheat": 2}
+		2:
+			_play("Walk_Carry", 0.2)
+			if _arrive(wander_home, 2.5): vwork = {}; carry = {}; t = randf_range(4.0, 9.0)
+	return true
 
 func _idle_near_base() -> void:
 	if t <= 0.0:
@@ -286,10 +339,12 @@ func _job_hunt(dt: float) -> void:
 	var d: float = position.distance_to(c.position)
 	if d > 13.0: _steer_to(c.position, WALK * 1.2); return
 	speed = 0.0; yaw = atan2(c.position.x - position.x, c.position.z - position.z)
-	_play("Spell_Simple_Shoot", 0.2)
+	_play("Bow_Shoot", 0.2)
+	_show_tool("bow")
 	if t <= 0.0:
 		t = 1.8
-		if randf() < 0.6: c.take_damage(18.0, self)
+		world.realm._arrow_at(position + Vector3(0, 1.5, 0), c.position + Vector3(0, 0.6, 0), false)   # sichtbarer Pfeil
+		if randf() < 0.38 + 0.07 * talent(): c.take_damage(18.0, self)
 		else: c.state = "flee"; c.t_state = 6.0
 
 func _job_guard(dt: float) -> void:
@@ -372,5 +427,5 @@ func take_damage(dmg: float, from) -> void:
 func alive() -> bool: return hp > 0.0
 
 func save() -> Dictionary:
-	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look,
+	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal,
 		"pos": [position.x, position.z]}

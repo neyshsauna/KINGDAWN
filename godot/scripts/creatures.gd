@@ -261,7 +261,9 @@ func _spawner() -> void:
 			world.toast("Goblins greifen an! Sie kommen auf dein Lager zu.")
 
 var _raid_done := {}
-func raid_goal(_c) -> Vector3: return world.settlers.base() if world.settlers else world.HUT_POS
+func raid_goal(_c) -> Vector3:
+	if _c.has_meta("btgoal"): return _c.get_meta("btgoal")
+	return world.settlers.base() if world.settlers else world.HUT_POS
 
 func separate(c, np: Vector3) -> Vector3:
 	for o in list:
@@ -280,6 +282,12 @@ func near_prey(c, r: float) -> Variant:
 		if is_instance_valid(pr) and pr.alive(): return pr
 	var hunts: Array = c.spec.get("hunts", [])
 	var best = null; var bd := r
+	if c.has_meta("bt"):   # Heer eines Reichs: kämpft gegen die Dorfwachen des Ziels
+		for s in world.settlers.list:
+			if is_instance_valid(s) and s.alive() and s.has_meta("vguard") and s.villager == String(c.get_meta("bt")):
+				var d0: float = c.position.distance_to(s.position)
+				if d0 < bd + 30.0: bd = d0; best = s
+		return best
 	# Feinde greifen auch Siedler an
 	if world.settlers:
 		for s in world.settlers.settlers():
