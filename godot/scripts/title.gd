@@ -20,6 +20,7 @@ func _hud(on: bool) -> void:
 	if world.hud: world.hud.get_parent().visible = on
 	if world.touch: world.touch.visible = on and world.touch.on
 	if world.goals and world.goals.card: world.goals.card.get_parent().visible = on
+	if world.player and world.player._vm: world.player._vm.visible = on   # Ego-Hand nicht im Menü
 
 func _panel(w := 560.0) -> VBoxContainer:
 	_hud(false)
@@ -58,7 +59,117 @@ func _btn(v: VBoxContainer, t: String, f: Callable, dis := false, primary := fal
 	return b
 
 # ---------- Titel ----------
-## Titelbild im Stil großer Spiele: Welt im Hintergrund, Menüspalte links auf dunklem Verlauf, Logo
+## Handy/Tablet (Touch) und PC getrennt: PC = Menüliste links wie bei großen Spielen (Maus/Tastatur),
+## Touch = große Karten unten in Daumenreichweite, Logo oben mittig.
+func _touch() -> bool:
+	return (world.touch != null and world.touch.on) or OS.has_feature("mobile")
+
+## Spielstand-Kurzinfo für „Weiterspielen“ (Tag, Name, Weltgröße)
+func _save_info(sl := -1) -> String:
+	var f := FileAccess.open(world.surv.path(sl), FileAccess.READ)
+	if f == null: return ""
+	var d = JSON.parse_string(f.get_as_text())
+	if not d is Dictionary: return ""
+	var w: Dictionary = d.get("world", {})
+	var day := int(w.get("cr", {}).get("day", 0)) + 1
+	var dif: String = tr(["Friedlich", "Normal", "Hart"][int(d.get("look", {}).get("dif", 1))])
+	return "%s  ·  %s %d  ·  %s  ·  %s" % [String(d.get("look", {}).get("name", "")), tr("Tag"), day, tr("Große Welt") if float(w.get("size", 320)) > 320.0 else tr("Kleine Welt"), dif]
+
+## Neues Spiel: freien Platz nehmen, sonst nachfragen (überschreibt den aktuellen)
+func _new_game(war: bool) -> void:
+	Engine.set_meta("war_new", war)
+	var S = world.surv
+	if not FileAccess.file_exists(S.path()): return show_create()
+	for k in [1, 2, 3]:
+		if not FileAccess.file_exists(S.path(k)): S.set_slot(k); return show_create()
+	_confirm_new()
+
+## Spielstände: 3 Plätze laden, neu beginnen oder löschen
+func show_slots() -> void:
+	var UT = load("res://scripts/ui_theme.gd"); var S = world.surv
+	var touch := _touch()
+	var v := _panel(760.0 if not touch else minf(get_viewport().get_visible_rect().size.x - 40.0, 900.0))
+	_head(v, "Spielstände")
+	for k in [1, 2, 3]:
+		var info := _save_info(k)
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; v.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); pc.add_child(h)
+		var tv := VBoxContainer.new(); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(tv)
+		var tl: Label = UT.title_label("%s %d%s" % [tr("Platz"), k, "  ·  " + tr("zuletzt gespielt") if k == S.slot() and info != "" else ""], 19, UT.GOLD if info != "" else UT.TEXT_DIM)
+		tl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; tv.add_child(tl)
+		var il: Label = world.ui.lbl(info if info != "" else tr("leer"), 15, UT.TEXT_DIM); il.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; tv.add_child(il)
+		var hb := touch
+		if info != "":
+			var lb := Button.new(); lb.text = "Laden"; lb.theme_type_variation = "PrimaryButton"; lb.custom_minimum_size = Vector2(130, 56 if hb else 46); h.add_child(lb)
+			lb.pressed.connect(func():
+				S.set_slot(k); Engine.set_meta("skip_title", true); world.get_tree().paused = false; world.get_tree().reload_current_scene())
+			var db := Button.new(); db.text = "Löschen"; db.custom_minimum_size = Vector2(120, 56 if hb else 46); h.add_child(db)
+			db.pressed.connect(func():
+				if db.text != tr("Sicher?"): db.text = tr("Sicher?"); return
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(S.path(k))); show_slots())
+		else:
+			var nb := Button.new(); nb.text = "Neues Spiel"; nb.custom_minimum_size = Vector2(170, 56 if hb else 46); h.add_child(nb)
+			nb.pressed.connect(func(): S.set_slot(k); Engine.set_meta("war_new", false); show_create())
+	_btn(v, "Zurück", func(): show_title())
+
+## PC-Menüeintrag: flach, Cinzel, goldener Balken beim Darüberfahren
+func _item(v: Control, t: String, f: Callable, sub := "") -> Button:
+	var UT = load("res://scripts/ui_theme.gd")
+	var b := Button.new(); b.text = "   " + tr(t); b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size = Vector2(380, 58 if sub == "" else 74)
+	b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 25)
+	b.add_theme_color_override("font_color", UT.TEXT); b.add_theme_color_override("font_hover_color", UT.GOLD)
+	b.add_theme_color_override("font_focus_color", UT.GOLD); b.add_theme_color_override("font_pressed_color", UT.GOLD_DIM)
+	var none := StyleBoxEmpty.new()
+	var hi := StyleBoxFlat.new(); hi.bg_color = Color(UT.GOLD, 0.13); hi.border_width_left = 4; hi.border_color = UT.GOLD
+	hi.content_margin_left = 0
+	for st in ["normal", "disabled"]: b.add_theme_stylebox_override(st, none)
+	for st in ["hover", "focus", "pressed"]: b.add_theme_stylebox_override(st, hi)
+	if sub != "":
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		var sl: Label = world.ui.lbl(sub, 14, UT.TEXT_DIM); sl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		sl.position = Vector2(30, 46); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(sl)
+		b.add_theme_constant_override("content_margin_top", 0)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.text = "   " + tr(t) + "\n "
+	b.mouse_entered.connect(func(): b.grab_focus(); world.sound.play("click2") if world.sound else null)
+	b.pressed.connect(func(): f.call())
+	v.add_child(b)
+	return b
+
+## Touch-Karte: groß, Symbol oben, Text unten (Daumen-tauglich, mind. 96 px hoch)
+func _card(h: Control, t: String, ic: String, f: Callable, primary := false, sub := "") -> Button:
+	var UT = load("res://scripts/ui_theme.gd")
+	var b := Button.new(); b.text = t; b.icon = UT.icon(ic); b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.expand_icon = false; b.add_theme_constant_override("icon_max_width", 34)
+	b.custom_minimum_size = Vector2(250 if primary else 170, 104); b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 20)
+	var sbn := StyleBoxFlat.new(); sbn.bg_color = Color(0.1, 0.075, 0.05, 0.86) if not primary else Color(0.42, 0.29, 0.1, 0.92)
+	sbn.set_corner_radius_all(16); sbn.set_border_width_all(2); sbn.border_color = Color(UT.GOLD, 0.55 if not primary else 0.95)
+	sbn.content_margin_top = 14; sbn.content_margin_bottom = 10; sbn.shadow_color = Color(0, 0, 0, 0.35); sbn.shadow_size = 8
+	var sbp := sbn.duplicate(); sbp.bg_color = sbn.bg_color.lightened(0.15)
+	for st in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(st, sbn)
+	b.add_theme_stylebox_override("pressed", sbp)
+	b.add_theme_color_override("font_color", UT.TEXT if not primary else Color(1, 0.95, 0.82)); b.add_theme_color_override("font_pressed_color", UT.GOLD)
+	b.pressed.connect(func(): f.call())
+	if sub != "":
+		b.text = t + "\n" + sub; b.add_theme_font_size_override("font_size", 18)
+	h.add_child(b)
+	return b
+
+## langsame Kamerafahrt hinter dem Titel
+func _title_cam() -> void:
+	if not world.cam: return
+	var hp: Vector3 = world.HUT_POS
+	var tw := create_tween().set_loops()
+	tw.bind_node(root)
+	var pose := func(t: float) -> void:
+		var a := lerpf(-0.35, 0.35, t)
+		var cp := hp + Vector3(sin(a - 0.9) * 19.0, 0, cos(a - 0.9) * 19.0)
+		cp.y = maxf(world.h(cp.x, cp.z), world.WATER_H) + 4.5
+		world.cam.global_position = cp; world.cam.look_at(hp + Vector3(4, 1.5, -3), Vector3.UP)
+	pose.call(0.0)
+	tw.tween_method(pose, 0.0, 1.0, 38.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(pose, 1.0, 0.0, 38.0).set_trans(Tween.TRANS_SINE)
+
 func show_title() -> void:
 	mode = "title"; world.get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -67,36 +178,68 @@ func show_title() -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root)
 	_backdrop(0.0)
-	# Kamerafahrt-Blick auf Hütte und See (statt Schulterblick)
-	if world.cam:
-		var hp: Vector3 = world.HUT_POS
-		world.cam.global_position = hp + Vector3(-15, 4.5, 13)
-		world.cam.global_position.y = maxf(world.cam.global_position.y, world.h(hp.x - 15, hp.z + 13) + 3.0)
-		world.cam.look_at(hp + Vector3(6, 1.0, -2), Vector3.UP)
+	_title_cam()
+	var has_save := FileAccess.file_exists(world.surv.path())
+	var info := _save_info() if has_save else ""
+	var new_game := func(war: bool): _new_game(war)
+	var hint: Label = world.ui.lbl("Version 3.4  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
+	if _touch():
+		# Handy/Tablet: Logo oben mittig, Karten unten
+		var grad := TextureRect.new(); grad.texture = _vgrad(); grad.set_anchors_preset(Control.PRESET_FULL_RECT); grad.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(grad)
+		var top := VBoxContainer.new(); top.alignment = BoxContainer.ALIGNMENT_CENTER; root.add_child(top)
+		var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(380, 114)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; top.add_child(logo)
+		var st: Label = UT.title_label("Vom Gestrandeten zum König", 18, Color(0.98, 0.93, 0.8)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; top.add_child(st)
+		st.add_theme_constant_override("outline_size", 8); st.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.02, 0.85))
+		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); row.alignment = BoxContainer.ALIGNMENT_CENTER; root.add_child(row)
+		if has_save: _card(row, "Weiterspielen", "_story", func(): _resume(), true, info.split("  ·  ")[1] if info.count("  ·  ") >= 1 else "")
+		_card(row, "Neues Spiel", "_settle", func(): new_game.call(false), not has_save)
+		_card(row, "Spielstände", "_chest", func(): show_slots())
+		_card(row, "Kriegsmodus", "_swords", func(): new_game.call(true))
+		_card(row, "Optionen", "_gfx", func(): show_options("title"))
+		hint.add_theme_font_size_override("font_size", 11); root.add_child(hint)
+		var place := func():
+			var vs: Vector2 = root.get_viewport_rect().size; var ins: Vector4 = world.safe_ins()
+			top.position = Vector2((vs.x - top.size.x) * 0.5, maxf(18.0, vs.y * 0.08) + ins.y)
+			row.position = Vector2((vs.x - row.size.x) * 0.5, vs.y - row.size.y - 34.0 - ins.w)
+			hint.position = Vector2((vs.x - hint.size.x) * 0.5, vs.y - 24.0 - ins.w * 0.5)
+		row.resized.connect(place); top.resized.connect(place); place.call()
+		row.modulate.a = 0.0; create_tween().tween_property(row, "modulate:a", 1.0, 0.6)
+		return
+	# PC: Verlauf links, Logo, Menüliste, Tastatur bedienbar
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
-	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 820; side.size.x = 820; root.add_child(side)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); root.add_child(v)
-	v.custom_minimum_size.x = 400
-	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(440, 132)
+	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 760; side.size.x = 760; root.add_child(side)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); root.add_child(v)
+	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(460, 138)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; v.add_child(logo)
 	var st: Label = UT.title_label("Vom Gestrandeten zum König", 18, Color(0.86, 0.8, 0.68)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(st)
-	var sep := HSeparator.new(); v.add_child(sep)
-	var has_save := FileAccess.file_exists(world.surv.SAVE)
-	if has_save: _btn(v, "Weiterspielen", func(): _resume(), false, true)
-	_btn(v, "Neues Spiel", func(): Engine.set_meta("war_new", false); _confirm_new() if has_save else show_create(), false, not has_save)
-	_btn(v, "Kriegsmodus", func(): Engine.set_meta("war_new", true); _confirm_new() if has_save else show_create())
-	_btn(v, "Optionen", func(): show_options("title"))
-	if not OS.has_feature("mobile"): _btn(v, "Beenden", func(): world.get_tree().quit())
-	var hint: Label = world.ui.lbl("Version 3.3  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.6, 0.55, 0.48))
+	var gap := Control.new(); gap.custom_minimum_size.y = 34; v.add_child(gap)
+	var first: Button
+	if has_save: first = _item(v, "Weiterspielen", func(): _resume(), info)
+	var ng := _item(v, "Neues Spiel", func(): new_game.call(false))
+	if first == null: first = ng
+	_item(v, "Spielstände", func(): show_slots())
+	_item(v, "Kriegsmodus", func(): new_game.call(true))
+	_item(v, "Optionen", func(): show_options("title"))
+	_item(v, "Beenden", func(): world.get_tree().quit())
 	root.add_child(hint)
+	var keys: Label = world.ui.lbl("↑ ↓  wählen     Enter  bestätigen", 13, Color(0.8, 0.74, 0.62, 0.75)); root.add_child(keys)
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size
-		v.position = Vector2(84, maxf(30.0, (vs.y - v.size.y) * 0.5))
-		hint.position = Vector2(24, vs.y - 30)
-		side.size = Vector2(820, vs.y)
+		v.position = Vector2(96, maxf(30.0, (vs.y - v.size.y) * 0.46))
+		hint.position = Vector2(28, vs.y - 30)
+		keys.position = Vector2(vs.x - keys.size.x - 32, vs.y - 32)
+		side.size = Vector2(760, vs.y)
 	v.resized.connect(place); place.call()
+	first.call_deferred("grab_focus")
 	v.modulate.a = 0.0
-	var tw := create_tween(); tw.tween_property(v, "modulate:a", 1.0, 0.5)
+	var tw := create_tween(); tw.tween_property(v, "modulate:a", 1.0, 0.6)
+
+## Verlauf von unten (Touch-Titel: Karten gut lesbar über der Welt)
+func _vgrad() -> Texture2D:
+	var g := Gradient.new(); g.set_color(0, Color(0, 0, 0, 0)); g.set_color(1, Color(0.03, 0.02, 0.01, 0.78)); g.add_point(0.55, Color(0, 0, 0, 0.05))
+	var t := GradientTexture2D.new(); t.gradient = g; t.fill_from = Vector2(0, 0); t.fill_to = Vector2(0, 1); t.width = 8; t.height = 256
+	return t
 
 func _confirm_new() -> void:
 	var v := _panel()
@@ -106,33 +249,105 @@ func _confirm_new() -> void:
 	_btn(v, "Zurück", func(): show_title())
 
 # ---------- Charakter-Erstellung ----------
+const FIG_TXT := {"Elf_Archer": "Waldläuferin aus dem Westen", "Dwarf_Warrior": "Bergvolk, zäh und stur", "Paladin": "Ritter des Ordens",
+	"Knight": "Gefallener Hofritter", "Wizard": "Gelehrter mit Bart", "Hunter": "Jäger aus den Wäldern", "Blacksmith": "Schmied ohne Werkstatt",
+	"Queen": "Bürgerin aus der Stadt", "Necromancer": "Verstoßener Magier"}
+const HCOL_C := {"dunkelbraun": Color8(0x3a, 0x24, 0x18), "braun": Color8(0x7a, 0x4a, 0x24), "schwarz": Color8(0x15, 0x11, 0x0e),
+	"blond": Color8(0xc8, 0xa0, 0x50), "rot": Color8(0xb0, 0x4a, 0x28), "grau": Color8(0x9a, 0x9a, 0x9a)}
+var _pv_holder: Node3D
+
+## Erstellung mit 3D-Vorschau links (dreht sich), Auswahl rechts. Touch: füllt den Bildschirm, große Felder.
 func show_create() -> void:
-	var v := _panel(620)
+	var UT = load("res://scripts/ui_theme.gd")
+	var touch := _touch()
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var pw: float = minf(vs.x - 32.0, 1120.0) if not touch else vs.x - 24.0 - world.safe_ins().x - world.safe_ins().z
+	var v := _panel(pw)
 	_head(v, "Wer bist du?")
-	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 50)
-	name.add_theme_font_size_override("font_size", 22); name.max_length = 18; v.add_child(name)
-	# Figur wie im Web-Spiel (PCH): 3 × 3 Auswahl
-	v.add_child(world.ui.lbl("Figur", 18))
-	var grid := GridContainer.new(); grid.columns = 3; v.add_child(grid)
+	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 22); v.add_child(hb)
+	# links: Vorschau + Name
+	var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 10); hb.add_child(lv)
+	var ph := clampf(vs.y - (230.0 if touch else 300.0), 220.0, 470.0)
+	var svc := SubViewportContainer.new(); svc.stretch = true; svc.custom_minimum_size = Vector2(ph * 0.74, ph); lv.add_child(svc)
+	var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; svc.add_child(sv)
+	var we := WorldEnvironment.new(); var env := Environment.new(); env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.72, 0.7); env.ambient_light_energy = 0.9; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; we.environment = env; sv.add_child(we)
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-40, 35, 0); sun.light_energy = 1.4; sv.add_child(sun)
+	var rim := DirectionalLight3D.new(); rim.rotation_degrees = Vector3(-20, 200, 0); rim.light_energy = 0.8; rim.light_color = Color(1.0, 0.85, 0.6); sv.add_child(rim)
+	var cam := Camera3D.new(); cam.position = Vector3(0, 1.05, 3.6); cam.fov = 34; sv.add_child(cam); cam.look_at(Vector3(0, 0.92, 0))
+	var disc := MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.9; dm.bottom_radius = 0.95; dm.height = 0.08; disc.mesh = dm
+	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(0.28, 0.22, 0.15); disc.material_override = dmat; disc.position.y = -0.04; sv.add_child(disc)
+	_pv_holder = Node3D.new(); sv.add_child(_pv_holder)
+	var spin := create_tween().set_loops(); spin.bind_node(svc)
+	spin.tween_property(_pv_holder, "rotation:y", TAU, 14.0).from(0.0)
+	_preview()
+	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 56 if touch else 48)
+	name.add_theme_font_size_override("font_size", 24 if touch else 21); name.max_length = 18; name.alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(name)
+	name.text_changed.connect(func(tx): look["name"] = tx)
+	# rechts: Figuren-Karten + Haarfarben + Start
+	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 10); rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(rv)
+	rv.add_child(_sub("Figur"))
+	var grid := GridContainer.new(); grid.columns = 3; grid.add_theme_constant_override("h_separation", 8); grid.add_theme_constant_override("v_separation", 8); rv.add_child(grid)
+	var cards := []
 	for f in PkChar.PLAYER:
-		var b := Button.new(); b.text = String(f[1]); b.custom_minimum_size = Vector2(190, 46); b.toggle_mode = true
+		var b := Button.new(); b.toggle_mode = true; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text = tr(String(f[1])) + ("" if touch and vs.y < 700 else "\n" + tr(FIG_TXT.get(f[0], "")))
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.custom_minimum_size = Vector2(0, 64 if touch else 60); b.add_theme_font_size_override("font_size", 17 if touch else 16)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.theme_type_variation = "TabButton"
 		b.button_pressed = look.get("pk", "Elf_Archer") == f[0]
-		b.pressed.connect(func(): look["pk"] = f[0]; look["male"] = not f[0] in ["Elf_Archer", "Queen"]; look["name"] = name.text; show_create())
-		grid.add_child(b)
-	v.add_child(world.ui.lbl("Haarfarbe", 18))
-	var cr := HBoxContainer.new(); v.add_child(cr)
+		cards.append(b); grid.add_child(b)
+		b.pressed.connect(func():
+			look["pk"] = f[0]; look["male"] = not f[0] in ["Elf_Archer", "Queen"]
+			for o in cards: o.set_pressed_no_signal(o == b)
+			_preview())
+	rv.add_child(_sub("Haarfarbe"))
+	var cr := HBoxContainer.new(); cr.add_theme_constant_override("separation", 10); rv.add_child(cr)
+	var sw := []
 	for c in HCOL:
-		var b := Button.new(); b.text = c; b.custom_minimum_size = Vector2(96, 44); b.toggle_mode = true; b.button_pressed = look["hair_color"] == c
-		b.pressed.connect(func(): look["hair_color"] = c; look["name"] = name.text; show_create())
-		cr.add_child(b)
-	var go := _btn(v, "Los geht's!", func():
+		var b := Button.new(); b.toggle_mode = true; b.custom_minimum_size = Vector2(54, 54) if touch else Vector2(44, 44); b.tooltip_text = tr(c)
+		var n := StyleBoxFlat.new(); n.bg_color = HCOL_C[c]; n.set_corner_radius_all(40); n.set_border_width_all(3); n.border_color = Color(1, 0.95, 0.85, 0.3)
+		var on := n.duplicate(); on.border_color = UT.GOLD; on.set_border_width_all(4)
+		for st in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(st, n)
+		b.add_theme_stylebox_override("pressed", on); b.add_theme_stylebox_override("hover_pressed", on)
+		b.button_pressed = look["hair_color"] == c
+		sw.append(b); cr.add_child(b)
+		b.pressed.connect(func():
+			look["hair_color"] = c
+			for o in sw: o.set_pressed_no_signal(o == b)
+			_preview())
+	rv.add_child(_sub("Schwierigkeit"))
+	var dr := HBoxContainer.new(); dr.add_theme_constant_override("separation", 8); rv.add_child(dr)
+	var dbs := []
+	for di in 3:
+		var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text = tr(["Friedlich", "Normal", "Hart"][di]) + "\n" + tr(["keine Überfälle, halber Schaden", "wie gedacht", "mehr Gegner, mehr Schaden, schneller Hunger"][di])
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; b.add_theme_font_size_override("font_size", 15)
+		b.custom_minimum_size.y = 58 if touch else 52; b.button_pressed = int(look.get("dif", 1)) == di
+		dbs.append(b); dr.add_child(b)
+		b.pressed.connect(func():
+			look["dif"] = di
+			for o in dbs: o.set_pressed_no_signal(o == b))
+	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; rv.add_child(fill)
+	var br := HBoxContainer.new(); br.add_theme_constant_override("separation", 10); rv.add_child(br)
+	var bk := Button.new(); bk.text = "Zurück"; bk.custom_minimum_size = Vector2(160, 58 if touch else 52); bk.pressed.connect(func(): show_title()); br.add_child(bk)
+	var go := Button.new(); go.text = "Los geht's!"; go.theme_type_variation = "PrimaryButton"; go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.custom_minimum_size.y = 58 if touch else 52; go.add_theme_font_size_override("font_size", 22); br.add_child(go)
+	go.pressed.connect(func():
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())
-	go.theme_type_variation = "PrimaryButton"
-	_btn(v, "Zurück", func(): show_title())
+
+## Vorschau-Figur neu bauen (gleiche Optionen wie im Spiel)
+func _preview() -> void:
+	if not is_instance_valid(_pv_holder): return
+	for c in _pv_holder.get_children(): c.queue_free()
+	var ch: Character = Character.make({"pk": look.get("pk", "Elf_Archer"), "male": look.get("male", true), "hair_color": look.get("hair_color", "braun")})
+	ch.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pv_holder.add_child(ch)
 
 func _start_new() -> void:
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(world.surv.SAVE))
+	world.surv.set_slot(world.surv.slot())
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(world.surv.path()))
 	Engine.set_meta("new_seed", randi_range(1, 999999))   # jede neue Welt ist anders
 	var f := FileAccess.open("user://new_look.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(look)); f.close()
@@ -147,18 +362,48 @@ func _resume() -> void:
 	if not (world.touch and world.touch.on): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # ---------- Pause ----------
+## PC: Menüliste links über der abgedunkelten Welt (wie der Titel). Touch: große Karten in der Mitte.
 func show_pause() -> void:
 	mode = "pause"; world.get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var v := _panel()
-	_head(v, "Pause")
-	_btn(v, "Weiterspielen", func(): _resume(), false, true)
-	_btn(v, "Speichern", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
-	_btn(v, "Optionen", func(): show_options("pause"))
-	_btn(v, "Erfolge", func(): show_achievements())
-	_btn(v, "Speichern & zum Titel", func():
-		world.surv.save_game(); Engine.set_meta("skip_title", false); world.get_tree().paused = false; world.get_tree().reload_current_scene())
-	if not OS.has_feature("mobile"): _btn(v, "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
+	_hud(false)
+	if root: root.queue_free()
+	var UT = load("res://scripts/ui_theme.gd")
+	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root)
+	_backdrop(0.35)
+	var save_title := func():
+		world.surv.save_game(); Engine.set_meta("skip_title", false); world.get_tree().paused = false; world.get_tree().reload_current_scene()
+	if _touch():
+		var top: Label = UT.title_label("Pause", 34); top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; root.add_child(top)
+		var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 14); g.add_theme_constant_override("v_separation", 14); root.add_child(g)
+		_card(g, "Weiterspielen", "_story", func(): _resume(), true)
+		_card(g, "Speichern", "_chest", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
+		_card(g, "Optionen", "_gfx", func(): show_options("pause"))
+		_card(g, "Erfolge", "_trophy", func(): show_achievements())
+		_card(g, "Zum Titel", "_crown", save_title)
+		var place := func():
+			var vs: Vector2 = root.get_viewport_rect().size
+			g.position = (vs - g.size) * 0.5 + Vector2(0, 30)
+			top.position = Vector2((vs.x - top.size.x) * 0.5, g.position.y - 70.0)
+		g.resized.connect(place); place.call()
+		return
+	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
+	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 640; side.size.x = 640; root.add_child(side)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); root.add_child(v)
+	var hl: Label = UT.title_label("Pause", 40); v.add_child(hl)
+	var sub: Label = world.ui.lbl(_save_info(), 15, UT.TEXT_DIM); sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; v.add_child(sub)
+	var gap := Control.new(); gap.custom_minimum_size.y = 26; v.add_child(gap)
+	var first := _item(v, "Weiterspielen", func(): _resume())
+	_item(v, "Speichern", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
+	_item(v, "Optionen", func(): show_options("pause"))
+	_item(v, "Erfolge", func(): show_achievements())
+	_item(v, "Speichern & zum Titel", save_title)
+	_item(v, "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
+	var place := func():
+		var vs: Vector2 = root.get_viewport_rect().size
+		v.position = Vector2(96, maxf(30.0, (vs.y - v.size.y) * 0.46)); side.size = Vector2(640, vs.y)
+	v.resized.connect(place); place.call()
+	first.call_deferred("grab_focus")
 
 func show_achievements() -> void:
 	var ui = world.ui; var UT = ui.UT; var rw = world.rewards

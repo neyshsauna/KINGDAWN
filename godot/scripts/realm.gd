@@ -229,6 +229,10 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		var stone := stage >= 2
 		var gates: Array = Castle.ring(world, wn, c, 24.0 if not stone else 25.0, 10, "stone" if stone else "pal", [0, 5], realm_col(pl), 5.0, float(pl["a0"]))
 		pl["obs"] = world.obstacles.slice(n0)
+		wn.set_meta("nomerge", true)   # eigene Zusammenfassung, damit Umbau (Wachstum, Eroberung) sauber ersetzt
+		load("res://scripts/merge.gd").merge(wn)
+		for m in wn.find_children("*", "GeometryInstance3D", true, false):
+			(m as GeometryInstance3D).visibility_range_end = 210.0; (m as GeometryInstance3D).visibility_range_end_margin = 10.0
 		pl["wallR"] = 26.0
 		if not gates.is_empty():
 			var out: Vector3 = (gates[0] - c); out.y = 0
@@ -262,6 +266,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var ga := PI * 0.5 if kind == "old" else atan2(world.HUT_POS.z - c.z, world.HUT_POS.x - c.x)
 	var a0 := ga - PI / sides
 	var gates: Array = Castle.ring(world, root, c, R, sides, "stone", [0], col, 7.0 if kind == "cap" else 6.0, a0)
+	var walk: Array = Castle.walk.duplicate()
 	var fwd := Vector3(cos(ga), 0, sin(ga))          # zum Tor
 	var side := Vector3(-fwd.z, 0, fwd.x)
 	var at := func(f: float, s_: float) -> Vector3: return c + fwd * f + side * s_
@@ -315,6 +320,22 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var lord = world.creatures.spawn("ritter", at.call(-R * 0.42 + kw * 0.5 + 2.0, 0.0), {"herald": herald})
 	lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
+	# Mauerschützen auf dem Wehrgang links und rechts vom Tor (schießen, solange die Burg feindlich ist)
+	pl["archers"] = []
+	walk.sort_custom(func(x, y): return (x[0] as Vector3).distance_to(gates[0]) < (y[0] as Vector3).distance_to(gates[0]))
+	var used := []
+	for w in walk:
+		if used.size() >= (4 if kind == "cap" else 3): break
+		var top: Vector3 = w[0]
+		if top.distance_to(gates[0]) < 6.5: continue
+		if used.any(func(u): return u.distance_to(top) < 7.0): continue
+		used.append(top)
+		var outw: Vector3 = Vector3(w[1].z, 0, -w[1].x)
+		var a = world.creatures.spawn("soldat", top - outw * 0.3, {"herald": herald})
+		a.perch = top.y; a.yaw = atan2(outw.x, outw.z); a.fortress = fi; a.home = top
+		a.spec = a.spec.duplicate(); a.spec["ai"] = "none"; a.spec["flee_r"] = 0.0
+		a.set_meta("cd", randf() * 2.0)
+		pl["archers"].append(a)
 	var rp: Vector3 = at.call(R + 7.0, 0.0); rp.y = world.h(rp.x, rp.z)
 	var rider = world.creatures.spawn("berittener", rp, {"herald": herald})
 	rider.home = c; rider.fortress = fi
@@ -337,6 +358,9 @@ func guard_died(c) -> void:
 
 func _conquer(pl: Dictionary) -> void:
 	pl["own"] = true
+	for a in pl.get("archers", []):   # Mauerschützen ergeben sich
+		if is_instance_valid(a): world.creatures.remove(a)
+	pl["archers"] = []
 	_set_flag(pl, Color(0.15, 0.35, 0.75))
 	fame += 20
 	world.surv.add("coin", 60)
@@ -501,6 +525,8 @@ func _effect(e: Dictionary) -> void:
 # ---------------- Laufzeit ----------------
 func _process(dt: float) -> void:
 	for f in mills: (f as Node3D).rotation.z += dt * 0.55
+	_wall_archers(dt)
+	_realm_wars(dt)
 	# Dörfer wachsen: alle ~10 Tage eine Stufe (Palisade → Steinmauer), mehr Häuser, Mühle, Schmiede
 	_grow_t -= dt
 	if _grow_t <= 0.0:
@@ -536,6 +562,7 @@ func _process(dt: float) -> void:
 
 ## Belagerung: ab Tag 7, mit ≥4 Siedlern und ≥8 Bauteilen; 60 s Vorwarnung (Original Anfängerschutz)
 func _sieges(dt: float) -> void:
+	if world.surv.dif() == 0: return   # Friedlich: keine Überfälle und Belagerungen
 	_siege_t += dt
 	if not _warn.is_empty():
 		_warn["t"] -= dt
@@ -577,13 +604,142 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"])}
+	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "rk": places.map(func(p): return int(p.get("realm", -1)))}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
+	ring = d.get("ring", {})
+	var rk: Array = d.get("rk", [])
+	for i in mini(rk.size(), places.size()):
+		if int(rk[i]) != int(places[i].get("realm", -1)) and places[i]["t"] == "v": _set_realm(places[i], int(rk[i]), false)
+	if not ring.is_empty(): _ring_build()
 	var o: Array = d.get("own", [])
 	for i in mini(o.size(), places.size()):
 		if o[i]:
 			places[i]["own"] = true; _set_flag(places[i], Color(0.15, 0.35, 0.75))
-			for g in places[i].get("guards", []):
+			for g in places[i].get("guards", []) + places[i].get("archers", []):
 				if is_instance_valid(g): world.creatures.remove(g)
+			places[i]["archers"] = []
+
+## Mauerschützen: schießen Pfeile auf den Spieler, wenn die Burg feindlich ist und er näher als 36 m kommt
+func _wall_archers(dt: float) -> void:
+	if world.player_dead or world.diplomacy == null: return
+	var pp: Vector3 = world.player.global_position
+	for i in places.size():
+		var pl: Dictionary = places[i]
+		if pl["own"] or pl.get("archers", []).is_empty() or not world.diplomacy.hostile(i): continue
+		if pl["pos"].distance_to(pp) > 70.0: continue
+		for a in pl["archers"]:
+			if not is_instance_valid(a) or not a.alive(): continue
+			var d: float = a.position.distance_to(pp)
+			if d > 36.0: continue
+			a.yaw = atan2(pp.x - a.position.x, pp.z - a.position.z)
+			var cd: float = float(a.get_meta("cd", 0.0)) - dt
+			if cd <= 0.0:
+				cd = randf_range(2.2, 3.2)
+				_arrow_at(a.position + Vector3(0, 1.5, 0), pp + Vector3(0, 1.2, 0))
+			a.set_meta("cd", cd)
+
+func _arrow_at(from: Vector3, to: Vector3) -> void:
+	var ar := MeshInstance3D.new()
+	var cm := CylinderMesh.new(); cm.top_radius = 0.015; cm.bottom_radius = 0.015; cm.height = 0.8
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.55, 0.4, 0.25); cm.material = m
+	ar.mesh = cm; add_child(ar); ar.global_position = from
+	ar.look_at(to, Vector3.UP); ar.rotate_object_local(Vector3.RIGHT, PI / 2)
+	world.sound.play("cloth", from, -4.0, 1.6)
+	var tw := create_tween(); tw.tween_property(ar, "global_position", to, from.distance_to(to) / 32.0)
+	tw.tween_callback(func():
+		# trifft, wenn der Spieler nicht ausgewichen ist (≤ 1,3 m vom Zielpunkt)
+		if not world.player_dead and world.player.global_position.distance_to(to - Vector3(0, 1.2, 0)) < 1.3: world.damage_player(5.0, null)
+		ar.queue_free())
+
+# ---------------- Ringmauer der eigenen Siedlung (wie Web v1.20) ----------------
+## Palisade (Radius 22/30/38 m, 2 Holz je Meter) → Ausbau zur Steinmauer mit Türmen, Torhäusern, Wehrgang
+## und Treppen (3 Stein + 0,5 Holz je Meter). Abriss gibt die Hälfte zurück. Lücken an eigenen Gebäuden.
+var ring := {}            # {"r": Radius, "lv": 1 Palisade / 2 Stein, "c": [x, z]}
+var _ring_node: Node3D
+var _ring_obs: Array = []
+const RING_R := [22.0, 30.0, 38.0]
+
+func _ring_cost(r: float, lv: int) -> Dictionary:
+	var m := TAU * r
+	return {"wood": int(m * 2.0)} if lv == 1 else {"stone": int(m * 3.0), "wood": int(m * 0.5)}
+
+func ring_ui(box: VBoxContainer, refresh: Callable) -> void:
+	var ui = world.ui
+	box.add_child(ui._section("Ringmauer", "Schützt deine Siedlung – Banditen und Heere müssen durch die Tore"))
+	if ring.is_empty():
+		for r in RING_R:
+			var c := _ring_cost(r, 1)
+			box.add_child(ui.card_row("_build", "Palisade, Radius %d m" % int(r), "Holzpfähle rund um die Siedlungsmitte, 2 Tore", c, "Bauen", world.surv.has_cost(c), func():
+				world.surv.pay(c); world.surv.changed.emit()
+				var b: Vector3 = world.settlers.base()
+				ring = {"r": r, "lv": 1, "c": [b.x, b.z]}; _ring_build()
+				world.ui.banner("Palisade steht", "Radius %d m – Tore öffnen sich für deine Leute" % int(r), "_build"); refresh.call()))
+		return
+	var r: float = ring["r"]
+	if int(ring["lv"]) == 1:
+		var c := _ring_cost(r, 2)
+		var ok: bool = world.surv.has_cost(c)
+		box.add_child(ui.card_row("_build", "Zur Steinmauer ausbauen", "Mauer mit Zinnen, Rundtürmen, Torhäusern, Wehrgang und Treppen", c, "Ausbauen", ok, func():
+			world.surv.pay(c); world.surv.changed.emit(); ring["lv"] = 2; _ring_build()
+			world.ui.banner("Steinmauer fertig", "Steig über die Treppen auf den Wehrgang", "_build"); refresh.call()))
+	var back := _ring_cost(r, int(ring["lv"]))
+	for k in back: back[k] = int(back[k]) / 2
+	box.add_child(ui.card_row("_demolish", "Ringmauer abreißen", "Du bekommst die Hälfte des Materials zurück", back, "Abreißen", true, func():
+		for k in back: world.surv.add(k, int(back[k]), false)
+		world.surv.changed.emit(); ring = {}; _ring_build(); refresh.call()))
+
+func _ring_build() -> void:
+	if _ring_node: _ring_node.queue_free(); _ring_node = null
+	world.remove_obstacles(_ring_obs); _ring_obs = []
+	if ring.is_empty(): return
+	var c := Vector3(float(ring["c"][0]), 0, float(ring["c"][1])); c.y = world.h(c.x, c.z)
+	var r: float = ring["r"]
+	_ring_node = Node3D.new(); _ring_node.name = "Ringmauer"; add_child(_ring_node); _ring_node.position = c
+	var n0: int = world.obstacles.size()
+	var skip := func(m: Vector3) -> bool:
+		for q in world.build.placed:
+			if not int(q["id"]) in [27, 28] and Vector2(q["pos"].x - m.x, q["pos"].z - m.z).length() < 4.0: return true
+		return false
+	var sides := maxi(8, int(TAU * r / 9.0))
+	Castle.ring(world, _ring_node, c, r, sides, "stone" if int(ring["lv"]) == 2 else "pal", [0, sides / 2], Color(0.15, 0.35, 0.75), 5.5, 0.3, skip)
+	_ring_obs = world.obstacles.slice(n0)
+	load("res://scripts/merge.gd").merge(_ring_node)
+
+# ---------------- Reiche führen Krieg untereinander ----------------
+## Alle 5–8 Minuten greift ein Reich das nächste Dorf eines anderen Reichs an. Siegt es,
+## wechseln Fahne, Mauerbanner und Kartenfarbe. Kriegsbericht als Meldung.
+var _war_t := 360.0
+func _realm_wars(dt: float) -> void:
+	if realms.size() < 2: return
+	_war_t -= dt
+	if _war_t > 0.0: return
+	_war_t = randf_range(300.0, 480.0)
+	var k := randi() % realms.size()
+	var forts: Array = places.filter(func(q): return q["t"] == "f" and not q["own"] and int(q.get("realm", -1)) == k)
+	if forts.is_empty(): return
+	var best = null; var bd := 1e9
+	for q in places:
+		if q["t"] != "v" or q["own"] or int(q.get("realm", -1)) == k: continue
+		for f in forts:
+			var d: float = (f["pos"] as Vector3).distance_to(q["pos"])
+			if d < bd: bd = d; best = q
+	if best == null: return
+	var size_k: int = places.filter(func(q): return int(q.get("realm", -1)) == k).size()
+	var dk: int = int(best.get("realm", -1))
+	var size_d: int = places.filter(func(q): return dk >= 0 and int(q.get("realm", -1)) == dk).size()
+	var att := 2.0 + size_k; var dfn := 1.0 + size_d * 0.6 + int(best.get("stage", 0))
+	var an: String = String(realms[k]["nm"])
+	if randf() * att > randf() * dfn:
+		_set_realm(best, k, true)
+		world.toast("⚔ Kriegsbericht: %s hat %s erobert." % [tr(an), best["nm"]])
+	else:
+		world.toast("⚔ Kriegsbericht: %s wurde von %s angegriffen – die Verteidiger hielten stand." % [best["nm"], tr(an)])
+
+func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
+	pl["realm"] = k
+	_set_flag(pl, realm_col(pl))
+	var st := int(pl.get("stage", 0))
+	if pl["t"] == "v" and st >= 1:   # Mauer mit neuen Bannern
+		pl["stage"] = st - 1; _grow_village(pl, st)

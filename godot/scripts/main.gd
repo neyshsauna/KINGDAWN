@@ -12,8 +12,8 @@ var ISLE_V := Vector2(75.5, 59.5)      # flaches Dorfplateau auf der Insel (zur 
 var world_seed := 0
 var _save_cache = null
 func _save_dict():
-	if _save_cache == null and FileAccess.file_exists("user://kingdawn_save.json"):
-		_save_cache = JSON.parse_string(FileAccess.get_file_as_string("user://kingdawn_save.json"))
+	if _save_cache == null and FileAccess.file_exists(load("res://scripts/survival.gd").path()):
+		_save_cache = JSON.parse_string(FileAccess.get_file_as_string(load("res://scripts/survival.gd").path()))
 	return _save_cache if typeof(_save_cache) == TYPE_DICTIONARY else null
 func _pick_world() -> void:
 	var sv = _save_dict()
@@ -22,7 +22,9 @@ func _pick_world() -> void:
 	if Engine.has_meta("new_seed"): Engine.remove_meta("new_seed")
 	for a0 in OS.get_cmdline_user_args():
 		if a0.begins_with("--seed="): world_seed = int(a0.substr(7)); sv = null   # Test: neue Zufallswelt erzwingen
-	if sv != null: SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
+	if sv != null:
+		SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
+		for p in sv.get("world", {}).get("tp", []): _pad_add([float(p[0]), float(p[1]), float(p[2]), float(p[3])])   # geebnete Stellen vor dem Geländebau
 	elif world_seed != 0: SIZE = 512.0
 	if world_seed != 0:
 		var a := float(world_seed % 3600) / 3600.0 * TAU
@@ -44,7 +46,7 @@ func lake_c() -> Vector2: return LAKE2 if lake2 else LAKE
 func in_lake(p: Vector3, margin := 0.0) -> bool: return Vector2(p.x, p.z).distance_to(lake_c()) < (64.0 if lake2 else 40.0) + margin
 ## Großer See nur, wenn im neuen Seegebiet nichts vom Spieler steht (sonst stünde es unter Wasser)
 func _pick_lake() -> void:
-	if not FileAccess.file_exists("user://kingdawn_save.json"): return
+	if not FileAccess.file_exists(load("res://scripts/survival.gd").path()): return
 	var sv = _save_dict()
 	if sv == null: return
 	var wd: Dictionary = sv.get("world", {})
@@ -201,6 +203,12 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--perftest="): _perftest(s.substr(11)); return
 	for s in a:
+		if s.begins_with("--padtest="): _padtest(s.substr(10)); return
+	for s in a:
+		if s.begins_with("--walltest="): _walltest(s.substr(11)); return
+	for s in a:
+		if s.begins_with("--ringtest="): _ringtest(s.substr(11)); return
+	for s in a:
 		if s.begins_with("--isletest="): _isletest(s.substr(11)); return
 	for s in a:
 		if s.begins_with("--foetest="): _foetest(s.substr(10)); return
@@ -211,7 +219,7 @@ func _ready() -> void:
 	for s in a:
 		if s.contains("test") or s.begins_with("--shot") or s.begins_with("--chopshots"): testing = true
 	if not testing and not Engine.get_meta("skip_title", false): title.show_title(); warmup()
-	elif not testing and FileAccess.file_exists("user://kingdawn_save.json") == false: pass
+	elif not testing and FileAccess.file_exists(load("res://scripts/survival.gd").path()) == false: pass
 	Engine.set_meta("skip_title", false)
 	for s in a:
 		if s.begins_with("--titleshot="): _titleshot(s.substr(12))
@@ -243,7 +251,87 @@ func h(x: float, z: float) -> float:
 		v = lerp(v, WATER_H - 3.2, smoothstep(40.0, 22.0, ld))           # alter See
 		v = lerp(v, 1.4 + detail.get_noise_2d(x * 2.0, z * 2.0) * 0.4, smoothstep(17.0, 6.0, ld))   # alte Insel
 	if world_seed == 0: v = lerp(v, 0.6, smoothstep(18.0, 6.0, Vector2(x, z).length()))  # flache Lichtung an der Starthütte
+	if not _pad_grid.is_empty(): v = _pad_h(x, z, v)
 	return v
+
+# ---------- Gelände ebnen (Spaten) ----------
+var pads: Array = []      # [x, z, r, h] – mit dem Spaten geebnete Stellen, gespeichert in world.tp
+var _pad_grid := {}       # 16-m-Raster → Pads
+const PAD_EDGE := 2.5     # weicher Übergang zum alten Gelände
+
+func _pad_h(x: float, z: float, v: float) -> float:
+	for p in _pad_grid.get(Vector2i(floori(x / 16.0), floori(z / 16.0)), []):
+		var d := Vector2(x - p[0], z - p[1]).length()
+		if d < p[2] + PAD_EDGE: v = lerpf(v, p[3], smoothstep(p[2] + PAD_EDGE, p[2], d))
+	return v
+
+func _pad_add(p: Array) -> void:
+	pads.append(p)
+	var e: float = p[2] + PAD_EDGE
+	for gz in range(floori((p[1] - e) / 16.0), floori((p[1] + e) / 16.0) + 1):
+		for gx in range(floori((p[0] - e) / 16.0), floori((p[0] + e) / 16.0) + 1):
+			var k := Vector2i(gx, gz)
+			if not _pad_grid.has(k): _pad_grid[k] = []
+			_pad_grid[k].append(p)
+
+## Spaten: Boden vor dem Spieler auf seine Standhöhe ebnen (wie im Web, v2.16)
+func level_ground() -> void:
+	var pp: Vector3 = player.global_position
+	var fwd := Vector3(-sin(float(player.yaw)), 0, -cos(float(player.yaw)))
+	var c := pp + fwd * 2.6
+	var hh := snappedf(h(pp.x, pp.z), 0.05)
+	if h(c.x, c.z) < WATER_H + 0.2: return toast("Im Wasser kann man nicht graben.")
+	if absf(h(c.x, c.z) - hh) > 2.6: return toast("Zu großer Höhenunterschied – erst näher heran.")
+	for q in build.placed:
+		if Vector2(q["pos"].x - c.x, q["pos"].z - c.z).length() < 3.6: return toast("Zu nah an einem Gebäude.")
+	if pads.size() >= 800: return toast("Hier wurde schon genug gegraben.")
+	if absf(h(c.x, c.z) - hh) < 0.08: return toast("Der Boden ist hier schon eben.")
+	apply_pad([c.x, c.z, 2.4, hh])
+	surv.wear("spade"); skills.gain("build")
+	sound.play("drop", Vector3(c.x, hh, c.z))
+	fx_hit(Vector3(c.x, hh + 0.2, c.z), Color(0.42, 0.3, 0.18))
+
+## Pad einbauen und alles in der Nähe anpassen: Geländekacheln, Kollision, Rasen-Höhenkarte,
+## Pflanzen/Blumen/Steine wandern mit dem Boden (keine schwebenden Blumen), Bäume im Kern werden gerodet.
+func apply_pad(p: Array) -> void:
+	var c := Vector3(p[0], 0, p[1]); var r: float = p[2]; var e: float = r + PAD_EDGE
+	clear_area(c, r * 0.8)
+	var moves := []
+	var box := AABB(Vector3(c.x - e - 3.0, -100, c.z - e - 3.0), Vector3(e * 2 + 6.0, 400, e * 2 + 6.0))
+	for v in veg:
+		var mi: MultiMeshInstance3D = v[0]
+		if not is_instance_valid(mi) or not mi.get_aabb().intersects(box): continue
+		var mm := mi.multimesh
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			var d := Vector2(t.origin.x - c.x, t.origin.z - c.z).length()
+			if d < e + 0.3 and t.basis.get_scale().x > 0.001: moves.append([mm, i, t, h(t.origin.x, t.origin.z), d < r * 0.9 and bool(v[2])])
+	_pad_add(p)
+	for m in moves:
+		var t: Transform3D = m[2]
+		if m[4]: (m[0] as MultiMesh).set_instance_transform(m[1], Transform3D(Basis().scaled(Vector3.ZERO), t.origin)); continue   # frische Erde: Blumen/Kraut weg
+		t.origin.y += h(t.origin.x, t.origin.z) - float(m[3])
+		(m[0] as MultiMesh).set_instance_transform(m[1], t)
+	_terrain_patch(c, e)
+
+func _terrain_patch(c: Vector3, e: float) -> void:
+	var half := SIZE * 0.5
+	for t in terrain_tiles:
+		var mi: MeshInstance3D = t[0]
+		if absf(mi.position.x - c.x) < 16.0 + e and absf(mi.position.z - c.z) < 16.0 + e:
+			mi.mesh = _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
+	var n := int(SIZE / RES) + 1
+	var i0 := clampi(floori((c.x - e - 1.0 + half) / RES), 0, n - 1); var i1 := clampi(ceili((c.x + e + 1.0 + half) / RES), 0, n - 1)
+	var j0 := clampi(floori((c.z - e - 1.0 + half) / RES), 0, n - 1); var j1 := clampi(ceili((c.z + e + 1.0 + half) / RES), 0, n - 1)
+	if _hshape:
+		var data := _hshape.map_data
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1): data[j * n + i] = h(-half + i * RES, -half + j * RES)
+		_hshape.map_data = data
+	if _himg:
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1): _himg.set_pixel(i, j, Color(h(-half + i * RES, -half + j * RES), 0, 0))
+		_htex.update(_himg)
 
 func _noise_tex(freq: float, oct: int, normal: bool) -> NoiseTexture2D:
 	var t := NoiseTexture2D.new(); t.width = 512; t.height = 512; t.seamless = true; t.as_normal_map = normal
@@ -374,7 +462,7 @@ func _build_terrain() -> void:
 				add_child(mi)
 	_terrain_ranges()
 	# Kollision
-	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n
+	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n; _hshape = hs
 	var data := PackedFloat32Array(); data.resize(n * n)
 	for j in n:
 		for i in n:
@@ -383,6 +471,9 @@ func _build_terrain() -> void:
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = hs; sb.add_child(cs); add_child(sb)
 
 var terrain_tiles: Array = []
+var _hshape: HeightMapShape3D
+var _himg: Image
+var _htex: ImageTexture
 var water_mesh: PlaneMesh
 ## Detailstufen-Grenzen je Grafikstufe
 func _terrain_ranges() -> void:
@@ -592,6 +683,7 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	return {}
 
 func target_text(tg: Dictionary) -> String:
+	if tg.is_empty() and surv.equipped() == "spade": return "E  Boden vor dir auf deine Höhe ebnen"
 	match tg.get("k", ""):
 		"door": return "E  Tür öffnen / schließen"
 		"page": return "E  Tagebuchseite lesen"
@@ -656,6 +748,7 @@ func target_text(tg: Dictionary) -> String:
 ## E/Linksklick: passende Handlung starten (vom Spieler aufgerufen)
 func interact(pl) -> void:
 	var tg := target
+	if tg.is_empty() and surv.equipped() == "spade": return level_ground()
 	match tg.get("k", ""):
 		"door": hut.toggle_door()
 		"page": story.read_page(tg["n"])
@@ -784,7 +877,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "size": SIZE, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -1001,6 +1094,7 @@ func _build_lawn(tier := 1) -> void:
 		for i in n:
 			img.set_pixel(i, j, Color(h(-half + i * RES, -half + j * RES), 0, 0))
 	var ht := ImageTexture.create_from_image(img)
+	_himg = img; _htex = ht
 	var mesh := _blade_mesh(); var sh: Shader = load("res://shaders/lawn.gdshader")
 	# [Abstand, Radius, Parameter] – Nah-Ring dicht, Fern-Ring 1/4 Dichte mit breiteren Halmen
 	# dichter Nah-Ring: der Boden soll auf Grasflächen nicht durchscheinen
@@ -1087,8 +1181,8 @@ func _build_player() -> void:
 		var nl = JSON.parse_string(FileAccess.get_file_as_string("user://new_look.json"))
 		if typeof(nl) == TYPE_DICTIONARY: player_look = nl
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://new_look.json"))
-	elif FileAccess.file_exists("user://kingdawn_save.json"):
-		var sv = JSON.parse_string(FileAccess.get_file_as_string("user://kingdawn_save.json"))
+	elif FileAccess.file_exists(load("res://scripts/survival.gd").path()):
+		var sv = JSON.parse_string(FileAccess.get_file_as_string(load("res://scripts/survival.gd").path()))
 		if typeof(sv) == TYPE_DICTIONARY and sv.has("look"): player_look = sv["look"]
 	var lk: Dictionary = player_look.duplicate(); lk["outfit"] = "Peasant"
 	player.setup(cam, lk)
@@ -1663,6 +1757,7 @@ func creature_warn(c) -> void:
 ## Schaden am Spieler: Rüstung, Blocken, Treffer-Anzeige, Tod
 func damage_player(dmg: float, from) -> void:
 	if player_dead: return
+	dmg *= [0.5, 1.0, 1.4][surv.dif()]   # Schwierigkeit
 	var f := 1.0
 	if surv.owns("arm2"): f *= 0.35
 	elif surv.owns("arm"): f *= 0.55
@@ -2362,6 +2457,12 @@ func _titleshot(path: String) -> void:
 	title.show_options("title")
 	await get_tree().create_timer(1.0, true).timeout
 	_shot(path + "_optionen.png")
+	title.show_slots()
+	await get_tree().create_timer(1.0, true).timeout
+	_shot(path + "_slots.png")
+	title.show_pause()
+	await get_tree().create_timer(1.0, true).timeout
+	_shot(path + "_pause.png")
 	get_tree().quit()
 
 
@@ -2493,3 +2594,98 @@ func _ptime() -> float:
 		await get_tree().process_frame
 		pt += Performance.get_monitor(Performance.TIME_PROCESS)
 	return pt / 30.0 * 1000.0
+
+## Test Spaten: Hang ebnen, Höhe/Kollision/Pflanzen prüfen, Bild vorher/nachher
+func _padtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	surv.give_tool("spade")
+	# steile Stelle suchen
+	var best := Vector3.ZERO; var bd := 0.0
+	for i in 400:
+		var q := Vector3(randf_range(-60, 60), 0, randf_range(-60, 60))
+		if h(q.x, q.z) < WATER_H + 1.0: continue
+		var d := absf(h(q.x, q.z - 2.6) - h(q.x, q.z))
+		if d > bd and d < 2.4: bd = d; best = q
+	player.global_position = Vector3(best.x, h(best.x, best.z) + 0.3, best.z); player.yaw = 0.0; player.pitch = -0.35
+	await get_tree().create_timer(0.8).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_vor.png")
+	var c := best + Vector3(0, 0, -2.6)
+	var cnt_before := 0
+	for v in veg:
+		for i in (v[0] as MultiMeshInstance3D).multimesh.instance_count:
+			var t: Transform3D = (v[0] as MultiMeshInstance3D).multimesh.get_instance_transform(i)
+			if Vector2(t.origin.x - c.x, t.origin.z - c.z).length() < 5.0 and t.basis.get_scale().x > 0.001: cnt_before += 1
+	var h0 := h(c.x, c.z); var hp := snappedf(h(best.x, best.z), 0.05)
+	target = {}
+	var si: int = surv.hotbar.find("spade")
+	if si < 0: surv.hotbar[1] = "spade"; si = 1
+	surv.select(si)
+	print("PAD Text: ", target_text({}))
+	level_ground()
+	await get_tree().create_timer(0.8).timeout
+	var float_max := 0.0
+	for v in veg:
+		for i in (v[0] as MultiMeshInstance3D).multimesh.instance_count:
+			var t: Transform3D = (v[0] as MultiMeshInstance3D).multimesh.get_instance_transform(i)
+			if Vector2(t.origin.x - c.x, t.origin.z - c.z).length() < 5.0 and t.basis.get_scale().x > 0.001 and bool(v[2]):
+				float_max = maxf(float_max, t.origin.y - h(t.origin.x, t.origin.z))
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(c.x, 60, c.z), Vector3(c.x, -60, c.z))
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	print("PAD Hang %.2f m · vorher %.2f → nachher %.2f (Ziel %.2f) · Kollision %.2f · Pflanzen im Umkreis %d · max. Abstand Pflanze-Boden %.2f m · Pads %d" % [bd, h0, h(c.x, c.z), hp, hit.get("position", Vector3.ZERO).y, cnt_before, float_max, pads.size()])
+	get_viewport().get_texture().get_image().save_png(path + "_nach.png")
+	print("PAD gespeichert: ", save_state().get("tp", []).size())
+	get_tree().quit()
+
+## Test Burg: Treppe hoch auf den Wehrgang laufen, Mauerschützen, Bilder
+func _walltest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var pl: Dictionary = realm.places.filter(func(q): return q["t"] == "f")[0]
+	var c: Vector3 = pl["pos"]
+	print("WALL Schützen: ", pl.get("archers", []).size(), " Höhen: ", pl.get("archers", []).map(func(a): return snappedf(a.position.y - h(a.position.x, a.position.z), 0.1)))
+	# Treppe finden: Treppen-Körper sind StaticBody mit schrägem Basis-Y
+	var ramp: StaticBody3D = null
+	for sb in (pl["node"] as Node3D).find_children("*", "StaticBody3D", true, false):
+		if absf((sb as StaticBody3D).global_transform.basis.z.normalized().y) > 0.2: ramp = sb; break
+	if ramp == null: print("WALL keine Treppe"); get_tree().quit(); return
+	var dz: Vector3 = -ramp.global_transform.basis.z.normalized()   # Richtung nach oben
+	var start: Vector3 = ramp.global_position - dz * 6.0
+	player.global_position = Vector3(start.x, h(start.x, start.z) + 0.5, start.z)
+	player.yaw = atan2(-dz.x, -dz.z); player.pitch = 0.05
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_treppe.png")
+	Input.action_press("move_f")
+	var y0: float = player.global_position.y
+	await get_tree().create_timer(5.0).timeout
+	Input.action_release("move_f")
+	await get_tree().create_timer(0.5).timeout
+	var gp: Vector3 = player.global_position
+	print("WALL Spieler: Boden %.2f → jetzt %.2f m über Gelände %.2f (Start %.2f)" % [h(start.x, start.z), gp.y, h(gp.x, gp.z), y0])
+	player.pitch = -0.25; player.yaw += PI * 0.5
+	await get_tree().create_timer(0.4).timeout
+	_shot(path + "_oben.png")
+	get_tree().quit()
+
+## Test eigene Ringmauer: Palisade, Ausbau zu Stein, Speichern/Laden, Bild von oben
+func _ringtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var b: Vector3 = HUT_POS + Vector3(14, 0, 10); b.y = h(b.x, b.z)
+	build.add(2, b, 0.0)
+	surv.add("wood", 2000, false); surv.add("stone", 2000, false)
+	var box := VBoxContainer.new(); add_child(box)
+	realm.ring_ui(box, func(): pass)
+	print("RING Karten: ", box.get_child_count())
+	(box.get_child(1).find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+	print("RING nach Palisade: ", realm.ring, " Holz ", surv.count("wood"), " Hindernisse ", realm._ring_obs.size())
+	for c in box.get_children(): c.queue_free()
+	await get_tree().process_frame
+	realm.ring_ui(box, func(): pass)
+	(box.get_child(1).find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+	print("RING nach Stein: ", realm.ring, " Stein ", surv.count("stone"))
+	var st: Dictionary = realm.save_state(); realm.ring = {}; realm._ring_build(); realm.load_state(st)
+	print("RING nach Laden: ", realm.ring, " Knoten ", realm._ring_node != null)
+	box.queue_free()
+	var pp: Vector3 = b + Vector3(0, 0, 34); pp.y = h(pp.x, pp.z) + 6.0
+	player.global_position = pp; player.yaw = 0.0; player.pitch = -0.32
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_oben.png")
+	get_tree().quit()

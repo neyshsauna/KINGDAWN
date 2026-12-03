@@ -238,8 +238,8 @@ func _spawner() -> void:
 	_was_day = is_day
 	var pp: Vector3 = world.player.global_position
 	# Nachts: Untote (Anfängerschutz: in der 1. Nacht höchstens 2)
-	if not is_day and not world.player_dead:
-		var maxz := mini(2 + day, 7)
+	if not is_day and not world.player_dead and world.surv.dif() > 0:   # Friedlich: keine Untoten
+		var maxz := mini(2 + day, 7) + (2 if world.surv.dif() == 2 else 0)
 		if _count("untoter") < maxz and _night_spawned < maxz + 2 and randf() < 0.5:
 			var p := _rand_spot(26.0, 42.0, pp)
 			if p != Vector3.INF and p.distance_to(world.HUT_POS) > 10.0:

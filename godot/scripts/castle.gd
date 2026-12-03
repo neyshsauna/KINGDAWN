@@ -6,6 +6,7 @@ extends RefCounted
 const V := "res://assets/village/"
 const Pieces := preload("res://scripts/pieces.gd")
 static var _m := {}
+static var walk: Array = []   # Wehrgang-Punkte des zuletzt gebauten Rings [Oberkante, Richtung] – für Mauerschützen
 
 static func mat(key: String, col := Color.WHITE) -> Material:
 	var k := key + (col.to_html() if key == "cloth" else "")
@@ -131,8 +132,9 @@ static func keep(w: float, H: float, col: Color) -> Node3D:
 ## Ringmauer um c (Vieleck mit `sides` Ecken, Radius R). gates = Kanten-Indizes mit Tor.
 ## style "stone": Steinmauer + Rundtürme + Torhäuser; "pal": Palisade mit Holztoren.
 ## Liefert die Tor-Mitten (Weltkoordinaten), damit Straßen/Wege dort ankommen.
-static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: String, gates: Array, col: Color, H := 6.0, a0 := 0.0) -> Array:
+static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: String, gates: Array, col: Color, H := 6.0, a0 := 0.0, skip := Callable()) -> Array:
 	var gp := []
+	walk = []
 	var T := 2.0
 	var pts := []
 	for i in sides:
@@ -141,7 +143,7 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 	for i in sides:
 		var p0: Vector3 = pts[i]; var p1: Vector3 = pts[(i + 1) % sides]
 		var dir := (p1 - p0); dir.y = 0; var L := dir.length(); dir /= L
-		var rot := atan2(-dir.z, dir.x)   # lokale X entlang der Kante, +Z nach außen
+		var rot := atan2(-dir.z, dir.x) + PI   # lokale X entlang der Kante (gespiegelt), +Z zeigt nach außen
 		var parts := [[0.0, L]]
 		if gates.has(i): parts = [[0.0, L * 0.5 - (4.2 if style == "stone" else 2.2)], [L * 0.5 + (4.2 if style == "stone" else 2.2), L]]
 		for pr in parts:
@@ -155,10 +157,16 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 					var m := p0 + dir * ((s0 + s1) * 0.5)
 					var y: float = minf(minf(world.h(m.x, m.z), world.h((p0 + dir * s0).x, (p0 + dir * s0).z)), world.h((p0 + dir * s1).x, (p0 + dir * s1).z))
 					if y < world.WATER_H + 0.3: continue   # keine Mauer im Wasser
+					if skip.is_valid() and skip.call(m): continue   # Lücke an eigenen Gebäuden
 					var seg := wall_seg(s1 - s0 + 0.05, H, T); seg.position = Vector3(m.x, y - 0.2, m.z) - root.position; seg.rotation.y = rot
 					root.add_child(seg)
-					var bs := BoxShape3D.new(); bs.size = Vector3(s1 - s0, H + 1.5, T)
-					_body(root, bs, Vector3(m.x, y + H * 0.5, m.z) - root.position, rot)
+					# Mauerkörper bis zur Wehrgang-Oberkante (begehbar) + äußere Zinnen-Brüstung
+					var bs := BoxShape3D.new(); bs.size = Vector3(s1 - s0, H + 2.0, T)
+					_body(root, bs, Vector3(m.x, y - 0.2 + (H - 2.0) * 0.5, m.z) - root.position, rot)
+					var ps := BoxShape3D.new(); ps.size = Vector3(s1 - s0, 1.2, 0.5)
+					var outw := Vector3(dir.z, 0, -dir.x)
+					_body(root, ps, Vector3(m.x, y - 0.2 + H + 0.6, m.z) + outw * (T * 0.5 - 0.25) - root.position, rot)
+					walk.append([Vector3(m.x, y - 0.2 + H, m.z), dir])
 					for q in maxi(1, int((s1 - s0) / 2.2)):
 						var op := p0 + dir * (s0 + (q + 0.5) * (s1 - s0) / maxi(1, int((s1 - s0) / 2.2)))
 						world.add_obstacle(op, 1.6)
@@ -168,6 +176,7 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 					var s0 := l0 + (l1 - l0) * j / k; var s1 := l0 + (l1 - l0) * (j + 1) / k
 					var m := p0 + dir * ((s0 + s1) * 0.5)
 					if world.h(m.x, m.z) < world.WATER_H + 0.3: continue
+					if skip.is_valid() and skip.call(m): continue
 					var seg: Node3D = Pieces.palisade(); seg.scale.x = (s1 - s0) / 4.0
 					seg.position = Vector3(m.x, world.h(m.x, m.z) - 0.15, m.z) - root.position; seg.rotation.y = rot
 					root.add_child(seg)
@@ -191,6 +200,12 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 				tor.get_node("L").rotation.y = 1.3; tor.get_node("R").rotation.y = -1.3   # offen
 				root.add_child(pg)
 				for sx in [-1.9, 1.9]: world.add_obstacle(gm + dir * sx, 0.6)
+	# Treppe auf den Wehrgang: an der Mauer neben jedem Tor, quer von innen hinauf
+	if style == "stone":
+		for gi in gates:
+			var e := (int(gi) + 1) % sides
+			var q0: Vector3 = pts[e]; var q1: Vector3 = pts[(e + 1) % sides]
+			_ramp(world, root, (q0 + q1) * 0.5, (q1 - q0).normalized(), H, T)
 	# Ecktürme (Stein) bzw. Eckpfosten (Palisade)
 	for i in sides:
 		var p: Vector3 = pts[i]
@@ -229,3 +244,25 @@ static func smoke(parent: Node3D, pos: Vector3, strength := 1.0) -> void:
 		sp.direction = Vector3.UP; sp.spread = 25; sp.gravity = Vector3(0, -1.5, 0); sp.initial_velocity_min = 1.5; sp.initial_velocity_max = 3.0
 		var gr := Gradient.new(); gr.set_color(0, Color(1, 0.75, 0.3, 1)); gr.set_color(1, Color(1, 0.3, 0.05, 0)); sp.color_ramp = gr
 		sp.position = pos + Vector3(0, 0.3, 0); sp.set_meta("nomerge", true); parent.add_child(sp)
+
+## Treppe innen an der Mauer vom Boden auf den Wehrgang (begehbar für den Spieler)
+static func _ramp(world, root: Node3D, mid: Vector3, dir: Vector3, H: float, T: float) -> void:
+	var inw := Vector3(-dir.z, 0, dir.x)
+	var mb := mid + inw * (T * 0.5 - 0.2)                     # oben: Innenkante der Mauer
+	var yb: float = minf(world.h(mid.x, mid.z), minf(world.h(mid.x + dir.x * 3.0, mid.z + dir.z * 3.0), world.h(mid.x - dir.x * 3.0, mid.z - dir.z * 3.0))) - 0.2 + H
+	var lr := H * 1.7
+	var a: Vector3 = mb + inw * lr
+	var ya: float = world.h(a.x, a.z)
+	if yb - ya < 1.0: return
+	a.y = ya; var b := Vector3(mb.x, yb, mb.z)
+	var n := int(lr / 0.42)
+	var rot := atan2(-inw.z, inw.x)
+	for k in n:
+		var q := a.lerp(b, (k + 1.0) / n)
+		var hh := q.y - (ya - 0.8)
+		root.add_child(_box(Vector3(lr / n + 0.03, hh, 1.8), "wall", Vector3(q.x, ya - 0.8 + hh * 0.5, q.z) - root.position, rot))
+	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.8, 0.3, a.distance_to(b) + 0.5); cs.shape = bs; sb.add_child(cs)
+	var off := Vector3(0, -0.12, 0)
+	sb.transform = Transform3D(Basis(), (a + b) * 0.5 + off - root.position).looking_at(b + off - root.position, Vector3.UP)
+	root.add_child(sb)
+	world.add_obstacle(a.lerp(b, 0.3), 1.2); world.add_obstacle(a.lerp(b, 0.7), 1.2)

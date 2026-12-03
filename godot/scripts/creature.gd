@@ -371,7 +371,13 @@ func _walk_ok(p: Vector3) -> bool:
 	if cave >= 0: return world.caves.walkable(cave, p)
 	return world.walkable(p, position)
 
+var perch := -1e9   # Mauerschütze: steht fest auf dem Wehrgang (Höhe), läuft nicht
 func _move(dt: float) -> void:
+	if perch > -1e8:
+		position.y = perch; rotation.y = yaw
+		if state in ["dead", "carcass"]: position.y = perch   # bleibt oben liegen
+		_play("idle", 0.25) if atk_t < 0.0 and state != "dead" else null
+		return
 	if state in ["attack", "dead", "carcass"] or atk_t >= 0.0: speed = 0.0
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
 	var np := position + v * dt

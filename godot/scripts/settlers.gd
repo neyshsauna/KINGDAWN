@@ -320,6 +320,7 @@ func fill(box: VBoxContainer) -> void:
 		ob.selected = sp.job
 		ob.item_selected.connect(func(j): sp.set_job(j); world.toast("%s: %s – %s" % [sp.nm, JOBS[j], JOB_DS[j]]); fill(box))
 		h.add_child(ob)
+	world.realm.ring_ui(box, func(): fill(box))
 
 func _avg_mood() -> float:
 	var ss := settlers()

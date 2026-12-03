@@ -5,7 +5,23 @@ extends Node
 ##   Steinwerkzeuge halten 60 Schläge; Beerenbusch +2 Beeren +1 Faser (40 s Pause); Kiesel +1 Stein; Pilze +1
 
 signal changed
-const SAVE := "user://kingdawn_save.json"
+const SAVE := "user://kingdawn_save.json"   # Platz 1 (alte Spielstände); weitere: path()
+## Drei Spielstand-Plätze; der zuletzt gespielte steht in user://slot.txt
+static func slot() -> int:
+	if Engine.has_meta("slot"): return int(Engine.get_meta("slot"))
+	var f := FileAccess.open("user://slot.txt", FileAccess.READ)
+	var s := clampi(int(f.get_as_text()) if f else 1, 1, 3)
+	Engine.set_meta("slot", s)
+	return s
+static func set_slot(s: int) -> void:
+	Engine.set_meta("slot", s)
+	var f := FileAccess.open("user://slot.txt", FileAccess.WRITE)
+	if f: f.store_string(str(s))
+static func path(s := -1) -> String:
+	var k := s if s > 0 else slot()
+	return SAVE if k <= 1 else "user://kingdawn_save_%d.json" % k
+## Schwierigkeit 0 Friedlich, 1 Normal, 2 Hart (aus der Charakter-Erstellung)
+func dif() -> int: return int(world.player_look.get("dif", 1)) if world else 1
 const SAVE_VERSION := 1
 
 ## Namen (Deutsch) für Rohstoffe und Gegenstände
@@ -61,7 +77,7 @@ func _process(dt: float) -> void:
 
 ## Alle 10 Sekunden (wie im Original)
 func _tick10() -> void:
-	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0))
+	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0) * [0.7, 1.0, 1.25][dif()])
 	if hun < 40.0:
 		for k in ["berry", "mush", "carrot", "milk", "ration", "cfish", "cmeat", "bpot", "bread"]:
 			if int(inv.get(k, 0)) > 0:
@@ -188,12 +204,12 @@ func save_game() -> void:
 	if not world: return
 	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
 		"world": world.save_state(), "look": world.player_look}
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
+	var f := FileAccess.open(path(), FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(SAVE): return false
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if not FileAccess.file_exists(path()): return false
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path()))
 	if typeof(d) != TYPE_DICTIONARY: return false
 	inv = d.get("inv", {}); tools = d.get("tools", {"hand": 0}); hotbar = d.get("hotbar", hotbar)
 	for k in inv: inv[k] = int(inv[k])
