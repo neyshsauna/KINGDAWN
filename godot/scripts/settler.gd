@@ -326,7 +326,7 @@ func _job_farm(dt: float) -> void:
 		if c == "":
 			var st: Dictionary = mgr.stock()
 			var seed := ""
-			for k in bd.SEED_ORDER:
+			for k in (bd.SEED_ORDER if mgr.fpl == "auto" else [mgr.fpl]):   # Anbauplan
 				if int(st.get(k, 0)) > 0: seed = k; break
 			if seed == "": task = {}; t = 8.0; return
 			mgr.take(seed, 1)
@@ -341,21 +341,13 @@ func _job_cook(dt: float) -> void:
 	var fire = mgr.find_piece(2)
 	if fire == null: _idle_near_base(); return
 	if not _arrive(fire["pos"], 1.8): return
-	var st: Dictionary = mgr.stock()
-	var rec := ""
-	if int(st.get("meat", 0)) > 0: rec = "meat"
-	elif int(st.get("fish", 0)) > 0: rec = "fish"
-	elif int(st.get("potato", 0)) > 2: rec = "potato"
-	elif int(st.get("flour", 0)) >= 2: rec = "flour"
+	var rec: String = mgr.cook_pick()   # Kochplan
 	if rec == "": _play("Idle", 0.3); speed = 0.0; return
 	_play("Interact", 0.2)
 	if t <= 0.0:
-		t = 5.0
-		match rec:
-			"meat": mgr.take("meat", 1); mgr.put("cmeat", 1)
-			"fish": mgr.take("fish", 1); mgr.put("cfish", 1)
-			"potato": mgr.take("potato", 1); mgr.put("bpot", 1)
-			"flour": mgr.take("flour", 2); mgr.put("bread", 1)
+		t = 5.0 + 2.0 * (mgr.COOK[rec] as Dictionary).size()
+		for r in mgr.COOK[rec]: mgr.take(r, int(mgr.COOK[rec][r]))
+		mgr.put(rec, 1)
 
 func _job_mill(dt: float) -> void:
 	var mill = mgr.find_piece(21)

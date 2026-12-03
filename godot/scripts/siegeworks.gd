@@ -17,7 +17,9 @@ static func ram_model() -> Node3D:
 	for x in [-0.95, 0.95]:
 		n.add_child(N._box(Vector3(0.2, 0.2, 4.2), "dark", Vector3(x, 0.55, 0)))
 		for z in [-1.5, 1.5]:
-			n.add_child(N._cyl(0.48, 0.16, "dark", Vector3(x * 1.12, 0.48, z), Vector3(0, 0, PI / 2), 12))
+			var rad := Node3D.new(); rad.name = "Rad"; rad.position = Vector3(x * 1.12, 0.48, z); n.add_child(rad)
+			rad.add_child(N._cyl(0.48, 0.16, "dark", Vector3.ZERO, Vector3(0, 0, PI / 2), 12))
+			for k in 3: rad.add_child(N._box(Vector3(0.05, 0.86, 0.08), "wood", Vector3(0, 0, 0), Vector3(k * PI / 3.0, 0, 0)))   # Speichen (zeigen das Drehen)
 			n.add_child(N._box(Vector3(0.18, 2.1, 0.18), "wood", Vector3(x, 1.55, z)))
 	# Satteldach gegen Pfeile
 	for s in [-1.0, 1.0]: n.add_child(N._box(Vector3(1.35, 0.12, 4.4), "wood", Vector3(s * 0.55, 2.75, 0), Vector3(0, 0, s * 0.62)))
@@ -76,15 +78,27 @@ func placed(p: Dictionary) -> void:
 	var n: Node3D = p["node"]
 	n.position = base; p["pos"] = base
 	var dir: Vector3 = hi - base; var L := dir.length()
+	var fresh: bool = not p["store"].has("up")   # frisch gebaut → aufrichten, beim Laden sofort stehen
+	p["store"]["up"] = 1
 	for c in n.get_children(): c.queue_free()
 	var m := ladder_model(L); n.add_child(m)
 	m.look_at_from_position(Vector3.ZERO, dir, Vector3.UP); m.global_position = base
+	if fresh:   # liegt erst flach auf dem Boden (Richtung Mauer) und richtet sich in 1,6 s auf
+		var q1: Quaternion = m.quaternion
+		var flat := Vector3(dir.x, 0.0, dir.z)
+		var q0 := Basis.looking_at(flat.normalized() + Vector3(0, 0.05, 0), Vector3.UP).get_rotation_quaternion()
+		m.quaternion = q0
+		var tw := create_tween(); tw.tween_method(func(k: float): if is_instance_valid(m): m.quaternion = q0.slerp(q1, k), 0.0, 1.0, 1.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func(): world.sound.play("hit_wood", top, 2.0, 0.7))
 	# Rampe (dünne Box entlang der Leiter) + kleine Plattform oben über der Brüstung
 	var sb := StaticBody3D.new(); n.add_child(sb); sb.global_position = base
 	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.0, 0.16, L); cs.shape = bs
 	sb.add_child(cs); cs.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 0.5)
 	var pc := CollisionShape3D.new(); var pb := BoxShape3D.new(); pb.size = Vector3(1.4, 0.16, 2.0); pc.shape = pb   # Steg über die Brüstung, dann runter auf den Wehrgang
 	sb.add_child(pc); pc.transform = Transform3D(Basis.looking_at(-outw, Vector3.UP), (hi - base) - outw * 1.0 - Vector3(0, 0.08, 0))
+	if fresh:   # begehbar erst, wenn sie steht
+		cs.disabled = true; pc.disabled = true
+		get_tree().create_timer(1.7).timeout.connect(func(): if is_instance_valid(cs): cs.disabled = false; pc.disabled = false)
 
 func _process(dt: float) -> void:
 	if world.player == null or world.build == null: return
@@ -108,19 +122,33 @@ func _ram(p: Dictionary, dt: float, pp: Vector3) -> void:
 		var step: Vector2 = d.normalized() * minf(1.1 * dt, d.length())
 		pos += Vector3(step.x, 0, step.y); pos.y = world.h(pos.x, pos.z)
 		p["pos"] = pos; n.position = pos
+		for r in n.find_children("Rad", "", false, false): (r as Node3D).rotation.x -= step.length() / 0.48   # Räder rollen
 		return
-	# am Tor: Balken pendelt, alle 2 s ein Stoß
+	# am Tor: Balken langsam zurückziehen (1,6 s), dann nach vorn schnellen (0,3 s) – Stoß beim Aufprall
 	var lg: Node3D = n.get_node_or_null("Balken")
-	p["rt"] = float(p.get("rt", 0.0)) + dt
-	if lg: lg.rotation.x = sin(float(p["rt"]) * PI) * 0.35
-	if float(p["rt"]) >= 2.0:
-		p["rt"] = 0.0
+	var t0: float = float(p.get("rt", 0.0)); var t1: float = t0 + dt
+	p["rt"] = t1
+	if lg:
+		if t1 < 1.6: lg.rotation.x = -0.55 * ease(t1 / 1.6, 0.6)
+		else: lg.rotation.x = lerpf(-0.55, 0.18, ease(clampf((t1 - 1.6) / 0.3, 0.0, 1.0), 2.4))
+	if t0 < 1.9 and t1 >= 1.9:   # Aufprall
 		world.realm.gate_hit(f, 10.0)
-		if pp.distance_to(pos) < 25.0: world.player.shake(0.15)
+		world.fx_smoke(f["gate"] + out * 0.6 + Vector3(0, 1.2, 0))
+		if pp.distance_to(pos) < 25.0: world.player.shake(0.2)
+		var tor: Node3D = f.get("gtor")
+		if is_instance_valid(tor):   # Torflügel erzittern
+			for i in 2:
+				var leaf: Node3D = tor.get_child(i); var r0 := leaf.rotation
+				var tw := create_tween(); tw.tween_property(leaf, "rotation:y", r0.y + (0.06 if i == 0 else -0.06), 0.06); tw.tween_property(leaf, "rotation:y", r0.y, 0.25)
+	if t1 >= 2.3: p["rt"] = 0.0
 
 func _cat(p: Dictionary, dt: float, pp: Vector3) -> void:
-	p["ct"] = float(p.get("ct", 3.0)) - dt
-	if float(p["ct"]) > 0.0: return
+	var c0: float = float(p.get("ct", 3.0)); var c1 := c0 - dt
+	p["ct"] = c1
+	var n0: Node3D = p["node"]
+	if c0 > 3.2 and c1 <= 3.2 and pp.distance_to(p["pos"]) <= 35.0 and world.realm.hostile_fort_near(p["pos"], 90.0) != null:
+		_wind(n0)   # Spannen: Arm wird mit der Ratsche heruntergezogen, Stein in die Schale
+	if c1 > 0.0: return
 	p["ct"] = 7.0
 	if pp.distance_to(p["pos"]) > 35.0: return       # schießt nur, wenn du dabei bist
 	var f = world.realm.hostile_fort_near(p["pos"], 90.0)
@@ -138,15 +166,32 @@ func _cat(p: Dictionary, dt: float, pp: Vector3) -> void:
 	n.rotation.y = atan2(-dv.x, -dv.z)
 	_throw(n, tgt, f, on_gate)
 
+func _wind(n: Node3D) -> void:
+	var arm: Node3D = n.find_child("Arm", true, false)
+	if arm == null: return
+	var tw := create_tween(); tw.tween_property(arm, "rotation:x", 1.05, 3.0).set_trans(Tween.TRANS_SINE)
+	for i in 8:   # Ratschen-Klicken
+		get_tree().create_timer(0.3 + i * 0.35).timeout.connect(func(): if is_instance_valid(n): world.sound.play("hit_wood", n.global_position + Vector3(0, 1, 0), -10.0, 2.2))
+	var cup: Node3D = arm.get_child(2) if arm.get_child_count() > 2 else null
+	if cup and cup.get_node_or_null("Stein") == null:
+		var rk := MeshInstance3D.new(); rk.name = "Stein"; var sm := SphereMesh.new(); sm.radius = 0.28; sm.height = 0.5; sm.radial_segments = 8; sm.rings = 5
+		sm.material = load("res://scripts/pieces.gd")._mat("stone"); rk.mesh = sm; rk.position = Vector3(0, 0.28, 0); cup.add_child(rk)
+
 func _throw(n: Node3D, tgt: Vector3, f: Dictionary, on_gate: bool) -> void:
 	var arm: Node3D = n.find_child("Arm", true, false)
+	var a: Vector3 = n.global_position + Vector3(0, 4.0, 0)
 	if arm:
-		var tw := create_tween(); tw.tween_property(arm, "rotation:x", -1.1, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_interval(0.6); tw.tween_property(arm, "rotation:x", 0.55, 2.2)
+		var cup: Node3D = arm.get_child(2) if arm.get_child_count() > 2 else null
+		var held = cup.get_node_or_null("Stein") if cup else null
+		if held: held.queue_free()
+		var tw := create_tween(); tw.tween_property(arm, "rotation:x", -1.1, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.5); tw.tween_property(arm, "rotation:x", 0.55, 1.6)
+		await get_tree().create_timer(0.16).timeout   # Stein löst sich oben aus der Schale
+		if is_instance_valid(cup): a = cup.global_position
 	world.sound.play("chop", n.global_position + Vector3(0, 2, 0), 2.0, 0.6)
+	world.player.shake(0.08) if world.player.global_position.distance_to(n.global_position) < 15.0 else null
 	var rock := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.3; sm.height = 0.55; sm.radial_segments = 8; sm.rings = 5
 	sm.material = load("res://scripts/pieces.gd")._mat("stone"); rock.mesh = sm; add_child(rock)
-	var a: Vector3 = n.global_position + Vector3(0, 4.0, 0)
 	var dist := a.distance_to(tgt); var dur := clampf(dist / 20.0, 1.0, 3.0)
 	var t := 0.0
 	rock.global_position = a
@@ -155,7 +200,9 @@ func _throw(n: Node3D, tgt: Vector3, f: Dictionary, on_gate: bool) -> void:
 		t += get_process_delta_time()
 		var k := t / dur
 		rock.global_position = a.lerp(tgt, k) + Vector3(0, sin(k * PI) * dist * 0.3, 0)
+		rock.rotation += Vector3(0.25, 0.15, 0)
 	if is_instance_valid(rock): rock.queue_free()
+	if world.player.global_position.distance_to(tgt) < 30.0: world.player.shake(0.15)
 	world.fx_hit(tgt, Color(0.45, 0.4, 0.35)); world.fx_smoke(tgt); world.sound.play("hit", tgt, 4.0, 0.5)
 	if on_gate: world.realm.gate_hit(f, 24.0)
 	else:

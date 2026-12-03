@@ -107,6 +107,10 @@ func _draw() -> void:
 		var a0 := _w2m(c["p"], r); var a1 := _w2m(world.realm.places[int(c["ti"])]["pos"], r)
 		draw_dashed_line(a0, a1, Color(hc.lightened(0.3), 0.8), 2.0, 6.0)
 		mark.call(c["p"], "_swords", hc.lightened(0.25), tr("Heer von %s") % tr(String(world.realm.realms[int(c["k"])]["nm"])), 11.0)
+	if not world.realm.pcamp.is_empty():   # dein Feldzug
+		var pc: Dictionary = world.realm.pcamp
+		draw_dashed_line(_w2m(pc["p"], r), _w2m(world.realm.places[int(pc["ti"])]["pos"], r), Color(world.realm.my_col().lightened(0.3), 0.9), 2.5, 7.0)
+		mark.call(pc["p"], "_swords", world.realm.my_col().lightened(0.3), tr("Dein Heer"), 12.0)
 	for c in world.creatures.camps:
 		if not c["cleared"]: mark.call(c["pos"], "_swords", UT.RED, "Banditenlager", 11.0)
 	for sw in world.settlers.wanderers():

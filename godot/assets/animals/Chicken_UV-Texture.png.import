@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cufte67s0h8n3"
-path="res://.godot/imported/Chicken_UV-Texture.png-21a15db335288a464669cac8042f5b07.ctex"
+path.s3tc="res://.godot/imported/Chicken_UV-Texture.png-21a15db335288a464669cac8042f5b07.s3tc.ctex"
+path.etc2="res://.godot/imported/Chicken_UV-Texture.png-21a15db335288a464669cac8042f5b07.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "84de57d951689fff603af2610319238a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/animals/Chicken_UV-Texture.png"
-dest_files=["res://.godot/imported/Chicken_UV-Texture.png-21a15db335288a464669cac8042f5b07.ctex"]
+dest_files=["res://.godot/imported/Chicken_UV-Texture.png-21a15db335288a464669cac8042f5b07.s3tc.ctex", "res://.godot/imported/Chicken_UV-Texture.png-21a15db335288a464669cac8042f5b07.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

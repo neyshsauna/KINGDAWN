@@ -5,7 +5,7 @@ const Settler := preload("res://scripts/settler.gd")
 
 const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller", "Schmied", "Schmelzer", "Weber", "Gerber", "Schneider", "Fischer"]
 const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut Felsen ab → Stein", "sät und erntet auf Feldern",
-	"kocht am Lagerfeuer (Fleisch, Fisch, Rüben, Brot)", "bewacht die Siedlung, kämpft gegen Feinde", "jagt Wild → Fleisch, Fell",
+	"kocht am Lagerfeuer nach dem Kochplan", "bewacht die Siedlung, kämpft gegen Feinde", "jagt Wild → Fleisch, Fell",
 	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)", "schmiedet Werkzeug für die Siedler (Schmiede)",
 	"schmilzt Erz zu Barren (Schmelzofen: 2 Erz + 1 Kohle)", "webt Tuch (Weberei: 2 Wolle)", "gerbt Leder (Gerberei: 2 Fell)",
 	"näht Kleidung (Schneiderei: 2 Tuch + 1 Leder)", "fängt Fische am Bootssteg"]
@@ -258,6 +258,10 @@ func work_mul(s) -> float:
 	var ed: Dictionary = world.realm.ed if world.realm else {}
 	var m: float = (0.7 + 0.1 * s.talent()) * [0.85, 1.0, 1.2][int(ed.get("wk", 1))]
 	if NEED.has(s.job) and not s.has_tool(): m *= 0.5
+	var bid: int = int(SHOP[s.job][0]) if SHOP.has(s.job) else ({8: 21, 9: 30}.get(s.job, -1))
+	if bid >= 0:   # modernisierte Werkstatt
+		var pc = find_piece(bid)
+		if pc: m *= world.build.shop_mul(pc)
 	return m
 
 ## Werkzeug aus dem Vorrat nehmen (true = bekommen)
@@ -297,6 +301,7 @@ func mood_target() -> float:
 	m += minf(food_kinds * 3.0, 12.0)
 	if settlers().size() > capacity(): m -= 20.0
 	m += court_mood
+	m += world.build.shop_mood()
 	var ss := settlers()
 	if not ss.is_empty(): m += 12.0 * float(ss.filter(func(q): return q.dr > 0.0).size()) / ss.size()   # eingekleidet
 	for p in world.build.placed:
@@ -379,6 +384,7 @@ func fill(box: VBoxContainer) -> void:
 		ob.selected = sp.job
 		ob.item_selected.connect(func(j): sp.set_job(j); world.toast("%s: %s – %s" % [sp.nm, JOBS[j], JOB_DS[j]]); fill(box))
 		h.add_child(ob)
+	_plan_ui(box)
 	_tools_ui(box)
 	world.realm.ring_ui(box, func(): fill(box))
 
@@ -411,11 +417,12 @@ func _avg_mood() -> float:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"stage": stage, "s": settlers().map(func(s): return s.save()), "ts": tstock}
+	return {"stage": stage, "s": settlers().map(func(s): return s.save()), "ts": tstock, "fp": fpl, "cp": cpl}
 
 func load_state(d: Dictionary) -> void:
 	stage = int(d.get("stage", 0)); world.build.stage = stage
 	tstock = d.get("ts", {})
+	fpl = String(d.get("fp", "auto")); cpl = String(d.get("cp", "auto"))
 	for e in d.get("s", []):
 		var p: Vector3 = base() + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 		if e.has("pos"): p = Vector3(e["pos"][0], 0, e["pos"][1])
@@ -436,3 +443,42 @@ func chain_hints() -> Array:
 		if find_piece(int(c[3])) == null: out.append(tr("%d %s im Lager – bau eine %s und gib einem Siedler den Beruf %s") % [int(st[c[0]]), nm, tr(String(c[4])), tr(JOBS[int(c[2])])])
 		else: out.append(tr("%d %s im Lager – niemand arbeitet als %s") % [int(st[c[0]]), nm, tr(JOBS[int(c[2])])])
 	return out
+
+
+# ---------- Anbau- und Kochplan (Web v2.00) ----------
+var fpl := "auto"   # Bauern säen: auto (was da ist) oder eine feste Frucht
+var cpl := "auto"   # Köche kochen: auto oder strikt ein Gericht
+const FPL := ["auto", "wheat", "carrot", "potato", "pumpkin"]
+const COOK := {"cmeat": {"meat": 1}, "cfish": {"fish": 1}, "bpot": {"potato": 1}, "bread": {"flour": 2},
+	"soup": {"carrot": 2, "potato": 2}, "roast": {"meat": 3, "potato": 2}, "omelet": {"egg": 3, "milk": 1}, "cake": {"pumpkin": 1, "flour": 2, "egg": 2, "milk": 1}}
+
+## Was kocht der Koch jetzt? (leer = nichts möglich)
+func cook_pick() -> String:
+	if cpl != "auto": return cpl if can_pay_stock(COOK[cpl]) else ""
+	for k in ["cmeat", "cfish", "bread", "soup", "bpot"]:   # Reihenfolge wie bisher, plus Suppe
+		if k == "bpot" and int(stock().get("potato", 0)) <= 2: continue
+		if can_pay_stock(COOK[k]): return k
+	return ""
+
+func _plan_ui(box: VBoxContainer) -> void:
+	var ui = world.ui; var UT = ui.UT
+	box.add_child(ui._section("Anbau- und Kochplan", "Was Bauern säen und was Köche am Feuer kochen"))
+	for row in [["Bauern säen", FPL, true], ["Köche kochen", ["auto"] + COOK.keys(), false]]:
+		var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 6); h.add_theme_constant_override("v_separation", 6); box.add_child(h)
+		var l: Label = ui.lbl(tr(String(row[0])) + ":", 15, UT.TEXT_DIM); l.custom_minimum_size.x = 130; h.add_child(l)
+		for k in row[1]:
+			var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.custom_minimum_size = Vector2(0, 40)
+			b.text = tr("Automatisch") if k == "auto" else tr(String(world.surv.NM.get(k, k)))
+			b.button_pressed = (fpl if row[2] else cpl) == k
+			if not row[2] and k != "auto":
+				var parts: Array = []
+				for r in COOK[k]: parts.append("%d %s" % [COOK[k][r], tr(String(world.surv.NM.get(r, r)))])
+				b.tooltip_text = ", ".join(parts)
+			var is_f: bool = row[2]
+			b.pressed.connect(func():
+				if is_f: fpl = k
+				else: cpl = k
+				fill(box))
+			h.add_child(b)
+	if cpl != "auto" and not can_pay_stock(COOK[cpl]):
+		box.add_child(ui.lbl(tr("Für %s fehlen Zutaten im Lager – die Köche warten.") % tr(String(world.surv.NM.get(cpl, cpl))), 14, UT.GOLD))

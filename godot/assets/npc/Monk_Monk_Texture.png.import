@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cg50ll8hgauck"
-path="res://.godot/imported/Monk_Monk_Texture.png-40bbdb48966cbb6fca029f92c72d67af.ctex"
+path.s3tc="res://.godot/imported/Monk_Monk_Texture.png-40bbdb48966cbb6fca029f92c72d67af.s3tc.ctex"
+path.etc2="res://.godot/imported/Monk_Monk_Texture.png-40bbdb48966cbb6fca029f92c72d67af.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a42802db6612c18a1596d4d53db924c6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/npc/Monk_Monk_Texture.png"
-dest_files=["res://.godot/imported/Monk_Monk_Texture.png-40bbdb48966cbb6fca029f92c72d67af.ctex"]
+dest_files=["res://.godot/imported/Monk_Monk_Texture.png-40bbdb48966cbb6fca029f92c72d67af.s3tc.ctex", "res://.godot/imported/Monk_Monk_Texture.png-40bbdb48966cbb6fca029f92c72d67af.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

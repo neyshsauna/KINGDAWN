@@ -204,6 +204,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 	if id == 3: _field_show(p)
 	if id == 28 and store.get("open", 0): _gate_set(p, true, true)
 	if id in [58, 59, 60] and world.siegeworks: world.siegeworks.placed(p)
+	if id in SHOPS and shop_lv(p) > 0: _shop_deco(p)
 	return p
 
 # ---------- Felder ----------
@@ -340,7 +341,7 @@ func _works(dt: float) -> void:
 	for p in placed:
 		var id := int(p["id"])
 		if not WORKS.has(id): continue
-		p["_wt"] = float(p.get("_wt", 0.0)) + dt
+		p["_wt"] = float(p.get("_wt", 0.0)) + dt * shop_mul(p)
 		if float(p["_wt"]) < 12.0: continue
 		p["_wt"] = 0.0
 		var rounds := 1
@@ -521,3 +522,78 @@ func _era_deco(p: Dictionary, era: int) -> void:
 		z.add_child(N._cyl(0.04, 2.2, "iron", Vector3(w * 0.22, top + 1.1, -d * 0.2)))
 		for i in 3: z.add_child(N._box(Vector3(0.9 - i * 0.2, 0.04, 0.04), "iron", Vector3(w * 0.22, top + 1.4 + i * 0.35, -d * 0.2)))
 	_night_seen = -1
+
+
+# ---------- Werkstätten modernisieren (Web v1.9/1.15): Stufe 1–4 je Zeitalter, +25 % Tempo je Stufe, +1 Stimmung ----------
+const SHOPS := [8, 9, 16, 19, 21, 24, 30, 31, 32, 33, 46, 47, 48]
+const SHOP_LV := [
+	["Renaissance", 4, {"stone": 20, "wood": 10, "coin": 20}, "Steinsockel, Laterne, Zunftschild"],
+	["Industrialisierung", 5, {"stone": 20, "ibar": 6, "coin": 40}, "Schornstein mit Rauch, Blumenkästen"],
+	["Elektrizität", 6, {"ibar": 8, "coal": 10, "coin": 60}, "Strommast mit Leitung, elektrische Lampe"],
+	["Elektronik", 7, {"ibar": 10, "gbar": 1, "coin": 90}, "Funkmast mit rotem Licht"]]
+
+func shop_lv(p: Dictionary) -> int: return int(p["store"].get("lv", 0))
+func shop_mul(p: Dictionary) -> float: return 1.0 + 0.25 * shop_lv(p)
+
+## Stimmung durch modernisierte Werkstätten (max. +10)
+func shop_mood() -> float:
+	var m := 0
+	for p in placed:
+		if int(p["id"]) in SHOPS: m += shop_lv(p)
+	return minf(10.0, m)
+
+func shop_menu(p: Dictionary) -> void:
+	var ui = world.ui
+	var lv := shop_lv(p)
+	var body: VBoxContainer = ui.window(pname(int(p["id"])), "_build", 720.0, tr("Stufe %d von 4 · Arbeitstempo +%d %%") % [lv, lv * 25])
+	var era: int = world.research.era_unlocked() if world.research else 0
+	if lv >= 4:
+		body.add_child(ui.lbl("Ganz modernisiert.", 16)); return
+	var L: Array = SHOP_LV[lv]
+	var ok: bool = era >= int(L[1])
+	var c: Dictionary = L[2]
+	body.add_child(ui.card_row("_build", tr("Modernisieren auf Stufe %d (%s)") % [lv + 1, tr(String(L[0]))], (tr(String(L[3])) + " · +25 % Tempo, +1 Stimmung") if ok else tr("Braucht das Zeitalter %s (Forschung)") % tr(String(L[0])), c, "Modernisieren", ok and world.surv.has_cost(c), func():
+		world.surv.pay(c); world.surv.changed.emit(); p["store"]["lv"] = lv + 1; _shop_deco(p)
+		ui.close_window(); world.toast(tr("%s ist jetzt Stufe %d.") % [tr(pname(int(p["id"]))), lv + 1])))
+
+func _shop_deco(p: Dictionary) -> void:
+	var n: Node3D = p["node"]
+	var old := n.get_node_or_null("Ausbau")
+	if old: old.free()
+	var lv := shop_lv(p)
+	if lv <= 0: return
+	var pd: Dictionary = PD[int(p["id"])]
+	var w: float = float(pd["w"]); var d: float = float(pd["d"]); var hh: float = float(pd["h"])
+	var z := Node3D.new(); z.name = "Ausbau"; n.add_child(z)
+	var N := load("res://scripts/norse.gd")
+	# Stufe 1: Steinsockel, Laterne, Zunftschild
+	for s in [-1.0, 1.0]:
+		z.add_child(N._box(Vector3(w + 0.2, 0.4, 0.22), "stone", Vector3(0, 0.12, s * (d * 0.5 + 0.05))))
+		z.add_child(N._box(Vector3(0.22, 0.4, d + 0.2), "stone", Vector3(s * (w * 0.5 + 0.05), 0.12, 0)))
+	z.add_child(N._box(Vector3(0.06, 0.06, 0.6), "iron", Vector3(w * 0.5 - 0.3, 2.3, d * 0.5 + 0.3)))
+	var sign: Node3D = N._box(Vector3(0.8, 0.5, 0.05), "wood", Vector3(w * 0.5 - 0.3, 1.95, d * 0.5 + 0.58)); z.add_child(sign)
+	var lamp := OmniLight3D.new(); lamp.light_color = Color(1.0, 0.7, 0.35) if lv < 3 else Color(1.0, 0.95, 0.85)
+	lamp.light_energy = 1.0; lamp.omni_range = 6.0; lamp.position = Vector3(-w * 0.5 + 0.4, 2.2, d * 0.5 + 0.5); lamp.add_to_group("era_licht"); z.add_child(lamp)
+	var lb := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.12; sm.height = 0.24; lb.mesh = sm
+	var lm := StandardMaterial3D.new(); lm.albedo_color = Color(1, 0.85, 0.5); lm.emission_enabled = true; lm.emission = lamp.light_color; lb.material_override = lm
+	lb.position = lamp.position - Vector3(0, 0.15, 0); lb.add_to_group("era_licht"); z.add_child(lb)
+	if lv >= 2:   # Schornstein mit Rauch, Blumenkästen
+		z.add_child(N._box(Vector3(0.6, 1.6, 0.6), "stone", Vector3(w * 0.3, hh + 0.4, -d * 0.25)))
+		load("res://scripts/castle.gd").smoke(z, Vector3(w * 0.3, hh + 1.3, -d * 0.25), 0.4)
+		for s in [-1.0, 1.0]: z.add_child(N._box(Vector3(0.9, 0.18, 0.22), "wood", Vector3(s * w * 0.25, 1.05, d * 0.5 + 0.12)))
+	if lv >= 3:   # Strommast mit Leitung
+		var mp := Vector3(w * 0.5 + 1.4, 0, d * 0.5 + 0.6)
+		z.add_child(N._cyl(0.08, 4.5, "wood", mp + Vector3(0, 2.25, 0)))
+		z.add_child(N._box(Vector3(0.9, 0.06, 0.06), "dark", mp + Vector3(0, 4.3, 0)))
+		var top: Vector3 = mp + Vector3(0, 4.3, 0); var wall := Vector3(w * 0.5, hh - 0.4, d * 0.3)
+		var cab := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.015; cm.bottom_radius = 0.015; cm.height = top.distance_to(wall)
+		var cmm := StandardMaterial3D.new(); cmm.albedo_color = Color(0.08, 0.08, 0.08); cm.material = cmm; cab.mesh = cm
+		z.add_child(cab); cab.position = (top + wall) * 0.5
+		cab.basis = Basis.looking_at(wall - top, Vector3.UP if absf((wall - top).normalized().y) < 0.95 else Vector3.RIGHT) * Basis(Vector3.RIGHT, PI / 2)
+	if lv >= 4:   # Funkmast mit rotem Licht
+		var fm := Vector3(-w * 0.3, hh + 0.2, -d * 0.2)
+		z.add_child(N._cyl(0.05, 3.2, "iron", fm + Vector3(0, 1.6, 0)))
+		for i in 3: z.add_child(N._box(Vector3(0.7 - i * 0.15, 0.04, 0.04), "iron", fm + Vector3(0, 1.8 + i * 0.45, 0)))
+		var red := MeshInstance3D.new(); var rs := SphereMesh.new(); rs.radius = 0.09; rs.height = 0.18; red.mesh = rs
+		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(1, 0.1, 0.1); rm.emission_enabled = true; rm.emission = Color(1, 0.1, 0.05); rm.emission_energy_multiplier = 2.5
+		red.material_override = rm; red.position = fm + Vector3(0, 3.25, 0); z.add_child(red)

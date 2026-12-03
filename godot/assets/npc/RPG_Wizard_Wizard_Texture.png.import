@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://874j7d8r0v6n"
-path="res://.godot/imported/RPG_Wizard_Wizard_Texture.png-e24ff67d8bd1e7c93b516554e083ad66.ctex"
+path.s3tc="res://.godot/imported/RPG_Wizard_Wizard_Texture.png-e24ff67d8bd1e7c93b516554e083ad66.s3tc.ctex"
+path.etc2="res://.godot/imported/RPG_Wizard_Wizard_Texture.png-e24ff67d8bd1e7c93b516554e083ad66.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7a658c6f3357af1e3fc06c7816ed68f7"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/npc/RPG_Wizard_Wizard_Texture.png"
-dest_files=["res://.godot/imported/RPG_Wizard_Wizard_Texture.png-e24ff67d8bd1e7c93b516554e083ad66.ctex"]
+dest_files=["res://.godot/imported/RPG_Wizard_Wizard_Texture.png-e24ff67d8bd1e7c93b516554e083ad66.s3tc.ctex", "res://.godot/imported/RPG_Wizard_Wizard_Texture.png-e24ff67d8bd1e7c93b516554e083ad66.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

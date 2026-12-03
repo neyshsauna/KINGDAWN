@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cia75o1t2qx26"
-path="res://.godot/imported/Rogue_Rogue_Texture.png-bcadbc6884e64368c1a1d9339fc70d14.ctex"
+path.s3tc="res://.godot/imported/Rogue_Rogue_Texture.png-bcadbc6884e64368c1a1d9339fc70d14.s3tc.ctex"
+path.etc2="res://.godot/imported/Rogue_Rogue_Texture.png-bcadbc6884e64368c1a1d9339fc70d14.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3d899c20ef93607b29d47383ae06cae8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/npc/Rogue_Rogue_Texture.png"
-dest_files=["res://.godot/imported/Rogue_Rogue_Texture.png-bcadbc6884e64368c1a1d9339fc70d14.ctex"]
+dest_files=["res://.godot/imported/Rogue_Rogue_Texture.png-bcadbc6884e64368c1a1d9339fc70d14.s3tc.ctex", "res://.godot/imported/Rogue_Rogue_Texture.png-bcadbc6884e64368c1a1d9339fc70d14.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

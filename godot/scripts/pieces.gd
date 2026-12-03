@@ -267,6 +267,13 @@ static func pen() -> Node3D:
 			var p := Vector3(x, 0, 4.0).rotated(Vector3.UP, ry)
 			var f: Node3D = (load(V + "Prop_WoodenFence_Single.gltf") as PackedScene).instantiate()
 			f.position = p; f.rotation.y = ry; n.add_child(f)
+	# Abteile (Web v2.12): Querzaun mit 2 Durchgängen, hinten Mittelzaun → vorne groß, hinten links/rechts
+	for x in [-1.0, 1.0]:
+		var f: Node3D = (load(V + "Prop_WoodenFence_Single.gltf") as PackedScene).instantiate()
+		f.position = Vector3(x, 0, 0); n.add_child(f)
+	for z in [-1.0, -3.0]:
+		var f: Node3D = (load(V + "Prop_WoodenFence_Single.gltf") as PackedScene).instantiate()
+		f.position = Vector3(0, 0, z); f.rotation.y = PI / 2; n.add_child(f)
 	return n
 
 ## Bootssteg 2×8 m: Planken auf Pfählen, lokal −Z zeigt aufs Wasser

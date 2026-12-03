@@ -246,16 +246,20 @@ func _ally() -> void:
 func _army() -> void:
 	var R = world.realm
 	var anchor: Vector3 = world.player.global_position if R.army_mode == 0 else position
-	var h = R.army_foe(anchor, 18.0)
+	if R.army_mode == 3: anchor = R.campaign_anchor()
+	var h = R.army_foe(anchor, 40.0 if R.army_mode == 3 else 18.0)
 	if h == null: h = R.army_foe(position, 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
-	if h and h.global_position.distance_to(anchor) > 26.0: h = null
+	if h and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
+	if h and R.army_mode == 3 and not R.pcamp.is_empty():   # Tor zu: nicht gegen Wachen hinter der Mauer kämpfen, erst das Tor
+		var tp: Dictionary = R.places[int(R.pcamp["ti"])]
+		if R.gate_closed(tp) and h.position.distance_to(tp["pos"]) < float(tp.get("R", 20.0)) - 1.0: h = null
 	if h:
 		var hp: Vector3 = h.global_position
 		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp); return
 	foe = null
 	var slot: Vector3 = R.army_slot(self)
 	var d := Vector2(slot.x - position.x, slot.z - position.z).length()
-	if R.army_mode == 0 and (d > 60.0 or absf(world.player.global_position.y - position.y) > 30.0):
+	if R.army_mode in [0, 3] and (d > 60.0 or absf(slot.y - position.y) > 30.0) and world.h(slot.x, slot.z) > world.WATER_H:
 		position = Vector3(slot.x, world.h(slot.x, slot.z), slot.z); return
 	if d > 0.8:
 		_steer_to(slot, float(spec.get("run", 4.6)) if d > 6.0 else float(spec.get("walk", 1.8)) * 1.4); state = "wander"
@@ -264,7 +268,7 @@ func _army() -> void:
 		if d < best_d - 0.5: set_meta("ad", d); set_meta("at", 0.0)
 		else:
 			set_meta("at", float(get_meta("at", 0.0)) + get_process_delta_time())
-			if float(get_meta("at")) > 4.0 and d > 8.0:
+			if float(get_meta("at")) > 4.0 and d > 8.0 and world.h(slot.x, slot.z) > world.WATER_H:
 				position = Vector3(slot.x, world.h(slot.x, slot.z), slot.z); set_meta("ad", 1e9); set_meta("at", 0.0)
 	else:
 		speed = 0.0; state = "idle"; set_meta("ad", 1e9)

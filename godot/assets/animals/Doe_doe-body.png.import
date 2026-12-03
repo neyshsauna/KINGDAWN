@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfd3t4f8iie33"
-path="res://.godot/imported/Doe_doe-body.png-3c2619c4fb479a1e31bf4051474c583c.ctex"
+path.s3tc="res://.godot/imported/Doe_doe-body.png-3c2619c4fb479a1e31bf4051474c583c.s3tc.ctex"
+path.etc2="res://.godot/imported/Doe_doe-body.png-3c2619c4fb479a1e31bf4051474c583c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0723b9a00251ebc631b83c8e263d940f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/animals/Doe_doe-body.png"
-dest_files=["res://.godot/imported/Doe_doe-body.png-3c2619c4fb479a1e31bf4051474c583c.ctex"]
+dest_files=["res://.godot/imported/Doe_doe-body.png-3c2619c4fb479a1e31bf4051474c583c.s3tc.ctex", "res://.godot/imported/Doe_doe-body.png-3c2619c4fb479a1e31bf4051474c583c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

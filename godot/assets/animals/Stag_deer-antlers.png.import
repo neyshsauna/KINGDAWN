@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://klgln6k8clcb"
-path="res://.godot/imported/Stag_deer-antlers.png-f8f4793d325f3a207b0dd9275d6fa805.ctex"
+path.s3tc="res://.godot/imported/Stag_deer-antlers.png-f8f4793d325f3a207b0dd9275d6fa805.s3tc.ctex"
+path.etc2="res://.godot/imported/Stag_deer-antlers.png-f8f4793d325f3a207b0dd9275d6fa805.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c8c4d404891003ff151c47301c0b0f9f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/animals/Stag_deer-antlers.png"
-dest_files=["res://.godot/imported/Stag_deer-antlers.png-f8f4793d325f3a207b0dd9275d6fa805.ctex"]
+dest_files=["res://.godot/imported/Stag_deer-antlers.png-f8f4793d325f3a207b0dd9275d6fa805.s3tc.ctex", "res://.godot/imported/Stag_deer-antlers.png-f8f4793d325f3a207b0dd9275d6fa805.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

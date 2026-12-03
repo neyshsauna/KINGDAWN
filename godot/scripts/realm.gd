@@ -198,6 +198,35 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		pl["npcs"].append(lord)
 	places.append(pl)
 
+func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
+	if kind == "schmiede":   # Esse raucht, Funken am Amboss
+		Castle.smoke(hn, Vector3(1.3, 5.2, -1.2), 1.0)
+	else:
+		Castle.smoke(hn, Vector3(wd * 0.25, (4.6 if wd == 4 else 5.6) + fl * 3.12, -dd * 0.2), 0.45)
+	hn.set_meta("nomerge", true)   # jedes Haus für sich zusammenfassen → später aufstockbar
+	load("res://scripts/merge.gd").merge(hn)
+	for m in hn.find_children("*", "GeometryInstance3D", true, false):
+		(m as GeometryInstance3D).visibility_range_end = 210.0; (m as GeometryInstance3D).visibility_range_end_margin = 10.0
+
+## Dörfer stocken mit ihrem Zeitalter auf (Web v1.16: eigenes Tempo je Dorf, 1 Stockwerk je Zeitalter, max. 2)
+func _village_era(pl: Dictionary) -> void:
+	var c: Vector3 = pl["pos"]
+	var rate: float = 0.6 + fposmod(c.x * 0.013 + c.z * 0.007, 1.0)
+	var fe: int = mini(2, int(world.creatures.day * rate / 12.0))
+	if fe <= int(pl.get("fl", 0)): return
+	pl["fl"] = fe
+	for e in pl.get("hl", []):
+		if String(e[4]) != "wohnen" or not is_instance_valid(e[0]): continue
+		var old: Node3D = e[0]
+		var hn: Node3D = House.make(int(e[1]), int(e[2]), String(e[3]), "wohnen", fe)
+		hn.transform = old.transform
+		old.get_parent().add_child(hn); old.queue_free()
+		hn.add_ramp(float(e[5]))
+		_house_fx(hn, "wohnen", int(e[1]), int(e[2]), fe)
+		e[0] = hn
+	if world.player.global_position.distance_to(c) < 200.0:
+		world.toast(tr("%s wächst in die Höhe: die Häuser haben jetzt %d Stockwerk(e).") % [pl["nm"], fe])
+
 ## Dorf auf Stufe bringen: fehlende Häuser + Werkstätten bauen, Mauer neu (Palisade → Stein)
 func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 	if stage <= int(pl["stage"]): return
@@ -210,21 +239,21 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		var kind := "wohnen"
 		if int(pl["houses"]) == 4: kind = "schmiede"; wd = 4; dd = 4
 		elif int(pl["houses"]) == 6: kind = "taverne"; wd = 6; dd = 6
-		var hn: Node3D = House.make(wd, dd, "plaster" if wd == 4 and kind != "schmiede" else "brick", kind)
+		var sty := "plaster" if wd == 4 and kind != "schmiede" else "brick"
+		var hn: Node3D = House.make(wd, dd, sty, kind, int(pl.get("fl", 0)) if kind == "wohnen" else 0)
 		var top := -1e9
 		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
 		var rot := atan2(c.x - gp.x, c.z - gp.z)   # Tür (+Z) zum Dorfplatz
 		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot
 		root.add_child(hn)
 		var dc := Vector3(-wd * 0.5 + 1.3, 0, dd * 0.5 + 1.0).rotated(Vector3.UP, rot)
-		hn.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
+		var drop: float = top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z)
+		hn.add_ramp(drop)
 		world.clear_area(gp, maxf(wd, dd) * 0.6 + 1.0)
 		world.add_obstacle(gp, maxf(wd, dd) * 0.55 + 0.4)
 		world.no_grass(gp, Vector2(wd * 0.5 + 0.5, dd * 0.5 + 0.5), rot)
-		if kind == "schmiede":   # Esse raucht, Funken am Amboss
-			Castle.smoke(hn, Vector3(1.3, 5.2, -1.2), 1.0)
-		else:
-			Castle.smoke(hn, Vector3(wd * 0.25, 4.6 if wd == 4 else 5.6, -dd * 0.2), 0.45)
+		_house_fx(hn, kind, wd, dd, int(pl.get("fl", 0)) if kind == "wohnen" else 0)
+		pl["hl"] = pl.get("hl", []) + [[hn, wd, dd, sty, kind, drop]]
 		pl["houses"] = int(pl["houses"]) + 1
 	if stage >= 1 and not pl.has("mill"):
 		var ma: float = float(pl["a0"]) + PI * 1.5
@@ -460,7 +489,7 @@ func guard_died(c) -> void:
 	_conquer(pl)
 
 func _conquer(pl: Dictionary) -> void:
-	pl["own"] = true
+	pl["own"] = true; pl["cq"] = world.clock
 	for a in pl.get("archers", []):   # Mauerschützen ergeben sich
 		if is_instance_valid(a): world.creatures.remove(a)
 	pl["archers"] = []
@@ -637,12 +666,15 @@ func _process(dt: float) -> void:
 		for pl in places: if pl["t"] == "f": _gate_apply(pl)
 	_realm_wars(dt)
 	_army_tick(dt)
+	_pcamp_tick(dt)
 	_camps_tick(dt)
 	_battle_tick(dt)
 	# Dörfer wachsen: alle ~10 Tage eine Stufe (Palisade → Steinmauer), mehr Häuser, Mühle, Schmiede
 	_grow_t -= dt
 	if _grow_t <= 0.0:
 		_grow_t = 45.0
+		for pl in places:
+			if pl["t"] == "v": _village_era(pl)
 		for pl in places:
 			if pl["t"] != "v" or int(pl.get("stage", 2)) >= 2: continue
 			var want := mini(2, int(pl["base"]) + (world.creatures.day - int(pl["day0"])) / 10)
@@ -718,7 +750,7 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z]}
+	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
@@ -733,9 +765,12 @@ func load_state(d: Dictionary) -> void:
 	var ar: Array = d.get("ar", [])
 	for u in army: if is_instance_valid(u): world.creatures.remove(u)
 	army = []
+	var pc: Array = d.get("pc", [])
+	pcamp = {} if pc.size() < 3 or int(pc[0]) >= places.size() else {"ti": int(pc[0]), "p": Vector3(pc[1], 0, pc[2])}
 	if ar.size() >= 5:
 		army_mode = int(ar[1]); army_hold = Vector3(ar[2], ar[3], ar[4])
-		var at: Vector3 = world.player.global_position if army_mode == 0 else (army_hold if army_mode == 1 else world.settlers.base())
+		if army_mode == 3 and pcamp.is_empty(): army_mode = 0
+		var at: Vector3 = world.player.global_position if army_mode == 0 else (army_hold if army_mode == 1 else (pcamp["p"] if army_mode == 3 else world.settlers.base()))
 		for i in int(ar[0]): _spawn_soldier(at + Vector3(randf_range(-3, 3), 0, randf_range(2, 5)))
 	var gh: Array = d.get("gh", [])
 	for i in mini(gh.size(), places.size()):
@@ -856,7 +891,9 @@ func _realm_wars(dt: float) -> void:
 	if forts.is_empty(): return
 	var best = null; var bd := 1e9; var src: Vector3 = Vector3.ZERO
 	for q in places:
-		if q["own"] or int(q.get("realm", -1)) == k or q.get("cap", false): continue   # Königsburgen fallen nicht
+		if int(q.get("realm", -1)) == k or q.get("cap", false): continue   # Königsburgen fallen nicht
+		# deine Orte: erst 15 Min nach der Eroberung, und nur bei jedem 2. Krieg ungefähr
+		if q["own"] and (world.clock - float(q.get("cq", -1e9)) < 900.0 or randf() < 0.5): continue
 		if camps.any(func(cp): return int(cp["ti"]) == places.find(q)): continue
 		for f in forts:
 			var d: float = (f["pos"] as Vector3).distance_to(q["pos"]) * (1.0 if q["t"] == "v" else 1.4)   # Dörfer sind leichtere Beute
@@ -866,7 +903,11 @@ func _realm_wars(dt: float) -> void:
 	var dir: Vector3 = (best["pos"] - src); dir.y = 0
 	var n := mini(3 + places.filter(func(q): return int(q.get("realm", -1)) == k).size(), 7)
 	camps.append({"k": k, "ti": places.find(best), "p": src + dir.normalized() * 30.0, "units": [], "n": n})
-	world.toast(tr("⚔ %s zieht mit einem Heer (%d Mann) gegen %s.") % [tr(String(realms[k]["nm"])), n, best["nm"]])
+	if best["own"]:   # Vorwarnung mit Ankunftszeit (Web v1.35/2.18)
+		var eta: int = int((dir.length() - 30.0) / CAMP_SPD)
+		world.ui.banner(tr("Angriff auf %s!") % best["nm"], tr("%s schickt %d Mann – Ankunft in etwa %d Min. Verteidige deinen Ort (Karte: rote Linie).") % [tr(String(realms[k]["nm"])), n, maxi(1, eta / 60)], "_swords", Color(0.9, 0.3, 0.25))
+		if world.sound: world.sound.ui("error", 2.0)
+	else: world.toast(tr("⚔ %s zieht mit einem Heer (%d Mann) gegen %s.") % [tr(String(realms[k]["nm"])), n, best["nm"]])
 
 ## Ankunft eines Feldzugs fern vom Spieler: Ausgang wird ausgewürfelt
 func _resolve(best: Dictionary, k: int) -> void:
@@ -875,6 +916,7 @@ func _resolve(best: Dictionary, k: int) -> void:
 	var size_d: int = places.filter(func(q): return dk >= 0 and int(q.get("realm", -1)) == dk).size()
 	var att := 2.0 + size_k; var dfn := 1.0 + size_d * 0.6 + int(best.get("stage", 0))
 	if best["t"] == "f": dfn += 3.0   # Mauern
+	if best["own"]: dfn = 1.0 + (3.0 if best["t"] == "f" else 1.0) + defenders_of(best).size() * 1.2 + int(best.get("stage", 0))
 	var an: String = String(realms[k]["nm"])
 	if randf() * att > randf() * dfn:
 		_set_realm(best, k, true)
@@ -891,7 +933,7 @@ func _camps_tick(dt: float) -> void:
 		var pl: Dictionary = places[int(c["ti"])]
 		var k: int = c["k"]
 		var tgt: Vector3 = pl["pos"]
-		if pl["own"] or int(pl.get("realm", -1)) == k:
+		if int(pl.get("realm", -1)) == k and not pl["own"]:
 			_camp_despawn(c); camps.erase(c); continue
 		var units: Array = c["units"]
 		if not units.is_empty():
@@ -928,7 +970,8 @@ func _camp_spawn(c: Dictionary) -> void:
 
 func _mark_unit(u, pl: Dictionary) -> void:
 	u.raid = true; u.set_meta("bt", pl["nm"]); u.set_meta("btgoal", pl["pos"]); u.home = pl["pos"]
-	if pl["t"] == "f":
+	if pl["own"]: u.set_meta("btown", true)   # greift deinen Ort an → dein Heer wehrt sich
+	if pl["t"] == "f" and not pl["own"]:
 		u.set_meta("btf", places.find(pl))
 		if pl.has("gate"):   # erst zum Tor, dann in den Burghof (sonst rennen sie gegen die Mauer)
 			var g: Vector3 = pl["gate"]; var out: Vector3 = (g - pl["pos"]); out.y = 0
@@ -939,7 +982,17 @@ func _camp_despawn(c: Dictionary) -> void:
 		if is_instance_valid(u): world.creatures.remove(u)
 	c["units"] = []
 
+## Deine Verteidiger eines Ortes: Soldaten deines Heers in der Nähe + Dorfwachen
+func defenders_of(pl: Dictionary) -> Array:
+	var out: Array = army_alive().filter(func(u): return u.position.distance_to(pl["pos"]) < 45.0)
+	if pl["t"] == "v": out += world.settlers.list.filter(func(q): return is_instance_valid(q) and q.alive() and q.has_meta("vguard") and q.villager == pl["nm"])
+	return out
+
 func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
+	if pl["own"]:   # dein Ort ist gefallen
+		pl["own"] = false
+		world.ui.banner(tr("%s verloren!") % pl["nm"], tr("%s hat deinen Ort erobert. Hol ihn dir zurück.") % tr(String(realms[k]["nm"])), "_swords", Color(0.85, 0.3, 0.25))
+		fame = maxi(0, fame - 10)
 	pl["realm"] = k
 	_set_flag(pl, realm_col(pl))
 	if pl["t"] == "f": _fort_garrison(pl)
@@ -1132,7 +1185,9 @@ func _battle_tick(dt: float) -> void:
 	var pl: Dictionary = battle["pl"]
 	var alive_u: Array = (battle["units"] as Array).filter(func(u): return is_instance_valid(u) and u.alive())
 	var guards: Array
-	if pl["t"] == "f":
+	if pl["own"]:
+		guards = defenders_of(pl)
+	elif pl["t"] == "f":
 		guards = pl.get("guards", []).filter(func(q): return is_instance_valid(q) and q.alive())
 		_fort_archers(pl, alive_u, dt)
 		var at_gate := 0
@@ -1169,7 +1224,7 @@ var army_mode := 0            # 0 folgen, 1 hier halten, 2 heim
 var army_hold := Vector3.ZERO
 var _sold_t := 60.0
 const SOLD_COST := {"coin": 30, "ibar": 1}
-const ARMY_MODES := ["Folgen", "Hier halten", "Heimschicken"]
+const ARMY_MODES := ["Folgen", "Hier halten", "Heimschicken", "Feldzug"]
 
 func own_forts() -> Array: return places.filter(func(q): return q["t"] == "f" and q["own"])
 func army_cap() -> int: return mini(16, 4 + 3 * own_forts().size())
@@ -1208,7 +1263,7 @@ func army_foe(p: Vector3, r: float) -> Variant:
 	for c in world.creatures.list:
 		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege"]: continue
 		if c.fortress >= 0 and world.diplomacy and not world.diplomacy.hostile(c.fortress): continue
-		if c.has_meta("bt") and not c.aggro: continue
+		if c.has_meta("bt") and not c.aggro and not c.has_meta("btown"): continue
 		var d: float = c.position.distance_to(p)
 		if d < bd: bd = d; best = c
 	return best
@@ -1220,6 +1275,11 @@ func army_slot(u) -> Vector3:
 	var back := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1); var side := Basis(Vector3.UP, yaw) * Vector3(1, 0, 0)
 	var c: Vector3 = world.player.global_position if army_mode == 0 else army_hold
 	if army_mode == 2: c = world.settlers.base(); back = Vector3(0, 0, 1); side = Vector3(1, 0, 0)
+	if army_mode == 3 and not pcamp.is_empty():   # Feldzug: Formation um den Marschpunkt, Blick zum Ziel
+		c = pcamp["p"]
+		var to: Vector3 = places[int(pcamp["ti"])]["pos"] - c; to.y = 0
+		if to.length() > 0.5:
+			var fw := to.normalized(); back = -fw; side = Vector3(-fw.z, 0, fw.x)
 	var row := i / 4; var col := i % 4
 	return c + back * (2.4 + row * 1.9) + side * ((col - 1.5) * 1.7)
 
@@ -1242,7 +1302,91 @@ func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 	rb.disabled = own_forts().is_empty() or army.size() >= army_cap() or not world.surv.has_cost(SOLD_COST)
 	rb.pressed.connect(func(): recruit_soldier(); refresh.call()); h.add_child(rb)
 	for m in 3:
-		var b := Button.new(); b.text = ARMY_MODES[m]; b.toggle_mode = true; b.button_pressed = army_mode == m; b.theme_type_variation = "TabButton"
+		var b := Button.new(); b.text = tr(ARMY_MODES[m]); b.toggle_mode = true; b.button_pressed = army_mode == m; b.theme_type_variation = "TabButton"
 		b.custom_minimum_size = Vector2(150, 46); b.disabled = army.is_empty()
 		b.pressed.connect(func(): set_army_mode(m); refresh.call()); h.add_child(b)
 	if own_forts().is_empty(): box.add_child(ui.lbl("Erobere eine Burg – dort kannst du Soldaten anwerben.", 14, UT.TEXT_DIM))
+	# Feldzug: Ziel wählen, Heer marschiert allein
+	if not pcamp.is_empty():
+		var tp: Dictionary = places[int(pcamp["ti"])]
+		box.add_child(ui.lbl(tr("Feldzug gegen %s läuft – noch %d m") % [tp["nm"], int((pcamp["p"] as Vector3).distance_to(tp["pos"]))], 15, UT.GOLD))
+		var sb := Button.new(); sb.text = tr("Feldzug abbrechen (Heer kehrt heim)"); sb.custom_minimum_size = Vector2(0, 44)
+		sb.pressed.connect(func(): stop_campaign(); refresh.call()); box.add_child(sb)
+	elif not army.is_empty():
+		box.add_child(ui.lbl("Feldzug: Ziel wählen – dein Heer marschiert allein, rammt das Tor und stürmt.", 14, UT.TEXT_DIM))
+		var n := army.size()
+		for tp in campaign_targets():
+			var gd: int = (tp.get("guards", []) as Array).filter(func(q): return is_instance_valid(q) and q.alive()).size()
+			var ratio: float = float(n) / maxf(1.0, gd * 1.0 + 2.0)
+			var chance: String = tr("gut") if ratio >= 1.5 else (tr("offen") if ratio >= 0.9 else tr("schlecht"))
+			var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 10); box.add_child(row)
+			var l: Label = ui.lbl(tr("%s · %d m · Besatzung %d · Chance %s") % [tp["nm"], int((tp["pos"] as Vector3).distance_to(world.player.global_position)), gd, chance], 15)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; row.add_child(l)
+			var gb := Button.new(); gb.text = tr("Angreifen"); gb.custom_minimum_size = Vector2(140, 42)
+			gb.pressed.connect(func(): start_campaign(tp); refresh.call()); row.add_child(gb)
+
+
+# ---------------- Eigener Feldzug (Web v1.33): Heer marschiert allein zu einer Burg, rammt das Tor, stürmt ----------------
+var pcamp := {}               # {"ti": Ort, "p": Marschpunkt}
+const PCAMP_SPD := 2.2
+
+func campaign_targets() -> Array:
+	var pp: Vector3 = world.player.global_position
+	var out: Array = places.filter(func(q): return q["t"] == "f" and not q["own"])
+	out.sort_custom(func(a, b): return (a["pos"] as Vector3).distance_to(pp) < (b["pos"] as Vector3).distance_to(pp))
+	return out.slice(0, 6)
+
+func start_campaign(pl: Dictionary) -> void:
+	var n := army_alive().size()
+	if n == 0: return world.toast("Dein Heer ist leer – wirb zuerst Soldaten an.")
+	var fi := places.find(pl)
+	if world.diplomacy and not world.diplomacy.hostile(fi): world.diplomacy.declare_war(fi)
+	var m := Vector3.ZERO
+	for u in army: m += u.position
+	pcamp = {"ti": fi, "p": m / n}
+	army_mode = 3
+	world.ui.banner(tr("Feldzug gegen %s") % pl["nm"], tr("%d Soldaten marschieren los. Du kannst mitgehen oder sie allein lassen.") % n, "_swords", my_col())
+
+func stop_campaign() -> void:
+	pcamp = {}
+	set_army_mode(2)
+
+func _pcamp_tick(dt: float) -> void:
+	if pcamp.is_empty(): return
+	var pl: Dictionary = places[int(pcamp["ti"])]
+	var al := army_alive()
+	if al.is_empty():
+		world.ui.banner(tr("Feldzug gescheitert"), tr("Dein Heer vor %s wurde aufgerieben.") % pl["nm"], "_swords", Color(0.8, 0.3, 0.25))
+		pcamp = {}; army_mode = 0; return
+	if pl["own"]:   # erobert: Heer bleibt als Besatzung
+		pcamp = {}; army_mode = 1; army_hold = pl["pos"]
+		world.ui.banner(tr("%s erobert!") % pl["nm"], tr("Dein Heer hält jetzt die Burg."), "_swords", my_col())
+		return
+	var goal: Vector3 = pl["pos"]
+	var gate_shut := pl.has("gate") and gate_closed(pl)
+	if pl.has("gate"):
+		var out: Vector3 = (pl["gate"] - pl["pos"]); out.y = 0
+		if gate_shut: goal = pl["gate"] + out.normalized() * 4.0
+	var p: Vector3 = pcamp["p"]
+	var d: Vector3 = goal - p; d.y = 0
+	var spd: float = PCAMP_SPD * (3.0 if world.h(p.x, p.z) < world.WATER_H else 1.0)   # über Wasser hinweg (Soldaten rücken am Ufer nach)
+	pcamp["p"] = p + d.normalized() * minf(spd * dt, d.length())
+	# Burghof erreicht: wer nach 90 s noch übrig ist und deutlich unterlegen, ergibt sich (Wachen hängen sonst im Bergfried fest)
+	if not gate_shut and d.length() < 3.0:
+		pcamp["st"] = float(pcamp.get("st", 0.0)) + dt
+		var left: Array = (pl.get("guards", []) as Array).filter(func(q): return is_instance_valid(q) and q.alive())
+		if float(pcamp["st"]) > 90.0 and left.size() <= 2 and al.size() >= left.size() * 2:
+			for g in left: world.creatures.remove(g)
+			pl["guards"] = []
+			world.toast(tr("Die letzten Verteidiger von %s ergeben sich.") % pl["nm"])
+			_conquer(pl)
+	if gate_shut and d.length() < 3.0:   # Tor einrennen
+		var at := al.filter(func(u): return u.position.distance_to(goal) < 6.0).size()
+		if at > 0: gate_hit(pl, at * dt * 1.2, false)
+
+## Gegner-Anker fürs Heer im Feldzug: vor dem Ziel die Burgbesatzung
+func campaign_anchor() -> Vector3:
+	if pcamp.is_empty(): return world.player.global_position
+	var pl: Dictionary = places[int(pcamp["ti"])]
+	if (pcamp["p"] as Vector3).distance_to(pl["pos"]) < 45.0 and not gate_closed(pl): return pl["pos"]
+	return pcamp["p"]

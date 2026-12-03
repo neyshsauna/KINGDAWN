@@ -215,6 +215,11 @@ func _ready() -> void:
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
 		if s.begins_with("--armytest="): _armytest(s.substr(11)); return
+		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
+		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
+		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
+		if s.begins_with("--cattest="): _cattest(s.substr(10)); return
+		if s == "--memtest": _memtest(); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -472,18 +477,15 @@ func _build_terrain() -> void:
 	var tc := 32.0
 	var cnt := int(SIZE / tc)
 	terrain_tiles.clear()
+	# Grobe Stufe (4 m) überall; feine Stufen (1 m / 2 m) entstehen erst in deiner Nähe und verschwinden wieder,
+	# wenn du weit weg bist → Speicher hängt nicht mehr von der Kartengröße ab (große Welten aufs iPad).
+	_tfine.clear()
 	for tj in cnt:
 		for ti in cnt:
 			var cx := -half + (ti + 0.5) * tc; var cz := -half + (tj + 0.5) * tc
-			for li in 3:
-				var step: float = [1.0, 2.0, 4.0][li]
-				var mi := MeshInstance3D.new(); mi.mesh = _terrain_tile(cx, cz, tc, step)
-				mi.material_override = m
-				mi.position = Vector3(cx, 0, cz)
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				terrain_tiles.append([mi, li])
-				add_child(mi)
+			_terrain_add(cx, cz, 2)
 	_terrain_ranges()
+	_terrain_stream(true)
 	# Kollision
 	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n; _hshape = hs
 	var data := PackedFloat32Array(); data.resize(n * n)
@@ -494,6 +496,48 @@ func _build_terrain() -> void:
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = hs; sb.add_child(cs); add_child(sb)
 
 var terrain_tiles: Array = []
+var _tfine := {}          # Vector2i Kachel → [LOD0-Knoten, LOD1-Knoten]
+var _tstream_t := 0.0
+func _terrain_add(cx: float, cz: float, li: int) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
+	mi.material_override = terrain_mat
+	mi.position = Vector3(cx, 0, cz)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	terrain_tiles.append([mi, li])
+	add_child(mi)
+	return mi
+
+## Feine Geländekacheln um die Kamera nachladen (max. 6 pro Durchgang) bzw. ferne wieder freigeben
+func _terrain_stream(all := false) -> void:
+	if player == null and not all: return
+	var c: Vector3 = (get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else Vector3.ZERO) if player == null else player.global_position
+	var r: Array = [[55.0, 110.0], [70.0, 150.0], [90.0, 190.0], [110.0, 230.0]][quality]
+	var keep: float = float(r[1]) + 48.0
+	var half := SIZE * 0.5
+	var made := 0
+	var ci := floori((c.x + half) / 32.0); var cj := floori((c.z + half) / 32.0)
+	var rad := int(ceil(keep / 32.0)) + 1
+	var cnt := int(SIZE / 32.0)
+	for dj in range(-rad, rad + 1):
+		for di in range(-rad, rad + 1):
+			var ti := ci + di; var tj := cj + dj
+			if ti < 0 or tj < 0 or ti >= cnt or tj >= cnt: continue
+			var cx := -half + (ti + 0.5) * 32.0; var cz := -half + (tj + 0.5) * 32.0
+			var key := Vector2i(ti, tj)
+			if _tfine.has(key) or Vector2(cx - c.x, cz - c.z).length() > keep - 16.0: continue
+			_tfine[key] = [_terrain_add(cx, cz, 0), _terrain_add(cx, cz, 1)]
+			made += 1
+			if made >= 6 and not all: break
+		if made >= 6 and not all: break
+	for key: Vector2i in _tfine.keys():
+		var cx: float = -half + (key.x + 0.5) * 32.0; var cz: float = -half + (key.y + 0.5) * 32.0
+		if Vector2(cx - c.x, cz - c.z).length() > keep + 64.0:
+			for mi in _tfine[key]:
+				for i in terrain_tiles.size():
+					if terrain_tiles[i][0] == mi: terrain_tiles.remove_at(i); break
+				(mi as Node).queue_free()
+			_tfine.erase(key); made += 1
+	if made > 0: _terrain_ranges()
 var _hshape: HeightMapShape3D
 var _himg: Image
 var _htex: ImageTexture
@@ -506,7 +550,9 @@ func _terrain_ranges() -> void:
 		match int(e[1]):
 			0: mi.visibility_range_begin = 0.0; mi.visibility_range_end = r[0]
 			1: mi.visibility_range_begin = r[0]; mi.visibility_range_end = r[1]
-			2: mi.visibility_range_begin = r[1]; mi.visibility_range_end = 0.0
+			2:   # grobe Kachel: nah nur ausblenden, wenn die feinen Stufen schon da sind (sonst Loch nach Teleport)
+				var key := Vector2i(floori((mi.position.x + SIZE * 0.5) / 32.0), floori((mi.position.z + SIZE * 0.5) / 32.0))
+				mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0; mi.visibility_range_end = 0.0
 
 func _terrain_normal(x: float, z: float) -> Vector3:
 	return Vector3(h(x - 0.5, z) - h(x + 0.5, z), 1.0, h(x, z - 0.5) - h(x, z + 0.5)).normalized()
@@ -759,6 +805,7 @@ func target_text(tg: Dictionary) -> String:
 				20: t = farm.text(p)
 				54, 55, 56: t = build.house_name(p) + ("    ·    E  ausbauen" if surv.equipped() == "ham" else "")
 				_: t = build.pname(int(p["id"]))
+			if int(p["id"]) in build.SHOPS and surv.equipped() == "ham" and p["start"] == 0: t = build.pname(int(p["id"])) + tr("  (Stufe %d)    ·    E  modernisieren") % build.shop_lv(p)
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
 		"res":
@@ -785,7 +832,9 @@ func interact(pl) -> void:
 			pl.start_swing("ore", tg["i"], caves.vein_xf(tg["i"]))
 		"piece":
 			var p: Dictionary = build.placed[tg["i"]]
-			if int(p["id"]) == 14:
+			if int(p["id"]) in build.SHOPS and surv.equipped() == "ham" and p["start"] == 0:
+				build.shop_menu(p)   # Hammer: Werkstatt modernisieren (vor Lager/Ofen/Mühle)
+			elif int(p["id"]) == 14:
 				if p["start"] == 1: build.open_start(p, int(p.get("tag", 0)))
 				else: ui.open_chest(p)
 			elif int(p["id"]) == 18:
@@ -1006,7 +1055,8 @@ func _scatter() -> void:
 		var vis: float = 55.0 if small else (140.0 if mid else 0.0)
 		var cells := {}
 		for t in groups[path]:
-			var key := Vector2i(floori(t.origin.x / CELL), floori(t.origin.z / CELL))
+			var cell: float = CELL if SIZE <= 512.0 else 64.0   # große Welten: gröbere Kacheln = viel weniger Knoten
+			var key := Vector2i(floori(t.origin.x / cell), floori(t.origin.z / cell))
 			if not cells.has(key): cells[key] = []
 			cells[key].append(t)
 		var is_tree: bool = path.contains("Tree_") or path.contains("Pine_")
@@ -1274,6 +1324,8 @@ func _process(dt: float) -> void:
 	_dyn_res(dt)
 	_auto_quality(dt)
 	_lawn_follow()
+	_tstream_t -= dt
+	if _tstream_t <= 0.0: _tstream_t = 0.25; _terrain_stream()
 	clock += dt
 	if int(clock * 2.0) != int((clock - dt) * 2.0): _res_regrow()
 	if player and surv:
@@ -1359,18 +1411,30 @@ func _shots(path: String) -> void:
 ## Jeder Baum bekommt einen Stamm-Zylinder als Kollision (man läuft nicht mehr durch Bäume)
 func _tree_bodies() -> void:
 	var sb := StaticBody3D.new(); add_child(sb)
+	var shapes := {}   # gleiche Stammdicke → eine gemeinsame Form (spart Speicher bei großen Welten)
+	_tree_grid.clear()
 	for i in trees.size():
 		var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
-		var sc := t.basis.get_scale().x
-		var cs := CollisionShape3D.new(); var cy := CylinderShape3D.new()
-		cy.radius = 0.28 * sc; cy.height = 4.0; cs.shape = cy
+		var r: float = snappedf(0.28 * t.basis.get_scale().x, 0.05)
+		if not shapes.has(r):
+			var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; shapes[r] = cy
+		var cs := CollisionShape3D.new(); cs.shape = shapes[r]
 		cs.position = t.origin + Vector3(0, 2.0, 0); sb.add_child(cs)
 		tr["body"] = cs
+		var key := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
+		if not _tree_grid.has(key): _tree_grid[key] = []
+		_tree_grid[key].append(i)
+
+var _tree_grid := {}   # 8-m-Raster → Baum-Indizes (schnelle Suche statt alle Bäume je Bild)
 
 ## Baum vor dem Spieler (max. 2,4 m, grob in Blickrichtung)
 func tree_in_front(pos: Vector3, fwd: Vector3) -> int:
 	var best := -1; var bd := 2.4
-	for i in trees.size():
+	var near: Array = []
+	var cx := floori(pos.x / 8.0); var cz := floori(pos.z / 8.0)
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]: near.append_array(_tree_grid.get(Vector2i(cx + dx, cz + dz), []))
+	for i in near:
 		var tr: Dictionary = trees[i]
 		if not tr["alive"]: continue
 		var o: Vector3 = tr["t"].origin
@@ -3018,9 +3082,16 @@ func _siegetest(path: String) -> void:
 	f["gbroken"] = false; f["ghp"] = 100.0; realm._gate_apply(f, true)
 	var cp: Vector3 = g + out * 45.0 + side * 8.0; cp.y = h(cp.x, cp.z)
 	print("SIEGE Katapult erlaubt: '%s'" % build._check(60, cp))
+	clear_area(cp, 12.0); player.set_first_person(false)
 	var cat: Dictionary = build.add(60, cp, 0.0)
-	player.global_position = cp + side * 4.0 + Vector3(0, 1.5, 0)
-	await get_tree().create_timer(14.0).timeout
+	player.global_position = cp + side * 7.0 + out * 2.0 + Vector3(0, 1.5, 0)
+	player.yaw = atan2(-(cp.x - player.global_position.x), -(cp.z - player.global_position.z)); player.pitch = -0.05
+	cat["ct"] = 3.3
+	await get_tree().create_timer(2.6).timeout
+	_shot(path + "_katapult_spannen.png")
+	await get_tree().create_timer(0.75).timeout
+	_shot(path + "_katapult_wurf.png")
+	await get_tree().create_timer(11.0).timeout
 	print("SIEGE Katapult nach 14 s: Tor-HP %.0f" % float(f["ghp"]))
 	# Sturmleiter an der Mauer (nicht am Tor)
 	var w: Array = []
@@ -3030,8 +3101,15 @@ func _siegetest(path: String) -> void:
 	if (top + ow - f["pos"]).length() < (top - f["pos"]).length(): ow = -ow
 	var lp: Vector3 = top + ow * 6.0; lp.y = h(lp.x, lp.z)
 	print("SIEGE Leiter erlaubt: '%s'" % build._check(59, lp))
+	clear_area(lp, 12.0)
 	var lad: Dictionary = build.add(59, lp, 0.0)
 	await get_tree().process_frame
+	var lb0: Vector3 = lad["pos"]
+	player.global_position = lb0 + ow * 7.0 + side * 6.0 + Vector3(0, 2.0, 0); player.pitch = 0.15
+	player.yaw = atan2(-(lb0.x - player.global_position.x), -(lb0.z - player.global_position.z))
+	await get_tree().create_timer(0.6).timeout
+	_shot(path + "_leiter_auf.png")
+	await get_tree().create_timer(1.4).timeout
 	var b0: Vector3 = lad["pos"]
 	player.global_position = b0 + ow * 1.2 + Vector3(0, 0.6, 0); player.yaw = atan2(ow.x, ow.z)
 	await get_tree().create_timer(0.3).timeout
@@ -3093,4 +3171,170 @@ func _armytest(path: String) -> void:
 	await get_tree().create_timer(1.0).timeout
 	_shot(path + "_haus_nacht.png")
 	print("ARMY Meldungen im Verlauf: %d, letzte: %s" % [msg_log.size(), msg_log[-1][1] if not msg_log.is_empty() else ""])
+	get_tree().quit()
+
+
+## Test eigener Feldzug: Heer marschiert allein (Spieler weit weg), rammt das Tor, erobert; dann Reichs-Angriff auf deine Burg
+func _feldzugtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 9999.0; realm._war_t = 1e9
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	var home: Dictionary = fs[0]
+	for g in home["guards"]:
+		if is_instance_valid(g): creatures.remove(g)
+	home["guards"] = []; realm._conquer(home)
+	surv.add("coin", 600, false); surv.add("ibar", 20, false)
+	for i in 10: realm.recruit_soldier()
+	var tg: Dictionary = realm.campaign_targets()[0]
+	if tg == home: tg = realm.campaign_targets()[1]
+	print("FZ Heer %d, Ziel %s (%d m), Besatzung %d" % [realm.army_alive().size(), tg["nm"], int((tg["pos"] as Vector3).distance_to(home["pos"])), (tg["guards"] as Array).size()])
+	for i in range((tg["guards"] as Array).size() - 4):   # Test: kleinere Besatzung, damit die Eroberung durchläuft
+		var g = tg["guards"].pop_front()
+		if is_instance_valid(g): creatures.remove(g)
+	realm.start_campaign(tg)
+	map.toggle(); await get_tree().create_timer(0.5).timeout; _shot(path + "_karte.png"); map.toggle()
+	# für den Test: Heer schon 60 m vor dem Tor (der lange Marsch ist oben geprüft)
+	var go: Vector3 = (tg["gate"] - tg["pos"]); go.y = 0; go = go.normalized()
+	realm.pcamp["p"] = tg["gate"] + go * 60.0
+	for u in realm.army:
+		var sl: Vector3 = realm.army_slot(u); u.position = Vector3(sl.x, h(sl.x, sl.z), sl.z)
+	Engine.time_scale = 4.0
+	for i in 34:
+		await get_tree().create_timer(5.0).timeout
+		surv.hp = 9999.0
+		var gd: int = (tg["guards"] as Array).filter(func(q): return is_instance_valid(q) and q.alive()).size()
+		if i % 3 == 0: print("FZ   st=%.1f" % float(realm.pcamp.get("st", -1.0)))
+		if i % 3 == 0: print("FZ t=%d Heer %d, Marschpunkt %d m vom Ziel, Tor HP %.0f, Besatzung %d, eigen=%s" % [(i + 1) * 20, realm.army_alive().size(), int((realm.pcamp.get("p", tg["pos"]) as Vector3).distance_to(tg["pos"])), float(tg.get("ghp", 0)), gd, str(tg["own"])])
+		if not tg.get("gbroken", false) and float(tg.get("ghp", 100)) < 60.0 and not has_meta("s1"):
+			set_meta("s1", 1); Engine.time_scale = 1.0
+			var g: Vector3 = tg["gate"]; var out: Vector3 = (g - tg["pos"]).normalized()
+			player.global_position = g + out * 16.0 + Vector3(4, 2, 0); player.yaw = atan2(out.x, out.z); player.pitch = -0.1
+			await get_tree().create_timer(1.5).timeout; _shot(path + "_tor.png")
+			player.global_position = home["pos"] + Vector3(0, 3, 30); Engine.time_scale = 4.0
+		if realm.pcamp.is_empty(): break
+	Engine.time_scale = 1.0
+	for g in tg["guards"]:
+		if is_instance_valid(g) and g.alive(): print("FZ   übrig: %s %s Abstand Mitte %.1f y %.1f (Boden %.1f) state %s ai %s" % [g.kind, g.position, g.position.distance_to(tg["pos"]), g.position.y, h(g.position.x, g.position.z), g.state, g.spec.get("ai")])
+	print("FZ Ende: %s eigen=%s, Heer %d, Modus %d" % [tg["nm"], str(tg["own"]), realm.army_alive().size(), realm.army_mode])
+	# Reichsangriff auf deine Burg (abstrakt, du bist weit weg)
+	var k: int = 0
+	var dfn: Array = realm.defenders_of(tg)
+	tg["cq"] = -1e9
+	realm._resolve(tg, k)
+	print("FZ Reich greift %s an (Verteidiger %d): eigen danach=%s" % [tg["nm"], dfn.size(), str(tg["own"])])
+	get_tree().quit()
+
+
+## Test Werkstatt-Stufen + Dorf-Stockwerke
+func _modtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.82
+	for t in research.TECH: research.done.append(String(t[3]))
+	var q: Vector3 = HUT_POS + Vector3(18, 0, 10); q.y = h(q.x, q.z); clear_area(q, 8.0)
+	var w: Dictionary = build.add(31, q, 0.0)
+	var sp = settlers.spawn({"nm": "Wanda", "male": false, "rec": true}, q + Vector3(0, 0, 4)); sp.recruited = true; sp.set_job(11)
+	var m0: float = settlers.work_mul(sp)
+	for k in {"stone": 80, "wood": 40, "coin": 300, "ibar": 30, "coal": 20, "gbar": 2}: surv.add(k, 80, false)
+	build.shop_menu(w); ui.close_window()
+	for i in 4:
+		w["store"]["lv"] = i + 1; build._shop_deco(w)
+	print("MOD Stufe %d, Tempo %.2f → %.2f, Stimmung +%.0f" % [build.shop_lv(w), m0, settlers.work_mul(sp), build.shop_mood()])
+	player.global_position = q + Vector3(-2, 1.5, 9); player.yaw = atan2(-(q.x - player.global_position.x), -(q.z - player.global_position.z)); player.pitch = 0.1
+	player.set_first_person(true)
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_werkstatt.png")
+	# Dorf-Stockwerke
+	var vs: Array = realm.places.filter(func(p): return p["t"] == "v")
+	var v: Dictionary = vs[0]
+	creatures.day = 40
+	realm._village_era(v)
+	await get_tree().process_frame
+	print("MOD Dorf %s Stockwerke %d, Häuser %d" % [v["nm"], int(v.get("fl", 0)), (v.get("hl", []) as Array).size()])
+	tod = 0.45
+	var c: Vector3 = v["pos"]
+	player.global_position = c + Vector3(0, 3, 0); player.yaw = 0.3; player.pitch = -0.05
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_dorf.png")
+	get_tree().quit()
+
+
+## Test Gehege-Abteile, Nachwuchs, Jahreszeit; Anbau- und Kochplan
+func _pentest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42
+	var q: Vector3 = HUT_POS + Vector3(16, 0, 12); q.y = h(q.x, q.z); clear_area(q, 7.0)
+	var pen: Dictionary = build.add(20, q, 0.0)
+	for k in ["a_schaf", "a_schaf", "a_huhn", "a_huhn", "a_huhn", "a_kuh", "a_pferd"]: surv.add(k, 1, false)
+	for i in 8: farm.use(pen)
+	pen["store"]["feed"] = 6
+	print("PEN Tiere %s, Arten %s" % [pen["store"]["an"], farm.species(pen["store"]["an"])])
+	pen["store"]["br"] = 0.5
+	farm._tick(pen, 1.0); farm._sync(pen, farm._key(pen))
+	print("PEN nach Nachwuchs: %d Tiere" % (pen["store"]["an"] as Array).size())
+	await get_tree().create_timer(4.0).timeout
+	var bad := 0
+	for n in farm.vis[farm._key(pen)]:
+		var o: Vector3 = n.get_meta("off"); var sec: Array = farm._section(pen, n.get_meta("kind"))
+		if o.x < sec[0] - 0.2 or o.x > sec[1] + 0.2 or o.z < sec[2] - 0.2 or o.z > sec[3] + 0.2: bad += 1
+	print("PEN Tiere außerhalb ihres Abteils: %d" % bad)
+	# Pläne
+	settlers.fpl = "carrot"; settlers.cpl = "soup"
+	for k in {"carrot": 6, "potato": 6, "wheat": 5, "meat": 4}: surv.add(k, 6, false)
+	var f: Dictionary = build.add(3, q + Vector3(-14, 0, 0), 0.0)
+	var fa = settlers.spawn({"nm": "Berta", "male": false, "rec": true}, q + Vector3(-12, 0, 2)); fa.recruited = true; fa.set_job(3)
+	var ck = settlers.spawn({"nm": "Kuno", "male": true, "rec": true}, q + Vector3(-6, 0, 2)); ck.recruited = true; ck.set_job(4)
+	print("PEN Koch wählt: %s" % settlers.cook_pick())
+	Engine.time_scale = 3.0
+	await get_tree().create_timer(15.0).timeout
+	Engine.time_scale = 1.0
+	print("PEN Feld gesät: '%s' · Suppe im Lager: %d · Fleisch noch %d" % [f["store"].get("c", ""), int(settlers.stock().get("soup", 0)), int(settlers.stock().get("meat", 0))])
+	player.global_position = q + Vector3(0, 2.5, 10); player.yaw = 0.0; player.pitch = -0.35
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_gehege.png")
+	ui.tab = 3
+	if not ui.open: ui.toggle()
+	else: ui._fill_panel()
+	await get_tree().create_timer(0.6).timeout
+	_shot(path + "_plan.png")
+	get_tree().quit()
+
+
+## Bildtest Katapult-Animation (Spannen, Wurf) auf freier Fläche
+func _cattest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45
+	var q: Vector3 = HUT_POS + Vector3(20, 0, 14); q.y = h(q.x, q.z); clear_area(q, 14.0)
+	var n: Node3D = siegeworks.catapult_model(); add_child(n); n.global_position = q; n.rotation.y = PI / 2
+	player.set_first_person(false)
+	clear_veg_rect(q, 0.0, 10.0, 10.0)
+	player.set_first_person(true)
+	player.global_position = q + Vector3(7.0, 3.5, 7.0); player.yaw = PI * 0.25; player.pitch = -0.28
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_ruhe.png")
+	siegeworks._wind(n)
+	await get_tree().create_timer(3.1).timeout
+	_shot(path + "_gespannt.png")
+	siegeworks._throw(n, q + Vector3(-40, 0, 0), {}, false)
+	await get_tree().create_timer(0.5).timeout
+	_shot(path + "_wurf.png")
+	get_tree().quit()
+
+
+## Speicher messen (für die Kartengröße aufs iPad)
+func _memtest() -> void:
+	await get_tree().create_timer(4.0).timeout
+	var mi := 0
+	for n in get_tree().root.find_children("*", "MeshInstance3D", true, false): mi += 1
+	var mm := 0
+	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): mm += (n as MultiMeshInstance3D).multimesh.instance_count
+	print("MEM Welt %d m: RAM %.0f MB, Video %.0f MB, Texturen %.0f MB, Puffer %.0f MB, Objekte %d, MeshInstanzen %d, Pflanzen-Instanzen %d, Draw-Calls %d" % [int(SIZE),
+		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0,
+		int(Performance.get_monitor(Performance.OBJECT_COUNT)), mi, mm, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))])
+	var cnt := {}
+	for n in get_tree().root.find_children("*", "", true, false):
+		var c := n.get_class(); cnt[c] = int(cnt.get(c, 0)) + 1
+	var ks := cnt.keys(); ks.sort_custom(func(a, b): return cnt[a] > cnt[b])
+	print("MEM Knoten: ", ks.slice(0, 8).map(func(k): return "%s %d" % [k, cnt[k]]))
+	print("MEM Bäume %d, Hindernisse %d, veg %d, Gelände-Kacheln %d" % [trees.size(), obstacles.size(), veg.size(), terrain_tiles.size()])
 	get_tree().quit()

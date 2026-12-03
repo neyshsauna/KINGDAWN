@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b152qn0e128so"
-path="res://.godot/imported/RPG_Wizard_Wizard_Staff_Texture.png-6a8b4d4e368b0834f6519426f69c8485.ctex"
+path.s3tc="res://.godot/imported/RPG_Wizard_Wizard_Staff_Texture.png-6a8b4d4e368b0834f6519426f69c8485.s3tc.ctex"
+path.etc2="res://.godot/imported/RPG_Wizard_Wizard_Staff_Texture.png-6a8b4d4e368b0834f6519426f69c8485.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "dc32515f696f68e3c9c690fe1e13dadf"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/npc/RPG_Wizard_Wizard_Staff_Texture.png"
-dest_files=["res://.godot/imported/RPG_Wizard_Wizard_Staff_Texture.png-6a8b4d4e368b0834f6519426f69c8485.ctex"]
+dest_files=["res://.godot/imported/RPG_Wizard_Wizard_Staff_Texture.png-6a8b4d4e368b0834f6519426f69c8485.s3tc.ctex", "res://.godot/imported/RPG_Wizard_Wizard_Staff_Texture.png-6a8b4d4e368b0834f6519426f69c8485.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

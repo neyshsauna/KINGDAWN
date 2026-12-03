@@ -12,7 +12,9 @@ const KIND := {
 	"pferd": {"nm": "Pferd", "model": A + "Horse.glb", "scale": 0.25, "prod": "", "every": 0.0, "price": 60, "walk": "WalkSlow", "idle": "Idle"},
 }
 const FEED := ["wheat", "carrot", "potato", "berry"]
-const MAX_AN := 4
+const MAX_AN := 8          # Web v2.12: 8 Tiere, höchstens 3 Arten (je Art ein Abteil)
+const MAX_SP := 3
+const BREED := 480.0       # Nachwuchs alle 8 Min, wenn 2 gleiche Tiere satt sind
 const MAX_PR := 8
 
 var world
@@ -26,6 +28,17 @@ static func item(kind: String) -> String: return "a_" + kind
 
 func _pens() -> Array:
 	return world.build.placed.filter(func(p): return int(p["id"]) == 20)
+
+static func species(an: Array) -> Array:
+	var out: Array = []
+	for k in an:
+		if not (k in out): out.append(k)
+	return out
+
+## Abteil je Art: 0 vorne (groß), 1 hinten links, 2 hinten rechts → Bereich [xmin, xmax, zmin, zmax]
+func _section(p: Dictionary, kind: String) -> Array:
+	var i: int = species(p["store"].get("an", [])).find(kind)
+	return [[-3.2, 3.2, 0.6, 3.2], [-3.2, -0.6, -3.2, -0.6], [0.6, 3.2, -3.2, -0.6]][clampi(i, 0, 2)]
 
 func _key(p: Dictionary) -> String: return "%d_%d" % [int(p["pos"].x * 10), int(p["pos"].z * 10)]
 
@@ -57,10 +70,14 @@ func _tick(p: Dictionary, dt: float) -> void:
 	while tt.size() < an.size(): tt.append(float(KIND[an[tt.size()]]["every"]))
 	var pr: Dictionary = st.get("pr", {})
 	var farmer := _farmer()
+	var si: int = world.seasons.index() if world.seasons else 1
 	for i in an.size():
 		var kd: Dictionary = KIND[an[i]]
 		if kd["prod"] == "": continue
-		tt[i] = float(tt[i]) - dt
+		# Jahreszeit (Web v1.65): Wolle nur im Frühling (×3), Milch/Eier im Winter kaum
+		var sf: float = {"wool": [3.0, 0.0, 0.0, 0.0], "milk": [1.25, 1.0, 0.6, 0.2], "egg": [1.3, 1.0, 0.55, 0.15]}.get(kd["prod"], [1.0, 1.0, 1.0, 1.0])[si]
+		if sf <= 0.0: continue
+		tt[i] = float(tt[i]) - dt * sf
 		if tt[i] > 0.0: continue
 		# Futter: aus dem Trog, sonst holt der Bauer welches aus dem Lager
 		if int(st.get("feed", 0)) <= 0 and farmer:
@@ -74,6 +91,16 @@ func _tick(p: Dictionary, dt: float) -> void:
 		if farmer: world.settlers.put(prod, 1)
 		else: pr[prod] = int(pr.get(prod, 0)) + 1
 	st["t"] = tt; st["pr"] = pr
+	# Nachwuchs: je Art mit ≥ 2 Tieren, Futter im Trog, Platz frei
+	st["br"] = float(st.get("br", BREED)) - dt
+	if float(st["br"]) <= 0.0:
+		st["br"] = BREED
+		if an.size() < MAX_AN and int(st.get("feed", 0)) > 0:
+			for kd in species(an):
+				if an.count(kd) >= 2 and kd != "pferd":
+					an.append(kd); st["an"] = an; st["feed"] = int(st["feed"]) - 1
+					if world.player.global_position.distance_to(p["pos"]) < 60.0: world.toast(tr("Nachwuchs im Gehege: ein junges %s!") % tr(String(KIND[kd]["nm"])))
+					break
 
 ## Was passiert bei E am Gehege?
 func action(p: Dictionary) -> String:
@@ -84,7 +111,7 @@ func action(p: Dictionary) -> String:
 		if int(pr[k]) > 0: return "collect"
 	if an.size() < MAX_AN:
 		for kd in KIND:
-			if world.surv.count(item(kd)) > 0: return "put"
+			if world.surv.count(item(kd)) > 0 and (kd in an or species(an).size() < MAX_SP): return "put"
 	if not an.is_empty() and int(st.get("feed", 0)) < 10:
 		for f in FEED:
 			if world.surv.count(f) > 0: return "feed"
@@ -93,7 +120,8 @@ func action(p: Dictionary) -> String:
 func text(p: Dictionary) -> String:
 	var st: Dictionary = p["store"]
 	var an: Array = st.get("an", [])
-	var info := "Gehege: %d/%d Tiere · Futter %d" % [an.size(), MAX_AN, int(st.get("feed", 0))]
+	var info := tr("Gehege: %d/%d Tiere (%d/%d Arten) · Futter %d") % [an.size(), MAX_AN, species(an).size(), MAX_SP, int(st.get("feed", 0))]
+	if world.seasons and world.seasons.index() == 3: info += "  ·  " + tr("Winter: kaum Milch und Eier")
 	match action(p):
 		"collect": return "E  Erträge einsammeln  ·  " + info
 		"put":
@@ -116,7 +144,7 @@ func use(p: Dictionary) -> void:
 			if world.sound: world.sound.play("coin")
 		"put":
 			for kd in KIND:
-				if world.surv.count(item(kd)) > 0:
+				if world.surv.count(item(kd)) > 0 and (kd in an or species(an).size() < MAX_SP):
 					world.surv.inv[item(kd)] -= 1; world.surv.changed.emit()
 					an.append(kd); st["an"] = an
 					world.toast("%s lebt jetzt im Gehege. Füttere es, dann gibt es %s." % [KIND[kd]["nm"],
@@ -167,7 +195,8 @@ func _sync(p: Dictionary, k: String) -> void:
 		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		holder.set_meta("ap", ap)
 		holder.set_meta("pen", p)
-		var off := Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
+		var sec: Array = _section(p, an[i])
+		var off := Vector3(randf_range(sec[0], sec[1]), 0, randf_range(sec[2], sec[3]))
 		holder.set_meta("off", off); holder.set_meta("goal", off); holder.set_meta("wait", randf_range(1.0, 5.0))
 		_place(holder)
 		if ap and ap.has_animation(kd["idle"]): ap.play(kd["idle"])
@@ -194,7 +223,8 @@ func _animate(dt: float) -> void:
 			if w > 0.0:
 				n.set_meta("wait", w - dt)
 				if w - dt <= 0.0:
-					n.set_meta("goal", Vector3(randf_range(-2.8, 2.8), 0, randf_range(-2.8, 2.8)))
+					var sec: Array = _section(p, n.get_meta("kind"))
+					n.set_meta("goal", Vector3(randf_range(sec[0], sec[1]), 0, randf_range(sec[2], sec[3])))
 					if ap and ap.has_animation(kd["walk"]): ap.play(kd["walk"])
 				continue
 			var off: Vector3 = n.get_meta("off"); var goal: Vector3 = n.get_meta("goal")

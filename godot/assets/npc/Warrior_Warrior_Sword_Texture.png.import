@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7t7q5eel6ovj"
-path="res://.godot/imported/Warrior_Warrior_Sword_Texture.png-b2abbcbcbd6b16cd653f67cd279c8d99.ctex"
+path.s3tc="res://.godot/imported/Warrior_Warrior_Sword_Texture.png-b2abbcbcbd6b16cd653f67cd279c8d99.s3tc.ctex"
+path.etc2="res://.godot/imported/Warrior_Warrior_Sword_Texture.png-b2abbcbcbd6b16cd653f67cd279c8d99.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2c744de33a13521aeb7afa2fd564a471"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/npc/Warrior_Warrior_Sword_Texture.png"
-dest_files=["res://.godot/imported/Warrior_Warrior_Sword_Texture.png-b2abbcbcbd6b16cd653f67cd279c8d99.ctex"]
+dest_files=["res://.godot/imported/Warrior_Warrior_Sword_Texture.png-b2abbcbcbd6b16cd653f67cd279c8d99.s3tc.ctex", "res://.godot/imported/Warrior_Warrior_Sword_Texture.png-b2abbcbcbd6b16cd653f67cd279c8d99.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
