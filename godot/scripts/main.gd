@@ -1,4 +1,5 @@
 extends Node3D
+const House := preload("res://scripts/house.gd")
 ## Kingdawn 2.0 – Welt-Prototyp: Gelände, Gras, Bäume, Steine, See, Himmel, Tag/Nacht, Spieler
 
 var SIZE := 320.0           # Weltbreite in m: feste Welt/alte Stände 320, neue Zufallswelten 512 (wie die große Web-Welt)
@@ -220,6 +221,7 @@ func _ready() -> void:
 		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
 		if s.begins_with("--cattest="): _cattest(s.substr(10)); return
 		if s == "--memtest": _memtest(); return
+		if s.begins_with("--tour="): _tour(s.substr(7)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -455,6 +457,7 @@ func _apply_tod() -> void:
 	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
+	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
 	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
 	if moon: moon.light_energy = 0.6 * (1.0 - d)
@@ -3337,4 +3340,80 @@ func _memtest() -> void:
 	var ks := cnt.keys(); ks.sort_custom(func(a, b): return cnt[a] > cnt[b])
 	print("MEM Knoten: ", ks.slice(0, 8).map(func(k): return "%s %d" % [k, cnt[k]]))
 	print("MEM Bäume %d, Hindernisse %d, veg %d, Gelände-Kacheln %d" % [trees.size(), obstacles.size(), veg.size(), terrain_tiles.size()])
+	get_tree().quit()
+
+
+## Optik-Rundgang: Bilder von allem, was billig aussehen könnte
+func _tour(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.42; surv.hp = 9999.0; realm._war_t = 1e9
+	var shot := func(nm: String):
+		await get_tree().create_timer(0.8).timeout
+		_shot(path + "_" + nm + ".png")
+	# 1) Ego-Sicht: Hand und Waffen
+	player.set_first_person(true)
+	var p0: Vector3 = HUT_POS + Vector3(6, 0, 10); p0.y = h(p0.x, p0.z) + 0.5
+	player.global_position = p0; player.yaw = 0.6; player.pitch = -0.05
+	for t in ["hand", "axe", "pick", "wsword", "sword", "bow", "torch", "spear", "musket"]:
+		if t != "hand": surv.give_tool(t)
+		var si: int = surv.hotbar.find(t)
+		if si >= 0: surv.select(si)
+		else: player.set_tool(t)
+		await shot.call("fp_" + t)
+	player.set_tool("hand")
+	# 2) Haus außen/innen
+	var q: Vector3 = HUT_POS + Vector3(22, 0, 16); q.y = h(q.x, q.z); clear_area(q, 9.0)
+	var hs: Dictionary = build.add(55, q, 0.0)
+	build.add(18, q + Vector3(-1.5, 0, -1.2), 0.0); build.add(40, q + Vector3(0.8, 0, 0.3), 0.0); build.add(41, q + Vector3(1.6, 0, 0.3), 0.0)
+	player.set_first_person(false)
+	player.global_position = q + Vector3(-4, 1.2, 9); player.yaw = atan2(-(q.x - player.global_position.x), -(q.z - player.global_position.z)); player.pitch = 0.0
+	await shot.call("haus_aussen")
+	player.set_first_person(true)
+	player.global_position = q + Vector3(0.6, 0.3, 1.6); player.yaw = 0.0; player.pitch = -0.2
+	await shot.call("haus_innen")
+	# 3) Dorf: Haus innen (Taverne/Wohnhaus), Mauer, Brunnen
+	var v: Dictionary = realm.places.filter(func(p): return p["t"] == "v")[0]
+	var e: Array = (v.get("hl", []) as Array)[0]
+	var hn: Node3D = e[0]
+	player.global_position = hn.global_position + hn.global_basis * Vector3(0.3, 0.3, float(e[2]) * 0.5 - 0.9); player.yaw = hn.global_rotation.y; player.pitch = -0.2
+	await shot.call("dorfhaus_innen")
+	player.set_first_person(false)
+	var vw: Vector3 = (v["pos"] as Vector3) + Vector3(0, 0, 34); vw.y = h(vw.x, vw.z) + 1.0
+	player.global_position = vw; player.yaw = 0.0; player.pitch = 0.05
+	await shot.call("dorf_mauer")
+	# 4) Burg nah: Mauer, Turm, Tor
+	var f: Dictionary = realm.places.filter(func(p): return p["t"] == "f")[0]
+	var g: Vector3 = f["gate"]; var out: Vector3 = (g - f["pos"]); out.y = 0; out = out.normalized()
+	player.global_position = g + out * 14.0 + Vector3(0, 1.5, 0); player.yaw = atan2(out.x, out.z); player.pitch = 0.1
+	await shot.call("burg_tor")
+	player.global_position = (f["pos"] as Vector3) + Vector3(0, 1.5, 0); player.yaw = 1.0; player.pitch = 0.05
+	await shot.call("burg_hof")
+	# 5) Wald: Bäume, Büsche, Felsen nah
+	var tpos: Vector3 = trees[trees.size() / 3]["t"].origin
+	player.global_position = tpos + Vector3(5, 1.5, 5); player.yaw = PI * 0.25; player.pitch = -0.05
+	await shot.call("wald")
+	player.set_first_person(true)
+	player.global_position = tpos + Vector3(2.5, 0.5, 2.5); player.pitch = -0.25
+	await shot.call("busch_nah")
+	# 6) Nacht im Dorf
+	tod = 0.95
+	player.set_first_person(false)
+	player.global_position = vw; player.yaw = 0.0; player.pitch = 0.05
+	await shot.call("nacht_dorf")
+	player.set_first_person(true)
+	player.global_position = hn.global_position + hn.global_basis * Vector3(float(e[1]) * 0.5 + 6.0, 0.0, 1.5)
+	player.yaw = hn.global_rotation.y + PI / 2 - 0.25; player.pitch = 0.1
+	await shot.call("nacht_haus")
+	tod = 0.42
+	# 7) UI: Inventar, Herstellen, Bauen, Karte
+	for k in {"wood": 30, "stone": 20, "berry": 8, "cmeat": 3, "ibar": 5, "cloth": 4, "wool": 6, "coin": 120}: surv.add(k, 10, false)
+	player.global_position = p0
+	ui.tab = 0
+	if not ui.open: ui.toggle()
+	ui._fill_panel()
+	await shot.call("ui_inventar")
+	ui.tab = 1; ui._fill_panel(); await shot.call("ui_herstellen")
+	ui.tab = 2; ui._fill_panel(); await shot.call("ui_bauen")
+	ui.toggle()
+	map.toggle(); await shot.call("ui_karte"); map.toggle()
 	get_tree().quit()

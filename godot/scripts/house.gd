@@ -12,6 +12,14 @@ var d := 4
 var style := "plaster"
 var floors := 0      # Obergeschosse (0–2), je 3,12 m; Treppe innen an der rechten Wand
 
+## Warmes Fensterlicht: ein gemeinsames Material für alle Häuser, main._apply_tod dimmt es tagsüber auf 0
+static var _glow: StandardMaterial3D
+static func glow() -> StandardMaterial3D:
+	if _glow == null:
+		_glow = StandardMaterial3D.new(); _glow.albedo_color = Color(0.14, 0.1, 0.07); _glow.roughness = 1.0
+		_glow.emission_enabled = true; _glow.emission = Color(1.0, 0.6, 0.26); _glow.emission_energy_multiplier = 0.0
+	return _glow
+
 static func make(w_: int, d_: int, style_: String, kind := "", fl := 0) -> Node3D:
 	var h := Node3D.new()
 	h.set_script(load("res://scripts/house.gd"))
@@ -50,6 +58,9 @@ func build(kind: String) -> void:
 				if part.ends_with("Window_Wide_Flat"):
 					_put("Window_Wide_Flat1", c + along * off, ry)
 					_put("WindowShutters_Wide_Flat_Open", c + along * off, ry)
+					var gq := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(1.02, 1.26); gq.mesh = qm
+					gq.material_override = glow(); gq.position = c + along * off + Basis(Vector3.UP, deg_to_rad(ry)) * Vector3(0, 1.73, -0.12)
+					gq.rotation_degrees.y = ry; gq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(gq)
 		for x in [-w / 2.0, w / 2.0]:
 			for z in [-d / 2.0, d / 2.0]:
 				_put(corner, Vector3(x, y0, z), 0)
@@ -153,6 +164,7 @@ func _collision() -> void:
 func _interior(kind: String) -> void:
 	var hw := w / 2.0 - 0.6; var hd := d / 2.0 - 0.6
 	if kind == "thronsaal": return _throne_room(hw, hd)
+	_cozy(hw, hd, kind)
 	match kind:
 		"lager":
 			_prop("Crate_Wooden", Vector3(hw - 0.3, 0, -hd + 0.3), 10); _prop("Crate_Wooden", Vector3(hw - 0.3, 0.9, -hd + 0.3), 35)
@@ -173,6 +185,36 @@ func _interior(kind: String) -> void:
 				var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
 				bed.position = Vector3(hw - 0.2, 0, -hd + 0.6); add_child(bed)
 
+
+## Wohnlich statt leer: Deckenbalken, Teppich, Wandlaterne, Regal mit Kram (alle Hausarten außer Thronsaal)
+func _cozy(hw: float, hd: float, kind: String) -> void:
+	var beam := StandardMaterial3D.new(); beam.albedo_color = Color(0.27, 0.17, 0.1); beam.roughness = 0.95
+	for lv in floors + 1:
+		var yb := lv * WALL_H + WALL_H - 0.12
+		for i in w / 2 + 1:
+			var x := -w / 2.0 + 0.3 + i * (w - 0.6) / float(w / 2)
+			var bx := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.16, 0.2, d - 0.3); bm.material = beam
+			bx.mesh = bm; bx.position = Vector3(x, yb, 0); add_child(bx)
+	var rugc := {"wohnen": Color(0.48, 0.16, 0.12), "taverne": Color(0.38, 0.22, 0.1)}
+	if kind in rugc:
+		var rug := MeshInstance3D.new(); var rm := BoxMesh.new(); rm.size = Vector3(minf(2.2, w - 1.4), 0.02, minf(1.6, d - 1.8))
+		var mat := StandardMaterial3D.new(); mat.albedo_color = rugc[kind]; mat.roughness = 1.0
+		var tr_ := mat.duplicate() as StandardMaterial3D; tr_.albedo_color = Color(0.85, 0.7, 0.35)
+		rm.material = mat; rug.mesh = rm; rug.position = Vector3(0.3, 0.035, 0.2); add_child(rug)
+		var rim := MeshInstance3D.new(); var im := BoxMesh.new(); im.size = rm.size + Vector3(0.12, -0.005, 0.12); im.material = tr_
+		rim.mesh = im; rim.position = rug.position - Vector3(0, 0.004, 0); add_child(rim)
+	_prop("Lantern_Wall", Vector3(-hw - 0.35, 1.9, -0.3), 90)
+	match kind:
+		"wohnen":
+			_prop("Shelf_Simple", Vector3(-0.4, 1.4, -d / 2.0 + 0.25), 0)
+			_prop("BookGroup_Small_1", Vector3(-0.6, 1.42, -d / 2.0 + 0.25), 0); _prop("Pot_1", Vector3(-0.1, 1.42, -d / 2.0 + 0.25))
+			_prop("CandleStick", Vector3(0.4, 0.81, 0.2)); _prop("Table_Plate", Vector3(0.6, 0.81, 0.5))
+		"taverne":
+			_prop("Shelf_Small_Bottles", Vector3(hw + 0.3, 1.3, -hd + 0.6), -90); _prop("CandleStick_Triple", Vector3(0.6, 0.81, -1.1))
+		"schmiede", "werkstatt":
+			_prop("Peg_Rack", Vector3(hw + 0.35, 1.5, -0.4), -90); _prop("Bucket_Metal", Vector3(-hw + 0.3, 0, -hd + 1.2))
+		"lager":
+			_prop("Rope_1", Vector3(0.2, 0, -hd + 0.2)); _prop("Bag", Vector3(hw - 0.4, 0, 1.0))
 
 ## Thronsaal: Podest mit Thron hinten, roter Läufer von der Tür, Säulen, Wappenbanner (Gruppe „wappen“), Feuerschalen
 func _throne_room(hw: float, hd: float) -> void:

@@ -348,9 +348,9 @@ func _torch() -> Node3D:
 	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.4, 0.26, 0.14)
 	var st := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.03; cm.bottom_radius = 0.025; cm.height = 0.6; cm.material = wood
 	st.mesh = cm; st.position = Vector3(0, 0.25, 0); root.add_child(st)
-	var fl := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.08; sm.height = 0.2
-	var fm := StandardMaterial3D.new(); fm.albedo_color = Color(1, 0.55, 0.15); fm.emission_enabled = true; fm.emission = Color(1, 0.5, 0.1); fm.emission_energy_multiplier = 6.0
-	sm.material = fm; fl.mesh = sm; fl.position = Vector3(0, 0.6, 0); root.add_child(fl)
+	var wrap := MeshInstance3D.new(); var wm := CylinderMesh.new(); wm.top_radius = 0.045; wm.bottom_radius = 0.035; wm.height = 0.12
+	var wmat := StandardMaterial3D.new(); wmat.albedo_color = Color(0.22, 0.15, 0.1); wm.material = wmat; wrap.mesh = wm; wrap.position = Vector3(0, 0.55, 0); root.add_child(wrap)
+	root.add_child(flame(Vector3(0, 0.63, 0), 1.0))
 	var l := OmniLight3D.new(); l.light_color = Color(1, 0.62, 0.3); l.light_energy = 1.2; l.omni_range = 6.0; l.position = Vector3(0, 0.7, 0); root.add_child(l)
 	return root
 
@@ -403,19 +403,78 @@ func _vm_build() -> void:
 	if _vm: _vm.queue_free(); _vm = null
 	if not first_person or cam == null: return
 	_vm = Node3D.new(); cam.add_child(_vm)
-	var mat := func(c: Color) -> StandardMaterial3D:
-		var m := StandardMaterial3D.new(); m.albedo_color = c; m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; return m
-	var sleeve := MeshInstance3D.new(); var sb := BoxMesh.new(); sb.size = Vector3(0.12, 0.12, 0.34); sleeve.mesh = sb
-	sleeve.material_override = mat.call(Color(0.36, 0.30, 0.24)); sleeve.position = Vector3(0, -0.01, 0.2); _vm.add_child(sleeve)
-	var hand := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(0.11, 0.11, 0.11); hand.mesh = hb
-	hand.material_override = mat.call(Color8(0xd9, 0xa8, 0x82)); _vm.add_child(hand)
+	var mat := func(c: Color, rough := 0.85) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rough; return m
+	var skin: StandardMaterial3D = mat.call(Color8(0xd6, 0xa3, 0x7c), 0.7)
+	var cloth: StandardMaterial3D = mat.call(Color(0.30, 0.36, 0.22))
+	var cuff: StandardMaterial3D = mat.call(Color(0.36, 0.25, 0.15))
+	var add := func(mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = m; mi.position = pos; mi.rotation = rot; _vm.add_child(mi); return mi
+	# Unterarm im Ärmel: kommt schräg von rechts unten aus dem Bild, endet mit Stulpe am Handgelenk
+	var arm_dir := Vector3(0.38, -0.42, 0.82).normalized()
+	var sl := CylinderMesh.new(); sl.top_radius = 0.034; sl.bottom_radius = 0.046; sl.height = 0.34; sl.radial_segments = 14
+	add.call(sl, cloth, arm_dir * 0.21, _rot_to(arm_dir))
+	var cf := CylinderMesh.new(); cf.top_radius = 0.037; cf.bottom_radius = 0.037; cf.height = 0.035; cf.radial_segments = 14
+	add.call(cf, cuff, arm_dir * 0.05, _rot_to(arm_dir))
+	# Faust: Handballen + 4 gekrümmte Finger + Daumen (Kapseln → weiche Formen statt Würfel)
+	var palm := CapsuleMesh.new(); palm.radius = 0.03; palm.height = 0.085; palm.radial_segments = 12
+	add.call(palm, skin, Vector3(0, -0.005, 0.0), Vector3(0, 0, PI / 2))
+	for k in 4:
+		var fg := CapsuleMesh.new(); fg.radius = 0.0125; fg.height = 0.048; fg.radial_segments = 8
+		add.call(fg, skin, Vector3(-0.03 + k * 0.02, 0.005 - absf(k - 1.5) * 0.003, -0.03), Vector3(PI / 2 - 0.35, 0, 0))
+	var th := CapsuleMesh.new(); th.radius = 0.013; th.height = 0.05; th.radial_segments = 8
+	add.call(th, skin, Vector3(-0.042, 0.022, -0.012), Vector3(0.2, 0, -0.9))
 	if _tool_node:
 		var t := _tool_node.duplicate() as Node3D
-		t.transform = Transform3D(Basis(Vector3.RIGHT, -0.85) * Basis.from_scale(Vector3.ONE * 0.75), Vector3(0, 0.03, 0.0))
-		if tool_kind in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword", "rod"]: t.rotation_degrees.x += 180
-		_vm.add_child(t)
+		t.transform = Transform3D.IDENTITY
+		var hold := Node3D.new(); _vm.add_child(hold); hold.add_child(t)
+		_vm_orient(hold, t)
 	for mi in _vm.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vm_tick(0.0, 0.0)
+
+## Basis, die die Y-Achse (Zylinder/Kapsel) auf dir dreht
+func _rot_to(dir: Vector3) -> Vector3:
+	return Basis(Quaternion(Vector3.UP, dir.normalized())).get_euler()
+
+## Werkzeug/Waffe in der Ego-Hand ausrichten: Griff in der Faust, Spitze/Klinge nach oben-vorn,
+## Kopf (Axt/Hacke) nach vorn; Gewehre zeigen nach vorn. Länge auf ~0,5 m normiert.
+func _vm_orient(hold: Node3D, t: Node3D) -> void:
+	var bb := AABB(); var first := true
+	for mi in t.find_children("*", "GeometryInstance3D", true, false):
+		if mi is GPUParticles3D or mi is CPUParticles3D: continue
+		var gi := mi as GeometryInstance3D
+		var xf: Transform3D = t.global_transform.affine_inverse() * gi.global_transform if t.is_inside_tree() else _rel_xf(t, gi)
+		var b: AABB = xf * gi.get_aabb()
+		bb = b if first else bb.merge(b); first = false
+	if first: return
+	var ext := bb.size
+	var ax := 0 if ext.x >= ext.y and ext.x >= ext.z else (1 if ext.y >= ext.z else 2)
+	var tip_s := 1.0 if (bb.end[ax] > -bb.position[ax]) else -1.0     # Spitze = weiter vom Griff (Ursprung) entfernte Seite
+	if tool_kind == "torch": tip_s = 1.0 if ax == 1 else tip_s
+	var ax2 := (ax + 1) % 3 if ext[(ax + 1) % 3] >= ext[(ax + 2) % 3] else (ax + 2) % 3
+	var head_s := 1.0 if (bb.end[ax2] > -bb.position[ax2]) else -1.0
+	var la := Vector3.ZERO; la[ax] = tip_s
+	var lb := Vector3.ZERO; lb[ax2] = head_s
+	var gun := tool_kind in ["musket", "rifle", "repeat", "xbow", "rod"]
+	var d_tip := Vector3(-0.08, 0.05, -1.0).normalized() if gun else Vector3(-0.3, 0.85, -0.65).normalized()
+	var d_head := Vector3(0, 1, 0) if gun else (Vector3(-1, 0, -0.2) if tool_kind == "bow" else Vector3(0, 0.35, -1.0))
+	d_head = (d_head - d_tip * d_head.dot(d_tip)).normalized()
+	var src := Basis(la, lb, la.cross(lb)); var dst := Basis(d_tip, d_head, d_tip.cross(d_head))
+	var L: float = ext[ax]
+	var sc: float = clampf((0.6 if gun else 0.4) / maxf(L, 0.05), 0.2, 1.6)
+	var B: Basis = (dst * src.inverse()).scaled(Vector3.ONE * sc)
+	# Griffpunkt: Achsenmitte quer, längs 15 % vom unteren Ende (bei Gewehren: Schaftmitte)
+	var grip := bb.get_center()
+	grip[ax] = (bb.position[ax] if tip_s > 0 else bb.end[ax]) + tip_s * L * (0.35 if gun else 0.15)
+	t.transform = Transform3D(B, -(B * grip))
+	hold.position = Vector3(0, 0.0, -0.01)
+
+func _rel_xf(root: Node3D, n: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY; var c: Node = n
+	while c and c != root:
+		if c is Node3D: xf = (c as Node3D).transform * xf
+		c = c.get_parent()
+	return xf
 
 ## Hand wippt beim Laufen und schwingt bei Axt, Schwert, Ernte
 func _vm_tick(dt: float, hs: float) -> void:
@@ -546,3 +605,27 @@ func update_cam(dt := 0.016) -> void:
 	if hit: want = pivot + (want - pivot).normalized() * maxf(pivot.distance_to(hit.position) - 0.25, 0.4)
 	if shake_t > 0.0: want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.25
 	cam.global_transform = Transform3D(rot, want)
+
+
+## Flackernde Flamme (weiche additive Partikel + glühender Kern) – Fackel, Laternen
+static func flame(pos: Vector3, size := 1.0) -> Node3D:
+	var n := Node3D.new(); n.position = pos
+	var core := MeshInstance3D.new(); var cm := SphereMesh.new(); cm.radius = 0.035 * size; cm.height = 0.09 * size; core.mesh = cm
+	var km := StandardMaterial3D.new(); km.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; km.albedo_color = Color(1.0, 0.85, 0.45); core.material_override = km
+	n.add_child(core)
+	var fire := GPUParticles3D.new(); fire.amount = 26; fire.lifetime = 0.55; fire.local_coords = false
+	var pm := ParticleProcessMaterial.new(); pm.direction = Vector3.UP; pm.spread = 12.0
+	pm.initial_velocity_min = 0.35 * size; pm.initial_velocity_max = 0.7 * size; pm.gravity = Vector3(0, 0.8, 0)
+	pm.scale_min = 0.7; pm.scale_max = 1.1
+	var sc := Curve.new(); sc.add_point(Vector2(0, 0.6)); sc.add_point(Vector2(0.25, 1.0)); sc.add_point(Vector2(1, 0.0)); var ct := CurveTexture.new(); ct.curve = sc; pm.scale_curve = ct
+	var gr := Gradient.new(); gr.set_color(0, Color(1.0, 0.75, 0.3, 1.0)); gr.set_color(1, Color(0.9, 0.2, 0.05, 0.0)); gr.add_point(0.4, Color(1.0, 0.45, 0.1, 0.9))
+	var gt := GradientTexture1D.new(); gt.gradient = gr; pm.color_ramp = gt
+	fire.process_material = pm
+	var q := QuadMesh.new(); q.size = Vector2(0.13, 0.17) * size
+	var fm := StandardMaterial3D.new(); fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; fm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; fm.vertex_color_use_as_albedo = true
+	var rt := GradientTexture2D.new(); rt.fill = GradientTexture2D.FILL_RADIAL; rt.fill_from = Vector2(0.5, 0.5); rt.fill_to = Vector2(0.5, 0.0)
+	var rg := Gradient.new(); rg.set_color(0, Color(1, 1, 1, 1)); rg.set_color(1, Color(1, 1, 1, 0)); rt.gradient = rg
+	fm.albedo_texture = rt; q.material = fm; fire.draw_pass_1 = q
+	n.add_child(fire)
+	return n
