@@ -235,6 +235,8 @@ func _ready() -> void:
 		if s.begins_with("--weathertest="): _weathertest(s.substr(14)); return
 		if s.begins_with("--eventtest="): _eventtest(s.substr(12)); return
 		if s == "--dumpchar": _dumpchar(); return
+		if s.begins_with("--npcshot="): _npcshot(s.substr(10)); return
+		if s.begins_with("--camtest="): _camtest(s.substr(10)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
@@ -3488,6 +3490,91 @@ func _spadetest(path: String) -> void:
 	await _look_shot(path + "_nachher.png", best + Vector3(-8 * dirx, h(best.x, best.z) + 5, 9), best + Vector3(4 * dirx, h(best.x, best.z), 0))
 	get_tree().quit()
 
+## 3.16 Kamera von hinten: draußen, Haus hinter der Figur (ausblenden), im Haus (nah, unter der Decke), Verlassen, Burg
+func _camtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	player.set_first_person(false)
+	var info := func(tag: String): print("CAM %s indoor=%s d=%.2f room=%.2f ceil=%.1f faded=%d" % [tag, player._indoor, player._cd, player._room_d, player._ceil - player.global_position.y if player._ceil < 1e8 else -1.0, player._faded.size()])
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_1_draussen.png"); info.call("draussen")
+	var hn: Node3D = null; var bd := 1e9
+	var vil: Array = realm.places.filter(func(q): return q["t"] == "v")
+	for n in get_tree().get_nodes_in_group("dach"):
+		if n.get_script() != load("res://scripts/house.gd"): continue
+		var d := 1e9
+		for v in vil: d = minf(d, (n as Node3D).global_position.distance_to(v["pos"]))
+		if d < bd: bd = d; hn = n
+	var hv: Vector3 = hn.get_meta("half"); var hb: Basis = hn.global_transform.basis.orthonormalized()
+	var fz: Vector3 = hb.z
+	# vor der Tür, mit dem Rücken zum Haus: das Haus steht zwischen Kamera und Figur
+	var p1: Vector3 = hn.global_position + fz * (hv.z + 1.6); p1.y = h(p1.x, p1.z) + 0.2
+	player.global_position = p1; player.velocity = Vector3.ZERO
+	player.yaw = atan2(-fz.x, -fz.z); player.pitch = -0.15
+	await get_tree().create_timer(2.0).timeout
+	_shot(path + "_2_haus_hinter.png"); info.call("haus_hinter")
+	var rot := Basis(Vector3.UP, player.yaw) * Basis(Vector3.RIGHT, player.pitch)
+	var pv: Vector3 = player.global_position + Basis(Vector3.UP, player.yaw) * Vector3(0.45, 1.62, 0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pv, pv + rot * Vector3(0, 0, 3.6), 1, [player.get_rid()]))
+	print("CAM hit ", hit.get("collider"), " ", (hit["collider"] as Node).get_path() if hit else "", " house=", hn.get_path())
+	# ins Haus: Mitte, Blick zur Tür
+	var p2: Vector3 = hn.global_position + fz * (hv.z - 1.0) - hb.x * (hv.x - 1.0); p2.y = hn.global_position.y + 0.3   # gleich hinter der Tür
+	player.global_position = p2; player.velocity = Vector3.ZERO; player.yaw = atan2(fz.x, fz.z)
+	await get_tree().create_timer(2.0).timeout
+	_shot(path + "_3_im_haus.png"); info.call("im_haus")
+	player.yaw = atan2(-fz.x, -fz.z)
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_4_im_haus_rueck.png"); info.call("im_haus_rueck")
+	# hinaus: Figur steht draußen, Kamera fährt weich zurück
+	var p3: Vector3 = hn.global_position + fz * (hv.z + 4.0); p3.y = h(p3.x, p3.z) + 0.2
+	player.global_position = p3; player.yaw = atan2(-fz.x, -fz.z)
+	for i in 4:
+		await get_tree().create_timer(0.25).timeout
+		_shot("%s_5_raus_%d.png" % [path, i]); info.call("raus%d" % i)
+	# Burghof
+	for pl in realm.places:
+		if pl["t"] != "f": continue
+		var c: Vector3 = pl["pos"]; player.global_position = Vector3(c.x, h(c.x, c.z) + 0.5, c.z)
+		await get_tree().create_timer(2.5).timeout
+		_shot(path + "_6_burg.png"); info.call("burg")
+		break
+	get_tree().quit()
+
+## Prüfbilder: Mauerschütze (Ruhe + Schuss) und Kämpfer mit Waffen (Ruhe + Angriff), je aus der Nähe
+func _npcshot(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	for pl in realm.places:
+		var ars: Array = pl.get("archers", []).filter(func(q): return is_instance_valid(q))
+		if ars.is_empty(): continue
+		var a = ars[0]; var o: Vector3 = Vector3(sin(a.yaw), 0, cos(a.yaw))
+		player.global_position = a.position + o * 6.0; player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
+		await get_tree().create_timer(1.0).timeout
+		await _look_shot(path + "_wall0.png", a.position + o * 2.6 + Vector3(0.9, 0.6, 0), a.position + Vector3(0, 1.1, 0))
+		realm._arrow_at(a.position + Vector3(0, 1.5, 0), a.position + o * 20.0, false)
+		await get_tree().create_timer(0.12).timeout
+		_shot(path + "_wall1.png")
+		break
+	# Waffen-Reihe: je eine Wache pro Waffe, KI aus, frontal und seitlich, in Ruhe und mitten im Schlag
+	player.global_position = settlers.base() + Vector3(8, 0, 8); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3
+	await get_tree().create_timer(1.0).timeout
+	var pp: Vector3 = player.global_position + Vector3(0, 0, -6)
+	var ws: Array = Array(OS.get_environment("NPCW").split(",")) if OS.get_environment("NPCW") != "" else ["sword", "gsword", "spear", "mace", "club", "baxe", "knife", "wsword"]
+	for w in ws:
+		var at := Vector3(pp.x, h(pp.x, pp.z), pp.z)
+		var c = creatures.spawn("soldat", at, {"arms": [w], "shields": [""], "ai": "none", "flee_r": 0.0})
+		c.yaw = 0.0
+		await get_tree().create_timer(0.8).timeout
+		var tgt: Vector3 = c.global_position + Vector3(0, 1.0, 0)
+		await _look_shot("%s_w_%s_a.png" % [path, w], tgt + Vector3(1.4, 0.3, 2.2), tgt)
+		c.set_physics_process(false); c.set_process(false)   # sonst überschreibt die Ruhe-Animation den Schlag
+		c._play("attack", 0.05, 1.0, true)
+		for i in 3:
+			await get_tree().create_timer(0.35).timeout
+			await _shot_cam("%s_w_%s_s%d.png" % [path, w, i], tgt + Vector3(2.4, 0.3, 0.6), tgt)
+		creatures.remove(c)
+	get_tree().quit()
+
 func _dumpchar() -> void:
 	await get_tree().create_timer(1.0).timeout
 	var sk: Skeleton3D = player.model.skel
@@ -3521,6 +3608,14 @@ func _dumpchar() -> void:
 	get_tree().quit()
 
 ## Testbild aus einer freien Kamera (Spieler bleibt, wo er ist)
+## Sofortbild aus freier Kamera (ohne Wartezeit, für Animationsphasen)
+func _shot_cam(path: String, from: Vector3, at: Vector3) -> void:
+	var c := Camera3D.new(); add_child(c); c.global_position = from; c.look_at(at); c.current = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	_shot(path)
+	c.queue_free(); cam.current = true
+
 func _look_shot(path: String, from: Vector3, at: Vector3) -> void:
 	var c := Camera3D.new(); add_child(c); c.global_position = from; c.look_at(at); c.current = true
 	await get_tree().create_timer(0.8).timeout

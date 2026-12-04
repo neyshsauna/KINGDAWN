@@ -4,7 +4,7 @@ extends CharacterBody3D
 
 var yaw := 0.0
 var pitch := -0.15
-var first_person := true   # wie im Web: Ego-Sicht mit Hand und Werkzeug; V/Kamera-Knopf = Schulterkamera
+var first_person := false  # Standard: Kamera von hinten (3.16); V/Kamera-Knopf = Ego-Sicht
 var cam: Camera3D
 var model: Character
 var model_yaw := 0.0
@@ -19,10 +19,18 @@ var _tool_node: Node3D
 var chop_phase := 0.0
 var chop_spot := Vector3.ZERO
 var axe: Node3D
-var cam_dist := 3.2                     # aktuelle Kameradistanz (wird bei Hindernissen kürzer)
+var cam_dist := 3.6                     # gewünschter Abstand draußen (Mausrad 1,4–6 m)
 
 const SHOULDER := Vector3(0.45, 1.62, 0.0)   # Schulterpunkt rechts über dem Kopf
-const ARM := 3.2                              # Kamera-Abstand hinter der Schulter
+const SHOULDER_IN := Vector3(0.3, 1.5, 0.0)   # drinnen: näher an den Kopf
+var _cd := 3.6               # geglätteter Kamera-Abstand
+var _indoor := false         # in einem Haus / unter einer Decke
+var _room_d := 3.0           # drinnen erlaubter Abstand (aus der Raumgröße)
+var _ceil := 1e9             # Deckenhöhe über dem Kopf (Weltkoordinate)
+var _cam_scan_t := 0.0
+var _faded := {}             # Haus → Durchsichtigkeit 0..0,8
+var _self_t := 0.0
+var _cam_ball := SphereShape3D.new()
 const WALK := 1.9
 const JOG := 4.2
 const SPRINT := 7.2
@@ -32,6 +40,7 @@ var look: Dictionary
 var role_i := 0
 
 func setup(c: Camera3D, lk: Dictionary) -> void:
+	_cam_ball.radius = 0.22
 	cam = c
 	floor_max_angle = deg_to_rad(50.0)   # Haustreppen in 4-m-Häusern sind 44° steil
 	look = lk
@@ -232,6 +241,11 @@ func shoot() -> void:
 		w.surv.inv[ammo] = w.surv.count(ammo) - 1; w.surv.changed.emit()
 	shoot_cd = float(rw[1]); shot_age = 0.0
 	var dir: Vector3 = -cam.global_transform.basis.z
+	if not first_person:   # Kamera hinter der Schulter: auf den Punkt in der Bildmitte zielen, nicht parallel daneben
+		var aim_q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + dir * 90.0, 1, [get_rid()])
+		var ah := get_world_3d().direct_space_state.intersect_ray(aim_q)
+		var aim_p: Vector3 = ah["position"] if not ah.is_empty() else cam.global_position + dir * 90.0
+		dir = (aim_p - (global_position + Vector3(0, 1.45, 0))).normalized()
 	model_yaw = atan2(-dir.x, -dir.z)
 	model.cur = ""; model.play("Pistol_Shoot" if bool(rw[5]) else "Spell_Simple_Shoot", 0.08, 1.4)
 	var muzzle := global_position + Vector3(0, 1.45, 0) + dir * 0.9
@@ -614,14 +628,95 @@ func update_cam(dt := 0.016) -> void:
 	if first_person:
 		cam.global_transform = Transform3D(rot, global_position + Vector3(0, 1.62, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
 		return
-	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(SHOULDER.x, SHOULDER.y, 0)
-	var want := pivot + rot * Vector3(0, 0, cam_dist)
-	var q := PhysicsRayQueryParameters3D.create(pivot, want, 1, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit: want = pivot + (want - pivot).normalized() * maxf(pivot.distance_to(hit.position) - 0.25, 0.4)
+	_cam_scan_t -= dt
+	if _cam_scan_t <= 0.0: _cam_scan_t = 0.15; _cam_scan()
+	var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
+	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y, 0)
+	if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
+	var back: Vector3 = rot * Vector3(0, 0, 1)
+	var dist_t: float = _room_d if _indoor else cam_dist
+	var ss := get_world_3d().direct_space_state
+	# Kugel statt Strahl: die Kamera kommt nicht durch Wände, Decken oder Hänge.
+	# Draußen: trifft die Kugel ein Haus, wird es durchsichtig statt die Kamera heranzureißen.
+	var ex: Array[RID] = [get_rid()]
+	var occl := {}
+	var sp := PhysicsShapeQueryParameters3D.new(); sp.shape = _cam_ball; sp.collision_mask = 1
+	sp.transform = Transform3D(Basis.IDENTITY, pivot); sp.motion = back * dist_t
+	var safe := dist_t
+	for i in 4:
+		sp.exclude = ex
+		var cm := ss.cast_motion(sp)
+		safe = cm[0] * dist_t
+		if cm[0] >= 1.0 or _indoor: break
+		var hp := PhysicsShapeQueryParameters3D.new(); hp.shape = _cam_ball; hp.collision_mask = 1; hp.exclude = ex
+		hp.transform = Transform3D(Basis.IDENTITY, pivot + back * (cm[1] * dist_t))
+		var ri := ss.get_rest_info(hp)
+		if ri.is_empty(): break
+		var body = instance_from_id(int(ri["collider_id"]))
+		var hn := _house_of(body)
+		if hn == null: break
+		occl[hn] = true; ex.append(ri["rid"])
+	var d_t := maxf(minf(dist_t, safe), 0.3)
+	# heran schnell (nie hinter das Hindernis), zurück langsam und weich
+	_cd = minf(lerpf(_cd, d_t, 1.0 - exp(-14.0 * dt)), maxf(safe, 0.3)) if d_t < _cd else lerpf(_cd, d_t, 1.0 - exp(-3.0 * dt))
+	var want := pivot + back * _cd
+	if _indoor: want.y = minf(want.y, _ceil - 0.3)
 	if shake_t > 0.0: want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.25
 	cam.global_transform = Transform3D(rot, want)
+	_fade_houses(occl, dt)
+	# ganz nah an der Figur (enge Ecke): Figur halb durchsichtig, damit man nicht in den Kopf schaut
+	var mt := clampf((0.9 - _cd) / 0.5, 0.0, 0.7)
+	if absf(mt - _self_t) > 0.02:
+		_self_t = mt
+		for g in model.find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).transparency = mt
 
+## Alle 0,15 s: drinnen? (in einem Haus oder Decke über dem Kopf) – dann Raumgröße und Deckenhöhe messen
+func _cam_scan() -> void:
+	var ss := get_world_3d().direct_space_state
+	var head := global_position + Vector3(0, 1.5, 0)
+	var up := ss.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + Vector3(0, 7, 0), 1, [get_rid()]))
+	_ceil = (up.position.y as float) if not up.is_empty() else 1e9
+	var hn := _house_at(global_position + Vector3(0, 0.4, 0))
+	if hn:   # Hausdecken haben keine Kollision: Decke des Stockwerks, in dem die Figur steht
+		var wh: float = 3.12
+		var fl := floorf((global_position.y + 0.4 - hn.global_position.y) / wh)
+		_ceil = minf(_ceil, hn.global_position.y + (fl + 1.0) * wh - 0.15)
+	_indoor = hn != null or not up.is_empty()
+	if not _indoor: return
+	# acht Strahlen in Kopfhöhe: der Raum bestimmt, wie weit die Kamera zurück darf
+	var ds: Array = []
+	for i in 8:
+		var a := i * TAU / 8.0
+		var h := ss.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + Vector3(sin(a), 0, cos(a)) * 6.0, 1, [get_rid()]))
+		ds.append(6.0 if h.is_empty() else head.distance_to(h.position))
+	ds.sort()
+	_room_d = clampf(float(ds[4]) * 0.8, 1.3, 3.0)   # mittlere Raumweite, nicht die nächste Wand
+
+func _house_at(p: Vector3) -> Node3D:
+	for n in get_tree().get_nodes_in_group("dach"):
+		var hn := n as Node3D
+		if hn.global_position.distance_squared_to(p) > 400.0: continue
+		var hv: Vector3 = hn.get_meta("half")
+		var l: Vector3 = hn.global_transform.affine_inverse() * p
+		if absf(l.x) < hv.x and absf(l.z) < hv.z and l.y > -0.5 and l.y < hv.y: return hn
+	return null
+
+func _house_of(c: Object) -> Node3D:
+	var n := c as Node
+	while n:
+		if n.is_in_group("dach"): return n as Node3D
+		n = n.get_parent()
+	return null
+
+## Verdeckende Häuser weich aus- und wieder einblenden (Wände, Dach, alles des Hauses)
+func _fade_houses(occl: Dictionary, dt: float) -> void:
+	for hn in occl: if not _faded.has(hn): _faded[hn] = 0.0
+	for hn in _faded.keys():
+		if not is_instance_valid(hn): _faded.erase(hn); continue
+		var a: float = move_toward(float(_faded[hn]), 0.88 if occl.has(hn) else 0.0, dt * 3.0)
+		_faded[hn] = a
+		for g in (hn as Node).find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).transparency = a
+		if a <= 0.0: _faded.erase(hn)
 
 ## Flackernde Flamme (weiche additive Partikel + glühender Kern) – Fackel, Laternen
 static func flame(pos: Vector3, size := 1.0) -> Node3D:
