@@ -69,7 +69,8 @@ func set_tool(t: String) -> void:
 	if _tool_node:
 		_tool_node.position = AXE_POS; _tool_node.rotation_degrees = AXE_ROT
 		if t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword"]:
-			_tool_node.rotation_degrees = Vector3(180, 0, 0); _tool_node.position = Vector3(0, 0.02, 0.02)
+			# Griffmitte in die Faust (vorher saß die Faust auf der Parierstange)
+			_tool_node.rotation_degrees = Vector3(180, 0, 0); _tool_node.position = Vector3(0, -GRIP.get(t, 0.0) * 0.5 - 0.015, 0.02)
 		if t == "rod": _tool_node.rotation_degrees = Vector3(150, 0, 0)
 		ba.add_child(_tool_node)
 	if first_person: set_first_person(true)
@@ -385,6 +386,7 @@ func _make_axe() -> Node3D:
 	n.position = AXE_POS; n.rotation_degrees = AXE_ROT
 	return n
 
+const GRIP := {"wsword": 0.14, "sword": 0.15, "sword2": 0.16, "sword3": 0.17, "gsword": 0.26, "knife": 0.16}   # Grifflänge (weapons.gd)
 const AxeScript := preload("res://scripts/axe.gd")
 const AXE_POS := Vector3(0.0, -0.09, 0.02)   # Hand greift unten am Stiel
 const AXE_ROT := Vector3(0, 0, 0)            # getestet: Stiel verlängert beim Aufprall die Arme
@@ -455,9 +457,12 @@ func _vm_build() -> void:
 		sk.force_update_all_bone_transforms()
 		var hR := sk.find_bone("handR")
 		var gun := tool_kind in ["musket", "rifle", "repeat", "xbow"]   # Lauf liegt auf −Z des Werkzeugs
-		var axis_sk: Vector3 = (sk.get_bone_global_pose(sk.find_bone("hand_r")).basis * tool.transform.basis * (Vector3.BACK if gun else Vector3.UP)).normalized()
+		var blade := GRIP.has(tool_kind) or tool_kind in ["bow", "lbow"]
+		if not gun and not blade: tool.scale = Vector3.ONE * 0.72   # lange Stiele sonst bis aus dem Bild – Kopf soll sichtbar sein
+		if tool_kind in ["axe", "pick", "saxe", "spick"]: tool.rotate_object_local(Vector3.UP, PI * 0.5)   # Kopf breit zeigen statt hochkant
+		var axis_sk: Vector3 = (sk.get_bone_global_pose(sk.find_bone("hand_r")).basis * tool.transform.basis * (Vector3.FORWARD if gun else Vector3.UP)).normalized()
 		var cam_from_sk: Basis = _vm_arm.basis * _skel_xf(_vm_arm, sk).basis
-		var want: Vector3 = (cam_from_sk.inverse() * (Vector3(-0.06, 0.08, -1.0) if gun else Vector3(-0.35, 0.85, -0.45))).normalized()
+		var want: Vector3 = (cam_from_sk.inverse() * (Vector3(-0.06, 0.08, -1.0) if gun else (Vector3(-0.35, 0.85, -0.45) if blade else Vector3(-0.3, 0.62, -0.72)))).normalized()
 		var hg: Transform3D = sk.get_bone_global_pose(hR)
 		hg.basis = Basis(Quaternion(axis_sk, want)) * hg.basis
 		_vm_fp[hR] = (sk.get_bone_global_pose(sk.get_bone_parent(hR)).affine_inverse() * hg).basis.get_rotation_quaternion()

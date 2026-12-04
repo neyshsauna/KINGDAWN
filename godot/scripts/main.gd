@@ -3502,10 +3502,14 @@ func _dumpchar() -> void:
 	var ci: Transform3D = cam.global_transform.affine_inverse()
 	for n in ["shoulderR", "upper_armR", "forearmR", "handR", "spine", "spine004"]:
 		print("VM ", n, " cam=", ci * (vs.global_transform * vs.get_bone_global_pose(vs.find_bone(n))).origin)
-	for t in ["hand", "axe", "pick", "sword", "bow", "torch", "musket", "spear", "ham"]:
+	for t in OS.get_environment("VMT").split(",") if OS.get_environment("VMT") != "" else ["hand", "axe", "pick", "sword", "bow", "torch", "musket", "spear"]:
 		player.set_tool(t); player.set_first_person(true)
-		await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(0.6).timeout
 		_shot("/tmp/ev/vm_%s.png" % t)
+		player.set_first_person(false)
+		var cp: Vector3 = player.global_position + Vector3(0, 1.1, 0)
+		var hb: Node3D = player.model.skel.get_node("Hand")
+		await _look_shot("/tmp/ev/tp_%s.png" % t, hb.global_position + (cam.global_position - cp).normalized() * 0.0 + Vector3(0.9, 0.3, 0.9), hb.global_position)
 	get_tree().quit()
 
 ## Testbild aus einer freien Kamera (Spieler bleibt, wo er ist)
