@@ -3506,6 +3506,14 @@ func _dumpchar() -> void:
 		player.set_tool(t); player.set_first_person(true)
 		await get_tree().create_timer(0.6).timeout
 		_shot("/tmp/ev/vm_%s.png" % t)
+		if OS.get_environment("VMSWING") != "":
+			var wp: Array = player.WPN.get(t, player.WPN["hand"])
+			player.atk_k = t if player.WPN.has(t) else "hand"; player.atk_w = wp; player.atk_t = 0.0; player.atk_hit = false
+			player.model.cur = ""; player.model.play(String(wp[2]), 0.08, float(wp[5]))
+			for i in 8:
+				await get_tree().create_timer(0.1).timeout
+				_shot("/tmp/ev/sw_%s_%d.png" % [t, i])
+			await get_tree().create_timer(0.8).timeout
 		player.set_first_person(false)
 		var cp: Vector3 = player.global_position + Vector3(0, 1.1, 0)
 		var hb: Node3D = player.model.skel.get_node("Hand")

@@ -406,7 +406,6 @@ var _vm_t := 0.0
 var _vm_arm: Node3D
 var _vm_sk: Skeleton3D
 var _vm_fp := {}          # Knochen → Ruhe-Haltung (lokal) in der Ego-Sicht
-var _vm_w := 0.0          # 0 = Ruhe-Haltung, 1 = Schlag-Animation
 const VM_ARM := ["shoulderR", "upper_armR", "forearmR", "handR"]
 const VM_HIDE := ["spine003", "thighL", "thighR", "cape"]   # Brust samt Kopf/linkem Arm, Beine, Umhang weg
 const VM_S := 0.6                                  # Arm + Werkzeug kleiner zeichnen (wie ein engeres Sichtfeld)
@@ -462,9 +461,10 @@ func _vm_build() -> void:
 		if tool_kind in ["axe", "pick", "saxe", "spick"]: tool.rotate_object_local(Vector3.UP, PI * 0.5)   # Kopf breit zeigen statt hochkant
 		var axis_sk: Vector3 = (sk.get_bone_global_pose(sk.find_bone("hand_r")).basis * tool.transform.basis * (Vector3.FORWARD if gun else Vector3.UP)).normalized()
 		var cam_from_sk: Basis = _vm_arm.basis * _skel_xf(_vm_arm, sk).basis
-		var want: Vector3 = (cam_from_sk.inverse() * (Vector3(-0.06, 0.08, -1.0) if gun else (Vector3(-0.35, 0.85, -0.45) if blade else Vector3(-0.3, 0.62, -0.72)))).normalized()
+		var want: Vector3 = (cam_from_sk.inverse() * (Vector3(-0.06, 0.08, -1.0) if gun else (Vector3(-0.12, 0.88, -0.45) if blade else Vector3(-0.1, 0.68, -0.72)))).normalized()
 		var hg: Transform3D = sk.get_bone_global_pose(hR)
 		hg.basis = Basis(Quaternion(axis_sk, want)) * hg.basis
+		if gun: hg.basis = Basis(want, -1.2) * hg.basis   # Gewehr neben die Faust drehen, sonst verdeckt sie den Lauf
 		_vm_fp[hR] = (sk.get_bone_global_pose(sk.get_bone_parent(hR)).affine_inverse() * hg).basis.get_rotation_quaternion()
 		sk.set_bone_pose_rotation(hR, _vm_fp[hR])
 	# Ellbogen so setzen, dass die Faust bei VM_HAND sitzt (Ellbogen liegt außerhalb des Bilds)
@@ -488,13 +488,19 @@ func _vm_tick(dt: float, hs: float) -> void:
 	_vm_t += dt * (2.0 + hs * 2.2)
 	var bob := sin(_vm_t) * 0.012 * minf(hs, 4.0)
 	_vm.position = Vector3(sin(_vm_t * 0.5) * 0.006 * minf(hs, 4.0), bob, 0.0)
-	var swinging: bool = model.cur in ["chop", "sword", "punch", "farm", "fix", "interact", "bow"] and model.anim.is_playing()
-	_vm_w = move_toward(_vm_w, 1.0 if swinging else 0.0, dt * 7.0)
-	for n in VM_ARM:
-		var b := _vm_sk.find_bone(n)
-		var q: Quaternion = _vm_fp[b]
-		if _vm_w > 0.001: q = q.slerp(model.skel.get_bone_pose_rotation(model.skel.find_bone(n)), _vm_w)
-		_vm_sk.set_bone_pose_rotation(b, q)
+	# Schlag als Bogen um die Kamera (wie in Ego-Spielen üblich), getaktet am echten Treffer-Zeitpunkt
+	var p := -1.0; var hit := 0.5
+	if atk_t >= 0.0: p = atk_t / float(atk_w[4]); hit = float(atk_w[3]) / float(atk_w[4])
+	elif chop_tree >= 0: p = chop_phase; hit = 0.75
+	elif model.cur in ["farm", "fix", "interact", "bow"] and model.anim.is_playing(): p = fposmod(model.anim.current_animation_position, 1.0); hit = 0.5
+	var sw := 0.0; var push := 0.0
+	if p >= 0.0:
+		if atk_k == "hand" and atk_t >= 0.0 or model.cur in ["farm", "fix", "interact", "bow"] and atk_t < 0.0 and chop_tree < 0: push = sin(clampf(p, 0.0, 1.0) * PI)
+		elif p < hit * 0.6: sw = 0.45 * smoothstep(0.0, hit * 0.6, p)
+		elif p < hit: sw = lerpf(0.45, -0.95, smoothstep(hit * 0.6, hit, p))
+		else: sw = lerpf(-0.95, 0.0, smoothstep(hit, 1.0, p))
+	_vm.rotation = Vector3(sw, sw * -0.35, sw * 0.25)
+	_vm.position.z -= push * 0.14
 
 func _physics_process(dt: float) -> void:
 	var wd := get_parent()
