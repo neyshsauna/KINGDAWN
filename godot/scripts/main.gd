@@ -234,6 +234,8 @@ func _ready() -> void:
 		if s.begins_with("--tour="): _tour(s.substr(7)); return
 		if s.begins_with("--weathertest="): _weathertest(s.substr(14)); return
 		if s.begins_with("--eventtest="): _eventtest(s.substr(12)); return
+		if s == "--dumpchar": _dumpchar(); return
+		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -312,11 +314,15 @@ var pads: Array = []      # [x, z, r, h] – mit dem Spaten geebnete Stellen, ge
 var _pad_grid := {}       # 16-m-Raster → Pads
 const PAD_EDGE := 2.5     # weicher Übergang zum alten Gelände
 
+## Überlappende Pads gewichtet mischen (nicht nacheinander) – sonst entstehen Buckel, wo zwei Ränder sich treffen
 func _pad_h(x: float, z: float, v: float) -> float:
+	var sw := 0.0; var swh := 0.0; var mw := 0.0
 	for p in _pad_grid.get(Vector2i(floori(x / 16.0), floori(z / 16.0)), []):
 		var d := Vector2(x - p[0], z - p[1]).length()
-		if d < p[2] + PAD_EDGE: v = lerpf(v, p[3], smoothstep(p[2] + PAD_EDGE, p[2], d))
-	return v
+		if d >= p[2] + PAD_EDGE: continue
+		var w := smoothstep(p[2] + PAD_EDGE, p[2], d)
+		sw += w; swh += w * float(p[3]); mw = maxf(mw, w)
+	return v if sw <= 0.0 else lerpf(v, swh / sw, mw)
 
 func _pad_add(p: Array) -> void:
 	pads.append(p)
@@ -338,6 +344,11 @@ func level_ground() -> void:
 	for q in build.placed:
 		if Vector2(q["pos"].x - c.x, q["pos"].z - c.z).length() < 3.6: return toast("Zu nah an einem Gebäude.")
 	if pads.size() >= 800: return toast("Hier wurde schon genug gegraben.")
+	# an eine schon geebnete Fläche in der Nähe anschließen → eine durchgehende ebene Fläche statt Stufen
+	var best := 1e9
+	for g in _pad_grid.get(Vector2i(floori(c.x / 16.0), floori(c.z / 16.0)), []):
+		var dd := Vector2(c.x - g[0], c.z - g[1]).length()
+		if dd < float(g[2]) + 3.0 and absf(float(g[3]) - hh) < 1.2 and dd < best: best = dd; hh = float(g[3])
 	if absf(h(c.x, c.z) - hh) < 0.08: return toast("Der Boden ist hier schon eben.")
 	apply_pad([c.x, c.z, 2.4, hh])
 	surv.wear("spade"); skills.gain("build")
@@ -3444,6 +3455,57 @@ func _weathertest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	_shot(path + "_winter.png")
 	print("WX winter state=%d raining=%s snow=%.2f overlay=%s" % [weather.state, weather.raining(), seasons.snow, str(get_tree().get_nodes_in_group("dach").size())])
+	get_tree().quit()
+
+## Spaten: 10 Mal hintereinander am Hang ebnen → eine glatte, ebene Fläche (keine Stufen/Buckel)
+func _spadetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	surv.give_tool("spade")
+	var best := Vector3.ZERO; var bs := 0.0
+	for i in 400:   # steilen, freien Hang suchen
+		var q := Vector3(randf_range(-120, 120), 0, randf_range(-120, 120))
+		if not walkable(q) or in_lake(q, 10.0): continue
+		var sl := absf(h(q.x + 3, q.z) - h(q.x - 3, q.z)) / 6.0
+		if sl > bs and sl < 0.5: bs = sl; best = q
+	var dirx := signf(h(best.x + 3, best.z) - h(best.x - 3, best.z))
+	player.global_position = Vector3(best.x, h(best.x, best.z) + 0.5, best.z)
+	player.yaw = atan2(dirx, 0.0) if dirx != 0.0 else 0.0
+	player.yaw = -PI / 2 if dirx > 0 else PI / 2   # bergauf schauen (vorne = −sin(yaw), −cos(yaw))
+	await get_tree().create_timer(0.5).timeout
+	await _look_shot(path + "_vorher.png", best + Vector3(-8 * dirx, h(best.x, best.z) + 5, 9), best + Vector3(4 * dirx, h(best.x, best.z), 0))
+	var hs := []
+	for k in 10:
+		level_ground()
+		var fwd := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+		player.global_position += fwd * 1.6; player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3
+		await get_tree().process_frame
+	for k in 25:
+		var x: float = best.x + dirx * k * 0.75
+		hs.append(snappedf(h(x, best.z), 0.01))
+	var mx := 0.0
+	for k in hs.size() - 1: mx = maxf(mx, absf(hs[k + 1] - hs[k]) / 0.75)
+	print("SPADE hang=%.2f höhen=%s max-steigung=%.2f pads=%d" % [bs, str(hs), mx, pads.size()])
+	await _look_shot(path + "_nachher.png", best + Vector3(-8 * dirx, h(best.x, best.z) + 5, 9), best + Vector3(4 * dirx, h(best.x, best.z), 0))
+	get_tree().quit()
+
+func _dumpchar() -> void:
+	await get_tree().create_timer(1.0).timeout
+	var sk: Skeleton3D = player.model.skel
+	var names := []
+	for i in sk.get_bone_count(): names.append("%d:%s<%d" % [i, sk.get_bone_name(i), sk.get_bone_parent(i)])
+	print("BONES ", " ".join(names))
+	print("ANIMS ", " ".join(player.model.anim.get_animation_list()))
+	print("MODEL scale ", player.model.scale, " skel xf ", sk.transform, " skel global scale ", sk.global_transform.basis.get_scale())
+	player.set_first_person(true)
+	await get_tree().create_timer(0.5).timeout
+	var vs: Skeleton3D = player._vm_sk
+	var ci: Transform3D = cam.global_transform.affine_inverse()
+	for n in ["shoulderR", "upper_armR", "forearmR", "handR", "spine", "spine004"]:
+		print("VM ", n, " cam=", ci * (vs.global_transform * vs.get_bone_global_pose(vs.find_bone(n))).origin)
+	for t in ["hand", "axe", "pick", "sword", "bow", "torch", "musket", "spear", "ham"]:
+		player.set_tool(t); player.set_first_person(true)
+		await get_tree().create_timer(0.4).timeout
+		_shot("/tmp/ev/vm_%s.png" % t)
 	get_tree().quit()
 
 ## Testbild aus einer freien Kamera (Spieler bleibt, wo er ist)
