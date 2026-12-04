@@ -294,6 +294,8 @@ func mood_target() -> float:
 	if find_piece(22): m += 8.0          # Brunnen
 	if find_piece(24): m += 10.0         # Taverne
 	if find_piece(2): m += 4.0
+	if find_piece(7): m += 12.0 if world.research.has("bulb") else 6.0   # Lampe (Glühlampe: doppelt)
+	if world.research.has("radio"): m += 8.0
 	var food_kinds := 0
 	var st := stock()
 	for k in FOODS:

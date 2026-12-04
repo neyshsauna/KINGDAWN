@@ -299,7 +299,7 @@ func vein_hit(k: int, from: Vector3) -> bool:
 	if kind == "obs" and not world.research.has("iron"):
 		world.toast("Obsidian ist zu hart für Stein – erforsche Eisenverarbeitung.")
 		return false
-	world.surv.add(kind, int(ORE[kind][2]))
+	world.surv.add(kind, int(ORE[kind][2]) * (2 if kind == "coal" and world.research.has("coalm") else 1))
 	world._chips(v["pos"] + Vector3(0, 0.7, 0), from, 10, ORE[kind][1])
 	v["hp"] = int(v["hp"]) - 1
 	if int(v["hp"]) <= 0:

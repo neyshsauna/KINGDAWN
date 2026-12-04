@@ -10,6 +10,7 @@ var door: Node3D
 var door_open := false
 
 func build() -> void:
+	add_to_group("dach"); set_meta("half", Vector3(2.0, WALL_H + 1.5, 2.0))
 	# Steinfundament (reicht 1,2 m in den Boden, damit die Hütte am Hang nicht schwebt)
 	var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(4.5, 1.3, 4.5)
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")

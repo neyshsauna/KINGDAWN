@@ -20,6 +20,17 @@ static func glow() -> StandardMaterial3D:
 		_glow.emission_enabled = true; _glow.emission = Color(1.0, 0.6, 0.26); _glow.emission_energy_multiplier = 0.0
 	return _glow
 
+## Winter: Schnee-Overlay auf allen Häusern der Gruppe „dach“ an/aus (seasons.gd ruft das beim Wechsel)
+static var _snow: ShaderMaterial
+static func snow_roofs(tree: SceneTree, on: bool) -> void:
+	if _snow == null: _snow = ShaderMaterial.new(); _snow.shader = load("res://shaders/snowcap.gdshader")
+	for hn in tree.get_nodes_in_group("dach"):
+		var top: float = (hn.get_meta("half") as Vector3).y - 1.8
+		for g in (hn as Node).find_children("*", "GeometryInstance3D", true, false):
+			if g is GPUParticles3D or g is CPUParticles3D: continue
+			(g as GeometryInstance3D).material_overlay = _snow if on else null
+			if on: (g as GeometryInstance3D).set_instance_shader_parameter("min_h", top)
+
 static func make(w_: int, d_: int, style_: String, kind := "", fl := 0) -> Node3D:
 	var h := Node3D.new()
 	h.set_script(load("res://scripts/house.gd"))
@@ -77,6 +88,7 @@ func build(kind: String) -> void:
 	var door := _put("Door_1_Flat", Vector3(-w / 2.0 + 0.36, 0, d / 2.0), -100)
 	door.scale = Vector3(1.14, 1, 1)
 	_collision()
+	add_to_group("dach"); set_meta("half", Vector3(w / 2.0, (floors + 1) * WALL_H + 1.5, d / 2.0))
 	_interior(kind)
 	load("res://scripts/merge.gd").merge(self)
 

@@ -544,6 +544,7 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 			row.call(ik, "", [["1 kaufen · %d" % pr, coins >= pr, func(): world.surv.inv["coin"] -= pr; world.surv.add(ik, 1, false)]])
 		body.add_child(ui._section("Waren", "je 5 Stück" + ("  ·  Rabatt in deinem Dorf" if f < 1.0 else "")))
 		for k in TR:
+			if k == "pumpkin" and not world.research.has("nw"): continue   # Kürbis kommt erst aus der Neuen Welt
 			var buy: int = maxi(1, int(round(TR[k] * 1.2 * f)))
 			var sell: int = maxi(1, int(round(TR[k] * 0.85 / f)))
 			row.call(k, "", [["Kaufen · %d" % (buy * 5), coins >= buy * 5, func(): world.surv.inv["coin"] -= buy * 5; world.surv.add(k, 5, false)],
@@ -745,8 +746,10 @@ func _sieges(dt: float) -> void:
 
 func warn_attack(pl: Dictionary) -> void:
 	if not _warn.is_empty(): return
-	_warn = {"pl": pl, "t": 60.0}
-	world.toast("Späher melden: %s schickt Truppen gegen dich! Angriff in 60 Sekunden – stell Wachen auf!" % pl["nm"])
+	var sec := 60.0 + (90.0 if world.research.has("tele") else 0.0) + (120.0 if world.settlers.find_piece(52) else 0.0)
+	_warn = {"pl": pl, "t": sec}
+	var who := "Der Telegraf meldet" if world.research.has("tele") else "Späher melden"
+	world.toast(tr(who) + ": " + tr("%s schickt Truppen gegen dich! Angriff in %d Sekunden – stell Wachen auf!") % [pl["nm"], int(sec)])
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:

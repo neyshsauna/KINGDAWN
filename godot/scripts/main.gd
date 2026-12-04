@@ -65,6 +65,8 @@ var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var water_mat: ShaderMaterial
 var env: Environment
+var fog_end_base := 320.0
+var weather
 var player   # CharacterBody3D mit player.gd
 var cam: Camera3D
 var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
@@ -135,6 +137,7 @@ func _ready() -> void:
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
+	weather = load("res://scripts/weather.gd").new(); weather.name = "Wetter"; add_child(weather); weather.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
 	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
 	load_opts()
@@ -222,6 +225,7 @@ func _ready() -> void:
 		if s.begins_with("--cattest="): _cattest(s.substr(10)); return
 		if s == "--memtest": _memtest(); return
 		if s.begins_with("--tour="): _tour(s.substr(7)); return
+		if s.begins_with("--weathertest="): _weathertest(s.substr(14)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -446,7 +450,7 @@ func set_quality(q: int) -> void:
 	if water_mesh: water_mesh.subdivide_width = [48, 96, 160, 160][quality]; water_mesh.subdivide_depth = water_mesh.subdivide_width
 	# Nebel verdeckt das Sichtende (wie in großen Open-World-Spielen)
 	env.fog_depth_begin = [18.0, 22.0, 26.0, 26.0][quality]
-	env.fog_depth_end = [120.0, 175.0, 260.0, 320.0][quality]
+	fog_end_base = [120.0, 175.0, 260.0, 320.0][quality]; env.fog_depth_end = fog_end_base
 	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
 	var cf := ConfigFile.new(); cf.load("user://settings.cfg"); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
@@ -465,6 +469,7 @@ func _apply_tod() -> void:
 	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.70, 0.73, 0.80).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
 	env.ambient_light_energy = 0.9 + 0.75 * d   # hellere Schatten (dunkle Erde wirkte im Schatten schwarz)
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.78, 0.86, 0.96).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
+	if weather: weather.apply(sun, env)
 
 # ---------- Gelände ----------
 func _build_terrain() -> void:
@@ -1347,7 +1352,7 @@ func _process(dt: float) -> void:
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
 		if not hud_chip.is_empty():
-			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn]
+			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn] + ("" if weather == null or weather.state == 0 else " · " + tr(weather.name_now()))
 			hud_chip["day"][0].texture = load("res://scripts/ui_theme.gd").icon("_sun" if is_day() else "_moon")
 			hud_chip["coin"][1].text = str(surv.count("coin"))
 			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 16 + ins.y); hud.position = Vector2(18 + ins.x, 52 + ins.y)
@@ -3344,6 +3349,44 @@ func _memtest() -> void:
 
 
 ## Optik-Rundgang: Bilder von allem, was billig aussehen könnte
+## Wetter: Regen draußen, Gewitter mit Blitz, drinnen trocken + dumpf, Winter ohne Regen
+func _weathertest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; surv.hp = 9999.0; realm._war_t = 1e9
+	var q: Vector3 = HUT_POS + Vector3(22, 0, 16); q.y = h(q.x, q.z); clear_area(q, 9.0)
+	build.add(55, q, 0.0)
+	player.set_first_person(false)
+	player.global_position = q + Vector3(-4, 1.2, 9); player.yaw = atan2(-(q.x - player.global_position.x), -(q.z - player.global_position.z))
+	weather.forced = 2
+	await get_tree().create_timer(3.0).timeout
+	_shot(path + "_regen.png")
+	print("WX regen state=%d wet=%.2f indoors=%s vol=%.1f lp=%.0f grow=%.2f hud=%s" % [weather.state, weather.wet, weather.indoors, weather._rain_snd.volume_db, weather._lp.cutoff_hz, seasons.grow_factor(), hud_chip["day"][1].text])
+	weather.forced = 3; weather._bolt_t = 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	weather.flash = 1.0; await get_tree().process_frame
+	print("WX blitz flash=%.2f bright=%.2f" % [weather.flash, env.adjustment_brightness])
+	_shot(path + "_blitz.png")
+	await get_tree().create_timer(2.5).timeout
+	_shot(path + "_gewitter.png")
+	player.set_first_person(true)
+	player.global_position = q + Vector3(0.6, 0.3, 1.6); player.yaw = 0.0; player.pitch = -0.1
+	await get_tree().create_timer(3.0).timeout
+	_shot(path + "_drinnen.png")
+	print("WX drinnen indoors=%s rain_visible=%s lp=%.0f vol=%.1f" % [weather.indoors, weather.rain.visible, weather._lp.cutoff_hz, weather._rain_snd.volume_db])
+	weather.forced = 4; player.set_first_person(false); player.global_position = q + Vector3(-4, 1.2, 9)
+	await get_tree().create_timer(2.0).timeout
+	_shot(path + "_nebel.png")
+	seasons.forced = 3; weather.forced = 2
+	await get_tree().create_timer(2.0).timeout
+	seasons._last = -1; weather.forced = 1
+	await get_tree().create_timer(1.0).timeout
+	player.global_position = q + Vector3(-4, 4.0, 11); player.pitch = -0.25
+	await get_tree().create_timer(2.0).timeout
+	_shot(path + "_winter.png")
+	print("WX winter state=%d raining=%s snow=%.2f overlay=%s" % [weather.state, weather.raining(), seasons.snow, str(get_tree().get_nodes_in_group("dach").size())])
+	get_tree().quit()
+
 func _tour(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	tod = 0.42; surv.hp = 9999.0; realm._war_t = 1e9

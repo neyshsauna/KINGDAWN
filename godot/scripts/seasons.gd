@@ -13,6 +13,8 @@ var _last := -1
 var flakes: CPUParticles3D
 var cold := false
 var forced := -1          # Test: Jahreszeit erzwingen
+var _roof_snow := false
+var _roof_t := -99.0
 
 func setup(w) -> void:
 	world = w
@@ -36,10 +38,11 @@ func name_now() -> String: return NAMES[index()]
 
 ## Wachstums-Faktor für Felder (größer = langsamer)
 func grow_factor() -> float:
+	var wf: float = world.weather.grow_factor() if world and world.weather else 1.0
 	match index():
-		0: return 0.8
+		0: return 0.8 * wf
 		3: return 4.0
-	return 1.0
+	return wf
 
 func berries_ok() -> bool: return index() != 3
 
@@ -56,6 +59,10 @@ func _process(dt: float) -> void:
 	if s != _last:
 		if _last >= 0: _announce(s)
 		_last = s
+	var roofs := snow > 0.01
+	if roofs != _roof_snow or (roofs and world.clock - _roof_t > 20.0):   # neu gebaute Häuser alle 20 s mitnehmen
+		_roof_snow = roofs; _roof_t = world.clock
+		load("res://scripts/house.gd").snow_roofs(get_tree(), roofs)
 	# Schneefall folgt der Kamera (nachts und tags)
 	flakes.emitting = s == 3
 	var cam := get_viewport().get_camera_3d()

@@ -12,3 +12,5 @@ Rahmen, Knöpfe, Leisten, Logo (assets/ui/*.png): selbst erzeugt für Kingdawn
 Herzschlag (assets/sound/heartbeat.wav): selbst synthetisiert für Kingdawn (numpy), frei nutzbar.
 
 amb_wind.ogg, amb_night.ogg, amb_water.ogg, bird1-4.wav: selbst synthetisiert (numpy), CC0.
+Regen (assets/sound/amb_rain.ogg): „Rain (loopable)“ von Ylmir, OpenGameArt.org, CC0 – Rauschen oben/unten gefiltert, nahtlos geschnitten.
+Donner (assets/sound/thunder1.ogg, thunder2.ogg): „Rain + Long Thunder“ von WuxiaScrub, OpenGameArt.org, CC0 – geschnitten, fern = tiefer + Tiefpass.

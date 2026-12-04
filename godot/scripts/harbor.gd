@@ -94,7 +94,7 @@ func _process(dt: float) -> void:
 		"go":
 			var k2 := clampf(1.0 - t / 12.0, 0.0, 1.0)
 			ship.global_position = _to.lerp(_from, k2 * k2)
-			if t <= 0.0: state = "away"; ship.visible = false; t = 240.0
+			if t <= 0.0: state = "away"; ship.visible = false; t = 120.0 if world.research.has("compass") else 240.0
 	if sail: sail.scale.x = 1.0 + sin(world.clock * 1.3) * 0.04
 
 ## Zeile für das Siedlungsmenü
