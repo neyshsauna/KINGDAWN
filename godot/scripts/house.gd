@@ -176,6 +176,7 @@ func _collision() -> void:
 func _interior(kind: String) -> void:
 	var hw := w / 2.0 - 0.6; var hd := d / 2.0 - 0.6
 	if kind == "thronsaal": return _throne_room(hw, hd)
+	if kind == "museum": return _museum(hw, hd)
 	_cozy(hw, hd, kind)
 	match kind:
 		"lager":
@@ -227,6 +228,31 @@ func _cozy(hw: float, hd: float, kind: String) -> void:
 			_prop("Peg_Rack", Vector3(hw + 0.35, 1.5, -0.4), -90); _prop("Bucket_Metal", Vector3(-hw + 0.3, 0, -hd + 1.2))
 		"lager":
 			_prop("Rope_1", Vector3(0.2, 0, -hd + 0.2)); _prop("Bag", Vector3(hw - 0.4, 0, 1.0))
+
+## Museum: 12 Sockel mit Glashauben an den Wänden; events.gd stellt die Fundstücke hinein (Meta „vitrines“)
+func _museum(hw: float, hd: float) -> void:
+	_cozy(hw, hd, "museum")
+	var stone := StandardMaterial3D.new(); stone.albedo_color = Color(0.7, 0.66, 0.6); stone.roughness = 0.8
+	var glass := StandardMaterial3D.new(); glass.albedo_color = Color(0.8, 0.9, 1.0, 0.18); glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.05; glass.metallic = 0.3
+	var red := StandardMaterial3D.new(); red.albedo_color = Color(0.45, 0.08, 0.07); red.roughness = 1.0
+	var spots := []
+	for z in [-hd + 0.3, -hd + 1.7, -hd + 3.1, -hd + 4.5]:
+		spots.append(Vector3(-hw + 0.1, 0, z)); spots.append(Vector3(hw - 0.1, 0, z))
+	for x in [-1.2, 0.0, 1.2]: spots.append(Vector3(x, 0, -hd + 0.05))
+	spots.append(Vector3(0, 0, 0.6))
+	var tops := []
+	for p in spots:
+		var ped := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.9, 0.5); ped.mesh = bm; ped.material_override = stone
+		ped.position = p + Vector3(0, 0.45, 0); add_child(ped)
+		var cap := MeshInstance3D.new(); var cb := BoxMesh.new(); cb.size = Vector3(0.56, 0.05, 0.56); cap.mesh = cb; cap.material_override = red
+		cap.position = p + Vector3(0, 0.92, 0); add_child(cap)
+		var gl := MeshInstance3D.new(); var gb := BoxMesh.new(); gb.size = Vector3(0.48, 0.55, 0.48); gl.mesh = gb; gl.material_override = glass
+		gl.position = p + Vector3(0, 1.22, 0); gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(gl)
+		tops.append(p + Vector3(0, 0.95, 0))
+	set_meta("vitrines", tops)
+	var run := MeshInstance3D.new(); var rb := BoxMesh.new(); rb.size = Vector3(1.4, 0.03, d - 2.0); run.mesh = rb; run.material_override = red
+	run.position = Vector3(0, 0.04, 0.4); add_child(run)
 
 ## Thronsaal: Podest mit Thron hinten, roter Läufer von der Tür, Säulen, Wappenbanner (Gruppe „wappen“), Feuerschalen
 func _throne_room(hw: float, hd: float) -> void:

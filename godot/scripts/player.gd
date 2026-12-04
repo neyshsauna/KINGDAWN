@@ -60,7 +60,7 @@ func set_tool(t: String) -> void:
 	if ba == null: return
 	if t == "axe": _tool_node = AxeScript.make()
 	elif t == "pick": _tool_node = AxeScript.make_pick()
-	elif t in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword"]: _tool_node = _weapon(t)
+	elif t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword"]: _tool_node = _weapon(t)
 	elif t == "bow": _tool_node = _bow()
 	elif t in ["musket", "rifle", "repeat"]: _tool_node = _gun(t)
 	elif t == "xbow": _tool_node = _xbow()
@@ -68,7 +68,7 @@ func set_tool(t: String) -> void:
 	elif t == "torch": _tool_node = _torch()
 	if _tool_node:
 		_tool_node.position = AXE_POS; _tool_node.rotation_degrees = AXE_ROT
-		if t in ["wsword", "sword", "sword2", "knife", "spear", "club", "gsword"]:
+		if t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword"]:
 			_tool_node.rotation_degrees = Vector3(180, 0, 0); _tool_node.position = Vector3(0, 0.02, 0.02)
 		if t == "rod": _tool_node.rotation_degrees = Vector3(150, 0, 0)
 		ba.add_child(_tool_node)
@@ -117,10 +117,10 @@ const WPN := {
 	"axe": [8.0, 1.9, "Sword_Attack", 0.42, 0.85, 1.3], "pick": [7.0, 1.9, "Sword_Attack", 0.42, 0.85, 1.3],
 	"ham": [6.0, 1.8, "Sword_Attack", 0.42, 0.85, 1.3], "torch": [7.0, 1.8, "Sword_Attack", 0.42, 0.85, 1.3],
 	"sword": [18.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "spear": [15.0, 2.9, "Sword_Attack", 0.42, 0.85, 1.2],
-	"sword2": [30.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "gsword": [34.0, 2.3, "Sword_Heavy_Combo", 0.55, 1.25, 1.2],
+	"sword2": [30.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "sword3": [38.0, 2.2, "Sword_Regular_A", 0.32, 0.75, 1.3], "gsword": [34.0, 2.3, "Sword_Heavy_Combo", 0.55, 1.25, 1.2],
 	"whammer": [30.0, 2.0, "Sword_Attack", 0.55, 1.2, 1.0],
 }
-const SWING_AIR := ["wsword", "sword", "club", "spear", "sword2", "gsword", "whammer", "knife"]
+const SWING_AIR := ["wsword", "sword", "club", "spear", "sword2", "sword3", "gsword", "whammer", "knife"]
 var atk_t := -1.0
 var atk_hit := false
 var atk_w: Array = []
@@ -173,7 +173,7 @@ func _attack_tick(dt: float) -> void:
 		atk_hit = true
 		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
 		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0)
-		if atk_k in ["sword", "sword2", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
+		if atk_k in ["sword", "sword2", "sword3", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
 		# Combo (Web v1.52): dritter Treffer innerhalb 0,95 s nach dem vorigen = Volltreffer ×1,6
 		var now := Time.get_ticks_msec() / 1000.0
 		combo = combo + 1 if now - _last_hit < 0.95 else 1

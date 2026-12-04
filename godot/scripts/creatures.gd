@@ -70,6 +70,9 @@ var SPEC := {
 	"berittener": {"nm": "Berittener Ritter", "role": "ritter", "horse": true, "arms": ["sword", "mace", "spear"], "shields": ["kite"], "height": 2.6, "hp": 150,
 		"ai": "hostile", "walk": 2.4, "run": 7.5, "dmg": 15, "reach": 2.4, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 18.0, "leash": 40.0,
 		"roam": 14.0, "warn": true, "loot": {"coin": [30, 50], "ibar": [1, 3]}},
+	"zielscheibe": {"nm": "Zielscheibe", "build": "target", "height": 1.5, "hp": 9999, "ai": "dummy", "walk": 0.0, "run": 0.0, "roam": 0.0, "loot": {}},
+	"turnierritter": {"nm": "Turnierritter", "role": "ritter", "arms": ["sword"], "shields": ["kite"], "height": 1.85, "hp": 110, "ai": "duel", "walk": 1.5, "run": 3.8,
+		"dmg": 9, "reach": 1.8, "atk_cd": 2.1, "atk_len": 1.1, "hit_at": 0.55, "aggro_r": 22.0, "leash": 40.0, "roam": 2.0, "warn": true, "loot": {}},
 	"reisender": {"nm": "Reisender", "role": "bauer", "height": 1.75, "hp": 40, "ai": "caravan", "walk": 1.35, "run": 1.35, "roam": 0.0, "loot": {"coin": [1, 4]}},
 	"karawane": {"nm": "Karawane", "model": A + "Horse.glb", "scale": 0.25, "rot": 0.0, "height": 1.7, "hp": 90, "ai": "caravan",
 		"walk": 2.2, "run": 2.2, "roam": 0.0, "loot": {}},
@@ -239,7 +242,7 @@ func _spawner() -> void:
 	var pp: Vector3 = world.player.global_position
 	# Nachts: Untote (Anfängerschutz: in der 1. Nacht höchstens 2)
 	if not is_day and not world.player_dead and world.surv.dif() > 0:   # Friedlich: keine Untoten
-		var maxz := mini(2 + day, 7) + (2 if world.surv.dif() == 2 else 0)
+		var maxz := (mini(2 + day, 7) + (2 if world.surv.dif() == 2 else 0)) * (2 if world.events and world.events.blood else 1)   # Blutmond: doppelt
 		if _count("untoter") < maxz and _night_spawned < maxz + 2 and randf() < 0.5:
 			var p := _rand_spot(26.0, 42.0, pp)
 			if p != Vector3.INF and p.distance_to(world.HUT_POS) > 10.0:
@@ -343,6 +346,7 @@ func died(c, by) -> void:
 			cp["cleared"] = true
 			world.surv.add("coin", 25); world.surv.add("ibar", 2); world.surv.add("arw", 6)
 			world.toast("Banditenlager ausgehoben! Du findest Münzen, Eisen und Pfeile in ihren Kisten.")
+			if world.events and randf() < 0.6: world.events.new_treasure()
 
 ## Hund mit Knochen zähmen: folgt dem Spieler und beißt Feinde in seiner Nähe
 func tame(c, quiet := false) -> void:

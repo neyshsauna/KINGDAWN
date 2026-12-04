@@ -174,15 +174,19 @@ func _has_seed() -> bool:
 # ---------------- Anwerben ----------------
 func recruit_cost_ok() -> String:
 	if settlers().size() >= capacity(): return "Kein Schlafplatz frei – bau ein Bett oder ein Haus."
+	if free_join: return ""
 	var n := 0
 	for k in FOODS: n += world.surv.count(k)
 	if n < 3: return "Du brauchst 3 Essen, um jemanden anzuwerben."
 	return ""
 
+var free_join := false
 func recruit(s) -> void:
+	free_join = s.has_meta("refugee")   # Flüchtlinge kommen ohne Essen
 	var why := recruit_cost_ok()
+	free_join = false
 	if why != "": return world.toast(why)
-	var need := 3
+	var need := 0 if s.has_meta("refugee") else 3
 	for k in FOODS:
 		while need > 0 and world.surv.count(k) > 0:
 			world.surv.inv[k] -= 1; need -= 1
@@ -296,6 +300,7 @@ func mood_target() -> float:
 	if find_piece(2): m += 4.0
 	if find_piece(7): m += 12.0 if world.research.has("bulb") else 6.0   # Lampe (Glühlampe: doppelt)
 	if world.research.has("radio"): m += 8.0
+	if world.events: m += world.events.museum_mood()
 	var food_kinds := 0
 	var st := stock()
 	for k in FOODS:

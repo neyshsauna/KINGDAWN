@@ -34,6 +34,11 @@ M={'wood':('log','wood'),'stone':('stone-pile','stone'),'fiber':('high-grass','g
  '_inv':('backpack','leather'),'_craft':('anvil','metal'),'_build':('hammer-nails','wood'),'_settle':('castle','stone'),'_research':('open-book','cloth'),
  '_realm':('crown','gold'),'_sun':('sun','gold'),'_moon':('moon','blue'),'_goal':('scroll-unfurled','cloth'),'_story':('book-cover','leather'),
  '_map':('treasure-map','cloth'),'_era0':('stone-axe','stone'),'_era1':('wheat','wheat'),'_era2':('anvil-impact','iron'),'_era3':('castle','stone'),'_era4':('sailboat','wood'),'_era5':('factory','coal'),'_era6':('light-bulb','gold'),'_era7':('radio-tower','steel'),'_check':('check-mark','green'),'_lock':('padlock','stone'),'_person':('person','cloth'),'_jump':('jump-across','white'),'_run':('sprint','white'),'_cam':('photo-camera','white'),'_rotate':('cycle','white'),'_cancel':('cancel','red'),'_gfx':('spanner','white'),'_demolish':('hammer-break','white'),'_use':('hand','white'),'_block':('round-shield','wood'),'_menu':('gears','metal'),'_swords':('crossed-swords','metal'),'_trophy':('trophy-cup','gold'),'_close':('cross-mark','white'),'_skull':('death-skull','white'),'_crown':('crown','gold'),'_chest':('open-treasure-chest','wood'),'_scroll':('scroll-unfurled','cloth'),'_anchor':('anchor','metal'),'_scales':('scales','gold'),'_quiz':('light-bulb','gold'),'_bag':('swap-bag','cloth'),'_music':('musical-notes','white'),'scar':('steam-locomotive','steel'),'_throne':('throne-king','gold'),'garb':('cloak','cloth')}
+M.update({'star':('crystal-shine','blue'),'tmap':('treasure-map','cloth'),'a_pute':('chicken','hide'),'sword3':('broadsword','blue'),
+ '_meteor':('meteor-impact','orange'),'_dig':('dig-hole','brown'),'_wreck':('ship-wreck','wood'),'_target':('archery-target','red'),'_museum':('amphora','gold'),'_bloodmoon':('moon','red'),'_xmark':('treasure-map','gold'),
+ 'r_faustkeil':('stone-axe','stone'),'r_mammut':('mammoth','bone'),'r_pfeil':('arrowhead','stone'),'r_ammonit':('ammonite','stone'),'r_gefaess':('painted-pottery','red'),
+ 'r_beil':('battle-axe','orange'),'r_scheibe':('sun','gold'),'r_bernstein':('primitive-necklace','amber'),'r_amphore':('amphora','red'),'r_rune':('rune-stone','stone'),
+ 'r_siegel':('wax-seal','red'),'r_meteorit':('meteor-impact','coal')})
 S=128
 def render(name,cols):
     svg=open(find(name)).read()
@@ -64,6 +69,9 @@ def render(name,cols):
     fill.putalpha(mask)
     out.alpha_composite(fill)
     return out
+import sys
+ONLY=sys.argv[1:] 
 for k,(n,c) in M.items():
+    if ONLY and k not in ONLY: continue
     render(n,C[c]).save(OUT+k+'.png')
 print(len(M))

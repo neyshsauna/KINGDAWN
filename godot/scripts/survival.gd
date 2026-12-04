@@ -39,6 +39,7 @@ const NM := {
 	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",
 	"boat": "Ruderboot", "plank": "Bretter", "brick": "Ziegel", "steel": "Stahl", "spice": "Gewürze", "glass": "Glas", "musket": "Muskete", "rifle": "Gewehr", "repeat": "Repetiergewehr",
 	"a_huhn": "Huhn (lebend)", "a_schaf": "Schaf (lebend)", "a_kuh": "Kuh (lebend)", "a_pferd": "Pferd",
+	"star": "Sternenerz", "sword3": "Sternenklinge", "a_pute": "Truthahn (lebend)",
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }
 ## Nährwerte (Original EAT)
@@ -65,6 +66,7 @@ const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod":
 func _ready() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_rezepte.json"))
 	recipes = d["CRR"]; EAT = d["EAT"]
+	recipes.append({"id": "sword3", "ic": "⚔", "nm": "Sternenklinge", "ds": "Aus Meteoriten-Erz geschmiedet: die stärkste Klinge", "c": {"star": 4, "ibar": 2, "gbar": 1}, "cat": "war", "wb": 1})
 	recipes.append({"id": "boat", "ic": "⛵", "nm": "Ruderboot", "ds": "Zum Rudern über den großen See (zur Nordmänner-Insel). Am Ufer: E = zu Wasser lassen", "c": {"wood": 20, "hide": 2}, "cat": "misc", "wb": 1})
 
 func _process(dt: float) -> void:

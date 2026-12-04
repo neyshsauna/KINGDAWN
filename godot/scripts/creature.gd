@@ -57,7 +57,8 @@ func setup(w, m, k: String, s: Dictionary, pos: Vector3) -> void:
 
 func _build_model() -> void:
 	if spec.has("build"):
-		model = load("res://scripts/siege.gd").catapult(); add_child(model); ap = null
+		model = _target_model() if spec["build"] == "target" else load("res://scripts/siege.gd").catapult()
+		add_child(model); ap = null
 		base_scale = 1.0
 		return
 	if spec.has("role") or spec.has("pk"):
@@ -221,6 +222,8 @@ func tick(dt: float, near: bool) -> void:
 			if not route.is_empty() and Vector2(position.x - route[0].x, position.z - route[0].z).length() < 2.5: route.pop_front()
 			_steer_to(route[0] if not route.is_empty() else home, float(spec.get("walk", 2.0))); state = "wander"
 		"ally": _ally()
+		"duel": _hostile(dpl, pp, dt)   # Turnierritter: nur gegen den Spieler, Verbündete greifen nicht ein
+		"dummy": speed = 0.0
 		"siege":
 			speed = 0.0; state = "wander"
 			_fire_t -= dt
@@ -432,12 +435,17 @@ func _move(dt: float) -> void:
 # ---------------- Schaden ----------------
 func take_damage(dmg: float, from) -> void:
 	if state in ["dead", "carcass"]: return
+	if has_meta("ziel"):   # Turnier-Zielscheibe: zählt nur Treffer
+		world.events.target_hit(self); return
 	if from == world.player and dmg < 900.0 and world.skills: dmg *= world.skills.dmg_mul()
+	if has_meta("duel") and hp - dmg <= 0.0:   # Turnier: der Ritter gibt auf statt zu sterben
+		hp = 1.0; world.events.duel_end(true); return
 	hp -= dmg
 	hit_t = 0.25
 	world.sound.play("hit", global_position + Vector3(0, 1, 0), -3.0)
 	world.fx_hit(global_position + Vector3(0, float(spec.get("height", 1.0)) * 0.6, 0), spec.get("blood", Color(0.55, 0.05, 0.05)))
 	if from == world.player:
+		if spec.get("ai", "") in ["hostile", "duel", "defensive"]: world.combat_t = 5.0
 		if dmg < 900.0:
 			world.dmg_number(global_position + Vector3(0, float(spec.get("height", 1.0)) + 0.3, 0), dmg)
 			world.ui.hitmark(hp <= 0.0)
@@ -453,6 +461,20 @@ func take_damage(dmg: float, from) -> void:
 		if _walk_ok(np): position = np
 	if hp <= 0.0: die(from)
 	elif atk_t < 0.0 and randf() < 0.5: _play("hit", 0.05, 1.3, true)
+
+## Strohscheibe mit Ringen auf zwei Pfosten
+func _target_model() -> Node3D:
+	var n := Node3D.new()
+	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.45, 0.3, 0.18)
+	for x in [-0.45, 0.45]:
+		var leg := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(0.1, 1.6, 0.1); leg.mesh = b; leg.material_override = wood
+		leg.position = Vector3(x, 0.8, 0.1); leg.rotation.x = -0.15; n.add_child(leg)
+	var cols := [Color(0.85, 0.75, 0.5), Color(0.9, 0.9, 0.85), Color(0.2, 0.3, 0.7), Color(0.8, 0.15, 0.1), Color(0.95, 0.8, 0.2)]
+	for i in 5:
+		var d := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 0.6 - i * 0.12; c.bottom_radius = c.top_radius; c.height = 0.14 + i * 0.012
+		d.mesh = c; var m := StandardMaterial3D.new(); m.albedo_color = cols[i]; m.roughness = 1.0; d.material_override = m
+		d.position = Vector3(0, 1.15, 0); d.rotation.x = PI / 2 - 0.15; n.add_child(d)
+	return n
 
 func die(by) -> void:
 	state = "dead"; dead_t = 0.0; speed = 0.0; atk_t = -1.0

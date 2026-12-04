@@ -9,7 +9,7 @@ const CATS := [
 	["Bauernhof", [3, 20, 21, 26]],
 	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
 	["Verteidigung", [27, 28, 29, 4]],
-	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57]],
+	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57, 61]],
 	["Burg", [10, 11, 12, 15]],
 	["Industrie", [8, 46, 47, 48, 49, 6, 7, 50, 51, 52, 53]],
 	["Belagerung", [58, 59, 60]],
@@ -27,11 +27,11 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "Schmied: Werkzeug und Waffen",
 	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
-	35: "Hof halten, Titel erlangen", 58: "rollt zum Burgtor, wenn du ihn anschiebst (≤ 9 m), und rammt es alle 2 s",
+	35: "Hof halten, Titel erlangen", 61: "Fundstücke ausstellen: Ruhm, Münzen, zufriedene Siedler – und jedes Stück erzählt etwas aus der Geschichte", 58: "rollt zum Burgtor, wenn du ihn anschiebst (≤ 9 m), und rammt es alle 2 s",
 	59: "an eine feindliche Burgmauer lehnen – hinauf auf den Wehrgang", 60: "wirft alle 7 s einen Stein aufs Tor (−24) oder auf die Wachen, solange du dabei bist", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
 ## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
 var stage := 0
-const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3, 58: 1, 60: 2}
+const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3, 58: 1, 60: 2, 61: 1}
 const USE_R := 3.2                   # so nah muss man an Werkbank/Ofen/Feuer stehen
 
 var PD: Array = []
@@ -55,6 +55,7 @@ func _ready() -> void:
 	PD.append({"id": 58, "nm": "Rammbock", "c": {"wood": 30, "ibar": 2}, "w": 2.4, "h": 3, "d": 4.4})
 	PD.append({"id": 59, "nm": "Sturmleiter", "c": {"wood": 10}, "w": 1.0, "h": 1, "d": 1.0})
 	PD.append({"id": 60, "nm": "Katapult", "c": {"wood": 40, "stone": 10, "fiber": 8}, "w": 2.4, "h": 3, "d": 3.4})
+	PD.append({"id": 61, "nm": "Museum", "c": {"stone": 60, "wood": 30, "glass": 4}, "w": 6.6, "h": 6, "d": 8.6})
 	for i in PD.size(): assert(int(PD[i]["id"]) == i, "Bauteil-Liste: Index muss der Nummer entsprechen")
 	# Maße an die Kit-Häuser anpassen
 	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6

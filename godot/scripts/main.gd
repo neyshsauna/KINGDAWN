@@ -92,6 +92,9 @@ func _ready() -> void:
 		if a0.begins_with("--lang="): lg = a0.substr(7)
 	I18n.apply(lg)
 	get_tree().root.theme = load("res://scripts/ui_theme.gd").build()
+	var ld := _loading_screen()
+	set_process(false)   # _process braucht Sonne/Umgebung – erst nach _build_env
+	await get_tree().process_frame; await get_tree().process_frame   # erst zeichnen, dann die Welt bauen
 	_pick_world()
 	noise.seed = 7 if world_seed == 0 else world_seed; noise.frequency = 0.008; noise.fractal_octaves = 4
 	detail.seed = 3 if world_seed == 0 else world_seed * 31 + 3; detail.frequency = 0.05
@@ -101,6 +104,7 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("cloud_tex", ct)
 	RenderingServer.global_shader_parameter_set("cloud_amt", 0.3)
 	_build_env()
+	set_process(true)
 	_pick_lake()
 	_pick_start()
 	_build_terrain()
@@ -133,6 +137,9 @@ func _ready() -> void:
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
+	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)   # läuft auch, wenn der Titel das Spiel pausiert
+	tw.tween_property(ld.get_child(0), "modulate:a", 0.0, 0.5); tw.tween_callback(ld.queue_free)
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
@@ -226,6 +233,7 @@ func _ready() -> void:
 		if s == "--memtest": _memtest(); return
 		if s.begins_with("--tour="): _tour(s.substr(7)); return
 		if s.begins_with("--weathertest="): _weathertest(s.substr(14)); return
+		if s.begins_with("--eventtest="): _eventtest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -246,6 +254,31 @@ func _ready() -> void:
 	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
 		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Am Karren stehen deine zwei Kisten. Such dir danach irgendwo im Tal deinen Platz."
 		get_tree().create_timer(2.0).timeout.connect(func(): toast(wt % player_look.get("name", "")))
+
+## Ladebildschirm mit Tipp (Web v1.26): steht, bis die Welt fertig gebaut ist
+const TIPS := ["Mit dem Spaten ebnest du Boden – und gräbst an Fundstellen nach Schätzen der Vorzeit.",
+	"Stell Fundstücke im Museum aus: Jedes erzählt etwas aus der Geschichte und bringt Ruhm.",
+	"Siedler brauchen Betten, Essen und einen Brunnen in der Nähe der Siedlung.",
+	"Ein Bett lässt dich die Nacht verschlafen – und dort wachst du nach einer Niederlage auf.",
+	"Wird es rot am Himmel, kommt der Blutmond: Untote und Wölfe ziehen gegen deine Siedlung.",
+	"Eine Rauchsäule am Horizont? Vielleicht ist ein Meteor mit seltenem Sternenerz eingeschlagen.",
+	"Schatzkarten findest du in Wracks, Höhlentruhen und ausgehobenen Banditenlagern.",
+	"Forschung bringt neue Zeitalter: von der Steinzeit bis zur Elektronik.",
+	"Bei Regen wachsen deine Felder schneller.",
+	"Hammer + E an einer Werkstatt: modernisieren, sobald dein Zeitalter so weit ist."]
+func _loading_screen() -> CanvasLayer:
+	var UT = load("res://scripts/ui_theme.gd")
+	var cl := CanvasLayer.new(); cl.layer = 120; add_child(cl)
+	var bg := ColorRect.new(); bg.color = Color(0.09, 0.065, 0.045); bg.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(bg)
+	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 18); bg.add_child(v)
+	var t: Label = UT.title_label("KINGDAWN", 64, UT.GOLD); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
+	var s := Label.new(); s.text = tr("Die Welt entsteht …"); s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.add_theme_font_size_override("font_size", 22); s.add_theme_color_override("font_color", Color(0.9, 0.84, 0.7)); v.add_child(s)
+	var tip := Label.new(); tip.text = tr("Tipp: ") + tr(TIPS[int(Time.get_unix_time_from_system()) % TIPS.size()]); tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; tip.custom_minimum_size.x = 700; tip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tip.add_theme_font_size_override("font_size", 19); tip.add_theme_color_override("font_color", Color(0.75, 0.68, 0.55)); v.add_child(tip)
+	return cl
 
 # ---------- Höhe ----------
 func h(x: float, z: float) -> float:
@@ -470,6 +503,7 @@ func _apply_tod() -> void:
 	env.ambient_light_energy = 0.9 + 0.75 * d   # hellere Schatten (dunkle Erde wirkte im Schatten schwarz)
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.78, 0.86, 0.96).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
 	if weather: weather.apply(sun, env)
+	if events: events.apply(env)
 
 # ---------- Gelände ----------
 func _build_terrain() -> void:
@@ -692,6 +726,7 @@ var story                # story.gd (Eriks Tagebuch, Akt 3)
 var rewards              # rewards.gd (Tagesbelohnung, Erfolge)
 var defense              # defense.gd (Fallen, Elektrozaun, Kanone, Wachturm, Radar)
 var goals
+var events               # events.gd (Meteor, Blutmond, Turnier, Flüchtlinge, Schatzkarten, Fundstellen, Wracks, Museum)
 var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
@@ -723,6 +758,9 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 		else:
 			var di: int = caves.near_door(pos)
 			if di >= 0: return {"k": "cave", "i": di}
+	if events:
+		var ev: Dictionary = events.spot_near(pos)
+		if not ev.is_empty(): return {"k": "event", "e": ev}
 	if creatures:
 		var c = creatures.in_front(pos, fwd, 2.4)
 		if c: return {"k": "creature", "c": c}
@@ -763,6 +801,7 @@ func target_text(tg: Dictionary) -> String:
 	if tg.is_empty() and surv.equipped() == "spade": return "E  Boden vor dir auf deine Höhe ebnen"
 	match tg.get("k", ""):
 		"door": return "E  Tür öffnen / schließen"
+		"event": return events.spot_text(tg["e"])
 		"page": return "E  Tagebuchseite lesen"
 		"ship": return "E  Mit dem Kapitän des Handelsschiffs handeln"
 		"cave": return "E  Höhle betreten" + ("" if surv.owns("torch") else "  (dunkel – eine Fackel hilft)")
@@ -830,6 +869,7 @@ func interact(pl) -> void:
 	if tg.is_empty() and surv.equipped() == "spade": return level_ground()
 	match tg.get("k", ""):
 		"door": hut.toggle_door()
+		"event": events.use(tg["e"])
 		"page": story.read_page(tg["n"])
 		"ship": harbor.trade()
 		"cave": caves.enter(tg["i"])
@@ -854,6 +894,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 28: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) in [35, 57]: realm.court()
+			elif int(p["id"]) == 61: events.museum_menu(p)
 			elif int(p["id"]) == 20: farm.use(p)
 			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
 			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
@@ -959,7 +1000,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
+	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -977,6 +1018,7 @@ func load_state(d: Dictionary) -> void:
 	caves.load_state(d.get("caves", {}))
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
+	events.load_state(d.get("ev", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	for i in d.get("felled", []):
 		if int(i) >= trees.size(): continue   # Spielstand aus 3.0 (andere Baumzahl): fremde Einträge überspringen
@@ -1327,7 +1369,20 @@ func _menu_blur(dt: float) -> void:
 	var a := cam.attributes as CameraAttributesPractical
 	a.dof_blur_far_enabled = true; a.dof_blur_far_distance = 1.5; a.dof_blur_far_transition = 5.0; a.dof_blur_amount = 0.11 * _dof
 
+## Kampfanzeige (Web v1.67): 5 s nach jedem Treffer „Kampf“ oben in der Mitte
+var combat_t := 0.0
+var _cmb: Control
+func _combat_badge(dt: float) -> void:
+	combat_t = maxf(0.0, combat_t - dt)
+	if _cmb == null:
+		if combat_t <= 0.0: return
+		_cmb = ui.badge(tr("Kampf"), Color(1.0, 0.42, 0.32)); hud.get_parent().add_child(_cmb)
+		_cmb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cmb.visible = combat_t > 0.0 and not player_dead
+	if _cmb.visible: _cmb.position = Vector2((get_viewport().get_visible_rect().size.x - _cmb.size.x) * 0.5, 44.0 + safe_ins().y)
+
 func _process(dt: float) -> void:
+	_combat_badge(dt)
 	_menu_blur(dt)
 	_dyn_res(dt)
 	_auto_quality(dt)
@@ -1884,7 +1939,10 @@ func damage_player(dmg: float, from) -> void:
 		if to_from.normalized().dot(fwd) > 0.2:
 			f *= 0.2 if surv.owns("shield2") else 0.4
 			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
+	if from and is_instance_valid(from) and from.has_meta("duel") and surv.hp - dmg * f < 15.0:
+		return events.duel_end(false)   # Turnier: kurz vor dem Ende ausgeschieden, niemand stirbt
 	surv.hp -= dmg * f
+	combat_t = 5.0
 	ui.hurt()
 	sound.play("hit", player.global_position + Vector3(0, 1.2, 0), -2.0, 0.85)
 	player.shake(0.25)
@@ -3385,6 +3443,122 @@ func _weathertest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	_shot(path + "_winter.png")
 	print("WX winter state=%d raining=%s snow=%.2f overlay=%s" % [weather.state, weather.raining(), seasons.snow, str(get_tree().get_nodes_in_group("dach").size())])
+	get_tree().quit()
+
+## Testbild aus einer freien Kamera (Spieler bleibt, wo er ist)
+func _look_shot(path: String, from: Vector3, at: Vector3) -> void:
+	var c := Camera3D.new(); add_child(c); c.global_position = from; c.look_at(at); c.current = true
+	await get_tree().create_timer(0.8).timeout
+	_shot(path)
+	c.queue_free(); cam.current = true
+
+## 3.11 Weltereignisse: Meteor, Blutmond, Flüchtlinge, Turnier, Wrack + Schatzkarte, Fundstelle, Museum, Speichern
+func _eventtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; surv.hp = 9999.0; realm._war_t = 1e9; weather.forced = 0
+	var ev = events
+	var pp: Vector3 = player.global_position
+	var fwd := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+	var mp := pp + fwd * 45.0; mp.y = h(mp.x, mp.z)
+	ev._meteor_start(mp)
+	await get_tree().create_timer(1.6).timeout
+	_shot(path + "_fall.png")
+	await get_tree().create_timer(2.5).timeout
+	player.global_position = mp - fwd * 14.0 + Vector3(0, 1, 0); player.pitch = 0.15
+	await get_tree().create_timer(1.5).timeout
+	_shot(path + "_meteor.png")
+	surv.give_tool("pick")
+	player.global_position = mp - fwd * 2.5 + Vector3(0, 0.5, 0)
+	await get_tree().create_timer(0.5).timeout
+	print("EV target am Meteor: ", target_text(find_target(player.global_position, fwd)))
+	for i in 6: ev._mine_meteor()
+	print("EV meteor star=%d relic=%s" % [surv.count("star"), str(ev.found.has("meteorit"))])
+	# Blutmond
+	tod = 0.92; ev._blood_start(); ev._blood_wave = 0.0
+	await get_tree().create_timer(2.0).timeout
+	var wolves: int = creatures.list.filter(func(c): return c.kind == "wolf" and c.raid).size()
+	print("EV blutmond raid-wölfe=%d moon=%s" % [wolves, str(moon.light_color)])
+	_shot(path + "_blutmond.png")
+	ev._blood_end(); tod = 0.45
+	# Flüchtlinge
+	var n0: int = settlers.wanderers().size()
+	ev._refugees(true)
+	var refs: Array = settlers.wanderers().filter(func(x): return x.has_meta("refugee"))
+	settlers.free_join = true; var why: String = settlers.recruit_cost_ok(); settlers.free_join = false
+	print("EV flüchtlinge=%d (vorher %d) kosten='%s'" % [refs.size(), n0, why])
+	# Turnier
+	var tp := pp + fwd * -60.0
+	for k in 5:
+		if ev.tourney.is_empty(): ev._tourney_start(tp + Vector3(k * 25.0, 0, -k * 20.0))
+	print("EV turnier=", not ev.tourney.is_empty())
+	if not ev.tourney.is_empty():
+		player.global_position = ev.tourney_herald + Vector3(0, 0.5, 0); player.yaw = ev.tourney["node"].rotation.y + PI; player.pitch = 0.05
+		var tn: Node3D = ev.tourney["node"]
+		await _look_shot(path + "_turnier.png", tn.to_global(Vector3(-14, 9, 18)), tn.global_position)
+		player.yaw = ev.tourney["node"].rotation.y
+		surv.add("coin", 50); surv.give_tool("bow")
+		ev._bow_start()
+		await get_tree().create_timer(1.0).timeout
+		await _look_shot(path + "_scheiben.png", tn.to_global(Vector3(-3, 2.5, 13)), tn.to_global(Vector3(-1, 1, -6)))
+		surv.select(surv.hotbar.find("bow"))
+		for t in ev._targets.duplicate():
+			for k in 3: t.take_damage(5.0, player)
+		print("EV bogen punkte=%d" % int(ev.tourney["score"]))
+		var f0: int = realm.fame
+		ev.tourney["t"] = 0.0
+		await get_tree().create_timer(0.3).timeout
+		ev._duel_start()
+		await get_tree().create_timer(1.5).timeout
+		_shot(path + "_duell.png")
+		ev._duel.take_damage(999.0, player)
+		await get_tree().create_timer(0.3).timeout
+		print("EV turnier ruhm +%d won=%d" % [realm.fame - f0, int(ev.tourney["won"])])
+	# Wrack → Schatzkarte → Schatz
+	print("EV wracks=%d fundstellen=%d" % [ev.wrecks.size(), ev.digs.size()])
+	if ev.wrecks.size() > 0:
+		var wr: Dictionary = ev.wrecks[0]
+		var cp: Vector3 = (wr["node"] as Node3D).get_node("Truhe").global_position
+		var land := cp + (cp - (wr["p"] as Vector3)).normalized() * 0.0
+		player.set_first_person(true)
+		var cam_p: Vector3 = (wr["node"] as Node3D).to_global(Vector3(7, 0, -6)); cam_p.y = maxf(h(cam_p.x, cam_p.z), WATER_H) + 0.5
+		player.global_position = cam_p; player.yaw = atan2(-(cp.x - cam_p.x), -(cp.z - cam_p.z)); player.pitch = -0.2
+		await _look_shot(path + "_wrack.png", (wr["node"] as Node3D).to_global(Vector3(6, 4, -7)), wr["p"])
+		ev.use({"k": "wreck", "i": 0})
+		print("EV schatzkarten=%d" % ev.treasures.size())
+	if ev.treasures.size() > 0:
+		surv.give_tool("spade")
+		var c0: int = surv.count("coin")
+		ev.use({"k": "x", "i": 0})
+		print("EV schatz münzen +%d" % (surv.count("coin") - c0))
+	if ev.digs.size() > 0:
+		var dg: Dictionary = ev.digs[0]
+		player.set_first_person(true)
+		player.global_position = dg["p"] + Vector3(3, 1.0, 3); player.yaw = atan2(-(dg["p"].x - player.global_position.x), -(dg["p"].z - player.global_position.z)); player.pitch = -0.35
+		await get_tree().create_timer(1.0).timeout
+		await _look_shot(path + "_fundstelle.png", dg["p"] + Vector3(3.5, 2.2, 3.5), dg["p"])
+		ev.use({"k": "dig", "i": 0})
+	print("EV fundstücke=%s" % str(ev.found.keys()))
+	# Museum mit allen Stücken
+	var q: Vector3 = HUT_POS + Vector3(22, 0, 16); q.y = h(q.x, q.z); clear_area(q, 9.0)
+	build.add(61, q, 0.0)
+	for k in ev.RELICS: ev.found[k] = 2
+	ev._museum_dirty = true
+	player.set_first_person(true)
+	player.global_position = q + Vector3(0.3, 0.3, 2.6); player.yaw = 0.0; player.pitch = -0.12
+	await get_tree().create_timer(2.0).timeout
+	_shot(path + "_museum.png")
+	print("EV museum-laune=%.1f" % ev.museum_mood())
+	player.set_first_person(true); surv.give_tool("sword3"); surv.hotbar[surv.sel] = "sword3"; surv.select(surv.sel)
+	player.global_position = q + Vector3(0, 0.5, 14); player.yaw = 0.0
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_sternenklinge.png")
+	map.toggle()
+	await get_tree().create_timer(1.0).timeout
+	_shot(path + "_karte.png")
+	map.toggle()
+	var sd: Dictionary = ev.save_state()
+	ev.load_state(JSON.parse_string(JSON.stringify(sd)))
+	print("EV laden: fundstücke=%d schätze=%d wrack0=%s" % [ev.found.size(), ev.treasures.size(), str(ev.wrecks[0]["looted"]) if ev.wrecks.size() > 0 else "-"])
 	get_tree().quit()
 
 func _tour(path: String) -> void:

@@ -14,6 +14,7 @@ static func mat(k: String) -> StandardMaterial3D:
 		"bronze": s.albedo_color = Color(0.72, 0.5, 0.26); s.metallic = 0.8; s.roughness = 0.35
 		"gold": s.albedo_color = Color(0.92, 0.72, 0.3); s.metallic = 0.9; s.roughness = 0.3
 		"obsid": s.albedo_color = Color(0.08, 0.06, 0.1); s.metallic = 0.3; s.roughness = 0.12
+		"star": s.albedo_color = Color(0.45, 0.7, 1.0); s.metallic = 0.6; s.roughness = 0.2; s.emission_enabled = true; s.emission = Color(0.3, 0.6, 1.0); s.emission_energy_multiplier = 1.6
 		"leather": s.albedo_color = Color(0.32, 0.2, 0.12); s.roughness = 0.75
 		"wood": s.albedo_color = Color(0.5, 0.34, 0.2); s.roughness = 0.8
 		"darkwood": s.albedo_color = Color(0.3, 0.2, 0.13); s.roughness = 0.85
@@ -52,6 +53,7 @@ static func make(k: String) -> Node3D:
 		"sword": return _blade(0.72, 0.05, 0.2, 0.15, "steel", "iron", "leather")
 		"gsword": return _blade(0.98, 0.055, 0.3, 0.26, "steel", "gold", "leather")
 		"sword2": return _blade(0.78, 0.055, 0.22, 0.16, "obsid", "iron", "leather")
+		"sword3": return _blade(0.84, 0.056, 0.26, 0.17, "star", "gold", "leather")
 		"bsword": return _blade(0.6, 0.05, 0.16, 0.13, "bronze", "bronze", "leather")
 		"wsword":
 			var w := _blade(0.62, 0.05, 0.17, 0.14, "wood", "darkwood", "leather"); return w

@@ -10,7 +10,7 @@ const TTL := ["Anführer", "Häuptling", "Freiherr", "Graf", "Herzog", "König"]
 ## Händlerpreise (Original TR) in Münzen pro Stück
 const TR := {"fish": 3, "cfish": 7, "cloth": 14, "leather": 16, "milk": 3, "wool": 5, "egg": 2, "wheat": 2, "flour": 4, "bread": 6, "carrot": 2,
 	"potato": 2, "pumpkin": 6, "soup": 9, "roast": 12, "bone": 3, "wood": 2, "stone": 3, "ore": 6, "coal": 3, "ibar": 14, "gold": 12, "gbar": 35,
-	"hide": 8, "honey": 4, "met": 7, "meat": 3, "cmeat": 5, "arw": 1, "berry": 1}
+	"hide": 8, "honey": 4, "met": 7, "meat": 3, "cmeat": 5, "arw": 1, "berry": 1, "star": 45}
 ## Wappenfarben der Festungen (Wappenröcke, Schilde): Krapprot, Waidblau, Grün, Schwarz-Gold
 const HERALD := [Color(0.55, 0.12, 0.1), Color(0.18, 0.28, 0.55), Color(0.2, 0.38, 0.2), Color(0.14, 0.13, 0.12)]
 const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried", "Mühlbach", "Tannwald", "Hohenau", "Wiesental", "Erlenbrunn", "Steinfurt", "Moosbach"]
@@ -366,6 +366,8 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var lord = world.creatures.spawn("ritter", at.call(-R * 0.42 + kw * 0.5 + 2.0, 0.0), {"herald": herald})
 	lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
+	pl["fgp"] = at.call(R + 12.0, 0.0)   # Feldwache zwischen den Feldern (Web v1.42)
+	_field_guard(pl, fi, herald)
 	# Mauerschützen auf dem Wehrgang links und rechts vom Tor (schießen, solange die Burg feindlich ist)
 	pl["archers"] = []
 	walk.sort_custom(func(x, y): return (x[0] as Vector3).distance_to(gates[0]) < (y[0] as Vector3).distance_to(gates[0]))
@@ -415,6 +417,15 @@ func _fort_garrison(pl: Dictionary) -> void:
 	var lord = world.creatures.spawn("ritter", lp, {"herald": herald}); lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
 	for ap in pl.get("apts", []): pl["archers"].append(_archer(ap[0], ap[1], fi, herald))
+	_field_guard(pl, fi, herald)
+
+## Feldwache mit Speer: pendelt vor den Feldern auf und ab, verteidigt die Bauern
+func _field_guard(pl: Dictionary, fi: int, herald: Color) -> void:
+	if not pl.has("fgp") or world.in_lake(pl["fgp"], 3.0): return
+	var gp: Vector3 = pl["fgp"]; gp.y = world.h(gp.x, gp.z)
+	var g = world.creatures.spawn("soldat", gp, {"herald": herald, "arms": ["spear"], "roam": 8.0, "leash": 30.0, "nm": "Feldwache"})
+	g.home = gp; g.fortress = fi
+	pl["guards"].append(g)
 
 # ---------------- Burgtor (Web v1.55): zu, solange die Burg feindlich ist; Rammbock/Katapult brechen es ----------------
 func _gate_setup(pl: Dictionary, root: Node3D, H: float) -> void:
@@ -539,12 +550,14 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 				row.call(k, "", [["1 kaufen · %d" % pr, coins >= pr, cb, true]])
 		body.add_child(ui._section("Nutztiere", "kommen ins Gehege"))
 		for kd in world.farm.KIND:
+			if kd == "pute" and not world.research.has("nw"): continue   # Truthahn kommt aus der Neuen Welt
 			var ik: String = world.farm.item(kd)
 			var pr: int = int(round(world.farm.KIND[kd]["price"] * f))
 			row.call(ik, "", [["1 kaufen · %d" % pr, coins >= pr, func(): world.surv.inv["coin"] -= pr; world.surv.add(ik, 1, false)]])
 		body.add_child(ui._section("Waren", "je 5 Stück" + ("  ·  Rabatt in deinem Dorf" if f < 1.0 else "")))
 		for k in TR:
 			if k == "pumpkin" and not world.research.has("nw"): continue   # Kürbis kommt erst aus der Neuen Welt
+			if k == "star" and world.surv.count("star") < 5: continue      # Sternenerz kauft der Händler nur an, verkauft es nicht
 			var buy: int = maxi(1, int(round(TR[k] * 1.2 * f)))
 			var sell: int = maxi(1, int(round(TR[k] * 0.85 / f)))
 			row.call(k, "", [["Kaufen · %d" % (buy * 5), coins >= buy * 5, func(): world.surv.inv["coin"] -= buy * 5; world.surv.add(k, 5, false)],

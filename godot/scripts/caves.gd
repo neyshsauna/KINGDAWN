@@ -321,6 +321,7 @@ func open_chest() -> void:
 	for k in loot: world.surv.add(k, loot[k])
 	world.sound.play("coin")
 	world.toast("Schatztruhe! Münzen, Barren und Edelsteine.")
+	if world.events and randf() < 0.5: world.events.new_treasure()
 
 ## Licht am Spieler: mit Fackel hell, sonst schwacher Schein
 func _process(_dt: float) -> void:

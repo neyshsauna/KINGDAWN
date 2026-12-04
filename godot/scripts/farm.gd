@@ -9,6 +9,7 @@ const KIND := {
 	"huhn": {"nm": "Huhn", "model": A + "Chicken.glb", "scale": 0.045, "prod": "egg", "every": 60.0, "price": 10, "walk": "Walk", "idle": "Eating"},
 	"schaf": {"nm": "Schaf", "model": A + "Sheep.glb", "scale": 0.2, "prod": "wool", "every": 150.0, "price": 20, "walk": "WalkSlow", "idle": "Idle"},
 	"kuh": {"nm": "Kuh", "model": A + "Cow.glb", "scale": 0.28, "prod": "milk", "every": 90.0, "price": 35, "walk": "WalkSlow", "idle": "Idle"},
+	"pute": {"nm": "Truthahn", "model": A + "Chicken.glb", "scale": 0.075, "tint": Color(0.36, 0.24, 0.17), "prod": "egg", "every": 120.0, "price": 25, "walk": "Walk", "idle": "Eating"},
 	"pferd": {"nm": "Pferd", "model": A + "Horse.glb", "scale": 0.25, "prod": "", "every": 0.0, "price": 60, "walk": "WalkSlow", "idle": "Idle"},
 }
 const FEED := ["wheat", "carrot", "potato", "berry"]
@@ -192,6 +193,7 @@ func _sync(p: Dictionary, k: String) -> void:
 		var holder := Node3D.new(); holder.set_meta("kind", an[i]); add_child(holder)
 		var m: Node3D = (load(kd["model"]) as PackedScene).instantiate()
 		m.scale = Vector3.ONE * float(kd["scale"]); holder.add_child(m)
+		if kd.has("tint"): world.creatures._tint(m, kd["tint"])
 		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		holder.set_meta("ap", ap)
 		holder.set_meta("pen", p)
