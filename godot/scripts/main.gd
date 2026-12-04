@@ -910,7 +910,8 @@ func interact(pl) -> void:
 				return
 			pl.start_attack()
 		"settler":
-			if tg["s"].villager == "_pet": realm.petition(tg["s"])
+			if tg["s"].villager == "_fair": events.fair_talk(tg["s"])
+			elif tg["s"].villager == "_pet": realm.petition(tg["s"])
 			elif tg["s"].trader: realm.trade_open(tg["s"])
 			elif tg["s"].villager != "": realm.villager_talk(tg["s"])
 			elif not tg["s"].recruited: settlers.recruit(tg["s"])
@@ -1407,7 +1408,7 @@ func _process(dt: float) -> void:
 	if hud and foto_t <= 0.0:
 		var hh := int(tod * 24.0); var mn := int(fmod(tod * 1440.0, 60.0))
 		if not hud_chip.is_empty():
-			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn] + ("" if weather == null or weather.state == 0 else " · " + tr(weather.name_now()))
+			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn] + ("" if weather == null or weather.state == 0 else " · " + tr(weather.name_now())) + (" · " + tr("Überladen") if surv.overloaded() else "")
 			hud_chip["day"][0].texture = load("res://scripts/ui_theme.gd").icon("_sun" if is_day() else "_moon")
 			hud_chip["coin"][1].text = str(surv.count("coin"))
 			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 16 + ins.y); hud.position = Vector2(18 + ins.x, 52 + ins.y)
@@ -3513,6 +3514,44 @@ func _eventtest(path: String) -> void:
 		ev._duel.take_damage(999.0, player)
 		await get_tree().create_timer(0.3).timeout
 		print("EV turnier ruhm +%d won=%d" % [realm.fame - f0, int(ev.tourney["won"])])
+	# Lanzenreiten auf derselben Bahn
+	if not ev.tourney.is_empty():
+		var tn2: Node3D = ev.tourney["node"]
+		ev.tourney["won"] = 0; surv.add("coin", 20)
+		player.global_position = tn2.to_global(Vector3(0, 0.3, 10.0)); ride.mount()
+		ev._lance_start()
+		await get_tree().create_timer(0.5).timeout
+		var ok := 0
+		for z in range(10, -12, -1):
+			player.global_position = tn2.to_global(Vector3(0, 0.3, float(z))); ev._last_pp = tn2.to_global(Vector3(0, 0.3, float(z) + 1.0))
+			if ev.tourney["mode"] == "lanze": ev._lance_tick(0.1)
+			if z == 3: await _look_shot(path + "_lanze.png", tn2.to_global(Vector3(-7, 3, 6)), player.global_position + Vector3(0, 1.5, 0))
+		print("EV lanze won=%d" % int(ev.tourney["won"]))
+		ride.dismount()
+	# Jahrmarkt
+	ev._fair_start(pp + fwd * 70.0 + Vector3(30, 0, 0))
+	print("EV jahrmarkt=", not ev.fair.is_empty())
+	if not ev.fair.is_empty():
+		var fnode: Node3D = ev.fair["node"]
+		await get_tree().create_timer(1.0).timeout
+		await _look_shot(path + "_jahrmarkt.png", fnode.to_global(Vector3(0, 6, 17)), fnode.global_position + Vector3(0, 1.5, 0))
+		await _look_shot(path + "_jahrmarkt2.png", fnode.to_global(Vector3(-3, 2.2, 10)), fnode.to_global(Vector3(-3, 1.5, -6)))
+		surv.add("coin", 50)
+		player.global_position = ev.fair_spots["wheel"] + Vector3(0, 0.5, 0)
+		await get_tree().create_timer(0.3).timeout
+		print("EV ziel rad: ", target_text(find_target(player.global_position, fwd)))
+		var c1: int = surv.count("coin")
+		ev._fair_wheel(); ev._fair_lukas()
+		await get_tree().create_timer(3.0).timeout
+		print("EV rad+lukas münzen %d -> %d, musik=%s" % [c1, surv.count("coin"), sound._cur_music])
+		ev._fair_trade(); await get_tree().create_timer(0.5).timeout
+		_shot(path + "_haendler.png"); ui.close_window()
+	# Gewicht
+	surv.add("stone", 120)
+	print("EV gewicht %d / %d kg überladen=%s tempo=%.2f" % [int(surv.load_kg()), int(surv.cap()), str(surv.overloaded()), surv.load_factor()])
+	ui.toggle(); await get_tree().create_timer(0.6).timeout
+	_shot(path + "_inventar.png"); ui.toggle()
+	surv.inv["stone"] = 0
 	# Wrack → Schatzkarte → Schatz
 	print("EV wracks=%d fundstellen=%d" % [ev.wrecks.size(), ev.digs.size()])
 	if ev.wrecks.size() > 0:

@@ -522,6 +522,7 @@ func _physics_process(dt: float) -> void:
 	if sprinting: spd = SPRINT
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
 	if on_horse: spd = rd.speed(sprinting)
+	elif sv: spd *= sv.load_factor()   # zu schwer beladen → langsamer
 	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
 	if atk_t >= 0.0 or blocking: spd *= 0.35
 	if gather_t > 0.0:

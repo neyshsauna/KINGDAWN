@@ -13,6 +13,7 @@ const SKILLS := {
 	"zaeh":   {"name": "Zähigkeit", "icon": "_hp", "desc": "+10 maximales Leben pro Stufe"},
 	"sammel": {"name": "Sammler", "icon": "berry", "desc": "+15 % Chance auf doppelte Ausbeute beim Sammeln pro Stufe"},
 	"bau":    {"name": "Baumeister", "icon": "_build", "desc": "+8 % Chance, dass ein Bauteil nichts kostet, pro Stufe"},
+	"trag":   {"name": "Tragkraft", "icon": "_bag", "desc": "+10 kg Tragkraft pro Stufe"},
 }
 ## Erfahrung je Tätigkeit
 const XP := {"tree": 6, "rock": 1, "gather": 1, "build": 5, "craft": 3, "goal": 20, "research": 15}

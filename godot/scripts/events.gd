@@ -27,7 +27,10 @@ var treasures: Array = []  # [x, z] – offene Schatzkarten
 var meteor := {}           # {p, ore, smoke, node}
 var blood := false
 var tourney := {}          # {p, nm, left, node, mode, score, t}
-var _t := {"met": 1500.0, "tour": 2400.0, "ref": 900.0}
+var _t := {"met": 1500.0, "tour": 2400.0, "ref": 900.0, "fair": 3000.0}
+var fair := {}             # {p, nm, left, node, npcs, wheel, puck}
+var fair_spots := {}       # Art → Weltposition (Händler, Glücksrad, Hau den Lukas)
+var _lance: Node3D
 var _was_day := true
 var _blood_wave := 0.0
 var _duel = null
@@ -171,6 +174,13 @@ func _process(dt: float) -> void:
 		_t["tour"] = randf_range(2400.0, 3600.0)
 		if tourney.is_empty(): _tourney_start()
 	if not tourney.is_empty(): _tourney_tick(dt)
+	# Jahrmarkt: alle 50–70 Min bei einem Dorf, das dir nicht feindlich ist
+	if _t["fair"] <= 0.0:
+		_t["fair"] = randf_range(3000.0, 4200.0)
+		if fair.is_empty(): _fair_start()
+	if not fair.is_empty():
+		fair["left"] = float(fair["left"]) - dt
+		if float(fair["left"]) <= 0.0: _fair_close()
 	# Flüchtlinge: alle 25–40 Min, wenn deine Siedlung ein Lagerfeuer hat
 	if _t["ref"] <= 0.0:
 		_t["ref"] = randf_range(1500.0, 2400.0)
@@ -335,20 +345,28 @@ func _tourney_start(force_at = null) -> void:
 		if cands.is_empty(): return
 		host = cands.pick_random()
 	var c: Vector3 = force_at if force_at != null else host["pos"]
-	var p := Vector3.INF
-	for i in 200:   # freie, ebene Wiese außerhalb der Mauern (erst nah, dann weiter weg)
-		var a := randf() * TAU; var r := randf_range(32.0, 40.0 + i * 0.4)
-		var q := c + Vector3(cos(a) * r, 0, sin(a) * r)
-		if _flat(q, 12.0, 2.5) and world.walkable(q) and not world.in_lake(q, 12.0) and _free(q, 0.0 if force_at != null else -20.0):
-			p = q; break
+	var p := _meadow(c, force_at != null)
 	if p == Vector3.INF: _t["tour"] = 300.0; return   # kein Platz gefunden: in 5 Min nochmal
-	p.y = snappedf(world.h(p.x, p.z), 0.05)
-	world.apply_pad([p.x, p.z, 13.0, p.y])   # Turnierwiese einebnen (bleibt als ebene Wiese)
 	var ry := atan2(c.x - p.x, c.z - p.z)
-	world.clear_area(p, 17.0); world.clear_veg_rect(p, ry, 15.0, 14.0); world.no_grass(p, Vector2(9.0, 12.0), ry)
+	world.no_grass(p, Vector2(9.0, 12.0), ry)
 	var nm: String = String(host["nm"]) if host else "deiner Siedlung"
 	tourney = {"p": p, "nm": nm, "left": 1200.0, "node": _tourney_model(p, c), "mode": "", "score": 0, "t": 0.0, "won": 0}
 	world.ui.banner("Turnier!", tr("Bei %s wird ein Turnier ausgetragen – Bogenschießen und Schwertkampf um Ruhm.") % tr(nm), "_target")
+
+## Freie, ebene Wiese außerhalb der Mauern suchen (erst nah, dann weiter weg), einebnen und roden.
+## So haben Turnier und Jahrmarkt immer Platz, egal wie voll das Dorf ist.
+func _meadow(c: Vector3, forced: bool) -> Vector3:
+	for i in 200:
+		var a := randf() * TAU; var r := randf_range(32.0, 40.0 + i * 0.4)
+		var q := c + Vector3(cos(a) * r, 0, sin(a) * r)
+		if not (_flat(q, 12.0, 2.5) and world.walkable(q) and not world.in_lake(q, 12.0) and _free(q, 0.0 if forced else -20.0)): continue
+		if not tourney.is_empty() and q.distance_to(tourney["p"]) < 35.0: continue
+		if not fair.is_empty() and q.distance_to(fair["p"]) < 35.0: continue
+		q.y = snappedf(world.h(q.x, q.z), 0.05)
+		world.apply_pad([q.x, q.z, 13.0, q.y])   # bleibt danach als ebene Wiese
+		world.clear_area(q, 17.0); world.clear_veg_rect(q, 0.0, 15.0, 15.0)
+		return q
+	return Vector3.INF
 
 ## Höhenunterschied im Kreis (Mitte + 2 Ringe) unter max_d? Nicht im Wasser.
 func _flat(p: Vector3, r: float, max_d: float) -> bool:
@@ -399,6 +417,7 @@ func _tourney_tick(dt: float) -> void:
 	if tourney["mode"] == "bogen":
 		tourney["t"] = float(tourney["t"]) - dt
 		if float(tourney["t"]) <= 0.0: _bow_end()
+	if tourney["mode"] == "lanze": _lance_tick(dt)
 	if float(tourney["left"]) <= 0.0 and tourney["mode"] == "":
 		_tourney_close()
 
@@ -419,6 +438,9 @@ func herald_menu() -> void:
 		{}, "Antreten", coins >= 10 and world.surv.owns("bow") and won & 1 == 0, func(): ui.close_window(); _bow_start(), "Bogen nötig" if not world.surv.owns("bow") else ("gewonnen" if won & 1 else "")))
 	body.add_child(ui.card_row("sword", "Schwertkampf", "Zweikampf gegen den Turnierritter – bis einer aufgibt. Niemand stirbt: wer fast besiegt ist, scheidet aus.",
 		{}, "Antreten", coins >= 10 and won & 2 == 0, func(): ui.close_window(); _duel_start(), "gewonnen" if won & 2 else ""))
+	var horse: bool = world.ride and world.ride.riding and world.ride.vehicle == "horse"
+	body.add_child(ui.card_row("a_pferd", "Lanzenreiten", "Reite mit eingelegter Lanze die Bahn entlang und triff alle drei Quintanen – im Galopp, in 45 Sekunden.",
+		{}, "Antreten", coins >= 10 and horse and won & 4 == 0, func(): ui.close_window(); _lance_start(), "gewonnen" if won & 4 else ("hoch zu Pferd herkommen" if not horse else "")))
 
 # Bogenschießen
 func _bow_start() -> void:
@@ -481,6 +503,206 @@ func duel_end(player_won: bool) -> void:
 		world.surv.hp = maxf(world.surv.hp, 25.0); world.surv.changed.emit()
 		world.realm.fame += 3
 		world.ui.banner("Ausgeschieden", "Der Ritter war heute stärker. +3 Ruhm fürs Antreten", "_swords", Color(0.8, 0.75, 0.6))
+
+# Lanzenreiten (Quintane): drei Holzfiguren mit Schild auf der Mittelachse der Bahn; wer im Galopp (> 6 m/s)
+# mit der Lanze vorbeireitet (≤ 1,8 m), trifft – der Arm der Figur dreht sich.
+var _quint: Array = []
+var _last_pp := Vector3.ZERO
+func _lance_start() -> void:
+	world.surv.inv["coin"] -= 10; world.surv.changed.emit()
+	var n: Node3D = tourney["node"]
+	_quint.clear()
+	for i in 3:
+		var q := Node3D.new(); n.add_child(q); q.position = Vector3(1.2 if i % 2 == 0 else -1.2, 0, 6.0 - i * 6.0)
+		var wood := _m(Color(0.42, 0.28, 0.16))
+		_bx(q, Vector3(0.22, 2.0, 0.22), wood, Vector3(0, 1.0, 0))
+		var arm := Node3D.new(); arm.name = "Arm"; arm.position.y = 2.0; q.add_child(arm)
+		_bx(arm, Vector3(1.8, 0.14, 0.14), wood, Vector3(0, 0, 0))
+		var sh := _bx(arm, Vector3(0.08, 0.8, 0.6), _m(world.realm.my_col()), Vector3(-0.9, -0.2, 0))
+		sh.rotation.y = 0.0
+		_bx(arm, Vector3(0.3, 0.3, 0.3), _m(Color(0.25, 0.22, 0.2)), Vector3(0.9, -0.1, 0))   # Gegengewicht
+		_quint.append({"n": q, "hit": false})
+	_lance = Node3D.new()
+	var lm := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.025; cm.bottom_radius = 0.06; cm.height = 3.2
+	lm.mesh = cm; lm.material_override = _m(Color(0.85, 0.75, 0.5)); lm.rotation.x = -PI / 2; lm.position = Vector3(0.35, 1.9, -1.4); _lance.add_child(lm)
+	var tip := MeshInstance3D.new(); var tc := CylinderMesh.new(); tc.top_radius = 0.0; tc.bottom_radius = 0.06; tc.height = 0.25
+	tip.mesh = tc; tip.material_override = _m(Color(0.7, 0.72, 0.76), 0.3); tip.rotation.x = -PI / 2; tip.position = Vector3(0.35, 1.9, -3.1); _lance.add_child(tip)
+	_lance.position.y = world.ride.SADDLE_H - 0.6
+	world.player.add_child(_lance)
+	tourney["mode"] = "lanze"; tourney["score"] = 0; tourney["t"] = 45.0
+	_last_pp = world.player.global_position
+	world.toast("Lanze eingelegt! Galoppiere (Sprint) an den drei Quintanen vorbei.")
+
+func _lance_tick(dt: float) -> void:
+	tourney["t"] = float(tourney["t"]) - dt
+	if _lance and is_instance_valid(_lance): _lance.rotation.y = world.player.model_yaw - world.player.rotation.y
+	var pp: Vector3 = world.player.global_position
+	var v: float = pp.distance_to(_last_pp) / maxf(dt, 0.001); _last_pp = pp
+	for q in _quint:
+		if q["hit"]: continue
+		var qp: Vector3 = (q["n"] as Node3D).global_position
+		if Vector2(qp.x - pp.x, qp.z - pp.z).length() < 1.8 and v > 6.0:
+			q["hit"] = true; tourney["score"] = int(tourney["score"]) + 1
+			var arm: Node3D = (q["n"] as Node3D).get_node("Arm")
+			create_tween().tween_property(arm, "rotation:y", arm.rotation.y + TAU * 1.5, 1.2).set_ease(Tween.EASE_OUT)
+			world.sound.play("metal", qp + Vector3(0, 2, 0), 4.0, 0.9)
+			world.toast(tr("Getroffen! %d von 3") % int(tourney["score"]))
+	if int(tourney["score"]) >= 3 or float(tourney["t"]) <= 0.0 or not world.ride.riding: _lance_end()
+
+func _lance_end() -> void:
+	tourney["mode"] = ""
+	if _lance and is_instance_valid(_lance): _lance.queue_free()
+	for q in _quint:
+		if is_instance_valid(q["n"]): (q["n"] as Node3D).queue_free()
+	_quint.clear()
+	var s: int = int(tourney["score"])
+	if s >= 3:
+		tourney["won"] = int(tourney["won"]) | 4
+		world.realm.fame += 20; world.surv.add("coin", 50)
+		world.ui.banner("Sieg im Lanzenreiten!", "Alle drei Quintanen getroffen. +20 Ruhm, 50 Münzen", "_trophy")
+	else:
+		world.realm.fame += 2
+		world.ui.banner("Lanzenreiten vorbei", tr("%d von 3 getroffen – im Galopp und dicht vorbei! +2 Ruhm") % s, "a_pferd", Color(0.8, 0.75, 0.6))
+
+# ---------------- Jahrmarkt ----------------
+## Vor den Mauern eines Dorfs: Maibaum, Stände mit Waren, Wimpelketten, Glücksrad, „Hau den Lukas“, Feuer mit Kessel,
+## Besucher und Festmusik. Gibt seltene Waren und kleine Spiele.
+func _fair_start(force_at = null) -> void:
+	var host = null
+	if force_at == null:
+		var cands: Array = world.realm.places.filter(func(q): return q["t"] == "v" and (q["own"] or int(q.get("rel", 50)) >= 30))
+		if cands.is_empty(): return
+		host = cands.pick_random()
+	var c: Vector3 = force_at if force_at != null else host["pos"]
+	var p := _meadow(c, force_at != null)
+	if p == Vector3.INF: _t["fair"] = 300.0; return
+	var nm: String = String(host["nm"]) if host else "deiner Siedlung"
+	fair = {"p": p, "nm": nm, "left": 1500.0, "node": null, "npcs": []}
+	fair["node"] = _fair_model(p, c)
+	for i in 5:
+		var male := randf() < 0.5
+		var a := i * TAU / 5.0 + 0.3
+		var sp: Vector3 = p + Vector3(cos(a) * 5.0, 0, sin(a) * 5.0)
+		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false}, sp)
+		s.villager = "_fair"
+		fair["npcs"].append(s)
+	world.ui.banner("Jahrmarkt!", tr("Bei %s ist Jahrmarkt – seltene Waren, Glücksrad und „Hau den Lukas“.") % tr(nm), "_coin")
+
+func _fair_model(p: Vector3, host: Vector3) -> Node3D:
+	var n := Node3D.new(); n.name = "Jahrmarkt"; add_child(n); n.position = p
+	n.rotation.y = atan2(host.x - p.x, host.z - p.z)
+	var P := load("res://scripts/pieces.gd")
+	var PR := "res://assets/props/"
+	var cols := [Color(0.85, 0.2, 0.15), Color(0.95, 0.75, 0.2), Color(0.2, 0.45, 0.8), Color(0.25, 0.6, 0.3), Color(0.9, 0.9, 0.85)]
+	# Maibaum mit Kranz und Bändern
+	var wood := _m(Color(0.62, 0.48, 0.32))
+	var pole := MeshInstance3D.new(); var pc := CylinderMesh.new(); pc.top_radius = 0.09; pc.bottom_radius = 0.16; pc.height = 9.0
+	pole.mesh = pc; pole.material_override = wood; pole.position.y = 4.5; n.add_child(pole)
+	var wreath := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.6; tm.outer_radius = 0.85
+	wreath.mesh = tm; wreath.material_override = _m(Color(0.2, 0.45, 0.18)); wreath.position.y = 8.2; n.add_child(wreath)
+	for i in 8:
+		var rb := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(0.12, 4.0); rb.mesh = q
+		var rm := _m(cols[i % cols.size()], 1.0); rm.cull_mode = BaseMaterial3D.CULL_DISABLED; rb.material_override = rm
+		var a := i * TAU / 8.0
+		rb.position = Vector3(cos(a) * 1.0, 6.3, sin(a) * 1.0); rb.rotation = Vector3(0, -a, 0.35); n.add_child(rb)
+	# Stände im Halbkreis, mit Waren
+	var goods := ["Barrel_Apples", "FarmCrate_Apple", "FarmCrate_Carrot", "Pot_1"]
+	for i in 4:
+		var a := PI * 0.15 + i * PI * 0.25 + PI
+		var sp := Vector3(cos(a) * 9.0, 0, sin(a) * 9.0)
+		var st: Node3D = P.fit(PR + ("Stall_Empty.gltf" if i % 2 == 0 else "Stall_Cart_Empty.gltf"), 3.0, 2.0)
+		st.position = sp; st.rotation.y = -a - PI / 2; n.add_child(st)
+		var gd: Node3D = P.fit(PR + goods[i] + ".gltf", 0.8, 0.8); gd.position = sp * 0.86 + Vector3(0, 0.0, 0); gd.rotation.y = -a; n.add_child(gd)
+		var bn: Node3D = load("res://scripts/castle.gd").banner(cols[i], 0.5, 0.9); bn.position = sp * 1.08 + Vector3(0, 3.0, 0); n.add_child(bn)
+	# Wimpelketten vom Maibaum zu den Ständen
+	for i in 4:
+		var a := PI * 0.15 + i * PI * 0.25 + PI
+		var to := Vector3(cos(a) * 9.0, 2.8, sin(a) * 9.0); var fr := Vector3(0, 6.0, 0)
+		for k in 9:
+			var t := (k + 0.5) / 9.0
+			var fp := fr.lerp(to, t) - Vector3(0, sin(t * PI) * 0.8, 0)
+			var fl := MeshInstance3D.new(); var pm := PrismMesh.new(); pm.size = Vector3(0.32, 0.38, 0.01); fl.mesh = pm
+			fl.material_override = _m(cols[k % cols.size()], 1.0); fl.position = fp; fl.rotation = Vector3(PI, -a, 0); n.add_child(fl)
+	# Glücksrad (rechts) und „Hau den Lukas“ (links), Feuer mit Kessel, Bänke
+	var wheel := Node3D.new(); wheel.position = Vector3(6.5, 0, 4.0); n.add_child(wheel)
+	_bx(wheel, Vector3(0.15, 1.8, 0.15), wood, Vector3(0, 0.9, 0))
+	var disc := Node3D.new(); disc.name = "Rad"; disc.position = Vector3(0, 1.8, 0.12); wheel.add_child(disc)
+	for k in 8:
+		var seg := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.0; sm.bottom_radius = 0.75; sm.height = 0.05; sm.radial_segments = 3
+		seg.mesh = sm; seg.material_override = _m(cols[k % cols.size()]); seg.rotation = Vector3(PI / 2, 0, k * TAU / 8.0); seg.scale = Vector3(0.55, 1, 1)
+		seg.position = Vector3(cos(k * TAU / 8.0 + PI / 2) * 0.3, sin(k * TAU / 8.0 + PI / 2) * 0.3, 0); disc.add_child(seg)
+	var hub := MeshInstance3D.new(); var hm := CylinderMesh.new(); hm.top_radius = 0.1; hm.bottom_radius = 0.1; hm.height = 0.1
+	hub.mesh = hm; hub.material_override = _m(Color(0.85, 0.66, 0.25), 0.4); hub.rotation.x = PI / 2; disc.add_child(hub)
+	_bx(wheel, Vector3(0.06, 0.25, 0.06), _m(Color(0.1, 0.1, 0.1)), Vector3(0, 2.62, 0.16))   # Zeiger
+	fair["wheel"] = disc
+	var luk := Node3D.new(); luk.position = Vector3(-6.5, 0, 4.0); n.add_child(luk)
+	_bx(luk, Vector3(1.0, 0.25, 1.0), _m(Color(0.35, 0.25, 0.16)), Vector3(0, 0.12, 0))
+	_bx(luk, Vector3(0.28, 5.0, 0.14), _m(Color(0.9, 0.86, 0.76)), Vector3(0, 2.7, -0.3))
+	for k in 5: _bx(luk, Vector3(0.32, 0.06, 0.16), _m(cols[k]), Vector3(0, 1.0 + k * 0.9, -0.22))
+	var bell := MeshInstance3D.new(); var bsp := SphereMesh.new(); bsp.radius = 0.22; bsp.height = 0.3; bell.mesh = bsp
+	bell.material_override = _m(Color(0.9, 0.72, 0.3), 0.3); bell.position = Vector3(0, 5.35, -0.3); luk.add_child(bell)
+	var puck := _bx(luk, Vector3(0.22, 0.14, 0.2), _m(Color(0.2, 0.2, 0.22), 0.4), Vector3(0, 0.45, -0.18))
+	fair["puck"] = puck
+	var fire: Node3D = P.campfire(); fire.position = Vector3(0, 0, 6.5); n.add_child(fire)
+	var pot: Node3D = P.fit(PR + "Pot_1.gltf", 0.5, 0.5); pot.position = Vector3(0, 0.35, 6.5); n.add_child(pot)
+	for sx in [-2.2, 2.2]:
+		var b: Node3D = P.fit(PR + "Bench.gltf", 1.6, 0.5); b.position = Vector3(sx, 0, 6.5); b.rotation.y = PI / 2; n.add_child(b)
+	var wag: Node3D = P.fit("res://assets/village/Prop_Wagon.gltf", 2.0, 3.6); wag.position = Vector3(10.5, 0, 3.0); wag.rotation.y = 0.4; n.add_child(wag)
+	fair_spots = {"trader": n.to_global(Vector3(0, 0, -8.0)), "wheel": n.to_global(Vector3(6.5, 0, 5.0)), "lukas": n.to_global(Vector3(-6.5, 0, 5.0))}
+	return n
+
+func _fair_close() -> void:
+	for s in fair.get("npcs", []):
+		if is_instance_valid(s): world.settlers.list.erase(s); s.queue_free()
+	var n = fair.get("node")
+	if n and is_instance_valid(n): n.queue_free()
+	fair = {}; fair_spots = {}
+
+func fair_near(p: Vector3) -> bool: return not fair.is_empty() and p.distance_to(fair["p"]) < 30.0
+
+## Gespräche der Besucher
+const FAIR_TALK := ["„Hast du schon am Glücksrad gedreht?“", "„Der Met ist heute besonders süß!“", "„Beim Lukas hat noch keiner die Glocke geläutet.“",
+	"„Der Händler hat Gewürze aus fernen Ländern dabei.“", "„Morgen ziehen die Gaukler weiter.“"]
+func fair_talk(s) -> void: world.toast("%s: %s" % [s.nm, tr(FAIR_TALK.pick_random())])
+
+func _fair_trade() -> void:
+	var tr_ := {"nm": "Fahrender Händler", "villager": ""}
+	world.realm.trade_open(tr_, {"spice": 8, "glass": 7, "saddle": 36, "met": 5, "cake": 9, "honey": 4, "gbar": 32, "star": 60}, 1.15)
+
+func _fair_wheel() -> void:
+	if world.surv.count("coin") < 5: return world.toast("Ein Dreh kostet 5 Münzen.")
+	world.surv.inv["coin"] -= 5; world.surv.changed.emit()
+	var disc: Node3D = fair["wheel"]
+	var r := randf()
+	var tw := create_tween(); tw.tween_property(disc, "rotation:z", disc.rotation.z + TAU * randf_range(3.0, 5.0), 2.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	world.sound.play("click2", disc.global_position, 0.0, 1.2)
+	tw.tween_callback(func():
+		if r < 0.35: world.surv.add("bread", 3); world.toast("Glücksrad: 3 Brote!")
+		elif r < 0.6: world.surv.add("coin", 12); world.toast("Glücksrad: 12 Münzen!")
+		elif r < 0.75: world.surv.add("met", 1); world.surv.add("honey", 2); world.toast("Glücksrad: Met und Honig!")
+		elif r < 0.87: world.surv.add("coin", 40); world.ui.banner("Hauptgewinn!", "40 Münzen vom Glücksrad", "_coin")
+		elif r < 0.96: new_treasure()
+		else:
+			var k := _relic_random()
+			if k == "": world.surv.add("coin", 25); world.toast("Glücksrad: 25 Münzen!"))
+
+func _fair_lukas() -> void:
+	if world.surv.count("coin") < 3: return world.toast("Ein Schlag kostet 3 Münzen.")
+	world.surv.inv["coin"] -= 3; world.surv.changed.emit()
+	world.player.start_attack()
+	var hammer: bool = world.surv.equipped() in ["ham", "whammer"]
+	var pw := clampf(randf_range(0.35, 0.95) + 0.05 * int(world.skills.lv.get("kampf", 0)) + (0.12 if hammer else 0.0), 0.0, 1.0)
+	var puck: Node3D = fair["puck"]
+	var top := 0.45 + pw * 4.75
+	var tw := create_tween(); tw.tween_property(puck, "position:y", top, 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_property(puck, "position:y", 0.45, 0.6).set_ease(Tween.EASE_IN)
+	world.sound.play("metal", puck.global_position, 2.0, 0.8)
+	get_tree().create_timer(0.45).timeout.connect(func():
+		if pw >= 0.97:
+			world.sound.play("metal", puck.global_position + Vector3(0, 4.8, 0), 6.0, 1.8)
+			world.surv.add("coin", 20); world.realm.fame += 2
+			world.ui.banner("Die Glocke läutet!", "Stärkster des Jahrmarkts: 20 Münzen, +2 Ruhm", "_trophy")
+		else: world.toast(tr("Kraft: %d %% – fast! Mit dem Hammer haut man stärker.") % int(pw * 100)))
 
 # ---------------- Schatzkarten, Graben, Wracks ----------------
 ## Karte gefunden: ein Ort mit X kommt auf die Karte
@@ -593,6 +815,8 @@ func _museum_refresh() -> void:
 func spot_near(pos: Vector3) -> Dictionary:
 	if not meteor.is_empty() and meteor.has("node") and not meteor.get("done", false) and pos.distance_to(meteor["p"]) < 3.2: return {"k": "meteor"}
 	if tourney_herald != Vector3.INF and pos.distance_to(tourney_herald) < 2.6 and tourney.get("mode", "") == "": return {"k": "herald"}
+	for k in fair_spots:
+		if pos.distance_to(fair_spots[k]) < 2.4: return {"k": "fair_" + k}
 	for i in wrecks.size():
 		var wr: Dictionary = wrecks[i]
 		if not wr["looted"] and wr["node"] and pos.distance_to((wr["node"] as Node3D).get_node("Truhe").global_position) < 2.4: return {"k": "wreck", "i": i}
@@ -606,6 +830,9 @@ func spot_text(s: Dictionary) -> String:
 	match s["k"]:
 		"meteor": return tr("E  Sternenerz abbauen (noch %d)") % int(meteor["ore"])
 		"herald": return tr("E  Beim Turnier-Herold anmelden")
+		"fair_trader": return tr("E  Beim fahrenden Händler kaufen")
+		"fair_wheel": return tr("E  Glücksrad drehen (5 Münzen)")
+		"fair_lukas": return tr("E  Hau den Lukas (3 Münzen)")
 		"wreck": return tr("E  Truhe im Wrack öffnen")
 		"x": return tr("E  Am X der Schatzkarte graben (Spaten)")
 		"dig": return tr("E  An der Fundstelle graben (Spaten)")
@@ -615,6 +842,9 @@ func use(s: Dictionary) -> void:
 	match s["k"]:
 		"meteor": _mine_meteor()
 		"herald": herald_menu()
+		"fair_trader": _fair_trade()
+		"fair_wheel": _fair_wheel()
+		"fair_lukas": _fair_lukas()
 		"wreck": _open_wreck(int(s["i"]))
 		"x", "dig": _dig(s["k"], int(s["i"]))
 
@@ -627,6 +857,7 @@ func map_marks() -> Array:
 	for t in treasures: out.append([Vector3(t[0], 0, t[1]), "_xmark", Color(0.95, 0.2, 0.15), "Schatz"])
 	if not meteor.is_empty() and meteor.has("node") and not meteor.get("done", false): out.append([meteor["p"], "_meteor", Color(1.0, 0.6, 0.3), "Meteor"])
 	if not tourney.is_empty(): out.append([tourney["p"], "_target", Color(1.0, 0.85, 0.3), "Turnier"])
+	if not fair.is_empty(): out.append([fair["p"], "_coin", Color(1.0, 0.75, 0.3), "Jahrmarkt"])
 	return out
 
 func _physics_process(_dt: float) -> void:

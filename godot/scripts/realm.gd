@@ -540,7 +540,7 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 		for ch in body.get_children(): ch.queue_free()
 		var coins: int = world.surv.count("coin")
 		if not extra.is_empty():
-			body.add_child(ui._section("Waren von weit her", "nur auf dem Handelsschiff"))
+			body.add_child(ui._section("Waren von weit her", "seltene Waren, die es sonst nicht gibt"))
 			for k in extra:
 				var pr: int = int(extra[k])
 				var cb := func():

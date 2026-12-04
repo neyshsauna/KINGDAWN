@@ -85,6 +85,7 @@ func _process(dt: float) -> void:
 	var pp: Vector3 = world.player.global_position
 	var want := "music_forest"
 	if world.build.find_any(2) and pp.distance_to(world.settlers.base()) < 35.0 and world.is_day(): want = "music_feast"
+	if world.events and world.events.fair_near(pp): want = "music_feast"
 	if want != _cur_music:
 		_cur_music = want
 		music.stream = _load(want)

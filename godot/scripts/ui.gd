@@ -136,6 +136,10 @@ func _build_panel() -> void:
 		var inner := VBoxContainer.new(); inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inner.add_theme_constant_override("separation", 8); sc.add_child(inner)
 	var p0: VBoxContainer = pages[0].get_child(0)
 	_detail = PanelContainer.new(); _detail.theme_type_variation = "Card"; _detail.visible = false; p0.add_child(_detail)
+	var wr := HBoxContainer.new(); wr.name = "Gewicht"; wr.add_theme_constant_override("separation", 12); p0.add_child(wr)
+	wr.add_child(icon_rect("_bag", 30))
+	var wl := lbl("", 17, UT.TEXT); wl.name = "L"; wl.custom_minimum_size.x = 330; wr.add_child(wl)
+	var wb := ProgressBar.new(); wb.name = "B"; wb.show_percentage = false; wb.custom_minimum_size = Vector2(320, 14); wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER; wr.add_child(wb)
 	p0.add_child(_section("Vorräte", "Antippen für Infos" if _mobile() else "Klick zum Essen · Rechtsklick für Infos"))
 	inv_box = GridContainer.new(); inv_box.columns = 12; inv_box.add_theme_constant_override("h_separation", 8); inv_box.add_theme_constant_override("v_separation", 8); p0.add_child(inv_box)
 	p0.add_child(_section("Werkzeuge & Ausrüstung", ""))
@@ -457,6 +461,12 @@ func _fill_panel() -> void:
 
 func _fill_inv() -> void:
 	for c in inv_box.get_children(): c.queue_free()
+	var wr: Node = pages[0].get_child(0).get_node("Gewicht")
+	var kg: float = surv.load_kg(); var cp: float = surv.cap()
+	(wr.get_node("L") as Label).text = tr("Gewicht %d / %d kg") % [int(kg), int(cp)] + (tr(" – überladen, du bist langsamer!") if kg > cp else "")
+	(wr.get_node("L") as Label).add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if kg > cp else UT.TEXT)
+	var pb: ProgressBar = wr.get_node("B"); pb.max_value = cp; pb.value = minf(kg, cp)
+	pb.modulate = Color(1.0, 0.4, 0.35) if kg > cp else Color(0.6, 0.95, 0.5)
 	var keys: Array = surv.inv.keys().filter(func(k): return int(surv.inv[k]) > 0)
 	keys.sort_custom(func(a, b): return (0 if surv.EAT.has(a) else 1) < (0 if surv.EAT.has(b) else 1) or ((surv.EAT.has(a) == surv.EAT.has(b)) and String(surv.NM.get(a, a)) < String(surv.NM.get(b, b))))
 	if keys.is_empty(): inv_box.add_child(lbl("Leer – sammle Holz, Steine, Beeren …", 16, UT.TEXT_DIM))
@@ -599,7 +609,7 @@ func _fill_chest() -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 28); outer.add_child(h)
 	for side in [0, 1]:
 		var col := VBoxContainer.new(); col.custom_minimum_size.x = 470; col.add_theme_constant_override("separation", 10); h.add_child(col)
-		col.add_child(_section("Dein Inventar" if side == 0 else "Truhe", "Antippen = ganzen Stapel verschieben"))
+		col.add_child(_section("Dein Inventar" if side == 0 else "Truhe", (tr("Gewicht %d / %d kg") % [int(surv.load_kg()), int(surv.cap())] + " · " if side == 0 else "") + tr("Antippen = ganzen Stapel verschieben")))
 		var src: Dictionary = surv.inv if side == 0 else st
 		var keys: Array = src.keys().filter(func(k): return typeof(src[k]) in [TYPE_INT, TYPE_FLOAT] and int(src[k]) > 0); keys.sort()
 		var g := GridContainer.new(); g.columns = 6; g.add_theme_constant_override("h_separation", 6); g.add_theme_constant_override("v_separation", 6)

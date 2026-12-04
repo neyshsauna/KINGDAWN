@@ -42,6 +42,35 @@ const NM := {
 	"star": "Sternenerz", "sword3": "Sternenklinge", "a_pute": "Truthahn (lebend)",
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }
+## Tragkraft wie im Original (WT/WTT/CAP/capW/load/LDF): Rohstoffe je Stück, Werkzeuge je Teil, Grundlast 150 kg
+const WT := {"plank": 0.6, "brick": 0.8, "steel": 1.5, "fiber": 0.1, "berry": 0.1, "mush": 0.1, "meat": 0.5, "cmeat": 0.4, "bpot": 0.3,
+	"ration": 0.4, "milk": 0.5, "wool": 0.3, "egg": 0.1, "wheat": 0.3, "flour": 0.4, "bread": 0.3, "carrot": 0.2, "potato": 0.3, "pumpkin": 2.0,
+	"soup": 0.5, "roast": 0.6, "cake": 0.5, "omelet": 0.3, "honey": 0.3, "met": 0.5, "bone": 0.3, "wood": 1.0, "stone": 2.0, "ore": 2.5,
+	"coal": 1.0, "ibar": 2.0, "gold": 3.0, "gbar": 3.0, "obs": 2.0, "hide": 0.6, "seed_w": 0.05, "coin": 0.02, "fish": 0.5, "cfish": 0.4,
+	"cloth": 0.4, "leather": 0.6, "garb": 1.0, "glass": 0.5, "spice": 0.2, "arw": 0.05, "patr": 0.05, "pulver": 0.2, "bnd": 0.1, "star": 3.0}
+const WTT := {"wsword": 1.0, "club": 2.5, "spear": 2.5, "whammer": 4.5, "gsword": 5.0, "xbow": 3.5, "axe": 2.0, "pick": 3.0, "ham": 1.5,
+	"sword": 3.0, "sword2": 2.5, "sword3": 2.5, "bow": 1.2, "torch": 0.6, "saddle": 4.0, "arm": 6.0, "arm2": 10.0, "shield": 3.0, "shield2": 5.0,
+	"knife": 0.5, "spade": 2.0, "rod": 1.0, "musket": 4.5, "rifle": 4.0, "repeat": 4.5, "coat": 2.0, "hat": 0.3, "wsk": 1.0, "wsk2": 1.0}
+const CAP := 150.0
+var carry_t := 0.0         # Kürbiskuchen: 8 Min +60 kg
+var _over_said := false
+func cap() -> float:
+	var c := CAP
+	if world and world.get("skills"): c += 10.0 * int(world.skills.lv.get("trag", 0))
+	if world and world.get("research") and world.research.has("cart"): c += 75.0   # Forschung „Lastenträger“
+	if carry_t > 0.0: c += 60.0
+	return c
+func load_kg() -> float:
+	var w := 0.0
+	for k in inv: w += int(inv[k]) * float(WT.get(k, 0.0))
+	for t in tools: w += float(WTT.get(t, 0.0))
+	return roundf(w)
+## Tempo-Faktor: bis zur Tragkraft 1, darüber schnell langsamer (mind. 35 %)
+func load_factor() -> float:
+	var l := load_kg() / cap()
+	return 1.0 if l <= 1.0 else maxf(0.35, 1.0 - (l - 1.0) * 1.6)
+func overloaded() -> bool: return load_kg() > cap()
+
 ## Nährwerte (Original EAT)
 var EAT := {}
 var recipes: Array = []
@@ -72,6 +101,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	_tick += dt; _save_t += dt
 	buff_t = maxf(0.0, buff_t - dt)
+	carry_t = maxf(0.0, carry_t - dt)
 	if _tick >= 10.0:
 		_tick -= 10.0; _tick10()
 	if _save_t >= 60.0:
@@ -79,6 +109,10 @@ func _process(dt: float) -> void:
 
 ## Alle 10 Sekunden (wie im Original)
 func _tick10() -> void:
+	if overloaded() and not _over_said:
+		_over_said = true
+		_msg(tr("Du bist überladen (%d / %d kg) und wirst langsamer. Lagere Sachen in einer Truhe oder im Lager ein.") % [int(load_kg()), int(cap())])
+	elif not overloaded(): _over_said = false
 	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0) * [0.7, 1.0, 1.25][dif()])
 	if hun < 40.0:
 		for k in ["berry", "mush", "carrot", "milk", "ration", "cfish", "cmeat", "bpot", "bread"]:
@@ -198,6 +232,7 @@ func eat(k: String, auto := false) -> void:
 	inv[k] = count(k) - 1
 	hun = minf(100.0, hun + float(EAT[k]))
 	if k == "roast": buff_t = 300.0; _msg("Braten: 5 Minuten +50 % Schaden!")
+	if k == "cake": carry_t = 480.0; _msg("Kürbiskuchen: 8 Minuten +60 kg Tragkraft!")
 	if k == "omelet": hp = minf(max_hp(), hp + 30.0)
 	if k == "soup": thr = minf(100.0, thr + 50.0)
 	_msg(("Du isst: " if auto else "Gegessen: ") + NM.get(k, k) + ".")
