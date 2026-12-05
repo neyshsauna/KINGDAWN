@@ -405,8 +405,7 @@ func _show_shield(k: String) -> void:
 	if k == "": return
 	var bl := BoneAttachment3D.new(); bl.bone_name = "lowerarm_l"; bl.name = "Shield"; model.skel.add_child(bl)
 	var sh: Node3D = Weapons.shield("kite" if k == "shield2" else "round", Color(0.55, 0.56, 0.6) if k == "shield2" else Color(0.5, 0.33, 0.18))
-	sh.rotation_degrees = Vector3(0, 90, 0); sh.position = Vector3(0.0, 0.13, 0.0)   # wie creature.SHIELD_ROT/POS
-	bl.add_child(sh)
+	bl.add_child(Weapons.strap(sh))
 
 func set_first_person(on: bool) -> void:
 	first_person = on

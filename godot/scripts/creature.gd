@@ -15,8 +15,6 @@ var state := "idle"       # idle, wander, flee, chase, attack, return, dead, car
 var yaw := 0.0
 var speed := 0.0
 const Weapons := preload("res://scripts/weapons.gd")
-const SHIELD_ROT := Vector3(0, 90, 0)
-const SHIELD_POS := Vector3(0.0, 0.13, 0.0)
 var home := Vector3.ZERO
 var route: Array = []
 var horse: Node3D = null
@@ -79,7 +77,7 @@ func _build_model() -> void:
 				# Schild am Unterarm festgeschnallt (wie echte Schilde), Vorderseite nach außen
 				var bl := BoneAttachment3D.new(); bl.bone_name = "lowerarm_l"; human.skel.add_child(bl)
 				var col: Color = spec.get("herald", spec.get("shield_col", Weapons.SHIELD_COLS.pick_random()))
-				var sh: Node3D = Weapons.shield(sk, col); sh.rotation_degrees = SHIELD_ROT; sh.position = SHIELD_POS
+				var sh: Node3D = Weapons.strap(Weapons.shield(sk, col))
 				bl.add_child(sh)
 		elif spec.has("weapon"):
 			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)

@@ -3564,8 +3564,7 @@ func _holdtest(path: String) -> void:
 			ba.add_child(W.hold(it, k))
 			if OS.get_environment("HOLDSH") != "":   # Schild am linken Unterarm wie creature._build_model
 				var bl := BoneAttachment3D.new(); bl.bone_name = "lowerarm_l"; m.skel.add_child(bl)
-				var sh: Node3D = W.shield(["kite", "round", "kite"][j], W.SHIELD_COLS[j]); sh.rotation_degrees = Vector3(0, 90, 0); sh.position = Vector3(0, 0.13, 0)
-				bl.add_child(sh)
+				bl.add_child(W.strap(W.shield(["kite", "round", "kite"][j], W.SHIELD_COLS[j])))
 			figs.append(m)
 		await get_tree().create_timer(0.5).timeout
 		var an: String = {"axe": "TreeChopping", "pick": "TreeChopping", "bow": "Bow_Draw", "musket": "Pistol_Shoot", "rifle": "Pistol_Shoot", "repeat": "Pistol_Shoot", "xbow": "Pistol_Shoot", "torch": "Idle", "rod": "Interact", "spade": "Farm_Harvest", "hoe": "Farm_Harvest", "ham": "Fixing_Kneeling"}.get(k, "Sword_Attack")
@@ -3765,36 +3764,77 @@ func _gamepadtest(path: String) -> void:
 		ok.call("Finger holt Touch-Knöpfe zurück", touch.on and touch.visible and not pad.active)
 	get_tree().quit()
 
-## Hintergrundbilder für Logo/Ladebildschirm-Entwürfe: Morgendämmerung, ohne HUD
+## Ladebildschirm-Szenen (NOHUD=1, 1920x1080): Kampf, Ackerbau/Siedlung, Blutmond, Meteor
 func _keyart(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
 	surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
-	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
-	var i := 0
-	for t in [0.262, 0.29]:
-		tod = t
-		for q in realm.places:
-			if q["t"] != "f" or not q.get("cap", false): continue
-			var c: Vector3 = q["pos"]
-			for off in [Vector3(70, 22, 55), Vector3(-60, 14, 80)]:
-				var f: Vector3 = c + off; f.y = maxf(f.y, h(f.x, f.z) + 6.0)
-				await _look_shot("%s_%d.png" % [path, i], f, c + Vector3(0, 10, 0)); i += 1
-			break
-		var hp: Vector3 = HUT_POS + Vector3(-26, 0, 30); hp.y = h(hp.x, hp.z) + 5.0
-		await _look_shot("%s_%d.png" % [path, i], hp, HUT_POS + Vector3(0, 3, 0)); i += 1
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f")
+	var vs: Array = realm.places.filter(func(q): return q["t"] == "v")
+	print("KEYART Festungen ", fs.size(), " Dörfer ", vs.size())
+	var go := func(at: Vector3, face: Vector3):   # Spieler hinstellen (lädt die Gegend), Blick zum Ziel
+		player.global_position = at + Vector3(0, h(at.x, at.z) - at.y + 0.3, 0); player.velocity = Vector3.ZERO
+		var d := (face - at); player.yaw = atan2(-d.x, -d.z); player.model_yaw = player.yaw
+		await get_tree().create_timer(2.5).timeout
+	var gnd := func(v: Vector3) -> Vector3: return Vector3(v.x, h(v.x, v.z), v.z)
+	# 1 Kampf: Heer vor der Burg, Abendsonne
+	if not fs.is_empty():
+		tod = 0.68
+		var c: Vector3 = fs[0]["pos"]
+		var out: Vector3 = c + Vector3(0, 0, 1).rotated(Vector3.UP, 0.6) * 46.0
+		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
+		await go.call(out, c)
+		clear_area(out, 16.0); clear_area(out + dir * 18.0, 12.0)   # freie Sicht aufs Tor
+		for k in 9:
+			var p: Vector3 = gnd.call(out + dir * (4.0 + (k / 3) * 3.0) + side * ((k % 3) - 1) * 3.2)
+			var m = creatures.spawn(["soldat", "ritter", "berittener"][k % 3] if k != 4 else "katapult", p)
+			m.rotation.y = atan2(dir.x, dir.z)
+		await get_tree().create_timer(1.2).timeout
+		var cp: Vector3 = gnd.call(out - dir * 7.0 + side * 2.5) + Vector3(0, 3.2, 0)
+		await _look_shot(path + "_kampf.png", cp, c + Vector3(0, 5, 0))
+		for m in creatures.list.duplicate(): creatures.remove(m)
+	# 2 Siedlung / Ackerbau: Dorf im Morgenlicht, Tiere davor
+	if not vs.is_empty():
+		tod = 0.30
+		var c: Vector3 = vs[0]["pos"]
+		var out: Vector3 = c + Vector3(1, 0, 0).rotated(Vector3.UP, 0.9) * 30.0
+		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
+		await go.call(out, c)
+		for k in 6: creatures.spawn(["wildschaf", "huhn", "wildschaf", "huhn", "hirsch", "huhn"][k], gnd.call(out + dir * (6.0 + k * 1.5) + side * (k % 2 * 4.0 - 2.0)))
+		await get_tree().create_timer(1.0).timeout
+		player.global_position = gnd.call(out - dir * 1.0 - side * 1.6) + Vector3(0, 0.3, 0)
+		await _look_shot(path + "_dorf.png", gnd.call(out - dir * 5.0 + side * 1.0) + Vector3(0, 2.4, 0), c + Vector3(0, 3, 0))
+		for m in creatures.list.duplicate(): creatures.remove(m)
+	# 3 Blutmond: Nacht, Untote kommen aufs Dorf zu
+		tod = 0.96
+		events._blood_start()
+		for k in 5:
+			var m = creatures.spawn("untoter", gnd.call(out - dir * (2.0 + k) + side * (k * 2.0 - 4.0)))
+			m.rotation.y = atan2(dir.x, dir.z)
+		await get_tree().create_timer(1.5).timeout
+		await _look_shot(path + "_blutmond.png", gnd.call(out + dir * 8.0 + side * 2.0) + Vector3(0, 1.4, 0), gnd.call(out - dir * 6.0) + Vector3(0, 3.5, 0))
+		events._blood_end()
+		for m in creatures.list.duplicate(): creatures.remove(m)
+	# 4 Meteor in der Dämmerung
+	tod = 0.72
+	var mp: Vector3 = player.global_position + Vector3(0, 0, -45)
+	events._meteor_start(gnd.call(mp))
+	for t in 4:
+		await get_tree().create_timer(0.9).timeout
+		await _look_shot(path + "_meteor%d.png" % t, player.global_position + Vector3(6, 2, 10), gnd.call(mp) + Vector3(0, 14, 0))
 	get_tree().quit()
 
 func _shot_cam(path: String, from: Vector3, at: Vector3) -> void:
 	var c := Camera3D.new(); add_child(c); c.global_position = from; c.look_at(at); c.current = true
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	_shot(path)
+	await _shot(path)
 	c.queue_free(); cam.current = true
 
 func _look_shot(path: String, from: Vector3, at: Vector3) -> void:
 	var c := Camera3D.new(); add_child(c); c.global_position = from; c.look_at(at); c.current = true
 	await get_tree().create_timer(0.8).timeout
-	_shot(path)
+	await _shot(path)
 	c.queue_free(); cam.current = true
 
 ## 3.11 Weltereignisse: Meteor, Blutmond, Flüchtlinge, Turnier, Wrack + Schatzkarte, Fundstelle, Museum, Speichern

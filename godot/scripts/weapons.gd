@@ -136,6 +136,16 @@ static func make(k: String) -> Node3D:
 	return _blade(0.72, 0.05, 0.2, 0.15, "steel", "iron", "leather")
 
 ## Schilde; Vorderseite zeigt nach +Z
+## Schild am linken Unterarm (Knochen lowerarm_l): eine Stelle für Spieler, Soldaten und Tests
+static func strap(sh: Node3D) -> Node3D:
+	var e := OS.get_environment("SHTEST").split(",")   # Test: x,y,z,rx,ry,rz
+	if e.size() == 6:
+		sh.position = Vector3(float(e[0]), float(e[1]), float(e[2])); sh.rotation_degrees = Vector3(float(e[3]), float(e[4]), float(e[5]))
+	else:
+		# außen am Unterarm (Arm verschwindet dahinter), Spitze des Wappenschilds nach unten
+		sh.rotation_degrees = Vector3(0, 90, 180); sh.position = Vector3(-0.08, 0.12, 0.0)
+	return sh
+
 static func shield(k: String, col: Color) -> Node3D:
 	if k == "round": return load("res://scripts/norse.gd").shield(col)
 	var n := Node3D.new()
