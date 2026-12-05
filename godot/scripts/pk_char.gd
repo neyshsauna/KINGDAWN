@@ -13,7 +13,7 @@ const HAIR := {"schwarz": Color8(0x15, 0x11, 0x0e), "dunkelbraun": Color8(0x3a, 
 const HUES := [null, null, 25, -25, 90, 180, 250]
 ## UAL-Name → Web-Clip (Rest: idle)
 const MAP := {"Walk": "walk", "Walk_Formal": "walk", "Swim_Fwd": "walk", "Jog_Fwd": "run", "Sprint": "run", "Walk_Carry": "carry",
-	"TreeChopping": "chop", "Farm_Harvest": "farm", "Farm_Watering": "farm", "Crouch_Idle": "farm", "Fixing_Kneeling": "fix",
+	"TreeChopping": "chop", "Farm_Harvest": "farm", "Farm_Watering": "farm", "Farm_PlantSeed": "farm", "Crouch_Idle": "farm", "Fixing_Kneeling": "fix",
 	"Sword_Attack": "sword", "Sword_Regular_A": "sword", "Sword_Regular_B": "sword", "Sword_Regular_C": "sword", "Sword_Heavy": "sword",
 	"Punch_Jab": "punch", "Punch_Cross": "punch", "Melee_Hook": "punch", "Death01": "death", "Death02": "death",
 	"Hit_Chest": "hit", "Hit_Head": "hit", "Driving": "ride", "Sitting_Idle": "ride", "Sitting_Talking": "ride",
@@ -117,13 +117,16 @@ func play(n: String, blend := 0.2, speed := 1.0) -> void:
 	if not anim.has_animation(k): k = "idle"
 	if cur != k:
 		anim.play(k, blend, speed)
-		if (k == "bow") != (cur == "bow"): _bow_pose(k == "bow")
+		_item_pose(k)
 		cur = k
 	else: anim.speed_scale = speed
 
-## Bogen in der Hand: hängend senkrecht an der Seite, beim Spannen um 90° gedreht – sonst sähe man ihn von der Kante wie einen Stock
-func _bow_pose(aim: bool) -> void:
+## Gegenstände mit Lage je Haltung (Meta „poses“: Animation → Drehung, „_“ = sonst), z. B. Bogen beim Spannen
+## um 90° gedreht (sonst Kantenansicht wie ein Stock), Spaten beim Graben mit dem Blatt nach unten
+func _item_pose(k: String) -> void:
 	for ba in skel.get_children():
 		if not ba is BoneAttachment3D: continue
 		for c in ba.get_children():
-			if c.has_meta("bow"): (c as Node3D).rotation_degrees = Vector3(0, 0, 90) if aim else Vector3.ZERO
+			if c.has_meta("poses"):
+				var ps: Dictionary = c.get_meta("poses")
+				(c as Node3D).rotation_degrees = ps.get(k, ps["_"])

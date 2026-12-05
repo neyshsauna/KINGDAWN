@@ -393,7 +393,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	places.append(pl)
 
 func _archer(top: Vector3, outw: Vector3, fi: int, herald: Color):
-	var a = world.creatures.spawn("soldat", top - outw * 0.3, {"herald": herald})
+	var a = world.creatures.spawn("soldat", top - outw * 0.3, {"herald": herald, "arms": ["bow"], "shields": [""]})   # Mauerschütze mit Bogen
 	a.perch = top.y; a.yaw = atan2(outw.x, outw.z); a.fortress = fi; a.home = top
 	a.spec = a.spec.duplicate(); a.spec["ai"] = "none"; a.spec["flee_r"] = 0.0
 	a.set_meta("cd", randf() * 2.0)
@@ -819,12 +819,19 @@ func _wall_archers(dt: float) -> void:
 			if not is_instance_valid(a) or not a.alive(): continue
 			var d: float = a.position.distance_to(pp)
 			if d > 36.0: continue
-			a.yaw = atan2(pp.x - a.position.x, pp.z - a.position.z)
+			a.yaw = atan2(pp.x - a.position.x, pp.z - a.position.z); a.aim_t = 0.5
 			var cd: float = float(a.get_meta("cd", 0.0)) - dt
 			if cd <= 0.0:
 				cd = randf_range(2.2, 3.2)
-				_arrow_at(a.position + Vector3(0, 1.5, 0), pp + Vector3(0, 1.2, 0))
+				_arrow_at(_bow_hand(a), pp + Vector3(0, 1.2, 0))
 			a.set_meta("cd", cd)
+
+## Pfeil startet an der Bogenhand des Schützen (vorher 1,5 m über den Füßen – sah aus wie aus dem Nichts)
+func _bow_hand(a) -> Vector3:
+	var hb = null
+	for c in (a.human.skel.get_children() if a.human else []):
+		if c is BoneAttachment3D and (c as BoneAttachment3D).bone_name == "hand_r": hb = c
+	return (hb as Node3D).global_position if hb else a.position + Vector3(0, 1.5, 0)
 
 func _arrow_at(from: Vector3, to: Vector3, hurt := true) -> void:
 	var ar := MeshInstance3D.new()
@@ -1181,12 +1188,12 @@ func _fort_archers(pl: Dictionary, units: Array, dt: float) -> void:
 			var d: float = a.position.distance_to(u.position)
 			if d < bd: bd = d; best = u
 		if best == null: continue
-		a.yaw = atan2(best.position.x - a.position.x, best.position.z - a.position.z)
+		a.yaw = atan2(best.position.x - a.position.x, best.position.z - a.position.z); a.aim_t = 0.5
 		var cd: float = float(a.get_meta("cd", 0.0)) - dt
 		if cd <= 0.0:
 			cd = randf_range(2.4, 3.4)
 			var to: Vector3 = best.position + Vector3(0, 1.2, 0)
-			_arrow_at(a.position + Vector3(0, 1.5, 0), to, false)
+			_arrow_at(_bow_hand(a), to, false)
 			var tgt = best
 			if randf() < 0.45: get_tree().create_timer(bd / 32.0).timeout.connect(func(): if is_instance_valid(tgt) and tgt.alive(): tgt.take_damage(9.0, a))
 		a.set_meta("cd", cd)

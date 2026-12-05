@@ -238,6 +238,7 @@ func _ready() -> void:
 		if s.begins_with("--npcshot="): _npcshot(s.substr(10)); return
 		if s.begins_with("--camtest="): _camtest(s.substr(10)); return
 		if s.begins_with("--holdtest="): _holdtest(s.substr(11)); return
+		if s.begins_with("--settlertest="): _settlertest(s.substr(14)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
@@ -3491,12 +3492,41 @@ func _spadetest(path: String) -> void:
 	await _look_shot(path + "_nachher.png", best + Vector3(-8 * dirx, h(best.x, best.z) + 5, 9), best + Vector3(4 * dirx, h(best.x, best.z), 0))
 	get_tree().quit()
 
+## Siedler je Beruf mit dem Werkzeug, das sie im Spiel tragen: in Ruhe und in ihrer Arbeits-Animation
+func _settlertest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; weather.forced = 0
+	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): n.visible = false
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): n.visible = false
+	var base: Vector3 = player.global_position + Vector3(0, 0, -8)
+	player.global_position += Vector3(0, 0, 30)
+	var WORK := {1: "TreeChopping", 2: "TreeChopping", 3: "Farm_Harvest", 5: "Sword_Attack", 6: "Bow_Draw", 9: "Fixing_Kneeling", 14: "Interact"}
+	var i := 0
+	for j in WORK:
+		var at := base + Vector3((i - 3) * 3.0, 0, 0); at.y = h(at.x, at.z); i += 1
+		var st = settlers.spawn({"nm": "Test%d" % j, "male": i % 2 == 0}, at)
+		st.recruited = true; st.tk = String(settlers.NEED.get(j, "")); st.tl = 1.0; st.set_job(j)
+		st.set_physics_process(false); st.set_process(false)   # Test: Figur bleibt stehen, Animation läuft
+		st._show_tool(st._hand_tool()); st.yaw = 0.5; st.rotation.y = 0.5
+		await get_tree().create_timer(0.5).timeout
+		var shoot := func(f: int):
+			var mp: Vector3 = (st.model as Node3D).global_position
+			var mb: Basis = (st.model as Node3D).global_transform.basis.orthonormalized()
+			await _shot_cam("%s_%d_%d.png" % [path, j, f], mp + mb * Vector3(1.0, 1.35, 1.9), mp + Vector3(0, 0.9, 0))
+		await shoot.call(0)
+		st.model.cur = ""; st.model.play(WORK[j], 0.05)
+		for f in 2:
+			await get_tree().create_timer(0.3).timeout
+			await shoot.call(f + 1)
+		settlers.list.erase(st); st.queue_free()
+	get_tree().quit()
+
 ## 3.17 Griff-Prüfung: Mensch, Skelett, Goblin halten denselben Gegenstand – in Ruhe und mitten in der Aktion
 func _holdtest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	tod = 0.45; weather.forced = 0
 	var W := load("res://scripts/weapons.gd")
-	var items: Array = Array(OS.get_environment("HOLDK").split(",")) if OS.get_environment("HOLDK") != "" else ["sword", "gsword", "bsword", "knife", "spear", "club", "mace", "baxe", "axe", "pick", "torch", "bow", "musket"]
+	var items: Array = Array(OS.get_environment("HOLDK").split(",")) if OS.get_environment("HOLDK") != "" else ["sword", "gsword", "bsword", "knife", "spear", "club", "mace", "baxe", "axe", "pick", "torch", "bow", "musket", "ham", "whammer", "spade", "rod", "xbow", "rifle", "repeat", "sword2", "sword3", "wsword", "hoe"]
 	var base: Vector3 = player.global_position + Vector3(0, 0, -8)
 	player.global_position += Vector3(0, 0, 30)
 	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): n.visible = false   # Gras/Blumen verdecken sonst die Hände
@@ -3516,12 +3546,18 @@ func _holdtest(path: String) -> void:
 				"pick": it = load("res://scripts/axe.gd").make_pick()
 				"torch": it = player._torch()
 				"bow": it = player._bow()
-				"musket": it = player._gun("musket")
+				"musket", "rifle", "repeat": it = player._gun(k)
+				"xbow": it = player._xbow()
+				"rod": it = player._rod()
 				_: it = W.make(k)
 			ba.add_child(W.hold(it, k))
+			if OS.get_environment("HOLDSH") != "":   # Schild am linken Unterarm wie creature._build_model
+				var bl := BoneAttachment3D.new(); bl.bone_name = "lowerarm_l"; m.skel.add_child(bl)
+				var sh: Node3D = W.shield(["kite", "round", "kite"][j], W.SHIELD_COLS[j]); sh.rotation_degrees = Vector3(0, 90, 0); sh.position = Vector3(0, 0.13, 0)
+				bl.add_child(sh)
 			figs.append(m)
 		await get_tree().create_timer(0.5).timeout
-		var an: String = {"axe": "TreeChopping", "pick": "TreeChopping", "bow": "Bow_Draw", "musket": "Pistol_Shoot", "torch": "Idle"}.get(k, "Sword_Attack")
+		var an: String = {"axe": "TreeChopping", "pick": "TreeChopping", "bow": "Bow_Draw", "musket": "Pistol_Shoot", "rifle": "Pistol_Shoot", "repeat": "Pistol_Shoot", "xbow": "Pistol_Shoot", "torch": "Idle", "rod": "Interact", "spade": "Farm_Harvest", "hoe": "Farm_Harvest", "ham": "Fixing_Kneeling"}.get(k, "Sword_Attack")
 		# Nahaufnahme je Figur (Hand groß genug zum Beurteilen): Ruhe, dann drei Phasen der Aktion
 		for f in 4:
 			if f == 1:
@@ -3532,6 +3568,14 @@ func _holdtest(path: String) -> void:
 				var hp: Vector3 = (fm.skel.get_node("BA") as Node3D).global_position if fm.skel.has_node("BA") else fm.global_position + Vector3(0, 1.0, 0)
 				await _shot_cam("%s_%s_%d_%d.png" % [path, k, j, f], fm.global_position + fm.global_transform.basis.orthonormalized() * Vector3(1.0, 1.35, 1.7), hp)
 		for m in figs: m.queue_free()
+	if OS.get_environment("HOLDSH") != "":   # Spieler mit Eisenschild, von vorn-links und von hinten
+		player.global_position = base; player.set_first_person(false); surv.tools["shield2"] = 100.0
+		player.set_tool("sword"); player.yaw = 0.0
+		await get_tree().create_timer(0.6).timeout
+		var pp: Vector3 = player.global_position + Vector3(0, 1.1, 0)
+		await _shot_cam(path + "_spieler_vorn.png", pp + Vector3(-1.2, 0.2, -2.0), pp)
+		await _shot_cam(path + "_spieler_seite.png", pp + Vector3(-2.2, 0.2, 0.3), pp)
+		_shot(path + "_spieler_kamera.png")
 	get_tree().quit()
 
 ## 3.16 Kamera von hinten: draußen, Haus hinter der Figur (ausblenden), im Haus (nah, unter der Decke), Verlassen, Burg
@@ -3588,35 +3632,43 @@ func _camtest(path: String) -> void:
 func _npcshot(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	# Mauerschütze: Ruhe, Zielen, Pfeil ab der Bogenhand
 	for pl in realm.places:
 		var ars: Array = pl.get("archers", []).filter(func(q): return is_instance_valid(q))
 		if ars.is_empty(): continue
-		var a = ars[0]; var o: Vector3 = Vector3(sin(a.yaw), 0, cos(a.yaw))
-		player.global_position = a.position + o * 6.0; player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
+		var a = ars[0]; var o := Vector3(sin(float(a.yaw)), 0, cos(float(a.yaw)))
+		player.global_position = a.position + o * 30.0; player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
 		await get_tree().create_timer(1.0).timeout
-		await _look_shot(path + "_wall0.png", a.position + o * 2.6 + Vector3(0.9, 0.6, 0), a.position + Vector3(0, 1.1, 0))
-		realm._arrow_at(a.position + Vector3(0, 1.5, 0), a.position + o * 20.0, false)
-		await get_tree().create_timer(0.12).timeout
-		_shot(path + "_wall1.png")
+		var cpos: Vector3 = a.global_position - o * 1.6 + o.cross(Vector3.UP) * 1.6 + Vector3(0, 1.6, 0)
+		await _shot_cam(path + "_wall0.png", cpos, a.global_position + Vector3(0, 1.1, 0))
+		a.aim_t = 99.0
+		await get_tree().create_timer(0.6).timeout
+		await _shot_cam(path + "_wall1.png", cpos, a.global_position + Vector3(0, 1.1, 0))
+		realm._arrow_at(realm._bow_hand(a), a.global_position + o * 20.0, false)
+		await get_tree().create_timer(0.05).timeout
+		await _shot_cam(path + "_wall2.png", cpos, a.global_position + Vector3(0, 1.1, 0))
 		break
-	# Waffen-Reihe: je eine Wache pro Waffe, KI aus, frontal und seitlich, in Ruhe und mitten im Schlag
+	# alle Kämpfer-Arten: Ruhe + Angriff, Kamera folgt der Figur
 	player.global_position = settlers.base() + Vector3(8, 0, 8); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3
+	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): n.visible = false
 	await get_tree().create_timer(1.0).timeout
-	var pp: Vector3 = player.global_position + Vector3(0, 0, -6)
-	var ws: Array = Array(OS.get_environment("NPCW").split(",")) if OS.get_environment("NPCW") != "" else ["sword", "gsword", "spear", "mace", "club", "baxe", "knife", "wsword"]
-	for w in ws:
-		var at := Vector3(pp.x, h(pp.x, pp.z), pp.z)
-		var c = creatures.spawn("soldat", at, {"arms": [w], "shields": [""], "ai": "none", "flee_r": 0.0})
+	var pp: Vector3 = player.global_position + Vector3(0, 0, -7)
+	var kinds: Array = Array(OS.get_environment("NPCK").split(",")) if OS.get_environment("NPCK") != "" else ["bandit", "soldat", "ritter", "untoter", "goblin", "kraehe", "herzog", "lich", "berittener", "turnierritter", "verbuendeter", "nordmann", "jarl", "soeldner"]
+	for k in kinds:
+		var c = creatures.spawn(k, Vector3(pp.x, h(pp.x, pp.z), pp.z), {"ai": "none", "flee_r": 0.0})
 		c.yaw = 0.0
 		await get_tree().create_timer(0.8).timeout
-		var tgt: Vector3 = c.global_position + Vector3(0, 1.0, 0)
-		await _look_shot("%s_w_%s_a.png" % [path, w], tgt + Vector3(1.4, 0.3, 2.2), tgt)
-		c.set_physics_process(false); c.set_process(false)   # sonst überschreibt die Ruhe-Animation den Schlag
+		var sc: float = float(c.spec.get("height", 1.8)) / 1.8
+		var shoot := func(f: int):
+			var tg: Vector3 = c.global_position + Vector3(0, 1.0 * sc, 0)
+			await _shot_cam("%s_%s_%d.png" % [path, k, f], tg + Vector3(1.6, 0.45, 2.9) * sc, tg - Vector3(0, 0.1, 0) * sc)
+		await shoot.call(0)
+		creatures.set_process(false)   # Test: Verwaltung würde sofort wieder „idle“ setzen
 		c._play("attack", 0.05, 1.0, true)
-		for i in 3:
-			await get_tree().create_timer(0.35).timeout
-			await _shot_cam("%s_w_%s_s%d.png" % [path, w, i], tgt + Vector3(2.4, 0.3, 0.6), tgt)
-		creatures.remove(c)
+		for f in 2:
+			await get_tree().create_timer(0.3).timeout
+			await shoot.call(f + 1)
+		creatures.set_process(true); creatures.remove(c)
 	get_tree().quit()
 
 func _dumpchar() -> void:
@@ -3738,7 +3790,7 @@ func _eventtest(path: String) -> void:
 		for z in range(10, -12, -1):
 			player.global_position = tn2.to_global(Vector3(0, 0.3, float(z))); ev._last_pp = tn2.to_global(Vector3(0, 0.3, float(z) + 1.0))
 			if ev.tourney["mode"] == "lanze": ev._lance_tick(0.1)
-			if z == 3: await _look_shot(path + "_lanze.png", tn2.to_global(Vector3(-7, 3, 6)), player.global_position + Vector3(0, 1.5, 0))
+			if z == 3: await _look_shot(path + "_lanze.png", tn2.to_global(Vector3(-3.5, 2.6, 4)), player.global_position + Vector3(0, 1.8, 0))
 		print("EV lanze won=%d" % int(ev.tourney["won"]))
 		ride.dismount()
 	# Jahrmarkt

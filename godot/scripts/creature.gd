@@ -72,7 +72,7 @@ func _build_model() -> void:
 		if spec.has("arms"):
 			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
 			var wk := String((spec["arms"] as Array).pick_random())
-			var wn: Node3D = Weapons.hold(Weapons.make(wk), wk)   # gleicher Griff wie beim Spieler
+			var wn: Node3D = Weapons.hold(world.player._bow() if wk == "bow" else Weapons.make(wk), wk)   # gleicher Griff wie beim Spieler
 			ba.add_child(wn)
 			var sk: String = String((spec.get("shields", [""]) as Array).pick_random())
 			if sk != "":
@@ -88,6 +88,7 @@ func _build_model() -> void:
 			wpn.rotation_degrees = spec.get("weapon_rot", Vector3(0, 0, 0))
 			wpn.position = spec.get("weapon_pos", Vector3(0, 0, 0))
 			ba.add_child(wpn)
+		amap["aim"] = "Bow_Draw"
 		for r in ["idle", "walk", "run", "attack", "die", "hit"]:
 			amap[r] = String(spec.get("h_" + r, {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "die": "Death01", "hit": "Hit_Chest"}[r]))
 		if spec.get("horse", false):
@@ -408,11 +409,13 @@ func _walk_ok(p: Vector3) -> bool:
 	return world.walkable(p, position)
 
 var perch := -1e9   # Mauerschütze: steht fest auf dem Wehrgang (Höhe), läuft nicht
+var aim_t := 0.0    # Mauerschütze zielt (Bogen gespannt), von realm gesetzt
 func _move(dt: float) -> void:
 	if perch > -1e8:
 		position.y = perch; rotation.y = yaw
 		if state in ["dead", "carcass"]: position.y = perch   # bleibt oben liegen
-		_play("idle", 0.25) if atk_t < 0.0 and state != "dead" else null
+		if atk_t < 0.0 and state != "dead": _play("aim" if aim_t > 0.0 else "idle", 0.25)
+		aim_t = maxf(0.0, aim_t - dt)
 		return
 	if state in ["attack", "dead", "carcass"] or atk_t >= 0.0: speed = 0.0
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed

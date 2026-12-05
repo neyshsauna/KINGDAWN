@@ -524,18 +524,25 @@ func _lance_start() -> void:
 		_quint.append({"n": q, "hit": false})
 	_lance = Node3D.new()
 	var lm := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.025; cm.bottom_radius = 0.06; cm.height = 3.2
-	lm.mesh = cm; lm.material_override = _m(Color(0.85, 0.75, 0.5)); lm.rotation.x = -PI / 2; lm.position = Vector3(0.35, 1.9, -1.4); _lance.add_child(lm)
+	lm.mesh = cm; lm.material_override = _m(Color(0.85, 0.75, 0.5)); lm.rotation.x = -PI / 2; lm.position = Vector3(0, 0, -1.1); _lance.add_child(lm)
 	var tip := MeshInstance3D.new(); var tc := CylinderMesh.new(); tc.top_radius = 0.0; tc.bottom_radius = 0.06; tc.height = 0.25
-	tip.mesh = tc; tip.material_override = _m(Color(0.7, 0.72, 0.76), 0.3); tip.rotation.x = -PI / 2; tip.position = Vector3(0.35, 1.9, -3.1); _lance.add_child(tip)
-	_lance.position.y = world.ride.SADDLE_H - 0.6
-	world.player.add_child(_lance)
+	tip.mesh = tc; tip.material_override = _m(Color(0.7, 0.72, 0.76), 0.3); tip.rotation.x = -PI / 2; tip.position = Vector3(0, 0, -2.8); _lance.add_child(tip)
+	_lance.top_level = true   # folgt der rechten Hand (vorher schwebte sie auf Kopfhöhe neben der Figur)
+	world.player.add_child(_lance); _lance_follow()
 	tourney["mode"] = "lanze"; tourney["score"] = 0; tourney["t"] = 45.0
 	_last_pp = world.player.global_position
 	world.toast("Lanze eingelegt! Galoppiere (Sprint) an den drei Quintanen vorbei.")
 
+## Lanze liegt in der rechten Faust, eingelegt nach vorn (Griff 0,5 m vor dem hinteren Ende)
+func _lance_follow() -> void:
+	if not (_lance and is_instance_valid(_lance)): return
+	var hb = world.player.model.skel.get_node_or_null("Hand")
+	var hp: Vector3 = (hb as Node3D).global_position if hb else world.player.global_position + Vector3(0, world.ride.SADDLE_H + 0.9, 0)
+	_lance.global_transform = Transform3D(Basis(Vector3.UP, world.player.model_yaw) * Basis(Vector3.RIGHT, -0.08), hp)
+
 func _lance_tick(dt: float) -> void:
 	tourney["t"] = float(tourney["t"]) - dt
-	if _lance and is_instance_valid(_lance): _lance.rotation.y = world.player.model_yaw - world.player.rotation.y
+	_lance_follow()
 	var pp: Vector3 = world.player.global_position
 	var v: float = pp.distance_to(_last_pp) / maxf(dt, 0.001); _last_pp = pp
 	for q in _quint:

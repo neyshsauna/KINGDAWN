@@ -41,14 +41,16 @@ static func _tip(n: Node3D, w: float, h: float, d: float, m: String, y: float) -
 ## Stielwaffen/-werkzeuge werden umgedreht (+Y des Gegenstands zeigt dann aus der Daumenseite der Faust)
 ## und so verschoben, dass die Faust an der Griffstelle sitzt. Wert = Höhe der Griffstelle im Gegenstand.
 const HOLD := {"sword": -0.09, "gsword": -0.145, "sword2": -0.095, "sword3": -0.1, "bsword": -0.08, "wsword": -0.085,
-	"knife": -0.095, "spear": 0.0, "club": -0.04, "mace": -0.07, "baxe": -0.08, "axe": 0.09, "pick": 0.09, "torch": 0.08}
+	"knife": -0.095, "spear": 0.0, "ham": -0.04, "whammer": -0.08, "spade": 0.42, "hoe": 0.0, "club": -0.04, "mace": -0.07, "baxe": -0.08, "axe": 0.09, "pick": 0.09, "torch": 0.08}
 static func hold(n: Node3D, k: String) -> Node3D:
 	if HOLD.has(k):
 		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
 		if k == "torch": n.rotation_degrees.x = 260.0   # Fackel aufrecht, Flamme über der Schulter (180 zeigte waagrecht nach vorn)
+		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
+			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(160, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
 	elif k in ["bow", "lbow"]:
-		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("bow", true)   # Drehung beim Spannen: pk_char._bow_pose
+		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("poses", {"_": Vector3.ZERO, "bow": Vector3(0, 0, 90)})   # pk_char._item_pose
 	else: n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02)   # Gewehre, Armbrust
 	return n
 
@@ -86,6 +88,34 @@ static func make(k: String) -> Node3D:
 			for i in 6:
 				var a := i * TAU / 6.0
 				_box(n, Vector3(0.03, 0.03, 0.03), "iron", Vector3(cos(a) * 0.065, 0.48 + (i % 2) * 0.06, sin(a) * 0.065))
+			return n
+		"ham":   # Bauhammer: kurzer Stiel, Eisenkopf quer
+			var n := Node3D.new()
+			_cyl(n, 0.017, 0.019, 0.42, "darkwood", Vector3(0, 0.1, 0))
+			_box(n, Vector3(0.15, 0.055, 0.055), "iron", Vector3(0.015, 0.33, 0))
+			_box(n, Vector3(0.03, 0.065, 0.065), "steel", Vector3(0.1, 0.33, 0))
+			return n
+		"whammer":   # Kriegshammer: langer Stiel, schwerer Kopf mit Dorn
+			var n := Node3D.new()
+			_cyl(n, 0.02, 0.022, 0.95, "darkwood", Vector3(0, 0.3, 0))
+			_cyl(n, 0.026, 0.026, 0.1, "leather", Vector3(0, -0.08, 0))
+			_box(n, Vector3(0.16, 0.09, 0.09), "iron", Vector3(0.04, 0.76, 0))
+			_box(n, Vector3(0.03, 0.1, 0.1), "steel", Vector3(0.13, 0.76, 0))
+			var pm := PrismMesh.new(); pm.size = Vector3(0.07, 0.13, 0.04); _p(n, pm, "steel", Vector3(-0.1, 0.76, 0), Vector3(0, 0, PI / 2))
+			var pt := PrismMesh.new(); pt.size = Vector3(0.05, 0.08, 0.05); _p(n, pt, "steel", Vector3(0, 0.84, 0))
+			return n
+		"hoe":   # Feldhacke: langer Stiel, Eisenblatt quer nach vorn
+			var n := Node3D.new()
+			_cyl(n, 0.017, 0.019, 1.05, "wood", Vector3(0, 0.36, 0))
+			_box(n, Vector3(0.05, 0.05, 0.05), "iron", Vector3(0, 0.9, 0))
+			_box(n, Vector3(0.12, 0.012, 0.15), "iron", Vector3(0, 0.89, 0.09), Vector3(0.35, 0, 0))
+			return n
+		"spade":   # Spaten: Stiel mit Quergriff unten (in der Faust), Blatt oben
+			var n := Node3D.new()
+			_cyl(n, 0.017, 0.019, 1.0, "wood", Vector3(0, 0.33, 0))
+			_box(n, Vector3(0.14, 0.03, 0.03), "darkwood", Vector3(0, -0.18, 0))
+			_box(n, Vector3(0.18, 0.24, 0.014), "iron", Vector3(0, 0.95, 0))
+			_cyl(n, 0.024, 0.02, 0.08, "iron", Vector3(0, 0.81, 0))
 			return n
 		"mace":
 			var n := Node3D.new()

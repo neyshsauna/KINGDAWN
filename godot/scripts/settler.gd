@@ -123,6 +123,8 @@ func _show_tool(k: String) -> void:
 		"pick": _tool = load("res://scripts/axe.gd").make_pick()
 		"sword": _tool = load("res://scripts/weapons.gd").make("bsword")   # gleiche Klingen wie alle anderen
 		"bow": _tool = world.player._bow()
+		"hoe", "ham": _tool = load("res://scripts/weapons.gd").make(k)
+		"rod": _tool = world.player._rod()
 	if _tool:
 		load("res://scripts/weapons.gd").hold(_tool, "bsword" if k == "sword" else k)
 		ba.add_child(_tool)

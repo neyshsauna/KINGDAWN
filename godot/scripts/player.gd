@@ -69,7 +69,7 @@ func set_tool(t: String) -> void:
 	if ba == null: return
 	if t == "axe": _tool_node = AxeScript.make()
 	elif t == "pick": _tool_node = AxeScript.make_pick()
-	elif t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword"]: _tool_node = _weapon(t)
+	elif t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword", "ham", "whammer", "spade"]: _tool_node = _weapon(t)
 	elif t == "bow": _tool_node = _bow()
 	elif t in ["musket", "rifle", "repeat"]: _tool_node = _gun(t)
 	elif t == "xbow": _tool_node = _xbow()
@@ -132,6 +132,7 @@ var atk_hit := false
 var atk_w: Array = []
 var atk_k := ""
 var blocking := false
+var _shield_k := ""          # sichtbarer Schild am linken Unterarm (wie bei den NPCs)
 var shoot_cd := 0.0
 var shake_t := 0.0
 
@@ -396,6 +397,17 @@ const GRIP := {"wsword": 0.14, "sword": 0.15, "sword2": 0.16, "sword3": 0.17, "g
 const AxeScript := preload("res://scripts/axe.gd")
 const Weapons := preload("res://scripts/weapons.gd")
 
+## Schild am linken Unterarm zeigen, sobald einer im Inventar ist (Eisenschild vor Holzschild)
+func _show_shield(k: String) -> void:
+	_shield_k = k
+	var old := model.skel.get_node_or_null("Shield")
+	if old: old.queue_free()
+	if k == "": return
+	var bl := BoneAttachment3D.new(); bl.bone_name = "lowerarm_l"; bl.name = "Shield"; model.skel.add_child(bl)
+	var sh: Node3D = Weapons.shield("kite" if k == "shield2" else "round", Color(0.55, 0.56, 0.6) if k == "shield2" else Color(0.5, 0.33, 0.18))
+	sh.rotation_degrees = Vector3(0, 90, 0); sh.position = Vector3(0.0, 0.13, 0.0)   # wie creature.SHIELD_ROT/POS
+	bl.add_child(sh)
+
 func set_first_person(on: bool) -> void:
 	first_person = on
 	# Ego-Sicht: Figur unsichtbar, wirft aber weiter Schatten
@@ -522,6 +534,8 @@ func _physics_process(dt: float) -> void:
 	if atk_t >= 0.0: _attack_tick(dt)
 	blocking = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and (wd.surv.owns("shield") or wd.surv.owns("shield2")) and wd.build.ghost == null and not wd.ui.open
 	if wd.touch and wd.touch.on: blocking = wd.touch.block and (wd.surv.owns("shield") or wd.surv.owns("shield2"))
+	var shw := "shield2" if wd.surv.owns("shield2") else ("shield" if wd.surv.owns("shield") else "")
+	if shw != _shield_k: _show_shield(shw)
 	# Bewegung relativ zur Blickrichtung der Kamera
 	var inp := Input.get_vector("move_l", "move_r", "move_f", "move_b")
 	var basis_y := Basis(Vector3.UP, yaw)

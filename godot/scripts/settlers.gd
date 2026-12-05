@@ -10,7 +10,7 @@ const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut
 	"schmilzt Erz zu Barren (Schmelzofen: 2 Erz + 1 Kohle)", "webt Tuch (Weberei: 2 Wolle)", "gerbt Leder (Gerberei: 2 Fell)",
 	"näht Kleidung (Schneiderei: 2 Tuch + 1 Leder)", "fängt Fische am Bootssteg"]
 const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter", 9: "schmied", 10: "schmied", 11: "baeuerin_rot", 12: "bauer", 13: "gelehrter", 14: "waldlaeufer"}
-const JOB_TOOL := {1: "axe", 2: "pick", 5: "sword", 6: "bow", 9: "pick"}
+const JOB_TOOL := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow", 9: "ham", 14: "rod"}   # was die Figur sichtbar in der Hand trägt
 ## Werkzeug der Siedler (wie im Web-Original): ohne passendes Werkzeug nur halbes Tempo, es nutzt sich ab
 const NEED := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow"}
 const TNM := {"axe": "Axt", "pick": "Spitzhacke", "hoe": "Hacke", "sword": "Schwert", "bow": "Bogen"}
