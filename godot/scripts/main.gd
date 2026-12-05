@@ -3764,64 +3764,117 @@ func _gamepadtest(path: String) -> void:
 		ok.call("Finger holt Touch-Knöpfe zurück", touch.on and touch.visible and not pad.active)
 	get_tree().quit()
 
-## Ladebildschirm-Szenen (NOHUD=1, 1920x1080): Kampf, Ackerbau/Siedlung, Blutmond, Meteor
+## Ladebildschirm-Szenen wie Filmbilder (NOHUD=1, 1920x1080): tiefe Kamera, Abend-/Morgenlicht, Tiefenunschärfe
+func _ka(path: String, from: Vector3, at: Vector3, focus: float, fov := 45.0, near := 0.0) -> void:
+	var c := Camera3D.new(); add_child(c); c.fov = fov; c.far = 900.0
+	c.global_position = from; c.look_at(at)
+	var a := CameraAttributesPractical.new()
+	a.dof_blur_far_enabled = true; a.dof_blur_far_distance = focus + 6.0; a.dof_blur_far_transition = focus * 1.5; a.dof_blur_amount = 0.06
+	if near > 0.0: a.dof_blur_near_enabled = true; a.dof_blur_near_distance = near; a.dof_blur_near_transition = near * 0.7
+	c.attributes = a; c.current = true
+	await get_tree().create_timer(0.9).timeout
+	await _shot(path)
+	c.queue_free(); cam.current = true
+
 func _keyart(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
 	surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
 	for c in creatures.list.duplicate(): creatures.remove(c)
 	var fs: Array = realm.places.filter(func(q): return q["t"] == "f")
 	var vs: Array = realm.places.filter(func(q): return q["t"] == "v")
-	print("KEYART Festungen ", fs.size(), " Dörfer ", vs.size())
-	var go := func(at: Vector3, face: Vector3):   # Spieler hinstellen (lädt die Gegend), Blick zum Ziel
-		player.global_position = at + Vector3(0, h(at.x, at.z) - at.y + 0.3, 0); player.velocity = Vector3.ZERO
-		var d := (face - at); player.yaw = atan2(-d.x, -d.z); player.model_yaw = player.yaw
-		await get_tree().create_timer(2.5).timeout
 	var gnd := func(v: Vector3) -> Vector3: return Vector3(v.x, h(v.x, v.z), v.z)
-	# 1 Kampf: Heer vor der Burg, Abendsonne
-	if not fs.is_empty():
-		tod = 0.68
+	var go := func(at: Vector3, face: Vector3):   # Spieler hinstellen (lädt die Gegend), Blick zum Ziel
+		player.global_position = Vector3(at.x, h(at.x, at.z) + 0.3, at.z); player.velocity = Vector3.ZERO
+		var d := face - at; player.yaw = atan2(-d.x, -d.z); player.model_yaw = player.yaw
+		await get_tree().create_timer(2.5).timeout
+	var pose := func(an: String, tool: String):   # Held einfrieren in einer Haltung
+		player.set_tool(tool); await get_tree().create_timer(0.3).timeout
+		player.set_physics_process(false); player.model.cur = ""; player.model.play(an, 0.05)
+	var free := func():
+		player.set_physics_process(true)
+		for m in creatures.list.duplicate(): creatures.remove(m)
+	var only: String = OS.get_environment("KA")   # einzelne Szene neu aufnehmen
+	# 1 Strand am Morgen: gestrandet, die Hütte im Hintergrund
+	if only in ["", "strand"]:
+		tod = 0.27
+		var sea := Vector3.ZERO
+		for k in 24:
+			var t: Vector3 = HUT_POS + Vector3(0, 0, 30).rotated(Vector3.UP, k * TAU / 24.0)
+			if h(t.x, t.z) < WATER_H - 0.5: sea = t; break
+		var dir := (HUT_POS - sea).normalized(); dir.y = 0; dir = dir.normalized()
+		var shore := sea + dir * 13.0
+		while h(shore.x, shore.z) < WATER_H + 0.2 and shore.distance_to(HUT_POS) > 3.0: shore += dir   # trockener Sand
+		await go.call(shore, sea)
+		await pose.call("Idle", "hand")
+		var sd := dir.cross(Vector3.UP)
+		await _ka(path + "_strand.png", gnd.call(shore + dir * 3.2 + sd * 1.6) + Vector3(0, 1.5, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 3.5, 42.0)
+		free.call()
+	# 2 Heer vor der Burg im Abendlicht, Held vorn
+	if not fs.is_empty() and only in ["", "kampf"]:
+		tod = 0.715
 		var c: Vector3 = fs[0]["pos"]
-		var out: Vector3 = c + Vector3(0, 0, 1).rotated(Vector3.UP, 0.6) * 46.0
+		var out: Vector3 = c + Vector3(0, 0, 1).rotated(Vector3.UP, 0.6) * 48.0
 		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
 		await go.call(out, c)
-		clear_area(out, 16.0); clear_area(out + dir * 18.0, 12.0)   # freie Sicht aufs Tor
-		for k in 9:
-			var p: Vector3 = gnd.call(out + dir * (4.0 + (k / 3) * 3.0) + side * ((k % 3) - 1) * 3.2)
-			var m = creatures.spawn(["soldat", "ritter", "berittener"][k % 3] if k != 4 else "katapult", p)
+		clear_area(out, 18.0); clear_area(out + dir * 18.0, 14.0)
+		for k in 12:
+			var p: Vector3 = gnd.call(out + dir * (6.0 + (k / 4) * 4.5) + side * ((k % 4) - 1.5) * 3.6 + Vector3(randf() - 0.5, 0, randf() - 0.5))
+			var m = creatures.spawn(["soldat", "ritter", "berittener", "soldat"][k % 4] if k != 9 else "katapult", p, {"warn": false, "aggro_r": 0.0})
 			m.rotation.y = atan2(dir.x, dir.z)
-		await get_tree().create_timer(1.2).timeout
-		var cp: Vector3 = gnd.call(out - dir * 7.0 + side * 2.5) + Vector3(0, 3.2, 0)
-		await _look_shot(path + "_kampf.png", cp, c + Vector3(0, 5, 0))
-		for m in creatures.list.duplicate(): creatures.remove(m)
-	# 2 Siedlung / Ackerbau: Dorf im Morgenlicht, Tiere davor
-	if not vs.is_empty():
-		tod = 0.30
-		var c: Vector3 = vs[0]["pos"]
-		var out: Vector3 = c + Vector3(1, 0, 0).rotated(Vector3.UP, 0.9) * 30.0
-		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
-		await go.call(out, c)
-		for k in 6: creatures.spawn(["wildschaf", "huhn", "wildschaf", "huhn", "hirsch", "huhn"][k], gnd.call(out + dir * (6.0 + k * 1.5) + side * (k % 2 * 4.0 - 2.0)))
+		await pose.call("Sword_Idle" if player.model.anim.has_animation("Sword_Idle") else "Idle", "sword")
 		await get_tree().create_timer(1.0).timeout
-		player.global_position = gnd.call(out - dir * 1.0 - side * 1.6) + Vector3(0, 0.3, 0)
-		await _look_shot(path + "_dorf.png", gnd.call(out - dir * 5.0 + side * 1.0) + Vector3(0, 2.4, 0), c + Vector3(0, 3, 0))
-		for m in creatures.list.duplicate(): creatures.remove(m)
-	# 3 Blutmond: Nacht, Untote kommen aufs Dorf zu
-		tod = 0.96
+		if only in ["", "kampf"]:
+			await _ka(path + "_kampf.png", gnd.call(out - dir * 3.0 - side * 1.4) + Vector3(0, 1.4, 0), c + Vector3(0, 5, 0), 3.5, 40.0)
+			await _ka(path + "_heer.png", gnd.call(out - dir * 10.0 + side * 6.0) + Vector3(0, 7.0, 0), out + dir * 14.0 + Vector3(0, 2, 0), 18.0, 45.0)
+		# Reiter von vorn, tiefe Kamera
+		free.call()
+	# 3 Dorf am Morgen, Blumen im Vordergrund
+	if not vs.is_empty() and only in ["", "dorf"]:
+		tod = 0.29
+		var c: Vector3 = vs[0]["pos"]
+		var out: Vector3 = c + Vector3(1, 0, 0).rotated(Vector3.UP, 0.9) * 24.0
+		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
+		await go.call(out + side * 30.0, c)   # Held aus dem Bild
+		for k in 7: creatures.spawn(["wildschaf", "huhn", "wildschaf", "huhn", "reisender", "huhn", "reisender"][k], gnd.call(out + dir * (5.0 + k * 1.3) + side * ((k % 3) - 1) * 3.0))
+		await get_tree().create_timer(1.0).timeout
+		await _ka(path + "_dorf.png", gnd.call(out - dir * 2.0) + Vector3(0, 0.9, 0), c + Vector3(0, 2.5, 0), 22.0, 40.0, 1.5)
+		free.call()
+	# 4 Jagd: Hirsch auf der Lichtung, Held mit gespanntem Bogen
+	if only in ["", "jagd"]:
+		tod = 0.70
+		var b: Vector3 = HUT_POS + Vector3(40, 0, -30)
+		await go.call(b, b + Vector3(0, 0, -14))
+		clear_area(b + Vector3(0, 0, -7), 8.0)
+		var d = creatures.spawn("hirsch", gnd.call(b + Vector3(1.5, 0, -14))); d.rotation.y = PI * 0.5
+		if creatures.has_method("set_process"): creatures.set_process(false)
+		await pose.call("Bow_Draw", "bow")
+		await get_tree().create_timer(0.6).timeout
+		await _ka(path + "_jagd.png", gnd.call(b + Vector3(-1.2, 0, 3.4)) + Vector3(0, 1.7, 0), gnd.call(b + Vector3(1.2, 0, -14)) + Vector3(0, 1.0, 0), 15.0, 32.0, 1.6)
+		creatures.set_process(true)
+		free.call()
+	# 5 Nacht an der Hütte: Fackel in der Hand
+	if only in ["", "nacht"]:
+		tod = 0.90
+		var hp: Vector3 = HUT_POS + Vector3(5, 0, 6)
+		await go.call(hp, HUT_POS)
+		await pose.call("Idle", "torch")
+		await _ka(path + "_nacht.png", gnd.call(hp + Vector3(2.5, 0, 3.0)) + Vector3(0, 1.3, 0), gnd.call(HUT_POS) + Vector3(0, 2.0, 0), 4.0, 45.0)
+		free.call()
+	# 6 Blutmond: Untote kommen, nah und tief
+	if not vs.is_empty() and only in ["", "blutmond"]:
+		tod = 0.94
+		var c: Vector3 = vs[0]["pos"]
+		var out: Vector3 = c + Vector3(1, 0, 0).rotated(Vector3.UP, 2.2) * 26.0
+		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
+		await go.call(out + side * 30.0, c)
 		events._blood_start()
-		for k in 5:
-			var m = creatures.spawn("untoter", gnd.call(out - dir * (2.0 + k) + side * (k * 2.0 - 4.0)))
+		for k in 7:
+			var m = creatures.spawn("untoter", gnd.call(out + dir * (1.0 + (k / 3) * 2.0) + side * ((k % 3) - 1) * 1.8))
 			m.rotation.y = atan2(dir.x, dir.z)
 		await get_tree().create_timer(1.5).timeout
-		await _look_shot(path + "_blutmond.png", gnd.call(out + dir * 8.0 + side * 2.0) + Vector3(0, 1.4, 0), gnd.call(out - dir * 6.0) + Vector3(0, 3.5, 0))
+		await _ka(path + "_blutmond.png", gnd.call(out + dir * 9.0 + side * 1.0) + Vector3(0, 0.7, 0), gnd.call(out + dir * 2.0) + Vector3(0, 1.4, 0), 7.0, 42.0)
 		events._blood_end()
-		for m in creatures.list.duplicate(): creatures.remove(m)
-	# 4 Meteor in der Dämmerung
-	tod = 0.72
-	var mp: Vector3 = player.global_position + Vector3(0, 0, -45)
-	events._meteor_start(gnd.call(mp))
-	for t in 4:
-		await get_tree().create_timer(0.9).timeout
-		await _look_shot(path + "_meteor%d.png" % t, player.global_position + Vector3(6, 2, 10), gnd.call(mp) + Vector3(0, 14, 0))
+		free.call()
 	get_tree().quit()
 
 func _shot_cam(path: String, from: Vector3, at: Vector3) -> void:
