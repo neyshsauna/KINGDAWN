@@ -121,12 +121,10 @@ func _show_tool(k: String) -> void:
 	match k:
 		"axe": _tool = load("res://scripts/axe.gd").make()
 		"pick": _tool = load("res://scripts/axe.gd").make_pick()
-		"sword":
-			_tool = (load("res://assets/props/Sword_Bronze.gltf") as PackedScene).instantiate()
-			_tool.rotation_degrees = Vector3(180, 0, 0)
+		"sword": _tool = load("res://scripts/weapons.gd").make("bsword")   # gleiche Klingen wie alle anderen
 		"bow": _tool = world.player._bow()
 	if _tool:
-		if k in ["axe", "pick"]: _tool.position = Vector3(0.0, -0.09, 0.02)
+		load("res://scripts/weapons.gd").hold(_tool, "bsword" if k == "sword" else k)
 		ba.add_child(_tool)
 
 func set_job(j: int) -> void:

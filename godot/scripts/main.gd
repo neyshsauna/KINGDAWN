@@ -237,6 +237,7 @@ func _ready() -> void:
 		if s == "--dumpchar": _dumpchar(); return
 		if s.begins_with("--npcshot="): _npcshot(s.substr(10)); return
 		if s.begins_with("--camtest="): _camtest(s.substr(10)); return
+		if s.begins_with("--holdtest="): _holdtest(s.substr(11)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
@@ -3488,6 +3489,49 @@ func _spadetest(path: String) -> void:
 	for k in hs.size() - 1: mx = maxf(mx, absf(hs[k + 1] - hs[k]) / 0.75)
 	print("SPADE hang=%.2f höhen=%s max-steigung=%.2f pads=%d" % [bs, str(hs), mx, pads.size()])
 	await _look_shot(path + "_nachher.png", best + Vector3(-8 * dirx, h(best.x, best.z) + 5, 9), best + Vector3(4 * dirx, h(best.x, best.z), 0))
+	get_tree().quit()
+
+## 3.17 Griff-Prüfung: Mensch, Skelett, Goblin halten denselben Gegenstand – in Ruhe und mitten in der Aktion
+func _holdtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; weather.forced = 0
+	var W := load("res://scripts/weapons.gd")
+	var items: Array = Array(OS.get_environment("HOLDK").split(",")) if OS.get_environment("HOLDK") != "" else ["sword", "gsword", "bsword", "knife", "spear", "club", "mace", "baxe", "axe", "pick", "torch", "bow", "musket"]
+	var base: Vector3 = player.global_position + Vector3(0, 0, -8)
+	player.global_position += Vector3(0, 0, 30)
+	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): n.visible = false   # Gras/Blumen verdecken sonst die Hände
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): n.visible = false
+	for k in items:
+		var figs := []
+		for j in 3:
+			var o: Dictionary = load("res://scripts/outfits.gd").role("wache", {"male": true}) if j == 0 else {"pk": ["", "Skeleton", "Basic_Goblin"][j], "sc": 1.0}
+			var m: Node3D = Character.make(o); add_child(m)
+			var at := base + Vector3((j - 1) * 4.5, 0, 0); at.y = h(at.x, at.z)
+			m.global_position = at; m.rotation.y = 0.5
+			animlod.register(m.anim, m)
+			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "BA"; m.skel.add_child(ba)
+			var it: Node3D
+			match k:
+				"axe": it = load("res://scripts/axe.gd").make()
+				"pick": it = load("res://scripts/axe.gd").make_pick()
+				"torch": it = player._torch()
+				"bow": it = player._bow()
+				"musket": it = player._gun("musket")
+				_: it = W.make(k)
+			ba.add_child(W.hold(it, k))
+			figs.append(m)
+		await get_tree().create_timer(0.5).timeout
+		var an: String = {"axe": "TreeChopping", "pick": "TreeChopping", "bow": "Bow_Draw", "musket": "Pistol_Shoot", "torch": "Idle"}.get(k, "Sword_Attack")
+		# Nahaufnahme je Figur (Hand groß genug zum Beurteilen): Ruhe, dann drei Phasen der Aktion
+		for f in 4:
+			if f == 1:
+				for m in figs: m.cur = ""; m.play(an, 0.05)
+			if f > 0: await get_tree().create_timer(0.22).timeout
+			for j in 3:
+				var fm: Node3D = figs[j]
+				var hp: Vector3 = (fm.skel.get_node("BA") as Node3D).global_position if fm.skel.has_node("BA") else fm.global_position + Vector3(0, 1.0, 0)
+				await _shot_cam("%s_%s_%d_%d.png" % [path, k, j, f], fm.global_position + fm.global_transform.basis.orthonormalized() * Vector3(1.0, 1.35, 1.7), hp)
+		for m in figs: m.queue_free()
 	get_tree().quit()
 
 ## 3.16 Kamera von hinten: draußen, Haus hinter der Figur (ausblenden), im Haus (nah, unter der Decke), Verlassen, Burg

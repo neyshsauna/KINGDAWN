@@ -37,6 +37,21 @@ static func _cyl(n: Node3D, r0: float, r1: float, h: float, m: String, pos: Vect
 static func _tip(n: Node3D, w: float, h: float, d: float, m: String, y: float) -> void:
 	var pm := PrismMesh.new(); pm.size = Vector3(w, h, d); _p(n, pm, m, Vector3(0, y + h * 0.5, 0))
 
+## Griff für ALLE Figuren (Spieler, Siedler, NPCs, Feinde) am Knochen „hand_r“:
+## Stielwaffen/-werkzeuge werden umgedreht (+Y des Gegenstands zeigt dann aus der Daumenseite der Faust)
+## und so verschoben, dass die Faust an der Griffstelle sitzt. Wert = Höhe der Griffstelle im Gegenstand.
+const HOLD := {"sword": -0.09, "gsword": -0.145, "sword2": -0.095, "sword3": -0.1, "bsword": -0.08, "wsword": -0.085,
+	"knife": -0.095, "spear": 0.0, "club": -0.04, "mace": -0.07, "baxe": -0.08, "axe": 0.09, "pick": 0.09, "torch": 0.08}
+static func hold(n: Node3D, k: String) -> Node3D:
+	if HOLD.has(k):
+		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
+		if k == "torch": n.rotation_degrees.x = 260.0   # Fackel aufrecht, Flamme über der Schulter (180 zeigte waagrecht nach vorn)
+	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
+	elif k in ["bow", "lbow"]:
+		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("bow", true)   # Drehung beim Spannen: pk_char._bow_pose
+	else: n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02)   # Gewehre, Armbrust
+	return n
+
 ## Klingenwaffe: Knauf, Griff, Parierstange, Klinge mit Hohlkehle, Spitze
 static func _blade(blade: float, w: float, guard: float, grip: float, bm: String, gm: String, hm: String) -> Node3D:
 	var n := Node3D.new()

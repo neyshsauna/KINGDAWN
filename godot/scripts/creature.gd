@@ -71,8 +71,8 @@ func _build_model() -> void:
 		ap = human.anim
 		if spec.has("arms"):
 			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
-			var wn: Node3D = Weapons.make(String((spec["arms"] as Array).pick_random()))
-			wn.rotation_degrees = Vector3(180, 0, 0); wn.position = Vector3(0, 0.02, 0.02)   # wie beim Spieler: Klinge nach oben aus der Faust
+			var wk := String((spec["arms"] as Array).pick_random())
+			var wn: Node3D = Weapons.hold(Weapons.make(wk), wk)   # gleicher Griff wie beim Spieler
 			ba.add_child(wn)
 			var sk: String = String((spec.get("shields", [""]) as Array).pick_random())
 			if sk != "":

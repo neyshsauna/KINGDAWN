@@ -17,7 +17,7 @@ const MAP := {"Walk": "walk", "Walk_Formal": "walk", "Swim_Fwd": "walk", "Jog_Fw
 	"Sword_Attack": "sword", "Sword_Regular_A": "sword", "Sword_Regular_B": "sword", "Sword_Regular_C": "sword", "Sword_Heavy": "sword",
 	"Punch_Jab": "punch", "Punch_Cross": "punch", "Melee_Hook": "punch", "Death01": "death", "Death02": "death",
 	"Hit_Chest": "hit", "Hit_Head": "hit", "Driving": "ride", "Sitting_Idle": "ride", "Sitting_Talking": "ride",
-	"Interact": "interact", "Spell_Simple_Shoot": "interact", "OverhandThrow": "interact", "Pistol_Shoot": "interact",
+	"Interact": "interact", "Spell_Simple_Shoot": "interact", "OverhandThrow": "interact", "Pistol_Shoot": "bow",   # Schuss = Arm nach vorn im Anschlag
 	"Bow_Shoot": "bow", "Bow_Draw": "bow", "Zombie_Idle": "fold"}
 ## Rollen (outfits.gd) → [Modelle, Größe, versteckte Teile]
 const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith", "Hunter", "Hunter"], 1.0, "Hat"],
@@ -115,5 +115,15 @@ static func _tex(src: Texture2D, k: Dictionary) -> Texture2D:
 func play(n: String, blend := 0.2, speed := 1.0) -> void:
 	var k: String = MAP.get(n, "idle")
 	if not anim.has_animation(k): k = "idle"
-	if cur != k: anim.play(k, blend, speed); cur = k
+	if cur != k:
+		anim.play(k, blend, speed)
+		if (k == "bow") != (cur == "bow"): _bow_pose(k == "bow")
+		cur = k
 	else: anim.speed_scale = speed
+
+## Bogen in der Hand: hängend senkrecht an der Seite, beim Spannen um 90° gedreht – sonst sähe man ihn von der Kante wie einen Stock
+func _bow_pose(aim: bool) -> void:
+	for ba in skel.get_children():
+		if not ba is BoneAttachment3D: continue
+		for c in ba.get_children():
+			if c.has_meta("bow"): (c as Node3D).rotation_degrees = Vector3(0, 0, 90) if aim else Vector3.ZERO
