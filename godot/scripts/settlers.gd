@@ -337,6 +337,7 @@ func _stage_check() -> void:
 		if not ok: break
 		stage += 1
 		world.build.stage = stage
+		if stage == 2: world.abandon_camp()
 		var coins: int = [0, 20, 50, 100, 200][stage]
 		world.surv.add("coin", coins)
 		world.toast("Deine Siedlung ist jetzt ein %s! (+%d Münzen, neue Bauteile frei)" % [STAGES[stage], coins])

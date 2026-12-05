@@ -123,6 +123,8 @@ func _wreck_model(wr: Dictionary) -> Node3D:
 		var bar: Node3D = P.fit("res://assets/props/Barrel.gltf", 0.7, 0.7)
 		var a := i * 2.1 + 0.4
 		bar.position = Vector3(cos(a) * 3.2, 0.0, 3.0 + sin(a) * 1.5); bar.rotation = Vector3(1.4 if i == 1 else 0.0, a, 0); n.add_child(bar)
+		var bg := bar.global_position   # Fässer liegen auf dem Boden bzw. treiben im Wasser, nicht in der Luft
+		bar.global_position.y = maxf(world.h(bg.x, bg.z), world.WATER_H - 0.35) + (0.3 if i == 1 else 0.0)
 	world.add_obstacle(p, 2.2)
 	return n
 

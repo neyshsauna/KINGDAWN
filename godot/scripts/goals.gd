@@ -49,7 +49,7 @@ func _goals() -> Array:
 		17: func(): return _near(w.realm.places.filter(func(p): return p["t"] == "f" and not p["own"]).map(func(p): return p["pos"] + Vector3(0, 4.0, 0))),
 	}
 	var L := [
-		["Öffne die zwei Truhen in der Starthütte" if world.hut else "Öffne die zwei Kisten an deinem Karren", func(): return s.owns("axe") and s.owns("ham"), 5],
+		["Öffne die zwei Truhen in der Starthütte" if world.hut else "Öffne die zwei Kisten im Wrack-Lager", func(): return s.owns("axe") and s.owns("ham"), 5],
 		["Fälle Bäume: sammle 10 Holz", func(): return s.count("wood") >= 10, 5],
 		["Sammle 5 Steine (Kiesel oder Felsen)", func(): return s.count("stone") >= 5, 5],
 		["Baue ein Lagerfeuer (Hammer → Tab → Bauen)", func(): return w.build.find_any(2), 10],

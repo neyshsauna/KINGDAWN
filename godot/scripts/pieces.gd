@@ -151,6 +151,13 @@ static func chest() -> Node3D: return fit(PR + "Chest_Wood.gltf", 1.1, 0.75)
 static func workbench_kit() -> Node3D: return fit(PR + "Workbench.gltf", 1.8, 1.0)
 
 static func bed() -> Node3D: return fit(FU + "Bed.glb", 1.1, 2.1)
+## Schlafrolle aus Segeltuch und Decke (Wrack-Lager)
+static func bedroll() -> Node3D:
+	var n := Node3D.new()
+	for e in [[Vector3(0.8, 0.07, 1.9), Vector3(0, 0.035, 0), Color(0.62, 0.56, 0.45)], [Vector3(0.78, 0.1, 1.1), Vector3(0, 0.08, 0.35), Color(0.45, 0.22, 0.15)], [Vector3(0.5, 0.12, 0.3), Vector3(0, 0.1, -0.72), Color(0.7, 0.66, 0.58)]]:
+		var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = e[0]; mi.mesh = b; mi.position = e[1]
+		var m := StandardMaterial3D.new(); m.albedo_color = e[2]; m.roughness = 0.95; mi.material_override = m; n.add_child(mi)
+	return n
 
 ## Platzhalter für Bauteile ohne eigenes Modell: Holzkasten in Größe w×h×d
 static func box(w: float, h: float, d: float) -> Node3D:

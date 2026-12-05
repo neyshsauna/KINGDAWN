@@ -11,10 +11,10 @@ const PAGES := [
 	["Im Bauch des Berges", "Ich habe das Herz gefunden, aber der Wächter hat mich schwer verletzt. Ich fliehe in die Wildnis. Dort jagt mich etwas Riesiges – ein Keiler, größer als jedes Tier, das ich je gesehen habe. Die Kraft des Herzens zieht ihn an. Vielleicht ist das mein letzter Eintrag."],
 	["Das Erbe", "Du hast es geschafft. Bei dem Urkeiler lag Eriks Beutel – und darin das Herz des Berges, warm wie Glut. Erik hat das Tal nicht verlassen, er hat es beschützt bis zum Ende. Jetzt ist es dein Tal. (Belohnung: Herz des Berges – Schmelzofen und Fabrik liefern doppelte Barren.)"],
 ]
-## Zufallswelt ohne Starthütte: Erik hat sein Tagebuch in einen Karren gelegt
-const PAGE1_CAMP := "Wer das liest, hat meinen Karren gefunden. Ich heiße Erik und war der Schmied dieses Tals. Seit die Banditen gekommen sind, verschwinden Menschen. Ich habe Hinweise in der alten Ruine versteckt – falls mir etwas zustößt. Such dort nach meiner zweiten Seite. – E."
+## Zufallswelt ohne Starthütte: Eriks Tagebuch liegt im Wrack-Lager
+const PAGE1_CAMP := "Wer das liest, ist hier gestrandet wie ich damals. Ich heiße Erik und war der Schmied dieses Tals. Seit die Banditen gekommen sind, verschwinden Menschen. Ich habe Hinweise in der alten Ruine versteckt – falls mir etwas zustößt. Such dort nach meiner zweiten Seite. – E."
 func _page_text(nr: int) -> String: return PAGE1_CAMP if nr == 1 and world.hut == null else String(PAGES[nr - 1][1])
-func _stg(i: int) -> String: return "Lies Eriks Tagebuch am Karren" if i == 0 and world.hut == null else String(STG[i])
+func _stg(i: int) -> String: return "Lies Eriks Tagebuch im Wrack-Lager" if i == 0 and world.hut == null else String(STG[i])
 const STG := ["Lies Eriks Tagebuch in der Hütte", "Finde Eriks zweite Seite in der alten Ruine", "Besiege den Banditenkönig „Krähe“ in seinem Lager",
 	"Stelle dich dem Steinwächter in der Höhle (Fackel mitnehmen!)", "Jage den Urkeiler in der Wildnis", "Eriks Geschichte ist abgeschlossen"]
 const A2T := ["Akt 2: Baue ein Ruderboot (Werkbank: 20 Holz, 2 Fell)", "Akt 2: Rudere zur Nordmänner-Insel und besiege Jarl Ragnar"]

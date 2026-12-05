@@ -179,6 +179,7 @@ func try_place() -> void:
 
 func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictionary:
 	var n := Pieces.make(id) if not (id in [54, 55, 56] and (store.has("fl") or store.has("st"))) else _house_node(id, store)
+	if id == 18 and store.get("roll", 0): n.free(); n = Pieces.bedroll()   # Schlafrolle im Wrack-Lager
 	n.position = pos; n.rotation.y = rot; add_child(n)
 	if not (id in Pieces.OWN_COL): load("res://scripts/merge.gd").merge(n)
 	if id in Pieces.OWN_COL:
@@ -419,6 +420,7 @@ func house_name(p: Dictionary) -> String:
 func beds_of(p: Dictionary) -> int:
 	var id := int(p["id"])
 	var b := int({18: 1, 54: 2, 55: 3, 56: 4}.get(id, 0))
+	if p["store"].get("roll", 0): return 0   # Schlafrollen sind die 2 Grundplätze (settlers.capacity)
 	if id in [54, 55, 56]: b += int(p["store"].get("fl", 0)) * (3 if id == 56 else 2)
 	return b
 

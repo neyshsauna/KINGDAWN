@@ -38,6 +38,17 @@ func _pick_world() -> void:
 func _pick_start() -> void:
 	if world_seed == 0: return
 	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 7 + 1
+	# zuerst am Ufer: flacher, trockener Strand mit tiefem Wasser in 9–17 m (dort liegt das Wrack)
+	for k in 4000:
+		var p := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * SIZE * 0.36
+		var y := h(p.x, p.z)
+		if y < WATER_H + 0.8 or y > WATER_H + 3.5 or Vector2(p.x, p.z).distance_to(ISLE) < 50.0: continue
+		var g := Vector2(h(p.x + 2, p.z) - h(p.x - 2, p.z), h(p.x, p.z + 2) - h(p.x, p.z - 2)).length() * 0.25
+		if g > 0.12: continue
+		for a in 16:
+			var d := Vector3(cos(a * TAU / 16.0), 0, sin(a * TAU / 16.0))
+			if h(p.x + d.x * 9.0, p.z + d.z * 9.0) < WATER_H - 0.8 or h(p.x + d.x * 13.0, p.z + d.z * 13.0) < WATER_H - 0.8:
+				HUT_POS = Vector3(p.x, 0, p.z); start_sea = d; return
 	for k in 3000:
 		var p := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * SIZE * 0.36
 		var y := h(p.x, p.z)
@@ -92,7 +103,7 @@ func _ready() -> void:
 		if a0.begins_with("--lang="): lg = a0.substr(7)
 	I18n.apply(lg)
 	get_tree().root.theme = load("res://scripts/ui_theme.gd").build()
-	var ld := _loading_screen()
+	var ld = load("res://scripts/loading.gd").new(); add_child(ld); ld.setup(Engine.has_meta("new_seed"))
 	set_process(false)   # _process braucht Sonne/Umgebung – erst nach _build_env
 	await get_tree().process_frame; await get_tree().process_frame   # erst zeichnen, dann die Welt bauen
 	_pick_world()
@@ -105,13 +116,19 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("cloud_amt", 0.3)
 	_build_env()
 	set_process(true)
+	await ld.step(0.08)
 	_pick_lake()
 	_pick_start()
+	await ld.step(0.15)
 	_build_terrain()
+	await ld.step(0.42)
 	_build_water()
-	await patch_tex.changed
 	patch_img = patch_tex.get_image()
+	while patch_img == null:   # Rauschbild entsteht im Hintergrund; durch die Ladeschritte kann es schon fertig sein
+		await patch_tex.changed; patch_img = patch_tex.get_image()
+	await ld.step(0.5)
 	_scatter()
+	await ld.step(0.72)
 	if world_seed == 0: _build_hut()
 	else: _build_start_camp()
 	_build_player()
@@ -139,8 +156,9 @@ func _ready() -> void:
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)   # läuft auch, wenn der Titel das Spiel pausiert
-	tw.tween_property(ld.get_child(0), "modulate:a", 0.0, 0.5); tw.tween_callback(ld.queue_free)
+	if not start_wreck.is_empty():   # dein gestrandetes Schiff (nur Kulisse, die Kisten stehen im Lager)
+		var wn: Node3D = events._wreck_model(start_wreck); wn.name = "Startwrack"; wn.get_node("Truhe").queue_free()
+	ld.finish()
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
@@ -159,9 +177,12 @@ func _ready() -> void:
 			var lp := Vector3(1.15 if k == 0 else -1.15, 0.0, -1.2)
 			var p: Dictionary = build.add(14, ht * lp, ht.basis.get_euler().y, {}, 1)
 			p["tag"] = k
+		if camp_node:   # zwei Schlafrollen neben dem Segelzelt (zählen nicht als zusätzliche Siedlerplätze)
+			for x in [1.55, -1.95]: build.add(18, ht * Vector3(x, 0.0, 2.4), ht.basis.get_euler().y, {"roll": 1})
 		if Engine.get_meta("war_new", false):
 			Engine.set_meta("war_new", false)
 			diplomacy.start_war()
+	elif camp_node and settlers.stage >= 2: abandon_camp(true)
 	on_equip(surv.equipped())
 	story.start()
 	_load_quality(); set_quality(quality)
@@ -240,6 +261,8 @@ func _ready() -> void:
 		if s.begins_with("--camtest="): _camtest(s.substr(10)); return
 		if s.begins_with("--keyart="): _keyart(s.substr(9)); return
 		if s.begins_with("--gamepadtest="): _gamepadtest(s.substr(14)); return
+		if s.begins_with("--wracktest="): _wracktest(s.substr(12)); return
+		if s.begins_with("--loadtest="): _loadtest(s.substr(11)); return
 		if s.begins_with("--holdtest="): _holdtest(s.substr(11)); return
 		if s.begins_with("--settlertest="): _settlertest(s.substr(14)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
@@ -261,33 +284,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--titleshot="): _titleshot(s.substr(12))
 	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
-		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Am Karren stehen deine zwei Kisten. Such dir danach irgendwo im Tal deinen Platz."
+		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Dein Schiff ist am Ufer zerschellt. In den zwei Kisten liegt Treibgut, unterm Segel kannst du schlafen. Such dir dann deinen Platz für die Siedlung."
 		get_tree().create_timer(2.0).timeout.connect(func(): toast(wt % player_look.get("name", "")))
-
-## Ladebildschirm mit Tipp (Web v1.26): steht, bis die Welt fertig gebaut ist
-const TIPS := ["Mit dem Spaten ebnest du Boden – und gräbst an Fundstellen nach Schätzen der Vorzeit.",
-	"Stell Fundstücke im Museum aus: Jedes erzählt etwas aus der Geschichte und bringt Ruhm.",
-	"Siedler brauchen Betten, Essen und einen Brunnen in der Nähe der Siedlung.",
-	"Ein Bett lässt dich die Nacht verschlafen – und dort wachst du nach einer Niederlage auf.",
-	"Wird es rot am Himmel, kommt der Blutmond: Untote und Wölfe ziehen gegen deine Siedlung.",
-	"Eine Rauchsäule am Horizont? Vielleicht ist ein Meteor mit seltenem Sternenerz eingeschlagen.",
-	"Schatzkarten findest du in Wracks, Höhlentruhen und ausgehobenen Banditenlagern.",
-	"Forschung bringt neue Zeitalter: von der Steinzeit bis zur Elektronik.",
-	"Bei Regen wachsen deine Felder schneller.",
-	"Hammer + E an einer Werkstatt: modernisieren, sobald dein Zeitalter so weit ist."]
-func _loading_screen() -> CanvasLayer:
-	var UT = load("res://scripts/ui_theme.gd")
-	var cl := CanvasLayer.new(); cl.layer = 120; add_child(cl)
-	var bg := ColorRect.new(); bg.color = Color(0.09, 0.065, 0.045); bg.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(bg)
-	var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 18); bg.add_child(v)
-	var t: Label = UT.title_label("KINGDAWN", 64, UT.GOLD); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
-	var s := Label.new(); s.text = tr("Die Welt entsteht …"); s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	s.add_theme_font_size_override("font_size", 22); s.add_theme_color_override("font_color", Color(0.9, 0.84, 0.7)); v.add_child(s)
-	var tip := Label.new(); tip.text = tr("Tipp: ") + tr(TIPS[int(Time.get_unix_time_from_system()) % TIPS.size()]); tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; tip.custom_minimum_size.x = 700; tip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	tip.add_theme_font_size_override("font_size", 19); tip.add_theme_color_override("font_color", Color(0.75, 0.68, 0.55)); v.add_child(tip)
-	return cl
 
 # ---------- Höhe ----------
 func h(x: float, z: float) -> float:
@@ -1695,30 +1693,50 @@ var HUT_POS := Vector3(-8.0, 0.0, -5.0)    # Startpunkt (alte Welt: Starthütte;
 const HUT_ROT := 35.0                       # Tür zeigt Richtung Startpunkt
 var hut: Hut
 var camp_node: Node3D
+var start_sea := Vector3.ZERO   # Richtung vom Lager zum Wasser (Zufallswelt am Ufer)
+var start_wreck := {}           # Wrack am Ufer vor dem Lager: {p, ry}
+var camp_gone := false          # ab Siedlungsstufe 2 („Weiler“) wird das Lager abgebaut, das Wrack bleibt
 func start_xf() -> Transform3D: return hut.global_transform if hut else camp_node.global_transform
 
-## Zufallswelt: kein Haus – ein Reiselager mit Handkarren, Plane, Schlafrolle und zwei Kisten (Stufe „Gestrandet“)
+## Zufallswelt: kein Haus – Wrack-Lager am Ufer: Segelzelt, 2 Schlafrollen, Feuerstelle, 2 Kisten mit Treibgut.
+## Nur für den Anfang: ab Siedlungsstufe 2 wird es abgebaut (abandon_camp), das Wrack bleibt am Strand liegen.
 func _build_start_camp() -> void:
 	var P := load("res://scripts/pieces.gd"); var N := load("res://scripts/norse.gd")
-	camp_node = Node3D.new(); camp_node.name = "Reiselager"; add_child(camp_node)
-	camp_node.position = Vector3(HUT_POS.x, h(HUT_POS.x, HUT_POS.z), HUT_POS.z); camp_node.rotation_degrees.y = HUT_ROT
+	var ry := deg_to_rad(HUT_ROT) if start_sea == Vector3.ZERO else atan2(-start_sea.x, -start_sea.z)   # Kisten (−z) zum Wasser
+	camp_node = Node3D.new(); camp_node.name = "Wrack-Lager"; add_child(camp_node)
+	camp_node.position = Vector3(HUT_POS.x, h(HUT_POS.x, HUT_POS.z), HUT_POS.z); camp_node.rotation.y = ry
 	clear_area(camp_node.position, 8.0)
-	no_grass(camp_node.position, Vector2(3.2, 4.6), deg_to_rad(HUT_ROT))
-	var cart: Node3D = P.fit("res://assets/village/Prop_Wagon.gltf", 2.0, 3.6); cart.position = Vector3(0, 0, -2.6); cart.rotation.y = 0.25; camp_node.add_child(cart)
-	add_obstacle(camp_node.global_transform * Vector3(0, 0, -2.6), 1.6)
-	# kleines Firstzelt aus Segeltuch (gemaltes Licht wie die Welt)
+	no_grass(camp_node.position, Vector2(3.2, 4.6), ry)
+	if start_sea != Vector3.ZERO:
+		var w := HUT_POS
+		for k in 50:
+			if h(w.x, w.z) < WATER_H - 0.3: break
+			w += start_sea * 0.5
+		start_wreck = {"p": Vector3(w.x, h(w.x, w.z), w.z), "ry": atan2(start_sea.x, start_sea.z) + 0.6}
+	# Firstzelt aus dem geborgenen Segel (gemaltes Licht wie die Welt)
 	var tent := MeshInstance3D.new(); var pm := PrismMesh.new(); pm.size = Vector3(2.0, 1.35, 2.3)
 	var cm := ShaderMaterial.new(); cm.shader = load("res://shaders/paint.gdshader")
 	cm.set_shader_parameter("col", Color(0.72, 0.64, 0.5)); cm.set_shader_parameter("sat", 0.9)
 	pm.material = cm; tent.mesh = pm; tent.position = Vector3(-0.2, 0.67, 2.3); camp_node.add_child(tent)
 	for z in [1.1, 3.5]: camp_node.add_child(N._cyl(0.035, 1.55, "dark", Vector3(-0.2, 0.75, z)))
 	camp_node.add_child(N._cyl(0.03, 2.6, "dark", Vector3(-0.2, 1.38, 2.3), Vector3(PI / 2, 0, 0)))
-	var roll := MeshInstance3D.new(); var rb := BoxMesh.new(); rb.size = Vector3(0.75, 0.08, 1.8)
-	var rm := StandardMaterial3D.new(); rm.albedo_color = Color(0.42, 0.24, 0.16); rm.roughness = 0.95; rb.material = rm
-	roll.mesh = rb; roll.position = Vector3(1.4, 0.04, 2.4); roll.rotation.y = 0.3; camp_node.add_child(roll)
 	var ring: Node3D = P.campfire(false); ring.position = Vector3(1.8, 0, 0.6); camp_node.add_child(ring)
 	for o in [["Barrel", Vector3(-1.4, 0, -1.4), 0.6], ["Bag", Vector3(1.2, 0, -1.6), 0.5]]:
 		var m: Node3D = P.fit("res://assets/props/%s.gltf" % o[0], o[2], o[2]); m.position = o[1]; camp_node.add_child(m)
+
+## Siedlungsstufe 2: deine Leute wohnen jetzt in Häusern – Zelt, Schlafrollen und Feuerstelle verschwinden, das Wrack bleibt
+func abandon_camp(silent := false) -> void:
+	if camp_node == null or camp_gone: return
+	camp_gone = true
+	for i in range(build.placed.size() - 1, -1, -1):
+		var p: Dictionary = build.placed[i]
+		if int(p["id"]) == 18 and p["store"].get("roll", 0):
+			if spawn_pos.distance_to(p["pos"]) < 2.5: spawn_pos = Vector3.INF
+			(p["node"] as Node3D).queue_free(); build.placed.remove_at(i)
+	for c in camp_node.get_children(): c.queue_free()
+	if not silent:
+		surv.add("cloth", 3)
+		toast("Das Wrack-Lager hat ausgedient – deine Leute wohnen jetzt in Häusern. Aus dem alten Segel wird Tuch (+3).")
 
 func _build_hut() -> void:
 	hut = Hut.new(); add_child(hut)
@@ -3715,6 +3733,44 @@ func _dumpchar() -> void:
 
 ## Testbild aus einer freien Kamera (Spieler bleibt, wo er ist)
 ## Sofortbild aus freier Kamera (ohne Wartezeit, für Animationsphasen)
+## Lade-Film: erste Szene, Überblendung, zweite Szene, fertig
+func _loadtest(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	var ld = load("res://scripts/loading.gd").new(); add_child(ld); ld.setup(true); ld.set_progress(0.37)
+	for t in [[1.5, "_1"], [5.8, "_2_blend"], [1.6, "_3"]]:
+		await get_tree().create_timer(t[0]).timeout
+		get_viewport().get_texture().get_image().save_png(path + t[1] + ".png")
+	ld.set_progress(1.0); await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(path + "_4_fertig.png")
+	get_tree().quit()
+
+## Wrack-Lager (Zufallswelt): Lage am Ufer, Wrack, Schlafrollen, Schlafen, Abbau ab Stufe 2
+func _wracktest(path: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	tod = 0.32; weather.forced = 0
+	var ok := func(n: String, c: bool): print("WRACK %s %s" % ["OK  " if c else "FEHL", n])
+	var rolls: Array = build.placed.filter(func(p): return int(p["id"]) == 18 and p["store"].get("roll", 0))
+	ok.call("am Ufer (Wasser %s)" % start_sea, start_sea != Vector3.ZERO)
+	ok.call("Wrack steht", get_node_or_null("Events/Startwrack") != null)
+	ok.call("2 Schlafrollen", rolls.size() == 2)
+	ok.call("2 Kisten", build.placed.filter(func(p): return int(p["id"]) == 14 and p["start"] == 1).size() == 2)
+	ok.call("Plätze %d (2 erwartet)" % settlers.capacity(), settlers.capacity() == 2 + realm.rank * 2)
+	var c: Vector3 = camp_node.global_position; var sd := start_sea.cross(Vector3.UP)
+	player.global_position = c + Vector3(0, 0.5, 0) - start_sea * 6.0
+	await get_tree().create_timer(1.5).timeout
+	await _ka(path + "_1_lager.png", c - start_sea * 7.0 + sd * 5.0 + Vector3(0, 3.2, 0), c + start_sea * 4.0, 12.0, 50.0)
+	await _ka(path + "_2_wrack.png", c - start_sea * 3.0 - sd * 4.0 + Vector3(0, 1.8, 0), start_wreck["p"] + Vector3(0, 1.0, 0), 10.0, 50.0)
+	tod = 0.85
+	sleep_in_bed(rolls[0]); await get_tree().create_timer(2.0).timeout
+	ok.call("auf Schlafrolle geschlafen (Morgen %.2f)" % tod, tod < 0.4 and spawn_pos.distance_to(rolls[0]["pos"]) < 2.0)
+	abandon_camp()
+	await get_tree().create_timer(0.5).timeout
+	ok.call("Lager abgebaut", camp_gone and build.placed.filter(func(p): return p["store"].get("roll", 0)).is_empty() and camp_node.get_child_count() == 0)
+	ok.call("Wrack bleibt", get_node_or_null("Events/Startwrack") != null)
+	ok.call("Aufwachpunkt zurückgesetzt", spawn_pos == Vector3.INF)
+	await _ka(path + "_3_abgebaut.png", c - start_sea * 7.0 + sd * 5.0 + Vector3(0, 3.2, 0), c + start_sea * 4.0, 12.0, 50.0)
+	get_tree().quit()
+
 ## 3.19 Controller: Laufen, Kamera, Springen, Menü-Zeiger, Pause, Touch-Knöpfe aus/an
 func _gamepadtest(path: String) -> void:
 	await get_tree().create_timer(2.5).timeout
@@ -3798,16 +3854,24 @@ func _keyart(path: String) -> void:
 	if only in ["", "strand"]:
 		tod = 0.27
 		var sea := Vector3.ZERO
-		for k in 24:
+		if not start_wreck.is_empty(): sea = HUT_POS + start_sea * 30.0   # Zufallswelt: Lager am Ufer mit Wrack
+		for k in (0 if sea != Vector3.ZERO else 24):
 			var t: Vector3 = HUT_POS + Vector3(0, 0, 30).rotated(Vector3.UP, k * TAU / 24.0)
 			if h(t.x, t.z) < WATER_H - 0.5: sea = t; break
 		var dir := (HUT_POS - sea).normalized(); dir.y = 0; dir = dir.normalized()
 		var shore := sea + dir * 13.0
 		while h(shore.x, shore.z) < WATER_H + 0.2 and shore.distance_to(HUT_POS) > 3.0: shore += dir   # trockener Sand
-		await go.call(shore, sea)
-		await pose.call("Idle", "hand")
 		var sd := dir.cross(Vector3.UP)
-		await _ka(path + "_strand.png", gnd.call(shore + dir * 3.2 + sd * 1.6) + Vector3(0, 1.5, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 3.5, 42.0)
+		if not start_wreck.is_empty():   # Held steht zwischen Lager und Wrack, Blick aufs Wrack und den See
+			var wp: Vector3 = start_wreck["p"]
+			shore = wp + (HUT_POS - wp).normalized() * 4.0 + sd * 2.0
+			await go.call(shore, wp)
+			await pose.call("Idle", "hand")
+			await _ka(path + "_strand.png", gnd.call(shore + (shore - wp).normalized() * 3.0 - sd * 1.4) + Vector3(0, 1.6, 0), wp + Vector3(0, 0.8, 0), 4.5, 44.0)
+		else:
+			await go.call(shore, sea)
+			await pose.call("Idle", "hand")
+			await _ka(path + "_strand.png", gnd.call(shore + dir * 3.2 + sd * 1.6) + Vector3(0, 1.5, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 3.5, 42.0)
 		free.call()
 	# 2 Heer vor der Burg im Abendlicht, Held vorn
 	if not fs.is_empty() and only in ["", "kampf"]:

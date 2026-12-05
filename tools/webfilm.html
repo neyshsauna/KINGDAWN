@@ -1,0 +1,54 @@
+<style>
+#kdf{position:fixed;inset:0;z-index:99;background:#06050a;overflow:hidden;font-family:Georgia,serif;transition:opacity .8s}
+#kdf .s{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity 1.4s}
+#kdf .s.on{opacity:1}#kdf .s.z0{animation:kdz0 8s linear both}#kdf .s.z1{animation:kdz1 8s linear both}
+@keyframes kdz0{from{transform:scale(1.03)}to{transform:scale(1.14) translate(-2%,-1%)}}
+@keyframes kdz1{from{transform:scale(1.14) translate(2%,1%)}to{transform:scale(1.03)}}
+#kdf .sh{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.6)),linear-gradient(90deg,rgba(5,4,9,.85),rgba(5,4,9,.3) 38%,transparent 62%)}
+#kdf .bt,#kdf .bb{position:absolute;left:0;right:0;background:#000}#kdf .bt{top:0;height:7%}#kdf .bb{bottom:0;height:11%}
+#kdf .lg{position:absolute;left:4.2%;top:10%;display:flex;align-items:center;gap:10px;color:#f6cf6e;font:900 clamp(16px,2.6vh,26px) Georgia,serif;letter-spacing:.25em}
+#kdf .lg img{height:1.2em}
+#kdf .cp{position:absolute;left:4.2%;top:30%;width:min(42%,560px);color:#fff6e2;transition:opacity .9s}
+#kdf .k{color:#f3c769;font:700 clamp(11px,1.8vh,15px) Georgia,serif;letter-spacing:.3em}
+#kdf h1{margin:.4em 0;font:700 clamp(22px,5vh,44px)/1.1 Georgia,serif;text-shadow:0 3px 12px rgba(0,0,0,.85)}
+#kdf p{margin:0;color:#e4d6bb;font:clamp(13px,2.3vh,18px)/1.5 Georgia,serif;text-shadow:0 2px 6px rgba(0,0,0,.9)}
+#kdf .ln{position:absolute;left:4.2%;right:4.2%;top:90.5%;height:2px;background:rgba(255,230,180,.16)}
+#kdf .ln i{display:block;height:100%;width:0;background:linear-gradient(90deg,rgba(255,200,110,.2),#ffe3a0);box-shadow:0 0 10px rgba(255,200,110,.9);transition:width .3s}
+#kdf .st{position:absolute;left:4.2%;right:4.2%;top:92.5%;display:flex;justify-content:space-between;font:700 clamp(10px,1.7vh,13px) Georgia,serif;color:#f3c769}
+#kdf .st span+span{color:#8f8576;font-weight:400}
+@media (max-aspect-ratio:1/1){#kdf .cp{width:80%;top:auto;bottom:16%}}
+@media (prefers-reduced-motion:reduce){#kdf .s{animation:none!important}}
+</style>
+<div id="kdf"><div class="bt"></div><div class="bb"></div>
+<div class="lg"><img src="ld/krone.png" alt="">KINGDAWN</div>
+<div class="cp"><div class="k"></div><h1></h1><p></p></div>
+<div class="ln"><i></i></div><div class="st"><span></span><span></span></div></div>
+<script>
+/* Lade-Film während des Downloads: dieselben Szenen wie im Spiel, Balken = echter Download-Fortschritt */
+{const de=(navigator.language||"de").toLowerCase().startsWith("de");
+const S=de?[["strand","DER ANFANG","Gestrandet – mit nichts als einem Wrack.","Öffne die zwei Kisten im Wrack-Lager. Darin liegt alles für den ersten Tag."],
+["kampf","KAMPF & EROBERUNG","Führe dein Heer vor die feindliche Burg.","Mit einem Schild blockst du Treffer – Rechtsklick, L2 oder LT halten."],
+["dorf","SIEDLUNG","Aus einem Lager wird ein Dorf.","Gib deinen Siedlern Berufe – dann wächst dein Dorf von allein."],
+["jagd","JAGD & ÜBERLEBEN","Hunger, Durst und die Wildnis.","Pirsch dich an – mit dem Bogen triffst du bis 24 m weit."],
+["heer","BELAGERUNG","Ritter, Reiter, Katapulte.","Schließe Bündnisse mit Dörfern – Verbündete kämpfen an deiner Seite."],
+["nacht","DIE NACHT","Wenn es dunkel wird, zählt jede Fackel.","Eine Fackel in der Hand leuchtet dir nachts den Weg."],
+["blutmond","EREIGNISSE","Wenn der Blutmond aufgeht …","Wird es rot am Himmel, kommt der Blutmond: Untote und Wölfe ziehen gegen deine Siedlung."]]
+:[["strand","THE BEGINNING","Stranded – with nothing but a wreck.","Open the two crates at the wreck camp. They hold everything for your first day."],
+["kampf","BATTLE & CONQUEST","Lead your army to the enemy castle.","A shield blocks hits – hold right-click, L2 or LT."],
+["dorf","SETTLEMENT","A camp becomes a village.","Give your settlers jobs – then your village grows on its own."],
+["jagd","HUNTING & SURVIVAL","Hunger, thirst and the wild.","Sneak up – with the bow you hit up to 24 m away."],
+["heer","SIEGE","Knights, riders, catapults.","Form alliances with villages – allies fight at your side."],
+["nacht","THE NIGHT","When darkness falls, every torch counts.","A torch in your hand lights your way at night."],
+["blutmond","EVENTS","When the blood moon rises …","When the sky turns red, the blood moon comes: undead and wolves march on your settlement."]];
+const f=document.getElementById("kdf"),cp=f.querySelector(".cp"),bar=f.querySelector(".ln i"),st=f.querySelectorAll(".st span");
+const els=S.map(s=>{const d=document.createElement("div");d.className="s";d.style.backgroundImage="url(ld/"+s[0]+".jpg)";f.insertBefore(d,f.firstChild);return d});
+let i=0;function show(){els.forEach((e,k)=>{e.className="s"+(k===i?" on z"+(i%2):"")});const s=S[i];cp.style.opacity=0;
+setTimeout(()=>{cp.querySelector(".k").textContent=s[1];cp.querySelector("h1").textContent=s[2];cp.querySelector("p").textContent=(de?"Tipp: ":"Tip: ")+s[3];cp.style.opacity=1},350);
+st[1].textContent=(de?"Szene ":"Scene ")+(i+1)+(de?" von ":" of ")+S.length}
+show();const tm=setInterval(()=>{i=(i+1)%S.length;show()},6500);
+const pl=setInterval(()=>{const o=document.getElementById("status"),n=document.getElementById("status-notice"),p=document.getElementById("status-progress");
+if(n&&n.style.display==="block"){clearInterval(pl);clearInterval(tm);f.remove();return}   /* Fehlermeldung des Spiels nicht verdecken */
+if(!o){clearInterval(pl);clearInterval(tm);bar.style.width="100%";st[0].textContent=de?"Ein neuer Tag beginnt":"A new day begins";f.style.opacity=0;setTimeout(()=>f.remove(),900);return}
+let q=p&&p.max>0&&p.hasAttribute("value")?p.value/p.max:(p&&!p.hasAttribute("value")?1:0);
+bar.style.width=(q*100).toFixed(1)+"%";st[0].textContent=q>=1?(de?"Die Welt entsteht …":"Building the world …"):(de?"Die Sonne geht auf … ":"The sun is rising … ")+Math.floor(q*100)+" %"},250);}
+</script>
