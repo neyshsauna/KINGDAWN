@@ -533,24 +533,26 @@ func _physics_process(dt: float) -> void:
 		reload_t -= dt
 	if atk_t >= 0.0: _attack_tick(dt)
 	blocking = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and (wd.surv.owns("shield") or wd.surv.owns("shield2")) and wd.build.ghost == null and not wd.ui.open
+	if wd.pad and wd.pad.active: blocking = wd.pad.block and (wd.surv.owns("shield") or wd.surv.owns("shield2")) and wd.build.ghost == null and not wd.ui.open
 	if wd.touch and wd.touch.on: blocking = wd.touch.block and (wd.surv.owns("shield") or wd.surv.owns("shield2"))
 	var shw := "shield2" if wd.surv.owns("shield2") else ("shield" if wd.surv.owns("shield") else "")
 	if shw != _shield_k: _show_shield(shw)
 	# Bewegung relativ zur Blickrichtung der Kamera
 	var inp := Input.get_vector("move_l", "move_r", "move_f", "move_b")
+	if wd.pad and wd.pad.active: inp = (inp + wd.pad.move).limit_length(1.0)
 	var basis_y := Basis(Vector3.UP, yaw)
 	var dir := (basis_y * Vector3(inp.x, 0, inp.y))
 	if dir.length() > 1.0: dir = dir.normalized()
 	var w := get_parent()
 	if w.ui and w.ui.open: inp = Vector2.ZERO; dir = Vector3.ZERO
 	if w.boat and w.boat.on:
-		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint), dt)
+		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint) or (w.pad != null and w.pad.active and w.pad.sprint), dt)
 		update_cam(dt)
 		return
 	var spd := JOG
 	var sv = w.surv
 	var tc = w.touch
-	var sprinting: bool = (Input.is_key_pressed(KEY_SHIFT) or (tc != null and tc.sprint)) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
+	var sprinting: bool = (Input.is_key_pressed(KEY_SHIFT) or (tc != null and tc.sprint) or (w.pad != null and w.pad.active and w.pad.sprint)) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
 	var rd = w.ride
 	var on_horse: bool = rd != null and rd.riding
 	if sprinting: spd = SPRINT
@@ -581,7 +583,7 @@ func _physics_process(dt: float) -> void:
 		velocity.y = 0.0; air_t = 0.0
 	elif is_on_floor():
 		air_t = 0.0
-		if Input.is_key_pressed(KEY_SPACE) or (tc != null and tc.jump): velocity.y = 5.2
+		if Input.is_key_pressed(KEY_SPACE) or (tc != null and tc.jump) or (w.pad != null and w.pad.jump): velocity.y = 5.2
 	else:
 		velocity.y -= 14.0 * dt; air_t += dt
 	if chop_tree >= 0:

@@ -5,6 +5,7 @@ extends CanvasLayer
 
 var world
 var on := false
+var can := false       # Gerät hat Touch (Controller kann die Knöpfe nur zeitweise ausblenden)
 var sprint := false
 var jump := false
 var block := false
@@ -29,6 +30,7 @@ func setup(w) -> void:
 	font = ThemeDB.fallback_font
 	cv = Control.new(); cv.set_anchors_preset(Control.PRESET_FULL_RECT); cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cv); cv.draw.connect(_paint)
+	can = on
 	visible = on
 	if on: get_tree().root.content_scale_factor = 1.25 * float(world.opt("ui"))   # alles größer für Finger
 
@@ -69,6 +71,7 @@ func _hit(p: Vector2) -> String:
 	return ""
 
 func _input(e: InputEvent) -> void:
+	if not on and can and e is InputEventScreenTouch and e.pressed: on = true; visible = true   # Finger nach Controller: Knöpfe zurück
 	if not on: return
 	# Hinweis: Godot liefert Fingerpositionen hier schon in Oberflächen-Koordinaten (getestet)
 	if e is InputEventScreenTouch:

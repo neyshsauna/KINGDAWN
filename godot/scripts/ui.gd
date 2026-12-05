@@ -544,8 +544,13 @@ func set_prompt(t: String) -> void:
 	if t.contains("    ·    X  "):
 		t = t.replace("    ·    X  ", "   ·   [X] ")
 	if _touch_on() and key == "E": key = ""
+	var pd = surv.world.pad if surv.world != null else null
+	if pd and pd.active:
+		if key != "": key = pd.cap(key)
+		t = t.replace("[X]", "[%s halten]" % pd.cap("X")).replace("Linksklick", pd.cap("L")).replace("Rechtsklick", pd.cap("C"))
 	if prompt.text != t or prompt_keyl.text != key:
 		prompt.text = t; prompt_keyl.text = key
+		prompt_keyl.add_theme_font_size_override("font_size", 30 if key in ["✕", "○", "△", "□"] else 18)   # Symbole sind in der Schrift klein
 		prompt_key.visible = key != ""
 		prompt_box.visible = t != ""
 		prompt_box.reset_size()

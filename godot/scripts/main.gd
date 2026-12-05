@@ -120,6 +120,7 @@ func _ready() -> void:
 	build = load("res://scripts/build.gd").new(); build.name = "Build"; build.world = self; add_child(build)
 	ui = load("res://scripts/ui.gd").new(); add_child(ui); ui.setup(surv)
 	touch = load("res://scripts/touch.gd").new(); add_child(touch); touch.setup(self)
+	pad = load("res://scripts/pad.gd").new(); add_child(pad); pad.setup(self)
 	animlod = load("res://scripts/animlod.gd").new(); animlod.name = "AnimLOD"; animlod.world = self; add_child(animlod)
 	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
@@ -237,6 +238,8 @@ func _ready() -> void:
 		if s == "--dumpchar": _dumpchar(); return
 		if s.begins_with("--npcshot="): _npcshot(s.substr(10)); return
 		if s.begins_with("--camtest="): _camtest(s.substr(10)); return
+		if s.begins_with("--keyart="): _keyart(s.substr(9)); return
+		if s.begins_with("--gamepadtest="): _gamepadtest(s.substr(14)); return
 		if s.begins_with("--holdtest="): _holdtest(s.substr(11)); return
 		if s.begins_with("--settlertest="): _settlertest(s.substr(14)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
@@ -719,6 +722,9 @@ var surv                 # survival.gd
 var build                # build.gd
 var ui                   # ui.gd
 var touch                # touch.gd (Handy/Tablet)
+var pad                  # pad.gd (Controller)
+const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 angreifen · L2 blocken · L1/R1 Werkzeug · △ Menü · ↓ Karte · Options Pause"
+const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
@@ -1431,7 +1437,8 @@ func _process(dt: float) -> void:
 		if seasons.cold: hud.text += "  ·  Dir ist kalt! (Wollmantel/Feuer)"
 		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
 		if (clock < 150.0 and bool(opt("hints"))) or perf_on:
-			if touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
+			if pad.active: hud.text += "\n" + (PAD_HELP_PS if pad.ps() else PAD_HELP_XB)
+			elif touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
 			else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "") + ("  ·  H Dampfwagen" if surv.owns("scar") else "")
 		if perf_on:
 			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
@@ -2595,7 +2602,11 @@ func fill_settlement(box: VBoxContainer) -> void: settlers.fill(box)
 
 ## Test Siedler: Siedlung bauen, Wanderer anwerben, Berufe, 4-fache Zeit
 func _shot(path: String) -> void:
-	if DisplayServer.get_name() != "headless": get_viewport().get_texture().get_image().save_png(path)
+	if DisplayServer.get_name() == "headless": return
+	if OS.get_environment("NOHUD") == "1":   # Bilder für Ladebildschirm/Werbung ohne Oberfläche
+		for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
 
 func _sttest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
@@ -3705,6 +3716,74 @@ func _dumpchar() -> void:
 
 ## Testbild aus einer freien Kamera (Spieler bleibt, wo er ist)
 ## Sofortbild aus freier Kamera (ohne Wartezeit, für Animationsphasen)
+## 3.19 Controller: Laufen, Kamera, Springen, Menü-Zeiger, Pause, Touch-Knöpfe aus/an
+func _gamepadtest(path: String) -> void:
+	await get_tree().create_timer(2.5).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	var ok := func(n: String, c: bool): print("PAD %s %s" % ["OK  " if c else "FEHL", n])
+	var mot := func(a: int, v: float): var m := InputEventJoypadMotion.new(); m.axis = a; m.axis_value = v; Input.parse_input_event(m)
+	var btn := func(b: int, d: bool): var m := InputEventJoypadButton.new(); m.button_index = b; m.pressed = d; Input.parse_input_event(m)
+	var tap := func(b: int): btn.call(b, true); await get_tree().create_timer(0.15).timeout; btn.call(b, false); await get_tree().create_timer(0.3).timeout
+	_shot(path + "_1_touch.png")
+	var touch_was: bool = touch.on
+	var p0: Vector3 = player.global_position
+	mot.call(JOY_AXIS_LEFT_Y, -1.0)
+	await get_tree().create_timer(1.5).timeout
+	mot.call(JOY_AXIS_LEFT_Y, 0.0)
+	ok.call("aktiv nach Stick", pad.active)
+	ok.call("Touch-Knöpfe aus (vorher an: %s)" % touch_was, not touch.on and not touch.visible)
+	ok.call("gelaufen %.1f m" % p0.distance_to(player.global_position), p0.distance_to(player.global_position) > 2.0)
+	var y0: float = player.yaw
+	mot.call(JOY_AXIS_RIGHT_X, 1.0); await get_tree().create_timer(0.5).timeout; mot.call(JOY_AXIS_RIGHT_X, 0.0)
+	ok.call("Kamera gedreht %.2f" % (y0 - player.yaw), y0 - player.yaw > 0.3)
+	btn.call(JOY_BUTTON_A, true); await get_tree().create_timer(0.1).timeout
+	ok.call("Springen (vy %.1f)" % player.velocity.y, player.velocity.y > 1.0)
+	btn.call(JOY_BUTTON_A, false); await get_tree().create_timer(1.0).timeout
+	var s0: int = surv.sel
+	await tap.call(JOY_BUTTON_RIGHT_SHOULDER)
+	ok.call("Schnellleiste weiter", surv.sel == posmod(s0 + 1, surv.hotbar.size()))
+	ui.set_prompt("E  Test benutzen"); await get_tree().process_frame
+	ok.call("Hinweis zeigt Controller-Taste '%s'" % ui.prompt_keyl.text, ui.prompt_keyl.text == pad.cap("E"))
+	_shot(path + "_2_spiel.png")
+	await tap.call(JOY_BUTTON_Y)
+	ok.call("Inventar offen", ui.open)
+	var c0: Vector2 = pad.cur
+	mot.call(JOY_AXIS_LEFT_X, 1.0); await get_tree().create_timer(0.4).timeout; mot.call(JOY_AXIS_LEFT_X, 0.0)
+	ok.call("Zeiger bewegt %.0f px" % (pad.cur.x - c0.x), pad.cur.x - c0.x > 100.0)
+	await get_tree().create_timer(0.3).timeout
+	_shot(path + "_3_inventar.png")
+	await tap.call(JOY_BUTTON_B)
+	ok.call("Inventar zu", not ui.open)
+	await tap.call(JOY_BUTTON_START)
+	ok.call("Pause offen", title.mode == "pause")
+	_shot(path + "_4_pause.png")
+	await tap.call(JOY_BUTTON_B)
+	ok.call("Pause zu", title.mode == "")
+	if touch.can:
+		var ev := InputEventScreenTouch.new(); ev.position = Vector2(5, 5); ev.pressed = true; Input.parse_input_event(ev)
+		await get_tree().create_timer(0.2).timeout
+		ok.call("Finger holt Touch-Knöpfe zurück", touch.on and touch.visible and not pad.active)
+	get_tree().quit()
+
+## Hintergrundbilder für Logo/Ladebildschirm-Entwürfe: Morgendämmerung, ohne HUD
+func _keyart(path: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+	var i := 0
+	for t in [0.262, 0.29]:
+		tod = t
+		for q in realm.places:
+			if q["t"] != "f" or not q.get("cap", false): continue
+			var c: Vector3 = q["pos"]
+			for off in [Vector3(70, 22, 55), Vector3(-60, 14, 80)]:
+				var f: Vector3 = c + off; f.y = maxf(f.y, h(f.x, f.z) + 6.0)
+				await _look_shot("%s_%d.png" % [path, i], f, c + Vector3(0, 10, 0)); i += 1
+			break
+		var hp: Vector3 = HUT_POS + Vector3(-26, 0, 30); hp.y = h(hp.x, hp.z) + 5.0
+		await _look_shot("%s_%d.png" % [path, i], hp, HUT_POS + Vector3(0, 3, 0)); i += 1
+	get_tree().quit()
+
 func _shot_cam(path: String, from: Vector3, at: Vector3) -> void:
 	var c := Camera3D.new(); add_child(c); c.global_position = from; c.look_at(at); c.current = true
 	await RenderingServer.frame_post_draw

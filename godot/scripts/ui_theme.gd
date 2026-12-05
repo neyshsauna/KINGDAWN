@@ -40,12 +40,17 @@ static func font_title() -> Font:
 		_cache["ft"] = fv
 	return _cache["ft"]
 
+## Controller-Symbole ✕○△□ und Pfeile (DejaVu Sans, Teilmenge) – auch im Browser, wo es keine Systemschriften gibt
+static func _sym(f: Font) -> Font:
+	f.fallbacks = [load(U + "fonts/PadSymbols.ttf")]
+	return f
+
 static func font_body() -> Font:
-	if not _cache.has("fb"): _cache["fb"] = load(U + "fonts/AlegreyaSans-Medium.ttf")
+	if not _cache.has("fb"): _cache["fb"] = _sym(load(U + "fonts/AlegreyaSans-Medium.ttf"))
 	return _cache["fb"]
 
 static func font_bold() -> Font:
-	if not _cache.has("fbb"): _cache["fbb"] = load(U + "fonts/AlegreyaSans-Bold.ttf")
+	if not _cache.has("fbb"): _cache["fbb"] = _sym(load(U + "fonts/AlegreyaSans-Bold.ttf"))
 	return _cache["fbb"]
 
 static func panel() -> StyleBoxTexture: return sb("panel", 28, Vector4(26, 22, 26, 22))
