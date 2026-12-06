@@ -16,7 +16,7 @@ func setup(w) -> void:
 	world = w
 	var t0 := Time.get_ticks_msec()
 	for pl in world.realm.places: nodes.append(pl.get("door", pl["pos"]))   # ummauerte Orte: Straße endet vor dem Tor
-	nodes.append(world.HUT_POS)
+	if world.hut: nodes.append(world.HUT_POS)   # Zufallswelt: Startpunkt steht erst nach dem Weltbau fest
 	_plan()
 	var S: float = world.SIZE
 	mask = Image.create(int(S), int(S), false, Image.FORMAT_L8); mask.fill(Color.BLACK)
