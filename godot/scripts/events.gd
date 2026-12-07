@@ -22,7 +22,17 @@ const DIG_RELICS := ["faustkeil", "mammut", "pfeil", "ammonit", "gefaess", "beil
 var world
 var found := {}            # Fundstück → 1 gefunden, 2 im Museum
 var digs: Array = []       # {p, done, seen}
-var wrecks: Array = []     # {p, ry, looted, seen, node}
+var wrecks: Array = []     # {p, ry, looted, seen, node, crates, cut, age, gone, obs}
+# Wracks (Variante C): Truhe je Spieler einmal, Treibgut-Kisten für alle (füllen sich nach Stürmen),
+# nach Gewittern strandet ein neues Wrack, alte verrotten nach WRECK_DAYS Tagen, mit Axt/Hammer abbauen.
+const WRECK_DAYS := 14
+const WRECK_MAX := 6
+const WRECK_CUTS := 5
+var _wx_last := 0
+# Todesbeutel: je nach Schwierigkeit fallen Sachen am Todesort in einen Beutel (BAG_TIME Sekunden, auf der Karte)
+const BAG_TIME := 1200.0
+var bags: Array = []        # {p, inv, tools, t, node}
+var _tod_last := 0.0
 var treasures: Array = []  # [x, z] – offene Schatzkarten
 var meteor := {}           # {p, ore, smoke, node}
 var blood := false
@@ -56,9 +66,16 @@ func _gen_sites() -> void:
 		if p.y < world.WATER_H + 0.6: continue
 		digs.append({"p": p, "done": false, "seen": false})
 	# Wracks: flaches Ufer, landseitig trocken, seeseitig tief
-	tries = 0
-	while wrecks.size() < 4 and tries < 6000:
-		tries += 1
+	for k in 3:
+		var w := _wreck_site(rng)
+		if w.is_empty(): break
+		wrecks.append(w)
+	for wr in wrecks: wr["node"] = _wreck_model(wr)
+
+## freier Uferplatz für ein Wrack (Bug zeigt zum Wasser); leer, wenn keiner gefunden
+func _wreck_site(rng: RandomNumberGenerator) -> Dictionary:
+	var half: float = world.SIZE * 0.5 - 20.0
+	for tries in 6000:
 		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
 		var y: float = world.h(p.x, p.z)
 		if y < world.WATER_H - 0.7 or y > world.WATER_H + 0.1: continue
@@ -70,11 +87,11 @@ func _gen_sites() -> void:
 		if best < 1.0 or not _free(p, 50.0): continue
 		var ok := true
 		for wr in wrecks:
-			if (wr["p"] as Vector3).distance_to(p) < 90.0: ok = false
+			if not wr.get("gone", false) and (wr["p"] as Vector3).distance_to(p) < 90.0: ok = false
 		if not ok: continue
 		p.y = y
-		wrecks.append({"p": p, "ry": atan2(dir.x, dir.z) + 0.6, "looted": false, "seen": false, "node": null})
-	for wr in wrecks: wr["node"] = _wreck_model(wr)
+		return {"p": p, "ry": atan2(dir.x, dir.z) + 0.6, "looted": false, "seen": false, "node": null, "crates": 2, "cut": 0, "age": 0.0, "gone": false}
+	return {}
 
 func _free(p: Vector3, r: float) -> bool:
 	if p.distance_to(world.HUT_POS) < 45.0: return false
@@ -100,33 +117,91 @@ static func _bx(par: Node3D, sz: Vector3, m: Material, p: Vector3, r := Vector3.
 	mi.position = p; mi.rotation = r; par.add_child(mi); return mi
 
 func _wreck_model(wr: Dictionary) -> Node3D:
+	var N := load("res://scripts/norse.gd")
 	var n := Node3D.new(); n.name = "Wrack"; add_child(n)
 	var p: Vector3 = wr["p"]
-	n.position = p; n.rotation = Vector3(0.0, float(wr["ry"]), 0.22)
-	var wood := _m(Color(0.33, 0.23, 0.15), 0.95); var dark := _m(Color(0.2, 0.14, 0.09), 0.95)
-	# Rumpf aus Planken, Bug zum Wasser, Heck an Land; ein Loch in der Seite
-	for side in [-1.0, 1.0]:
-		for i in 5:
-			if side > 0 and i in [1, 2]: continue
-			_bx(n, Vector3(0.12, 0.32, 7.5 - i * 0.6), wood, Vector3(side * (1.35 - i * 0.12), 0.3 + i * 0.32, 0.0), Vector3(0, 0, -side * 0.18))
-	_bx(n, Vector3(2.4, 0.12, 7.0), dark, Vector3(0, 0.1, 0))
-	for z in [-2.4, -0.8, 0.8, 2.4]:   # Spanten ragen heraus
-		_bx(n, Vector3(2.9, 0.16, 0.16), dark, Vector3(0, 1.7, z), Vector3(0, 0, 0.1))
-	var mast := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.09; cm.bottom_radius = 0.13; cm.height = 4.2
-	mast.mesh = cm; mast.material_override = wood; mast.position = Vector3(0.6, 2.0, -0.6); mast.rotation = Vector3(0.5, 0, 0.9); n.add_child(mast)
-	var sail := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(2.2, 1.6); sail.mesh = q
-	var sm := _m(Color(0.72, 0.66, 0.55), 1.0); sm.cull_mode = BaseMaterial3D.CULL_DISABLED; sail.material_override = sm
-	sail.position = Vector3(1.6, 0.6, 0.8); sail.rotation = Vector3(-1.3, 0.4, 0.2); n.add_child(sail)
+	var rng := RandomNumberGenerator.new(); rng.seed = int(p.x * 13.0 + p.z * 7.0)
+	# Lage am Hang: Heck (−z) liegt auf dem Strand, Bruchstelle (+z) im Wasser; Neigung folgt dem Ufer
+	var fz := Vector3(sin(float(wr["ry"])), 0, cos(float(wr["ry"])))
+	var hb: float = maxf(world.h(p.x - fz.x * 4.5, p.z - fz.z * 4.5), world.WATER_H - 0.4)
+	var hf: float = maxf(world.h(p.x + fz.x * 3.0, p.z + fz.z * 3.0), world.WATER_H - 0.6)
+	n.position = Vector3(p.x, (hb + hf) * 0.5 - 0.3, p.z); n.rotation = Vector3(atan2(hb - hf, 7.5), float(wr["ry"]), 0.3)   # auf der Seite, etwas im Sand
+	n.scale = Vector3.ONE * 1.35   # Handelsschiff, kein Ruderboot
+	# Rumpf wie das Langschiff, aber hinten abgebrochen und mit eingeschlagenen Planken
+	var L := 11.0; var NS := 18; var NG := 7; var cut_i := 13
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := []
+	for i in NS + 1:
+		var t := float(i) / NS; var z := lerpf(-L / 2, L / 2, t); var sv := sin(PI * t)
+		var w := 1.55 * pow(sv, 0.55); var dep := 1.05 * pow(sv, 0.35) + 0.05; var top := 0.9 + 0.9 * pow(absf(2.0 * t - 1.0), 5.0)
+		var row := []
+		for j in NG + 1:
+			var a := lerpf(-PI / 2, PI / 2, float(j) / NG)
+			row.append([Vector3(w * sin(a), top - dep * cos(a), z), Vector2(t * 3.0, float(j) / NG)])
+		pts.append(row)
+	var holes := {}
+	for k in 7: holes[Vector2i(rng.randi_range(3, cut_i - 1), rng.randi_range(4, NG - 1))] = true
+	for i in cut_i:
+		for j in NG:
+			if holes.has(Vector2i(i, j)): continue
+			if i == cut_i - 1 and j >= NG - 2 - (j % 2): continue   # gezackte Bruchkante
+			var q := [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(q[idx][1]); st.add_vertex(q[idx][0])
+	st.generate_normals()
+	var hull := MeshInstance3D.new(); hull.mesh = st.commit(); hull.material_override = N.mat("hull"); n.add_child(hull)
+	# Spanten ragen aus dem abgebrochenen Teil
+	for i in [cut_i - 1, cut_i + 1, cut_i + 3]:
+		var t := float(i) / NS; var z := lerpf(-L / 2, L / 2, t); var sv := sin(PI * t)
+		var w := 1.55 * pow(sv, 0.55)
+		for sgn in [-1.0, 1.0]:
+			if i > cut_i and sgn > 0: continue
+			n.add_child(N._box(Vector3(0.14, 1.5, 0.16), "dark", Vector3(sgn * w * 0.75, 0.55, z), Vector3(0, 0, sgn * 0.5)))
+	n.add_child(N._box(Vector3(2.0, 0.08, 6.0), "dark", Vector3(0, 0.45, -1.5)))   # Deck
+	n.add_child(N._box(Vector3(0.22, 1.9, 0.24), "dark", Vector3(0, 1.7, -L / 2 - 0.1), Vector3(-0.5, 0, 0)))   # Steven
+	# Mast: Stumpf und abgebrochener Rest im Sand, zerrissenes Segel daran
+	n.add_child(N._cyl(0.12, 1.4, "dark", Vector3(0, 1.1, -0.3)))
+	var mast: MeshInstance3D = N._cyl(0.1, 5.5, "dark", Vector3(2.6, 0.2, 1.8), Vector3(1.45, 0.6, 0.0)); n.add_child(mast)
+	var sm := SurfaceTool.new(); sm.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sw := 6; var sh := 4
+	for yy in sh:
+		for xx in sw:
+			if (xx + yy * 3) % 5 == 0 and yy > 0: continue   # Risse
+			var c := [Vector2(xx, yy), Vector2(xx + 1, yy), Vector2(xx + 1, yy + 1), Vector2(xx, yy + 1)]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				var v: Vector2 = c[idx]
+				sm.set_uv(Vector2(v.x / sw, v.y / sh))
+				sm.add_vertex(Vector3(v.x * 0.6, -v.y * 0.5 + sin(v.x * 1.3) * 0.15, sin(v.x * 0.9 + v.y) * 0.25))
+	sm.generate_normals()
+	var lin := StandardMaterial3D.new(); lin.albedo_color = Color(0.7, 0.64, 0.52); lin.roughness = 1.0; lin.cull_mode = BaseMaterial3D.CULL_DISABLED   # verschmutztes Segeltuch
+	var sail := MeshInstance3D.new(); sail.mesh = sm.commit(); sail.material_override = lin
+	sail.position = Vector3(1.3, 0.9, 0.6); sail.rotation = Vector3(-1.2, 0.5, 0.25); n.add_child(sail)
+	# Truhe im Rumpf (je Spieler einmal), Treibgut-Kisten am Strand (für alle, füllen sich nach Stürmen)
 	var P := load("res://scripts/pieces.gd")
-	var ch: Node3D = P.chest(); ch.position = Vector3(0.2, 0.18, 1.6); ch.name = "Truhe"; n.add_child(ch)
-	for i in 3:
-		var bar: Node3D = P.fit("res://assets/props/Barrel.gltf", 0.7, 0.7)
-		var a := i * 2.1 + 0.4
-		bar.position = Vector3(cos(a) * 3.2, 0.0, 3.0 + sin(a) * 1.5); bar.rotation = Vector3(1.4 if i == 1 else 0.0, a, 0); n.add_child(bar)
-		var bg := bar.global_position   # Fässer liegen auf dem Boden bzw. treiben im Wasser, nicht in der Luft
-		bar.global_position.y = maxf(world.h(bg.x, bg.z), world.WATER_H - 0.35) + (0.3 if i == 1 else 0.0)
-	world.add_obstacle(p, 2.2)
+	var ch: Node3D = P.chest(); ch.position = Vector3(0.1, 0.55, -2.2); ch.rotation.z = -0.3; ch.name = "Truhe"; n.add_child(ch)
+	_wreck_crates(wr, n)
+	# lose Planken und Fässer auf dem Sand / im Wasser
+	for i in 5:
+		var a := rng.randf() * TAU; var r := rng.randf_range(4.0, 7.0)
+		var pl: MeshInstance3D = N._box(Vector3(0.28, 0.06, rng.randf_range(1.2, 2.4)), "wood", Vector3.ZERO, Vector3(0, rng.randf() * TAU, 0))
+		add_child(pl); var q: Vector3 = p + Vector3(cos(a) * r, 0, sin(a) * r)
+		pl.global_position = Vector3(q.x, maxf(world.h(q.x, q.z), world.WATER_H - 0.03) + 0.03, q.z); pl.reparent(n)
+	for i in 2:
+		var bar: Node3D = P.fit("res://assets/props/Barrel.gltf", 0.7, 0.7); add_child(bar)
+		var a := rng.randf() * TAU; var q: Vector3 = p + Vector3(cos(a) * 5.5, 0, sin(a) * 5.5)
+		bar.global_position = Vector3(q.x, maxf(world.h(q.x, q.z), world.WATER_H - 0.35) + 0.3, q.z); bar.rotation = Vector3(1.5, a, 0); bar.reparent(n)
+	world.add_obstacle(p, 2.4); wr["obs"] = world.obstacles.back()
 	return n
+
+## Treibgut-Kisten neben dem Wrack (so viele wie noch übrig)
+func _wreck_crates(wr: Dictionary, n: Node3D) -> void:
+	for c in n.get_children(): if String(c.name).begins_with("Kiste"): c.queue_free()
+	var P := load("res://scripts/pieces.gd")
+	var p: Vector3 = wr["p"]
+	for i in int(wr.get("crates", 0)):
+		var cr: Node3D = P.fit("res://assets/props/Crate_Wooden.gltf", 0.8, 0.8); cr.name = "Kiste%d" % i; add_child(cr)
+		var a := float(wr["ry"]) + 1.9 + i * 0.9; var q: Vector3 = p + Vector3(sin(a) * 4.2, 0, cos(a) * 4.2)
+		cr.global_position = Vector3(q.x, world.h(q.x, q.z) - 0.05, q.z); cr.rotation = Vector3(0, a, 0.08 * (i * 2 - 1)); cr.reparent(n)
 
 ## Kleiner Erdhügel mit Steinkreis und herausragenden Knochen/Scherben
 func _dig_model(d: Dictionary) -> Node3D:
@@ -161,9 +236,25 @@ func _process(dt: float) -> void:
 			if not d["seen"] and (d["p"] as Vector3).distance_to(pp) < 30.0:
 				d["seen"] = true; world.toast("Eine alte Fundstelle! Mit dem Spaten kannst du hier graben.")
 		for wr in wrecks:
+			if wr.get("gone", false): continue
 			if not wr["seen"] and (wr["p"] as Vector3).distance_to(pp) < 40.0:
 				wr["seen"] = true; world.toast("Ein Schiffswrack am Ufer! Vielleicht ist die Truhe noch da.")
+		if world.weather:
+			var ws: int = world.weather.state
+			if _wx_last == 3 and ws != 3: _after_storm()
+			_wx_last = ws
+		if world.tod < _tod_last - 0.5:   # neuer Tag: Wracks altern, sehr alte verrotten (nicht vor den Augen des Spielers)
+			for wr in wrecks:
+				if wr.get("gone", false): continue
+				wr["age"] = float(wr.get("age", 0.0)) + 1.0
+				if wr["age"] > WRECK_DAYS and (wr["p"] as Vector3).distance_to(pp) > 80.0: _wreck_gone(wr)
+		_tod_last = world.tod
 	for k in _t: _t[k] -= dt
+	for i in range(bags.size() - 1, -1, -1):   # Beutel verrotten nach BAG_TIME
+		bags[i]["t"] = float(bags[i]["t"]) - dt
+		if bags[i]["t"] <= 0.0:
+			if bags[i]["node"] and is_instance_valid(bags[i]["node"]): (bags[i]["node"] as Node3D).queue_free()
+			bags.remove_at(i); world.toast(tr("Dein Beutel am Todesort ist verloren."))
 	# Meteor: alle 30–50 Min Spielzeit, nachts besonders schön
 	if _t["met"] <= 0.0:
 		_t["met"] = randf_range(1800.0, 3000.0)
@@ -777,6 +868,89 @@ func _open_wreck(i: int) -> void:
 	if not world.is_day() and world.surv.dif() > 0:
 		for k in 2: world.creatures.spawn("untoter", (wr["p"] as Vector3) + Vector3(randf_range(-6, 6), 0, randf_range(3, 7)))
 
+## Treibgut-Kiste: gehört allen; nach dem nächsten Sturm liegen wieder Kisten da
+func _open_crate(i: int, node: Node3D) -> void:
+	var wr: Dictionary = wrecks[i]
+	wr["crates"] = maxi(0, int(wr["crates"]) - 1)
+	if is_instance_valid(node): node.queue_free()
+	world.sound.play("creak", wr["p"], -3.0, 1.2)
+	var r := randi() % 4
+	match r:
+		0: world.surv.add("wood", randi_range(3, 5)); world.toast(tr("Treibgut: nasses Holz."))
+		1: world.surv.add("cloth", 1); world.surv.add("wood", 2); world.toast(tr("Treibgut: ein Stück Segeltuch und Holz."))
+		2: world.surv.add("coin", randi_range(5, 12)); world.toast(tr("Treibgut: ein paar Münzen in einem Beutel."))
+		_: world.surv.add("berry", randi_range(2, 4)); world.surv.add("wood", 1); world.toast(tr("Treibgut: etwas Proviant."))
+
+## Abbauen mit Axt oder Hammer: WRECK_CUTS Schläge, Holz bei jedem Schlag, am Ende Tuch und Eisen; danach ist das Wrack weg
+func _cut_wreck(i: int) -> void:
+	var wr: Dictionary = wrecks[i]
+	wr["cut"] = int(wr["cut"]) + 1
+	world.sound.play("chop", (wr["p"] as Vector3) + Vector3(0, 1, 0), -2.0, 0.85)
+	world.surv.add("wood", randi_range(3, 4))
+	if wr["node"]: var tw := create_tween(); tw.tween_property(wr["node"], "position:y", (wr["node"] as Node3D).position.y - 0.08, 0.15)
+	if int(wr["cut"]) < WRECK_CUTS: return
+	world.surv.add("cloth", randi_range(2, 4)); world.surv.add("ibar", randi_range(1, 2))
+	world.toast(tr("Wrack abgebaut: Holz, Segeltuch und Eisenbeschläge."))
+	_wreck_gone(wr)
+
+func _wreck_gone(wr: Dictionary) -> void:
+	wr["gone"] = true
+	if wr["node"] and is_instance_valid(wr["node"]): (wr["node"] as Node3D).queue_free()
+	wr["node"] = null
+	if wr.has("obs"): world.remove_obstacles([wr["obs"]]); wr.erase("obs")
+
+## Nach einem Gewitter: neues Wrack an einem freien Ufer, Kisten an allen Wracks wieder voll
+func _after_storm() -> void:
+	for wr in wrecks:
+		if wr.get("gone", false): continue
+		wr["crates"] = 2
+		if wr["node"]: _wreck_crates(wr, wr["node"])
+	if wrecks.filter(func(w): return not w.get("gone", false)).size() >= WRECK_MAX: return
+	var rng := RandomNumberGenerator.new(); rng.randomize()
+	var w := _wreck_site(rng)
+	if w.is_empty(): return
+	w["node"] = _wreck_model(w); wrecks.append(w)
+	world.toast(tr("Nach dem Sturm ist ein Schiff an der Küste gestrandet."))
+
+## Tod: Friedlich nichts · Normal Rohstoffe/Essen/Münzen · Hart zusätzlich Werkzeuge und Rüstung. Gibt zurück, ob etwas fiel.
+func death_drop(pos: Vector3) -> bool:
+	var sv = world.surv
+	var d: int = sv.dif()
+	if d <= 0: return false
+	var b := {"p": pos, "inv": sv.inv.duplicate(), "tools": {}, "t": BAG_TIME, "node": null}
+	sv.inv.clear()
+	if d >= 2:
+		for t in sv.tools.keys():
+			if t != "hand": b["tools"][t] = sv.tools[t]
+		sv.tools = {"hand": 0}
+		for i in sv.hotbar.size(): sv.hotbar[i] = "hand" if i == 0 else ""
+		sv.sel = 0
+	if (b["inv"] as Dictionary).is_empty() and (b["tools"] as Dictionary).is_empty(): return false
+	b["node"] = _bag_model(pos); bags.append(b)
+	sv.changed.emit()
+	return true
+
+func _bag_model(pos: Vector3) -> Node3D:
+	var P := load("res://scripts/pieces.gd")
+	var n: Node3D = P.fit("res://assets/props/Bag.gltf", 0.7, 0.7); add_child(n)
+	n.global_position = Vector3(pos.x, world.h(pos.x, pos.z), pos.z)
+	var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.85, 0.45); l.light_energy = 1.2; l.omni_range = 3.0; l.position.y = 0.8; n.add_child(l)   # findet man auch nachts
+	return n
+
+func _pick_bag(i: int) -> void:
+	var b: Dictionary = bags[i]
+	var sv = world.surv
+	for k in b["inv"]: sv.add(k, int(b["inv"][k]), false)
+	for t in b["tools"]:
+		sv.tools[t] = b["tools"][t]
+		if not t in sv.NOHOT and not t in sv.hotbar:
+			var e: int = sv.hotbar.find("")
+			if e >= 0: sv.hotbar[e] = t
+	if b["node"] and is_instance_valid(b["node"]): (b["node"] as Node3D).queue_free()
+	bags.remove_at(i)
+	sv.changed.emit()
+	world.toast(tr("Du hast deinen Beutel wieder."))
+
 # ---------------- Museum ----------------
 func museum_menu(p: Dictionary) -> void:
 	var ui = world.ui
@@ -828,7 +1002,14 @@ func spot_near(pos: Vector3) -> Dictionary:
 		if pos.distance_to(fair_spots[k]) < 2.4: return {"k": "fair_" + k}
 	for i in wrecks.size():
 		var wr: Dictionary = wrecks[i]
-		if not wr["looted"] and wr["node"] and pos.distance_to((wr["node"] as Node3D).get_node("Truhe").global_position) < 2.4: return {"k": "wreck", "i": i}
+		if wr.get("gone", false) or wr["node"] == null: continue
+		var wn: Node3D = wr["node"]
+		if not wr["looted"] and pos.distance_to(wn.get_node("Truhe").global_position) < 2.4: return {"k": "wreck", "i": i}
+		for c in wn.get_children():
+			if String(c.name).begins_with("Kiste") and pos.distance_to((c as Node3D).global_position) < 2.0: return {"k": "wcrate", "i": i, "n": c}
+		if pos.distance_to(wr["p"]) < 4.2 and world.surv.equipped() in ["axe", "axe2", "hammer"]: return {"k": "wcut", "i": i}
+	for i in bags.size():
+		if pos.distance_to(bags[i]["p"]) < 2.4: return {"k": "bag", "i": i}
 	for i in treasures.size():
 		if Vector2(treasures[i][0] - pos.x, treasures[i][1] - pos.z).length() < 3.0: return {"k": "x", "i": i}
 	for i in digs.size():
@@ -843,6 +1024,9 @@ func spot_text(s: Dictionary) -> String:
 		"fair_wheel": return tr("E  Glücksrad drehen (5 Münzen)")
 		"fair_lukas": return tr("E  Hau den Lukas (3 Münzen)")
 		"wreck": return tr("E  Truhe im Wrack öffnen")
+		"wcrate": return tr("E  Treibgut-Kiste öffnen")
+		"bag": return tr("E  Deinen Beutel aufheben (noch %d Min.)") % ceili(float(bags[int(s["i"])]["t"]) / 60.0)
+		"wcut": return tr("E  Wrack abbauen (%d/%d)") % [int(wrecks[int(s["i"])]["cut"]), WRECK_CUTS]
 		"x": return tr("E  Am X der Schatzkarte graben (Spaten)")
 		"dig": return tr("E  An der Fundstelle graben (Spaten)")
 	return ""
@@ -855,6 +1039,9 @@ func use(s: Dictionary) -> void:
 		"fair_wheel": _fair_wheel()
 		"fair_lukas": _fair_lukas()
 		"wreck": _open_wreck(int(s["i"]))
+		"wcrate": _open_crate(int(s["i"]), s["n"])
+		"bag": _pick_bag(int(s["i"]))
+		"wcut": _cut_wreck(int(s["i"]))
 		"x", "dig": _dig(s["k"], int(s["i"]))
 
 func map_marks() -> Array:
@@ -862,7 +1049,8 @@ func map_marks() -> Array:
 	for d in digs:
 		if d["seen"] and not d["done"]: out.append([d["p"], "_dig", Color(0.75, 0.6, 0.4), "Fundstelle"])
 	for wr in wrecks:
-		if wr["seen"]: out.append([wr["p"], "_wreck", Color(0.6, 0.5, 0.35) if wr["looted"] else Color(0.9, 0.75, 0.4), "Wrack"])
+		if wr["seen"] and not wr.get("gone", false): out.append([wr["p"], "_wreck", Color(0.6, 0.5, 0.35) if wr["looted"] else Color(0.9, 0.75, 0.4), "Wrack"])
+	for b in bags: out.append([b["p"], "_xmark", Color(1.0, 0.85, 0.4), "Dein Beutel"])
 	for t in treasures: out.append([Vector3(t[0], 0, t[1]), "_xmark", Color(0.95, 0.2, 0.15), "Schatz"])
 	if not meteor.is_empty() and meteor.has("node") and not meteor.get("done", false): out.append([meteor["p"], "_meteor", Color(1.0, 0.6, 0.3), "Meteor"])
 	if not tourney.is_empty(): out.append([tourney["p"], "_target", Color(1.0, 0.85, 0.3), "Turnier"])
@@ -878,10 +1066,12 @@ func save_state() -> Dictionary:
 	var dg := []
 	for d in digs: dg.append(int(d["done"]) + 2 * int(d["seen"]))
 	var wk := []
-	for w in wrecks: wk.append(int(w["looted"]) + 2 * int(w["seen"]))
+	for w in wrecks: wk.append({"p": [w["p"].x, w["p"].y, w["p"].z], "ry": w["ry"], "l": w["looted"], "s": w["seen"], "c": w.get("crates", 2), "k": w.get("cut", 0), "a": w.get("age", 0.0), "g": w.get("gone", false)})
 	var mt := {}
 	if not meteor.is_empty() and meteor.has("node"): mt = {"p": [meteor["p"].x, meteor["p"].z], "ore": meteor["ore"], "done": meteor.get("done", false)}
-	return {"f": found, "d": dg, "w": wk, "x": treasures, "m": mt, "t": _t}
+	var bg := []
+	for b in bags: bg.append({"p": [b["p"].x, b["p"].y, b["p"].z], "inv": b["inv"], "tools": b["tools"], "t": b["t"]})
+	return {"f": found, "d": dg, "w": wk, "x": treasures, "m": mt, "t": _t, "bags": bg}
 
 func load_state(d: Dictionary) -> void:
 	found = {}
@@ -890,9 +1080,21 @@ func load_state(d: Dictionary) -> void:
 	for i in mini(dg.size(), digs.size()):
 		digs[i]["done"] = int(dg[i]) & 1 == 1; digs[i]["seen"] = int(dg[i]) & 2 == 2
 	var wk: Array = d.get("w", [])
-	for i in mini(wk.size(), wrecks.size()):
-		wrecks[i]["looted"] = int(wk[i]) & 1 == 1; wrecks[i]["seen"] = int(wk[i]) & 2 == 2
+	if not wk.is_empty() and wk[0] is Dictionary:   # neue Form: alle Wracks samt Sturm-Wracks
+		for w in wrecks: _wreck_gone(w)
+		wrecks.clear()
+		for e in wk:
+			var w := {"p": Vector3(e["p"][0], e["p"][1], e["p"][2]), "ry": float(e["ry"]), "looted": bool(e["l"]), "seen": bool(e["s"]), "node": null,
+				"crates": int(e["c"]), "cut": int(e["k"]), "age": float(e["a"]), "gone": bool(e["g"])}
+			if not w["gone"]: w["node"] = _wreck_model(w)
+			wrecks.append(w)
 	treasures = d.get("x", [])
+	for b in bags: if b["node"] and is_instance_valid(b["node"]): (b["node"] as Node3D).queue_free()
+	bags.clear()
+	for e in d.get("bags", []):
+		var bp := Vector3(e["p"][0], e["p"][1], e["p"][2])
+		var inv := {}; for k in e["inv"]: inv[k] = int(e["inv"][k])
+		bags.append({"p": bp, "inv": inv, "tools": e["tools"], "t": float(e["t"]), "node": _bag_model(bp)})
 	for k in d.get("t", {}): _t[k] = float(d["t"][k])
 	var mt: Dictionary = d.get("m", {})
 	if not mt.is_empty() and not mt.get("done", false):

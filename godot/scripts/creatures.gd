@@ -403,7 +403,7 @@ func hit_point(p: Vector3, r: float) -> Variant:
 func nearest_hostile(p: Vector3, r: float) -> Variant:
 	var best = null; var bd := r
 	for c in list:
-		if c.alive() and c.spec.get("ai", "") == "hostile":
+		if is_instance_valid(c) and c.alive() and c.spec.get("ai", "") == "hostile":
 			var d: float = c.position.distance_to(p)
 			if d < bd: bd = d; best = c
 	return best

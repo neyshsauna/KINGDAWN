@@ -31,10 +31,10 @@ void fragment(){
 	// Herbst: Laub gold bis rot · Winter: Schnee obenauf, Rest grau-grün
 	float al=dot(a,vec3(0.3,0.59,0.11));
 	vec3 aut=mix(vec3(al*2.2,al*1.25,al*0.25),vec3(al*2.4,al*0.62,al*0.18),tv);
-	a=mix(a,aut,season_autumn*autumn_ok*0.85);
+	a=mix(a,min(aut,vec3(0.8,0.62,0.4)),season_autumn*autumn_ok*0.85);   // helle Blüten nicht überstrahlen
 	float up=clamp(abs(wnrm.y)*1.1+0.15,0.0,1.0);
 	a=mix(a,mix(vec3(al)*0.9,a,0.4),season_snow*0.5);
-	a=mix(a,vec3(0.88,0.91,0.96),season_snow*up*0.72);
+	a=mix(a,vec3(0.8,0.83,0.88),season_snow*up*0.65);
 	ALBEDO=a*vec3(1.0,0.98,0.9); ALPHA=c.a; ALPHA_SCISSOR_THRESHOLD=0.45;
 	ROUGHNESS=0.85; SPECULAR=0.2;
 }

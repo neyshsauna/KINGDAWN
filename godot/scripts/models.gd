@@ -26,7 +26,9 @@ static func parts(path: String) -> Array:
 						sm.set_shader_parameter("tint", Color(0.42, 0.62, 0.24))
 					sm.set_shader_parameter("tex", tx)
 					sm.set_shader_parameter("sway", 0.05 if n.contains("lea") else 0.12)
-					sm.set_shader_parameter("transl", 0.55)
+					var bloom := n.contains("flower") or n.contains("petal") or path.contains("Plant_7")   # helle Blüten leuchten sonst im Gegenlicht
+					sm.set_shader_parameter("transl", 0.2 if bloom else 0.55)
+					if bloom: sm.set_shader_parameter("rim", 0.06); sm.set_shader_parameter("tint", Color(0.78, 0.76, 0.74))
 					sm.set_shader_parameter("lift", 1.0 if n.contains("lea") else 0.0)
 					sm.set_shader_parameter("autumn_ok", 0.0 if path.contains("Pine") else (0.5 if (n.contains("grass") or n.contains("clover")) else 1.0))
 					mesh.surface_set_material(s, sm)

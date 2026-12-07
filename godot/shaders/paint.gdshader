@@ -28,7 +28,7 @@ void fragment(){
 	float m = smoothstep(0.45, 0.8, wn.y + (vn(wp*1.7)-0.5)*0.5) * moss;
 	c = mix(c, pow(vec3(0.30,0.46,0.13), vec3(2.2))*mix(0.8,1.15,v), m);
 	float sn = season_snow * smoothstep(0.35, 0.7, wn.y + (vn(wp*2.3)-0.5)*0.3);
-	c = mix(c, vec3(0.86,0.89,0.94), sn);
+	c = mix(c, vec3(0.62,0.66,0.72), sn);   // linear: sonst blendet Schnee auf Steinen
 	ALBEDO = c;
 	if (has_n) { NORMAL_MAP = texture(nmap, uv).rgb; NORMAL_MAP_DEPTH = 0.8; }
 	ROUGHNESS = 0.9; SPECULAR = 0.25;

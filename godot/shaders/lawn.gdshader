@@ -82,7 +82,7 @@ void vertex(){
 	vec3 cg = mix(vec3(0.13, 0.31, 0.09), vec3(0.33, 0.50, 0.14), smoothstep(0.25, 0.8, n2));
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
-	cg = mix(cg, vec3(0.85, 0.88, 0.92), season_snow * 0.8);
+	cg = mix(cg, vec3(0.78, 0.81, 0.86), season_snow * 0.8);
 	gcol = cg * mix(0.9, 1.1, r2);
 	// Windwellen, die als hellerer Schimmer über die Wiese laufen
 	gust = smoothstep(0.55, 1.0, sin(TIME * 0.9 - p.x * 0.09 - p.y * 0.05 + n * 4.0) * 0.5 + 0.5);

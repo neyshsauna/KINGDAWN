@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Ladebildschirm wie ein kleiner Film: Spielszenen blenden weich über, langsame Kamerafahrt (Ken Burns),
+## Ladebildschirm wie ein kleiner Film: kurze Filmclips aus dem Spiel (echte Kamerafahrten, .ogv) mit Musik,
+## blenden weich über; fehlt ein Clip, läuft das Standbild mit Ken-Burns-Fahrt,
 ## Kinobalken, Text je Szene, unten die Sonnenaufgangs-Linie als echter Fortschritt.
 ## Neue Welt beginnt mit „Der Anfang“ (Blick übers Tal), ein Spielstand mit einer zufälligen Szene.
 ## Der Tipp steht in einem eigenen, gut lesbaren Kasten unten links.
@@ -17,7 +18,8 @@ const SCENES := [
 const SLIDE := 6.5      # Sekunden je Szene
 const FADE := 1.4
 
-var _img: Array[TextureRect] = []   # zwei Bilder zum Überblenden
+var _img: Array[Control] = []   # zwei Ebenen zum Überblenden (je Bild + Filmclip)
+var _mus: AudioStreamPlayer
 var _front := 0
 var _i := 0
 var _t := 0.0
@@ -33,10 +35,20 @@ func setup(new_world: bool) -> void:
 	var u: float = clampf(vs.y / 720.0, 0.75, 2.0)   # Schriftgröße folgt der Bildschirmhöhe
 	_root = Control.new(); _root.set_anchors_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_root)
 	var bg := ColorRect.new(); bg.color = Color(0.03, 0.025, 0.04); bg.set_anchors_preset(Control.PRESET_FULL_RECT); _root.add_child(bg)
-	for k in 2:
-		var tr_ := TextureRect.new(); tr_.set_anchors_preset(Control.PRESET_FULL_RECT)
-		tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr_.modulate.a = 0.0; _root.add_child(tr_); _img.append(tr_)
+	for k in 2:   # Ebene: Standbild (Ersatz) und darüber der Filmclip, beide füllen den Schirm (16:9 beschnitten)
+		var sl := Control.new(); sl.set_anchors_preset(Control.PRESET_FULL_RECT); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sl.modulate.a = 0.0; _root.add_child(sl); _img.append(sl)
+		var tr_ := TextureRect.new(); tr_.name = "Bild"; tr_.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; sl.add_child(tr_)
+		var vp := VideoStreamPlayer.new(); vp.name = "Film"; vp.expand = true; vp.loop = false; vp.volume_db = -80.0   # Clip 4,5 s, danach steht das letzte Bild bis zur Überblendung
+		var cw := maxf(vs.x, vs.y * 16.0 / 9.0); vp.size = Vector2(cw, cw * 9.0 / 16.0); vp.position = (vs - vp.size) * 0.5
+		vp.mouse_filter = Control.MOUSE_FILTER_IGNORE; sl.add_child(vp)
+	# Musik: leise einblenden (Lautstärke aus den Einstellungen)
+	var cf := ConfigFile.new(); var mv := 0.6
+	if cf.load("user://settings.cfg") == OK: mv = float(cf.get_value("audio", "music", 0.6))
+	if mv > 0.01:
+		_mus = AudioStreamPlayer.new(); _mus.stream = load("res://assets/sound/music_forest.ogg"); _mus.volume_db = -40.0; add_child(_mus); _mus.play()
+		create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(_mus, "volume_db", linear_to_db(mv) - 6.0, 2.5)
 	# Abdunklung: Ränder (Vignette) und links hinter dem Text
 	_root.add_child(_grad(Gradient.new(), true))
 	_root.add_child(_grad(Gradient.new(), false))
@@ -105,15 +117,20 @@ func _grad(g: Gradient, radial: bool) -> TextureRect:
 func _show(first: bool) -> void:
 	var s: Array = SCENES[_i]
 	var back := _img[1 - _front] if not first else _img[_front]
-	back.texture = load(D + s[0] + ".jpg")
+	(back.get_node("Bild") as TextureRect).texture = load(D + s[0] + ".jpg")
+	var vp: VideoStreamPlayer = back.get_node("Film")
+	var clip: String = D + s[0] + ".ogv"
+	vp.visible = ResourceLoader.exists(clip)
+	if vp.visible: vp.stream = load(clip); vp.play()
 	# Kamerafahrt: abwechselnd hinein- und herauszoomen, leicht seitlich
 	var vs: Vector2 = get_viewport().get_visible_rect().size
 	back.pivot_offset = vs * 0.5
 	var zin := _i % 2 == 0
-	back.scale = Vector2.ONE * (1.03 if zin else 1.14); back.position = Vector2.ZERO
+	var z := 0.03 if vp.visible else 0.11   # Clip bewegt sich selbst: kaum zoomen, damit er scharf bleibt
+	back.scale = Vector2.ONE * (1.0 if zin else 1.0 + z); back.position = Vector2.ZERO
 	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
-	tw.tween_property(back, "scale", Vector2.ONE * (1.14 if zin else 1.03), SLIDE + FADE)
-	tw.tween_property(back, "position", Vector2(vs.x * (-0.02 if _i % 3 == 0 else 0.02), vs.y * -0.012), SLIDE + FADE)
+	tw.tween_property(back, "scale", Vector2.ONE * (1.0 + z if zin else 1.0), SLIDE + FADE)
+	if not vp.visible: tw.tween_property(back, "position", Vector2(vs.x * (-0.02 if _i % 3 == 0 else 0.02), vs.y * -0.012), SLIDE + FADE)
 	tw.tween_property(back, "modulate:a", 1.0, 0.6 if first else FADE)
 	if not first:
 		tw.tween_property(_img[_front], "modulate:a", 0.0, FADE)
@@ -142,4 +159,6 @@ func step(p: float) -> void:
 func finish() -> void:
 	set_progress(1.0)
 	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_interval(0.5); tw.tween_property(_root, "modulate:a", 0.0, 0.8); tw.tween_callback(queue_free)
+	tw.tween_interval(0.5); tw.tween_property(_root, "modulate:a", 0.0, 0.8)
+	if _mus: tw.parallel().tween_property(_mus, "volume_db", -40.0, 1.2)
+	tw.tween_callback(queue_free)

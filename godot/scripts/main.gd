@@ -239,6 +239,7 @@ func _ready() -> void:
 		if s.begins_with("--cattest="): _cattest(s.substr(10)); return
 		if s == "--memtest": _memtest(); return
 		if s.begins_with("--tour="): _tour(s.substr(7)); return
+		if s.begins_with("--audit="): _audit(s.substr(8)); return
 		if s.begins_with("--weathertest="): _weathertest(s.substr(14)); return
 		if s.begins_with("--eventtest="): _eventtest(s.substr(12)); return
 		if s == "--dumpchar": _dumpchar(); return
@@ -425,7 +426,7 @@ func _build_env() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.45; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
-	env.glow_enabled = true; env.glow_intensity = 0.55; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.15; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_enabled = true; env.glow_intensity = 0.45; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.7; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_radius = 1.0; env.ssao_intensity = 0.75; env.ssao_power = 1.0   # stärker färbte Schatten an Hausfundamenten schwarz
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -2018,14 +2019,15 @@ func player_die() -> void:
 	if world_seed == 0:   # Lernwelt: wie bisher direkt bei der Hütte bzw. im Bett
 		var q: Vector3 = spawn_pos if spawn_pos != Vector3.INF else HUT_POS + Vector3(4.5, 0, 3.0)
 		await startwahl.awaken(Vector3(q.x, h(q.x, q.z), q.z), false); _revive(); return
-	startwahl.death_menu(spawn_pos, func(_p: Vector3): _revive())
+	var dropped: bool = events.death_drop(player.global_position)
+	startwahl.death_menu(spawn_pos, func(_p: Vector3): _revive(dropped))
 
-func _revive() -> void:
+func _revive(dropped := false) -> void:
 	player.velocity = Vector3.ZERO
 	surv.hp = 60.0; surv.hun = maxf(surv.hun, 40.0); surv.thr = maxf(surv.thr, 40.0)
 	player_dead = false
 	surv.changed.emit()
-	toast("Du bist wieder da." + ("" if spawn_pos != Vector3.INF else "  Bau ein Bett (Hammer → Bauen), dann kannst du dort aufwachen."))
+	toast(tr("Du bist wieder da.") + (tr("  Deine Sachen liegen in einem Beutel, wo du gefallen bist (20 Min., auf der Karte).") if dropped else "") + ("" if spawn_pos != Vector3.INF else tr("  Bau ein Bett (Hammer → Bauen), dann kannst du dort aufwachen.")))
 
 ## Bett: Schlafen bis zum Morgen, setzt den Wiederbelebungspunkt
 func sleep_in_bed(p: Dictionary) -> void:
@@ -3933,6 +3935,18 @@ func _ka(path: String, from: Vector3, at: Vector3, focus: float, fov := 45.0, ne
 	if near > 0.0: a.dof_blur_near_enabled = true; a.dof_blur_near_distance = near; a.dof_blur_near_transition = near * 0.7
 	c.attributes = a; c.current = true
 	await get_tree().create_timer(0.9).timeout
+	if OS.get_environment("KAMOV") == "1":   # Ladefilm-Clip: 135 Einzelbilder einer langsamen Kamerafahrt (→ ffmpeg → .ogv)
+		var dv := (at - from); var side := dv.cross(Vector3.UP).normalized()
+		# seitliche Fahrt mit leichtem Zurückweichen: nie durch den Helden im Vordergrund hindurch
+		var to := from - dv.normalized() * minf(dv.length() * 0.05, 1.2) + side * minf(dv.length() * 0.09, 2.4) + Vector3(0, 0.25, 0)
+		Engine.time_scale = 0.05   # Wasser, Wind, Partikel laufen beim langsamen Aufnehmen nicht davon
+		for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+		for k in 135:
+			var t := smoothstep(0.0, 1.0, k / 134.0)
+			c.global_position = from.lerp(to, t); c.look_at(at)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg(path + "_mov_%03d.jpg" % k, 0.92)
+		get_tree().quit(); return
 	await _shot(path)
 	c.queue_free(); cam.current = true
 
@@ -3970,7 +3984,7 @@ func _keyart(path: String) -> void:
 		await _ka(path + "_strand.png", gnd.call(shore + dir * 3.2 + sd * 1.6) + Vector3(0, 1.5, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 3.5, 42.0)
 		free.call()
 	# 2 Heer vor der Burg im Abendlicht, Held vorn
-	if not fs.is_empty() and only in ["", "kampf"]:
+	if not fs.is_empty() and only in ["", "kampf", "heer"]:
 		tod = 0.715
 		var c: Vector3 = fs[0]["pos"]
 		var out: Vector3 = c + Vector3(0, 0, 1).rotated(Vector3.UP, 0.6) * 48.0
@@ -3985,6 +3999,7 @@ func _keyart(path: String) -> void:
 		await get_tree().create_timer(1.0).timeout
 		if only in ["", "kampf"]:
 			await _ka(path + "_kampf.png", gnd.call(out - dir * 3.0 - side * 1.4) + Vector3(0, 1.4, 0), c + Vector3(0, 5, 0), 3.5, 40.0)
+		if only in ["", "kampf", "heer"]:
 			await _ka(path + "_heer.png", gnd.call(out - dir * 10.0 + side * 6.0) + Vector3(0, 7.0, 0), out + dir * 14.0 + Vector3(0, 2, 0), 18.0, 45.0)
 		# Reiter von vorn, tiefe Kamera
 		free.call()
@@ -4275,6 +4290,132 @@ func _eventtest(path: String) -> void:
 	var sd: Dictionary = ev.save_state()
 	ev.load_state(JSON.parse_string(JSON.stringify(sd)))
 	print("EV laden: fundstücke=%d schätze=%d wrack0=%s" % [ev.found.size(), ev.treasures.size(), str(ev.wrecks[0]["looted"]) if ev.wrecks.size() > 0 else "-"])
+	get_tree().quit()
+
+## Grafik-Prüfung: Boden, Wald, Ufer, Berg, Höhle, Burg, Dorf, Tiere, Leute, Held, Fernsicht, Nacht, Regen, Winter
+func _audit(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.42; surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	var only := OS.get_environment("AU")
+	var look := func(nm: String, from: Vector3, at: Vector3) -> void:
+		if only != "" and not nm in only.split(","): return
+		player.visible = false
+		player.global_position = from + Vector3(0, -0.5, 0)
+		await get_tree().create_timer(1.6).timeout
+		await _look_shot(path + "_" + nm + ".png", from, at)
+	var g := func(x: float, z: float) -> Vector3: return Vector3(x, h(x, z), z)
+	# Boden und Wald
+	var tpos: Vector3 = trees[trees.size() / 2]["t"].origin
+	var m: Vector3 = g.call(tpos.x + 14, tpos.z + 6)
+	await look.call("boden_nah", m + Vector3(0, 1.6, 0), m + Vector3(4, 0, 1))
+	var gt := func(dx: float, dz: float, up: float) -> Vector3: return g.call(tpos.x + dx, tpos.z + dz) + Vector3(0, up, 0)
+	await look.call("wald", gt.call(12, 12, 2.0), tpos + Vector3(0, 3, 0))
+	await look.call("stamm_nah", tpos + Vector3(2.2, 1.4, 2.2), tpos + Vector3(0, 1.4, 0))
+	await look.call("baumkrone", tpos + Vector3(3, 1.6, 3), tpos + Vector3(0, 7, 0))
+	# Ufer: vom Startplatz nach außen bis ins Wasser
+	var sh := Vector3.ZERO; var dir := Vector3(1, 0, 0.3).normalized()
+	for k in 400:
+		var q: Vector3 = HUT_POS + dir * float(k)
+		if h(q.x, q.z) < WATER_H - 0.3: sh = q; break
+	if sh != Vector3.ZERO:
+		var land: Vector3 = g.call(sh.x - dir.x * 9.0, sh.z - dir.z * 9.0)
+		await look.call("ufer", land + Vector3(0, 1.8, 0), sh + dir * 10.0)
+		await look.call("wasser_nah", g.call(sh.x - dir.x * 2.0, sh.z - dir.z * 2.0) + Vector3(0, 1.2, 0), sh + dir * 4.0 + Vector3(0, -0.5, 0))
+	# Wrack (Variante C): weit und nah, nach Abbau-Schlägen
+	if not events.wrecks.is_empty():
+		var wr: Dictionary = events.wrecks[0]; var wp: Vector3 = wr["p"]
+		var land := Vector3.ZERO; var bestd := 99.0
+		for a in 16:
+			var q: Vector3 = wp + Vector3(cos(a * TAU / 16.0), 0, sin(a * TAU / 16.0)) * 12.0
+			var dh: float = h(q.x, q.z) - WATER_H
+			if dh > 0.3 and dh < bestd: bestd = dh; land = q
+		if land == Vector3.ZERO: land = wp + Vector3(12, 0, 0)
+		await look.call("wrack", g.call(land.x, land.z) + Vector3(0, 2.4, 0), wp + Vector3(0, 0.6, 0))
+		var mid: Vector3 = wp.lerp(land, 0.55)
+		await look.call("wrack_nah", g.call(mid.x, mid.z) + Vector3(0, 1.6, 0), wp + Vector3(0, 0.8, 0))
+		for c in (wr["node"] as Node3D).get_children():
+			if c is MeshInstance3D: print("WRACKTEIL ", c.name, " ", (c as MeshInstance3D).mesh.get_aabb() if (c as MeshInstance3D).mesh else "kein mesh", " vis=", c.visible)
+		print("WRACK kisten=", wr["crates"], " truhe_offen=", wr["looted"], " wracks=", events.wrecks.size())
+		events._after_storm(); print("WRACK nach Sturm: ", events.wrecks.size(), " kisten=", wr["crates"])
+		for k in events.WRECK_CUTS: events._cut_wreck(0)
+		print("WRACK abgebaut gone=", wr["gone"], " holz=", surv.count("wood"))
+	# Todesbeutel je Schwierigkeit
+	for dv in [0, 1, 2]:
+		player_look["dif"] = dv; surv.add("stone", 5, false); surv.give_tool("axe")
+		var st0: int = surv.count("stone"); var dropped: bool = events.death_drop(player.global_position)
+		print("BEUTEL dif=", dv, " fiel=", dropped, " stein vorher=", st0, " jetzt=", surv.count("stone"), " axt=", surv.owns("axe"), " beutel=", events.bags.size())
+		if dropped:
+			var sv: Dictionary = events.save_state(); events.load_state(sv)
+			events._pick_bag(0); print("BEUTEL aufgehoben stein=", surv.count("stone"), " axt=", surv.owns("axe"), " beutel=", events.bags.size())
+	player_look["dif"] = 1
+	# Berg: höchster Punkt
+	var top := Vector3(0, -99, 0)
+	for x in range(-int(SIZE * 0.45), int(SIZE * 0.45), 16):
+		for z in range(-int(SIZE * 0.45), int(SIZE * 0.45), 16):
+			if h(x, z) > top.y: top = Vector3(x, h(x, z), z)
+	await look.call("berg_blick", top + Vector3(0, 2.5, 0), Vector3(0, top.y - 20.0, 0))
+	await look.call("berg_nah", top + Vector3(10, 4, 10), top)
+	# Höhle
+	if not caves.caves.is_empty():
+		var cv: Dictionary = caves.caves[0]
+		var e: Vector3 = cv["ent"]; var f: Vector3 = cv.get("face", Vector3(0, 0, 1))
+		var eo: Vector3 = e + f * 11.0; await look.call("hoehle_eingang", g.call(eo.x, eo.z) + Vector3(0, 2.2, 0), e + Vector3(0, 1.5, 0))
+		if only == "" or "hoehle_innen" in only:
+			caves.enter(0); player.visible = true
+			await get_tree().create_timer(2.0).timeout
+			await _shot(path + "_hoehle_innen.png")
+			caves.leave()
+	# Burg und Dorf
+	var fs: Array = realm.places.filter(func(p): return p["t"] == "f")
+	var vs: Array = realm.places.filter(func(p): return p["t"] == "v")
+	if not fs.is_empty():
+		var c: Vector3 = fs[0]["pos"]; var gate: Vector3 = fs[0]["gate"]; var o := (gate - c); o.y = 0; o = o.normalized()
+		await look.call("burg_weit", gate + o * 45.0 + Vector3(0, 12, 0), c)
+		await look.call("burg_tor", gate + o * 10.0 + Vector3(0, 2, 0), gate + Vector3(0, 3, 0))
+		await look.call("burg_hof", c + Vector3(3, 2, 3), c + Vector3(-10, 3, -6))
+	if not vs.is_empty():
+		var v: Vector3 = vs[0]["pos"]
+		await look.call("dorf", v + Vector3(26, 9, 18), v)
+		await look.call("dorf_gasse", g.call(v.x + 9, v.z + 12) + Vector3(0, 1.7, 0), v + Vector3(0, 1.5, 0))
+	# Tiere und Leute in einer Reihe auf freier Wiese
+	var row: Vector3 = g.call(HUT_POS.x + 30, HUT_POS.z - 30); clear_area(row, 16.0)
+	var made := []
+	var lineup := func(nm: String, kinds: Array) -> void:
+		if only != "" and not nm in only.split(","): return
+		for n in made: if is_instance_valid(n): creatures.remove(n)
+		made.clear()
+		for i in kinds.size():
+			var q: Vector3 = g.call(row.x - (kinds.size() - 1) * 1.6 + i * 3.2, row.z)
+			var mm = creatures.spawn(kinds[i], q, {"warn": false, "aggro_r": 0.0})
+			if mm:
+				mm.global_position = q; mm.rotation.y = 0.0; mm.set_process(false); mm.set_physics_process(false); made.append(mm)
+		await get_tree().create_timer(1.0).timeout
+		for i in made.size():   # nach dem Einfügen nochmal in die Reihe stellen
+			var q: Vector3 = g.call(row.x - (made.size() - 1) * 1.6 + i * 3.2, row.z)
+			made[i].global_position = q; made[i].rotation.y = 0.0
+		creatures.set_process(false)
+		await look.call(nm, g.call(row.x, row.z + 3.0 + kinds.size() * 0.9) + Vector3(0, 1.6, 0), row + Vector3(0, 0.8, 0))
+		creatures.set_process(true)
+	await lineup.call("tiere", ["hirsch", "fuchs", "huhn", "wildschwein", "wildschaf", "wolf", "hund", "urkeiler"])
+	await lineup.call("leute", ["soldat", "ritter", "berittener", "bandit", "reisender", "nordmann", "jarl", "soeldner"])
+	await lineup.call("gegner", ["goblin", "untoter", "hoehlenwolf", "steinwaechter", "lich", "herzog"])
+	for n in made: if is_instance_valid(n): creatures.remove(n)
+	# Held nah mit Schwert und Schild
+	if only == "" or "held" in only:
+		surv.add("shield", 1, false); surv.give_tool("sword")
+		var si: int = surv.hotbar.find("sword"); if si >= 0: surv.select(si)
+		player.visible = true; player.global_position = row; player.yaw = 0.0
+		await get_tree().create_timer(1.5).timeout
+		await _look_shot(path + "_held.png", row + Vector3(1.2, 1.5, 3.4), row + Vector3(0, 1.0, 0))
+	# Fernsicht, Nacht, Regen, Winter
+	tod = 0.72; await look.call("abend_fern", top + Vector3(0, 6, 0), Vector3(0, top.y - 30.0, 0)); tod = 0.42
+	tod = 0.95; await look.call("nacht_wald", gt.call(10, 10, 2.0), tpos + Vector3(0, 2, 0)); tod = 0.42
+	weather.forced = 2; await get_tree().create_timer(2.0).timeout
+	await look.call("regen", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0)); weather.forced = 0
+	seasons.forced = 3; seasons.snow = 1.0; seasons.autumn = 0.0; await get_tree().create_timer(3.0).timeout
+	await look.call("winter", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0)); seasons.forced = 1
+	seasons.forced = 2; seasons.snow = 0.0; seasons.autumn = 1.0; await get_tree().create_timer(3.0).timeout
+	await look.call("herbst", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0)); seasons.forced = -1
 	get_tree().quit()
 
 func _tour(path: String) -> void:

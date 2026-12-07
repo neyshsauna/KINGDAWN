@@ -16,7 +16,7 @@ void fragment() {
 	float n = h21(floor(wp.xz * 4.0)) * 0.5 + h21(floor(wp.xz * 1.3)) * 0.5;
 	float m = season_snow * smoothstep(0.3, 0.6, wn.y) * step(min_h, rh);
 	m *= smoothstep(0.15, 0.45, n + season_snow * 0.35);
-	ALBEDO = vec3(0.9, 0.93, 0.97);
+	ALBEDO = vec3(0.66, 0.69, 0.74);
 	ROUGHNESS = 0.85;
 	ALPHA = m;
 }

@@ -50,7 +50,7 @@ void fragment(){
 	float bands = sin(th * 8.0 - TIME * 1.4 + n1.r * 5.0) * 0.5 + 0.5;
 	float foam = step(0.62, bands * fz + n2.g * 0.35 * fz) + step(th + (n1.g - 0.5) * 0.08, 0.07);
 	foam = clamp(foam, 0.0, 1.0) * smoothstep(0.0, 0.02, th + 0.02);
-	ALBEDO = mix(body * (1.0 - tr) * 0.55, vec3(0.92, 0.97, 1.0), foam);
+	ALBEDO = mix(body * (1.0 - tr) * 0.55, vec3(0.80, 0.86, 0.9), foam * 0.85);
 	EMISSION = (bottom * mix(vec3(1.0), shallow * 1.25, 0.55) * tr + body * (1.0 - tr) * 0.32 + shallow * 0.14 * crest) * (1.0 - foam);
 	EMISSION *= mix(0.06, 1.0, day);
 	ALBEDO *= mix(0.35, 1.0, day);
