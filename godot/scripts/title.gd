@@ -230,7 +230,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.22  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.23  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -238,7 +238,7 @@ func show_title() -> void:
 	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(440, 132)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; v.add_child(logo)
 	var sf := FontVariation.new(); sf.base_font = UT.font_title(); sf.spacing_glyph = 4
-	var st: Label = UT.title_label("VOM BAUERN ZUM KÖNIG", 17, Color(0.97, 0.92, 0.8)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var st: Label = UT.title_label("ERST EIN FEUER. DANN EIN REICH.", 17, Color(0.97, 0.92, 0.8)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	st.add_theme_font_override("font", sf); st.add_theme_constant_override("outline_size", 6); st.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.8)); v.add_child(st)
 	var gap := Control.new(); gap.custom_minimum_size.y = 26 if touch else 34; v.add_child(gap)
 	var first: Button
