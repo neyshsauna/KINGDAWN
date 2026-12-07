@@ -125,8 +125,9 @@ func show_slots() -> void:
 func _item(v: Control, t: String, f: Callable, sub := "") -> Button:
 	var UT = load("res://scripts/ui_theme.gd")
 	var b := Button.new(); b.text = "   " + tr(t); b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size = Vector2(380, 58 if sub == "" else 74)
-	b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 25)
+	var big := _touch()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size = Vector2(400, (64 if big else 56) if sub == "" else (82 if big else 74))
+	b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 27 if big else 25)
 	b.add_theme_color_override("font_color", UT.TEXT); b.add_theme_color_override("font_hover_color", UT.GOLD)
 	b.add_theme_color_override("font_focus_color", UT.GOLD); b.add_theme_color_override("font_pressed_color", UT.GOLD_DIM)
 	var none := StyleBoxEmpty.new()
@@ -164,20 +165,57 @@ func _card(h: Control, t: String, ic: String, f: Callable, primary := false, sub
 	h.add_child(b)
 	return b
 
-## langsame Kamerafahrt hinter dem Titel
+## Hinter dem Titel wechseln Szenen der Welt (Burg im Morgenrot, Dorf am Abend, Burg im Abendrot),
+## jede mit langsamer Kamerafahrt; beim Weiterspielen wird die echte Tageszeit wiederhergestellt.
+var _tod_keep := -1.0
+var _shot_i := randi() % 3
+
+func _title_shots() -> Array:
+	var R = world.realm
+	var fs: Array = R.places.filter(func(q): return q["t"] == "f") if R else []
+	var vs: Array = R.places.filter(func(q): return q["t"] == "v") if R else []
+	var hp: Vector3 = world.HUT_POS
+	var out := []
+	if not fs.is_empty():   # Burg im Morgenrot: Fahrt auf die Burg zu, über den Baumwipfeln
+		var c: Vector3 = fs[0]["pos"]; var d := (hp - c); d.y = 0; d = (d.normalized() if d.length() > 1.0 else Vector3(0, 0, 1)).rotated(Vector3.UP, 0.7)
+		var sd0 := d.cross(Vector3.UP)
+		out.append({"tod": 0.262, "fly": false, "a": c + d * 78.0, "b": c + d * 60.0, "ha": 24.0, "hb": 19.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
+	if not vs.is_empty():   # Dorf in der Abenddämmerung: langsamer Schwenk um das Dorf
+		var v: Vector3 = vs[0]["pos"]
+		out.append({"tod": 0.735, "fly": false, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 32.0, "hb": 27.0, "look": v + Vector3(-12, 0, 12)})
+	if not fs.is_empty():   # zweite Burg (oder dieselbe von der anderen Seite) im Abendrot, Kranfahrt nach oben
+		var c2: Vector3 = fs[min(1, fs.size() - 1)]["pos"]; var d2 := (c2 - hp); d2.y = 0; d2 = d2.normalized() if d2.length() > 1.0 else Vector3(1, 0, 0)
+		var sd := d2.cross(Vector3.UP)
+		out.append({"tod": 0.715, "fly": false, "a": c2 - d2 * 62.0 + sd * 20.0, "b": c2 - d2 * 56.0 - sd * 8.0, "ha": 26.0, "hb": 36.0, "look": c2 + Vector3(0, 4, 0) - sd * 22.0})
+	return out
+
 func _title_cam() -> void:
 	if not world.cam: return
-	var hp: Vector3 = world.HUT_POS
-	var tw := create_tween().set_loops()
-	tw.bind_node(root)
-	var pose := func(t: float) -> void:
-		var a := lerpf(-0.35, 0.35, t)
-		var cp := hp + Vector3(sin(a - 0.9) * 19.0, 0, cos(a - 0.9) * 19.0)
-		cp.y = maxf(world.h(cp.x, cp.z), world.WATER_H) + 4.5
-		world.cam.global_position = cp; world.cam.look_at(hp + Vector3(4, 1.5, -3), Vector3.UP)
-	pose.call(0.0)
-	tw.tween_method(pose, 0.0, 1.0, 38.0).set_trans(Tween.TRANS_SINE)
-	tw.tween_method(pose, 1.0, 0.0, 38.0).set_trans(Tween.TRANS_SINE)
+	if _tod_keep < 0.0: _tod_keep = world.tod
+	var shots := _title_shots()
+	var fade := ColorRect.new(); fade.color = Color(0, 0, 0, 1); fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade); root.move_child(fade, 0)
+	var play := func(self_ref: Callable) -> void:
+		if not is_instance_valid(root) or mode != "title": return
+		var sh: Dictionary = shots[_shot_i % shots.size()]; _shot_i += 1
+		world.tod = sh["tod"]; world._apply_tod()
+		if world.flying != sh["fly"]: world.fly_mode(sh["fly"])
+		var pose := func(t: float) -> void:
+			var p: Vector3 = (sh["a"] as Vector3).lerp(sh["b"], t)
+			p.y = maxf(world.h(p.x, p.z), world.WATER_H) + lerpf(sh["ha"], sh["hb"], t)
+			world.cam.global_position = p; world.cam.look_at(sh["look"], Vector3.UP)
+		pose.call(0.0)
+		var tw := create_tween(); tw.bind_node(root)
+		tw.tween_property(fade, "color:a", 0.0, 1.2)
+		tw.parallel().tween_method(pose, 0.0, 1.0, 17.0).set_trans(Tween.TRANS_SINE)
+		tw.parallel().tween_property(fade, "color:a", 1.0, 1.0).set_delay(16.0)
+		tw.tween_callback(func(): self_ref.call(self_ref))
+	play.call(play)
+
+## echte Tageszeit und Sichtweite zurück, wenn das Spiel weiterläuft
+func _title_restore() -> void:
+	if _tod_keep >= 0.0: world.tod = _tod_keep; world._apply_tod(); _tod_keep = -1.0
+	if world.flying: world.fly_mode(false)
 
 func show_title() -> void:
 	mode = "title"; world.get_tree().paused = true
@@ -188,42 +226,21 @@ func show_title() -> void:
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root)
 	_backdrop(0.0)
 	_title_cam()
+	var touch := _touch()
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.21  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 12, Color(0.75, 0.7, 0.6, 0.8))
-	if _touch():
-		# Handy/Tablet: Logo oben mittig, Karten unten
-		var grad := TextureRect.new(); grad.texture = _vgrad(); grad.set_anchors_preset(Control.PRESET_FULL_RECT); grad.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(grad)
-		var top := VBoxContainer.new(); top.alignment = BoxContainer.ALIGNMENT_CENTER; root.add_child(top)
-		var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(380, 114)
-		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; top.add_child(logo)
-		var st: Label = UT.title_label("Vom Gestrandeten zum König", 18, Color(0.98, 0.93, 0.8)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; top.add_child(st)
-		st.add_theme_constant_override("outline_size", 8); st.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.02, 0.85))
-		var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 14); row.alignment = BoxContainer.ALIGNMENT_CENTER; root.add_child(row)
-		if has_save: _card(row, "Weiterspielen", "_story", func(): _resume(), true, info.split("  ·  ")[1] if info.count("  ·  ") >= 1 else "")
-		_card(row, "Neues Spiel", "_settle", func(): new_game.call(false), not has_save)
-		_card(row, "Lernwelt", "_scroll", func(): _new_game(false, true))
-		_card(row, "Spielstände", "_chest", func(): show_slots())
-		_card(row, "Kriegsmodus", "_swords", func(): new_game.call(true))
-		_card(row, "Optionen", "_gfx", func(): show_options("title"))
-		hint.add_theme_font_size_override("font_size", 11); root.add_child(hint)
-		var place := func():
-			var vs: Vector2 = root.get_viewport_rect().size; var ins: Vector4 = world.safe_ins()
-			top.position = Vector2((vs.x - top.size.x) * 0.5, maxf(18.0, vs.y * 0.08) + ins.y)
-			row.position = Vector2((vs.x - row.size.x) * 0.5, vs.y - row.size.y - 34.0 - ins.w)
-			hint.position = Vector2((vs.x - hint.size.x) * 0.5, vs.y - 24.0 - ins.w * 0.5)
-		row.resized.connect(place); top.resized.connect(place); place.call()
-		row.modulate.a = 0.0; create_tween().tween_property(row, "modulate:a", 1.0, 0.6)
-		return
-	# PC: Verlauf links, Logo, Menüliste, Tastatur bedienbar
+	var hint: Label = world.ui.lbl("Version 3.22  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
-	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 760; side.size.x = 760; root.add_child(side)
-	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); root.add_child(v)
-	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(460, 138)
+	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
+	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 2); root.add_child(v)
+	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(440, 132)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; v.add_child(logo)
-	var st: Label = UT.title_label("Vom Gestrandeten zum König", 18, Color(0.86, 0.8, 0.68)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(st)
-	var gap := Control.new(); gap.custom_minimum_size.y = 34; v.add_child(gap)
+	var sf := FontVariation.new(); sf.base_font = UT.font_title(); sf.spacing_glyph = 4
+	var st: Label = UT.title_label("VOM BAUERN ZUM KÖNIG", 17, Color(0.97, 0.92, 0.8)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	st.add_theme_font_override("font", sf); st.add_theme_constant_override("outline_size", 6); st.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.8)); v.add_child(st)
+	var gap := Control.new(); gap.custom_minimum_size.y = 26 if touch else 34; v.add_child(gap)
 	var first: Button
 	if has_save: first = _item(v, "Weiterspielen", func(): _resume(), info)
 	var ng := _item(v, "Neues Spiel", func(): new_game.call(false))
@@ -232,19 +249,19 @@ func show_title() -> void:
 	_item(v, "Spielstände", func(): show_slots())
 	_item(v, "Kriegsmodus", func(): new_game.call(true))
 	_item(v, "Optionen", func(): show_options("title"))
-	_item(v, "Beenden", func(): world.get_tree().quit())
+	if not OS.has_feature("mobile"): _item(v, "Beenden", func(): world.get_tree().quit())
 	root.add_child(hint)
-	var keys: Label = world.ui.lbl("↑ ↓  wählen     Enter  bestätigen", 13, Color(0.8, 0.74, 0.62, 0.75)); root.add_child(keys)
+	var keys: Label = world.ui.lbl("↑ ↓  wählen     Enter  bestätigen", 13, Color(0.8, 0.74, 0.62, 0.75)); root.add_child(keys); keys.visible = not touch
 	var place := func():
-		var vs: Vector2 = root.get_viewport_rect().size
-		v.position = Vector2(96, maxf(30.0, (vs.y - v.size.y) * 0.46))
-		hint.position = Vector2(28, vs.y - 30)
+		var vs: Vector2 = root.get_viewport_rect().size; var ins: Vector4 = world.safe_ins()
+		v.position = Vector2(maxf(56.0, vs.x * 0.05) + ins.x, maxf(20.0 + ins.y, (vs.y - v.size.y) * 0.45))
+		hint.position = Vector2(28 + ins.x, vs.y - 26 - ins.w * 0.5)
 		keys.position = Vector2(vs.x - keys.size.x - 32, vs.y - 32)
-		side.size = Vector2(760, vs.y)
+		side.offset_right = minf(820.0, vs.x * 0.62)
 	v.resized.connect(place); place.call()
-	first.call_deferred("grab_focus")
+	if not touch: first.call_deferred("grab_focus")
 	v.modulate.a = 0.0
-	var tw := create_tween(); tw.tween_property(v, "modulate:a", 1.0, 0.6)
+	var tw := create_tween(); tw.tween_property(v, "modulate:a", 1.0, 0.8)
 
 ## Verlauf von unten (Touch-Titel: Karten gut lesbar über der Welt)
 func _vgrad() -> Texture2D:
@@ -278,39 +295,58 @@ func show_create() -> void:
 	var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 22); v.add_child(hb)
 	# links: Vorschau + Name
 	var lv := VBoxContainer.new(); lv.add_theme_constant_override("separation", 10); hb.add_child(lv)
-	var ph := clampf(vs.y - (230.0 if touch else 300.0), 220.0, 470.0)
-	var svc := SubViewportContainer.new(); svc.stretch = true; svc.custom_minimum_size = Vector2(ph * 0.74, ph); lv.add_child(svc)
+	var ph := clampf(vs.y - (330.0 if touch else 380.0), 200.0, 400.0)
+	var stage := Control.new(); stage.custom_minimum_size = Vector2(ph * 0.82, ph); lv.add_child(stage)
+	var glow := TextureRect.new(); glow.texture = _spot(); glow.set_anchors_preset(Control.PRESET_FULL_RECT); glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE; glow.mouse_filter = Control.MOUSE_FILTER_IGNORE; stage.add_child(glow)
+	var svc := SubViewportContainer.new(); svc.stretch = true; svc.set_anchors_preset(Control.PRESET_FULL_RECT); stage.add_child(svc)
 	var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; svc.add_child(sv)
+	# Studiolicht wie bei den Figurenbildern: gedämpftes Umgebungslicht, warmes Hauptlicht, kühles Kantenlicht (nichts überstrahlt)
 	var we := WorldEnvironment.new(); var env := Environment.new(); env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.72, 0.7); env.ambient_light_energy = 0.9; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; we.environment = env; sv.add_child(we)
-	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-40, 35, 0); sun.light_energy = 1.4; sv.add_child(sun)
-	var rim := DirectionalLight3D.new(); rim.rotation_degrees = Vector3(-20, 200, 0); rim.light_energy = 0.8; rim.light_color = Color(1.0, 0.85, 0.6); sv.add_child(rim)
-	var cam := Camera3D.new(); cam.position = Vector3(0, 1.05, 3.6); cam.fov = 34; sv.add_child(cam); cam.look_at(Vector3(0, 0.92, 0))
-	var disc := MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.9; dm.bottom_radius = 0.95; dm.height = 0.08; disc.mesh = dm
-	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(0.28, 0.22, 0.15); disc.material_override = dmat; disc.position.y = -0.04; sv.add_child(disc)
+	env.ambient_light_color = Color(0.62, 0.64, 0.72); env.ambient_light_energy = 0.45; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; we.environment = env; sv.add_child(we)
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-35, 40, 0); sun.light_energy = 1.25; sun.light_color = Color(1.0, 0.9, 0.78); sun.shadow_enabled = true; sv.add_child(sun)
+	var rim := DirectionalLight3D.new(); rim.rotation_degrees = Vector3(-15, 200, 0); rim.light_energy = 1.1; rim.light_color = Color(0.7, 0.8, 1.0); sv.add_child(rim)
+	var cam := Camera3D.new(); cam.position = Vector3(0, 1.0, 3.7); cam.fov = 32; sv.add_child(cam); cam.look_at(Vector3(0, 0.8, 0))
+	var disc := MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.72; dm.bottom_radius = 0.78; dm.height = 0.1; disc.mesh = dm
+	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(0.11, 0.08, 0.06); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; disc.material_override = dmat; disc.position.y = -0.05; sv.add_child(disc)
+	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.74; tm.outer_radius = 0.79; ring.mesh = tm
+	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.85, 0.66, 0.29); rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = rmat; tm.inner_radius = 0.76; tm.outer_radius = 0.785; ring.position.y = 0.0; sv.add_child(ring)
 	_pv_holder = Node3D.new(); sv.add_child(_pv_holder)
-	var spin := create_tween().set_loops(); spin.bind_node(svc)
-	spin.tween_property(_pv_holder, "rotation:y", TAU, 14.0).from(0.0)
+	var sway := create_tween().set_loops(); sway.bind_node(svc)   # dreht sich langsam hin und her, Gesicht bleibt sichtbar
+	sway.tween_property(_pv_holder, "rotation:y", 0.55, 4.0).from(-0.55).set_trans(Tween.TRANS_SINE)
+	sway.tween_property(_pv_holder, "rotation:y", -0.55, 4.0).set_trans(Tween.TRANS_SINE)
 	_preview()
+	var fig_name: Label = UT.title_label("", 24, Color(1.0, 0.95, 0.85)); fig_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_name)
+	var fig_txt: Label = world.ui.lbl("", 16, Color(0.8, 0.73, 0.58)); fig_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_txt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_txt)
+	var show_fig := func():
+		for f in PkChar.PLAYER:
+			if f[0] == look.get("pk", "Elf_Archer"): fig_name.text = tr(String(f[1])); fig_txt.text = tr(FIG_TXT.get(f[0], ""))
+	show_fig.call()
 	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 56 if touch else 48)
 	name.add_theme_font_size_override("font_size", 24 if touch else 21); name.max_length = 18; name.alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(name)
 	name.text_changed.connect(func(tx): look["name"] = tx)
-	# rechts: Figuren-Karten + Haarfarben + Start
+	# rechts: Figuren als Bildkarten + Haarfarben + Start
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 10); rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(rv)
 	rv.add_child(_sub("Figur"))
-	var grid := GridContainer.new(); grid.columns = 3; grid.add_theme_constant_override("h_separation", 8); grid.add_theme_constant_override("v_separation", 8); rv.add_child(grid)
+	var grid := HFlowContainer.new(); grid.add_theme_constant_override("h_separation", 6); grid.add_theme_constant_override("v_separation", 6); rv.add_child(grid)
 	var cards := []
+	var cw := clampf((pw - ph * 0.82 - 90.0) / 9.0 - 6.0, 62.0, 86.0)
 	for f in PkChar.PLAYER:
-		var b := Button.new(); b.toggle_mode = true; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.text = tr(String(f[1])) + ("" if touch and vs.y < 700 else "\n" + tr(FIG_TXT.get(f[0], "")))
-		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		b.custom_minimum_size = Vector2(0, 64 if touch else 60); b.add_theme_font_size_override("font_size", 17 if touch else 16)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.theme_type_variation = "TabButton"
+		var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"
+		b.custom_minimum_size = Vector2(cw, cw * 1.36); b.tooltip_text = tr(String(f[1]))
+		var pt := TextureRect.new(); pt.texture = load("res://assets/ui/portraits/%s.png" % f[0]); pt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; pt.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(pt)
+		pt.set_anchors_preset(Control.PRESET_FULL_RECT); pt.offset_left = 4; pt.offset_right = -4; pt.offset_top = 4; pt.offset_bottom = -18
+		var nl: Label = world.ui.lbl(tr(String(f[1])), 12 if cw < 74 else 13, UT.TEXT); nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; nl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(nl)
+		nl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); nl.offset_top = -20; nl.offset_bottom = -3; nl.clip_text = true
 		b.button_pressed = look.get("pk", "Elf_Archer") == f[0]
 		cards.append(b); grid.add_child(b)
 		b.pressed.connect(func():
 			look["pk"] = f[0]; look["male"] = not f[0] in ["Elf_Archer", "Queen"]
 			for o in cards: o.set_pressed_no_signal(o == b)
+			show_fig.call()
 			_preview())
 	rv.add_child(_sub("Haarfarbe"))
 	var cr := HBoxContainer.new(); cr.add_theme_constant_override("separation", 10); rv.add_child(cr)
@@ -355,11 +391,17 @@ func show_create() -> void:
 	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; rv.add_child(fill)
 	var br := HBoxContainer.new(); br.add_theme_constant_override("separation", 10); rv.add_child(br)
 	var bk := Button.new(); bk.text = "Zurück"; bk.custom_minimum_size = Vector2(160, 58 if touch else 52); bk.pressed.connect(func(): show_title()); br.add_child(bk)
-	var go := Button.new(); go.text = "Los geht's!"; go.theme_type_variation = "PrimaryButton"; go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var go := Button.new(); go.text = "Weiter"; go.theme_type_variation = "PrimaryButton"; go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.custom_minimum_size.y = 58 if touch else 52; go.add_theme_font_size_override("font_size", 22); br.add_child(go)
 	go.pressed.connect(func():
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())
+
+## weicher Lichtkegel hinter der Vorschau-Figur
+func _spot() -> Texture2D:
+	var g := Gradient.new(); g.set_color(0, Color(1.0, 0.82, 0.55, 0.30)); g.set_color(1, Color(1.0, 0.82, 0.55, 0.0))
+	var t := GradientTexture2D.new(); t.gradient = g; t.fill = GradientTexture2D.FILL_RADIAL; t.fill_from = Vector2(0.5, 0.4); t.fill_to = Vector2(0.5, 0.0); t.width = 128; t.height = 160
+	return t
 
 ## Vorschau-Figur neu bauen (gleiche Optionen wie im Spiel)
 func _preview() -> void:
@@ -384,6 +426,7 @@ func _start_new() -> void:
 	world.get_tree().reload_current_scene()
 
 func _resume() -> void:
+	if mode == "title": _title_restore()
 	mode = ""; if root: root.queue_free(); root = null
 	_hud(true)
 	world.get_tree().paused = false

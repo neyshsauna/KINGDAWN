@@ -245,6 +245,7 @@ func _ready() -> void:
 		if s.begins_with("--npcshot="): _npcshot(s.substr(10)); return
 		if s.begins_with("--camtest="): _camtest(s.substr(10)); return
 		if s.begins_with("--keyart="): _keyart(s.substr(9)); return
+		if s.begins_with("--portraits="): _portraits(s.substr(12)); return
 		if s.begins_with("--gamepadtest="): _gamepadtest(s.substr(14)); return
 		if s.begins_with("--loadtest="): _loadtest(s.substr(11)); return
 		if s == "--coasttest": _coasttest(); return
@@ -1340,8 +1341,10 @@ func _build_hud() -> void:
 		l.add_theme_color_override("font_color", UT.GOLD if k == "coin" else Color(0.95, 0.91, 0.82)); h.add_child(l)
 		hud_chip[k] = [ic, l]
 	hud = Label.new(); hud.position = Vector2(18, 180)
-	hud.add_theme_font_size_override("font_size", 15); hud.add_theme_color_override("font_color", Color(0.88, 0.84, 0.76))
-	hud.add_theme_color_override("font_outline_color", Color(0.04, 0.025, 0.015, 0.9)); hud.add_theme_constant_override("outline_size", 5)
+	hud.add_theme_font_size_override("font_size", 16); hud.add_theme_color_override("font_color", Color(0.96, 0.92, 0.84))
+	var hsb := StyleBoxFlat.new(); hsb.bg_color = Color(0.05, 0.035, 0.025, 0.62); hsb.set_corner_radius_all(8)   # lesbar auf hellem Gras und Himmel
+	hsb.content_margin_left = 10; hsb.content_margin_right = 12; hsb.content_margin_top = 5; hsb.content_margin_bottom = 6
+	hud.add_theme_stylebox_override("normal", hsb); hud.add_theme_constant_override("line_spacing", 2)
 	cl.add_child(hud)
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -2659,8 +2662,10 @@ func _realmtest(path: String) -> void:
 
 
 func _titleshot(path: String) -> void:
-	await get_tree().create_timer(2.0, true).timeout
-	_shot(path + "_titel.png")
+	for k in 3:   # alle Hintergrundszenen des Titels
+		title._shot_i = k; title.show_title()
+		await get_tree().create_timer(3.0, true).timeout
+		await _shot(path + ("_titel.png" if k == 0 else "_titel%d.png" % (k + 1)))
 	title.show_create()
 	await get_tree().create_timer(1.0, true).timeout
 	_shot(path + "_figur.png")
@@ -2678,6 +2683,10 @@ func _titleshot(path: String) -> void:
 	title.show_pause()
 	await get_tree().create_timer(1.0, true).timeout
 	_shot(path + "_pause.png")
+	title._resume()
+	realm.arms = {"s": 3, "c": 0, "c2": 8, "p": 3}; realm.court()
+	await get_tree().create_timer(1.0, true).timeout
+	_shot(path + "_wappen.png")
 	get_tree().quit()
 
 
@@ -3920,7 +3929,7 @@ func _ka(path: String, from: Vector3, at: Vector3, focus: float, fov := 45.0, ne
 	var c := Camera3D.new(); add_child(c); c.fov = fov; c.far = 900.0
 	c.global_position = from; c.look_at(at)
 	var a := CameraAttributesPractical.new()
-	a.dof_blur_far_enabled = true; a.dof_blur_far_distance = focus + 6.0; a.dof_blur_far_transition = focus * 1.5; a.dof_blur_amount = 0.06
+	a.dof_blur_far_enabled = true; a.dof_blur_far_distance = focus * 1.6 + 10.0; a.dof_blur_far_transition = focus * 2.5; a.dof_blur_amount = 0.025
 	if near > 0.0: a.dof_blur_near_enabled = true; a.dof_blur_near_distance = near; a.dof_blur_near_transition = near * 0.7
 	c.attributes = a; c.current = true
 	await get_tree().create_timer(0.9).timeout
@@ -4026,6 +4035,86 @@ func _keyart(path: String) -> void:
 		await _ka(path + "_blutmond.png", gnd.call(out + dir * 9.0 + side * 1.0) + Vector3(0, 0.7, 0), gnd.call(out + dir * 2.0) + Vector3(0, 1.4, 0), 7.0, 42.0)
 		events._blood_end()
 		free.call()
+	# Entwürfe Hauptmenü (nur mit KA=menu_*) und neues Anfangsbild (KA=anfang)
+	var CS = load("res://scripts/castle.gd")
+	var flag := func(at: Vector3) -> void:   # Wappenfahne an einer Stange in Spielerfarbe
+		var st := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = 0.04; cy.bottom_radius = 0.05; cy.height = 3.6
+		st.mesh = cy; add_child(st); st.global_position = at + Vector3(0, 1.8, 0)
+		var b: Node3D = CS.banner(realm.my_col(), 0.8, 1.5); add_child(b); b.global_position = at + Vector3(0.45, 3.4, 0)
+	if not fs.is_empty() and only == "menu_a":   # Burg im Morgenrot, Held auf freier Wiese davor
+		tod = 0.255
+		var c: Vector3 = fs[min(1, fs.size() - 1)]["pos"]
+		var out: Vector3 = c + Vector3(0, 0, 1).rotated(Vector3.UP, 2.4) * 66.0
+		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
+		for t in range(-6, 54, 7): clear_area(out + dir * t, 11.0)   # freie Sicht bis zur Burg
+		await go.call(out + dir * 4.0 + side * 0.8, c)
+		await pose.call("Idle", "sword")
+		await _ka(path + "_menu_a.png", gnd.call(out - side * 1.2) + Vector3(0, 1.7, 0), c + Vector3(0, 7, 0), 160.0, 48.0)
+		free.call()
+	if only == "menu_b":   # Lagerfeuer unter Sternen mit Gefährten
+		tod = 0.91
+		var c: Vector3 = fs[0]["pos"] if not fs.is_empty() else HUT_POS
+		var p: Vector3 = c + (HUT_POS - c).normalized() * 70.0
+		var dir := (c - p).normalized(); dir.y = 0; dir = dir.normalized(); var side := dir.cross(Vector3.UP)
+		clear_area(p, 14.0)
+		await go.call(p - side * 1.3, p)
+		var fire: Node3D = load("res://scripts/pieces.gd").campfire(); add_child(fire); fire.global_position = gnd.call(p)
+		var l := OmniLight3D.new(); l.light_color = Color(1.0, 0.6, 0.3); l.light_energy = 4.0; l.omni_range = 10.0; l.shadow_enabled = true
+		add_child(l); l.global_position = gnd.call(p) + Vector3(0, 0.8, 0)
+		for k in 2:
+			var q: Vector3 = gnd.call(p + (side * 1.3 if k == 0 else dir * 1.4))
+			var m = creatures.spawn(["soldat", "ritter"][k], q, {"warn": false, "aggro_r": 0.0})
+			var d := p - q; m.rotation.y = atan2(d.x, d.z)
+		await pose.call("Idle", "hand")
+		if creatures.has_method("set_process"): creatures.set_process(false)
+		await get_tree().create_timer(1.0).timeout
+		await _ka(path + "_menu_b.png", gnd.call(p - dir * 3.4 - side * 0.4) + Vector3(0, 1.9, 0), gnd.call(p + dir * 0.6) + Vector3(0, 0.5, 0), 40.0, 50.0)
+		creatures.set_process(true)
+		free.call()
+	if not fs.is_empty() and only == "menu_c":   # Heer marschiert mit Fahnen auf die Burg zu, Abendrot
+		tod = 0.725
+		var c: Vector3 = fs[0]["pos"]
+		var out: Vector3 = c + Vector3(0, 0, 1).rotated(Vector3.UP, 0.6) * 52.0
+		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
+		await go.call(out - dir * 2.0 + side * 3.0, c)
+		clear_area(out, 18.0); clear_area(out + dir * 16.0, 14.0)
+		for k in 16:
+			var q: Vector3 = gnd.call(out + dir * (2.0 + (k / 4) * 3.6) + side * ((k % 4) - 1.5) * 2.4)
+			var m = creatures.spawn(["soldat", "ritter", "soldat", "berittener"][k % 4], q, {"warn": false, "aggro_r": 0.0})
+			m.rotation.y = atan2(dir.x, dir.z)
+			if k % 4 == 1 and k < 12: flag.call(q + side * 0.6)
+		await pose.call("Sword_Idle" if player.model.anim.has_animation("Sword_Idle") else "Idle", "sword")
+		if creatures.has_method("set_process"): creatures.set_process(false)
+		await get_tree().create_timer(1.0).timeout
+		await _ka(path + "_menu_c.png", gnd.call(out - dir * 7.0 + side * 7.0) + Vector3(0, 4.5, 0), out + dir * 22.0 + Vector3(0, 3, 0), 120.0, 46.0)
+		creatures.set_process(true)
+		free.call()
+	if only == "anfang":   # Blick übers Tal im Morgengrauen (wie beim Startgebiet wählen)
+		tod = 0.265
+		fly_mode(true)
+		var ctr := Vector3.ZERO
+		await go.call(ctr + Vector3(0, 0, 60), ctr)
+		await get_tree().create_timer(4.0).timeout
+		await _ka(path + "_anfang.png", ctr + Vector3(-SIZE * 0.42, 70.0, SIZE * 0.42), ctr + Vector3(0, 0, 0), 2000.0, 55.0)
+		fly_mode(false)
+	get_tree().quit()
+
+## Bildnisse aller Figuren für die Auswahl (3/4-Ansicht, Licht wie im Studio)
+func _portraits(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var sv := SubViewport.new(); sv.size = Vector2i(400, 520); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X
+	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(sv)
+	var we := WorldEnvironment.new(); var env := Environment.new(); env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.62, 0.64, 0.72); env.ambient_light_energy = 0.45; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; we.environment = env; sv.add_child(we)
+	var key := DirectionalLight3D.new(); key.rotation_degrees = Vector3(-35, 40, 0); key.light_energy = 1.25; key.light_color = Color(1.0, 0.9, 0.78); sv.add_child(key)
+	var rim := DirectionalLight3D.new(); rim.rotation_degrees = Vector3(-15, 200, 0); rim.light_energy = 1.1; rim.light_color = Color(0.7, 0.8, 1.0); sv.add_child(rim)
+	var cam := Camera3D.new(); cam.position = Vector3(0, 1.0, 3.4); cam.fov = 31; sv.add_child(cam); cam.look_at(Vector3(0, 0.84, 0))
+	for f in PkChar.PLAYER:
+		var ch: Character = Character.make({"pk": f[0], "male": not f[0] in ["Elf_Archer", "Queen"], "hair_color": "braun"})
+		sv.add_child(ch); ch.rotation.y = 0.5
+		for k in 8: await RenderingServer.frame_post_draw
+		sv.get_texture().get_image().save_png(path + String(f[0]) + ".png")
+		ch.queue_free()
 	get_tree().quit()
 
 func _shot_cam(path: String, from: Vector3, at: Vector3) -> void:

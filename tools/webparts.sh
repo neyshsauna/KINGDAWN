@@ -7,7 +7,7 @@ rm -rf $O && mkdir -p $O && cd $O
 cp $M/index.js $M/index.audio.worklet.js $M/index.audio.position.worklet.js $M/index.png $M/index.icon.png $M/index.apple-touch-icon.png .
 split -b 31457280 -d -a 2 $M/index.pck pck_; split -b 31457280 -d -a 2 $D/index.pck dpck_; split -b 31457280 -d -a 2 $M/index.wasm wasm_
 for f in pck_?? dpck_?? wasm_??; do mv $f $f.wasm; done
-mkdir -p ld && cp /home/claude/kingdawn/godot/assets/ui/loading/krone.png ld/ && for f in strand kampf dorf jagd heer nacht blutmond; do convert /home/claude/kingdawn/godot/assets/ui/loading/$f.jpg -resize 1280x720 -quality 82 ld/$f.jpg; done
+mkdir -p ld && cp /home/claude/kingdawn/godot/assets/ui/loading/krone.png ld/ && for f in anfang kampf dorf jagd heer nacht blutmond; do convert /home/claude/kingdawn/godot/assets/ui/loading/$f.jpg -resize 1280x720 -quality 82 ld/$f.jpg; done
 python3 - "$M/index.html" $(ls pck_*|wc -l) $(stat -c%s $M/index.pck) $(ls dpck_*|wc -l) $(stat -c%s $D/index.pck) $(ls wasm_*|wc -l) $(stat -c%s $M/index.wasm) <<'PY'
 import sys
 src,np_,ps,nd,ds,nw,ws=sys.argv[1],*map(int,sys.argv[2:])

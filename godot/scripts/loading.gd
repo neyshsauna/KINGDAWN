@@ -1,12 +1,13 @@
 extends CanvasLayer
 ## Ladebildschirm wie ein kleiner Film: Spielszenen blenden weich über, langsame Kamerafahrt (Ken Burns),
 ## Kinobalken, Text je Szene, unten die Sonnenaufgangs-Linie als echter Fortschritt.
-## Neue Welt beginnt mit „Der Anfang“ (Wrack am Strand), ein Spielstand mit einer zufälligen Szene.
+## Neue Welt beginnt mit „Der Anfang“ (Blick übers Tal), ein Spielstand mit einer zufälligen Szene.
+## Der Tipp steht in einem eigenen, gut lesbaren Kasten unten links.
 ## Während die Welt in großen Schritten gebaut wird, steht das Bild kurz – main.gd ruft step() zwischen den Schritten.
 
 const D := "res://assets/ui/loading/"
 const SCENES := [
-	["strand", "DER ANFANG", "Gestrandet – mit nichts als einem Wrack.", "Öffne die zwei Kisten im Wrack-Lager. Darin liegt alles für den ersten Tag."],
+	["anfang", "DER ANFANG", "Du erwachst – mit nichts.", "Zweige von Büschen, Steine vom Boden – daraus baust du deine erste Axt."],
 	["kampf", "KAMPF & EROBERUNG", "Führe dein Heer vor die feindliche Burg.", "Mit einem Schild blockst du Treffer – Rechtsklick, L2 oder LT halten."],
 	["dorf", "SIEDLUNG", "Aus einem Lager wird ein Dorf.", "Gib deinen Siedlern Berufe – dann wächst dein Dorf von allein."],
 	["jagd", "JAGD & ÜBERLEBEN", "Hunger, Durst und die Wildnis.", "Pirsch dich an – mit dem Bogen triffst du bis 24 m weit."],
@@ -20,7 +21,7 @@ var _img: Array[TextureRect] = []   # zwei Bilder zum Überblenden
 var _front := 0
 var _i := 0
 var _t := 0.0
-var _kick: Label; var _ttl: Label; var _tip: Label; var _cap: Control
+var _kick: Label; var _ttl: Label; var _tip: Label; var _cap: Control; var _tipbox: Control
 var _bar: ColorRect; var _barbg: ColorRect; var _stat: Label; var _num: Label
 var _p := 0.0
 var _root: Control
@@ -55,8 +56,22 @@ func setup(new_world: bool) -> void:
 	_cap.add_theme_constant_override("separation", int(12 * u)); _root.add_child(_cap)
 	_kick = _lbl(int(14 * u), UT.GOLD, UT.font_bold()); _cap.add_child(_kick)
 	_ttl = _lbl(int(36 * u), Color(1.0, 0.96, 0.88), UT.font_title()); _ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _cap.add_child(_ttl)
-	_tip = _lbl(int(17 * u), Color(0.9, 0.84, 0.73), UT.font_body()); _tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _cap.add_child(_tip)
-	for l in [_kick, _ttl, _tip]: l.custom_minimum_size.x = _cap.custom_minimum_size.x
+	for l in [_kick, _ttl]: l.custom_minimum_size.x = _cap.custom_minimum_size.x
+	# Tipp-Kasten: dunkel, goldene Kante links, Symbol, eigene Überschrift – liest sich auf jedem Bild
+	var tb := PanelContainer.new(); _tipbox = tb
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.055, 0.04, 0.03, 0.86); sb.border_color = Color(0.85, 0.66, 0.29, 0.4); sb.set_border_width_all(1)
+	sb.border_width_left = int(4 * u); sb.set_corner_radius_all(int(6 * u)); sb.shadow_color = Color(0, 0, 0, 0.45); sb.shadow_size = int(10 * u)
+	sb.content_margin_left = 16 * u; sb.content_margin_right = 18 * u; sb.content_margin_top = 12 * u; sb.content_margin_bottom = 13 * u
+	tb.add_theme_stylebox_override("panel", sb); _root.add_child(tb)
+	var th := HBoxContainer.new(); th.add_theme_constant_override("separation", int(14 * u)); tb.add_child(th)
+	var ic := TextureRect.new(); ic.texture = UT.icon("_quiz"); ic.custom_minimum_size = Vector2(30, 30) * u; ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; ic.modulate = UT.GOLD; th.add_child(ic)
+	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", int(3 * u)); th.add_child(tv)
+	var tt: Label = UT.title_label(tr("TIPP"), int(13 * u), UT.GOLD); tv.add_child(tt)
+	_tip = Label.new(); _tip.add_theme_font_override("font", UT.font_body()); _tip.add_theme_font_size_override("font_size", int(19 * u))
+	_tip.add_theme_color_override("font_color", Color(0.99, 0.95, 0.87)); _tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip.custom_minimum_size.x = minf(vs.x * 0.40, 520 * u); tv.add_child(_tip)
+	tb.resized.connect(func(): tb.position = Vector2(vs.x * 0.042, vs.y * 0.875 - tb.size.y))
 	# Sonnenaufgangs-Linie (echter Fortschritt)
 	_barbg = ColorRect.new(); _barbg.color = Color(1.0, 0.9, 0.7, 0.16); _root.add_child(_barbg)
 	_barbg.position = Vector2(vs.x * 0.042, vs.y * 0.905); _barbg.size = Vector2(vs.x * 0.916, maxf(2.0, 2.0 * u))
@@ -103,11 +118,11 @@ func _show(first: bool) -> void:
 	if not first:
 		tw.tween_property(_img[_front], "modulate:a", 0.0, FADE)
 		_front = 1 - _front
-	_kick.text = tr(s[1]); _ttl.text = tr(s[2]); _tip.text = tr("Tipp: ") + tr(s[3])
+	_kick.text = tr(s[1]); _ttl.text = tr(s[2]); _tip.text = tr(s[3])
 	_num.text = tr("Szene %d von %d") % [_i + 1, SCENES.size()]
-	_cap.modulate.a = 0.0
+	_cap.modulate.a = 0.0; _tipbox.modulate.a = 0.0
 	var tc := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tc.tween_interval(0.3); tc.tween_property(_cap, "modulate:a", 1.0, 0.9)
+	tc.tween_interval(0.3); tc.tween_property(_cap, "modulate:a", 1.0, 0.9); tc.tween_property(_tipbox, "modulate:a", 1.0, 0.7)
 
 func _process(dt: float) -> void:
 	_t += dt

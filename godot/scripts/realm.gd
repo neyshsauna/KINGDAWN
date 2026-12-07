@@ -802,7 +802,7 @@ func load_state(d: Dictionary) -> void:
 			for g in places[i].get("guards", []) + places[i].get("archers", []):
 				if is_instance_valid(g): world.creatures.remove(g)
 			places[i]["archers"] = []
-	if int(arms.get("s", 0)) != 0 or int(arms.get("c", 0)) != 0:
+	if int(arms.get("s", 0)) != 0 or int(arms.get("c", 0)) != 0 or int(arms.get("p", 0)) != 0:
 		var m := StandardMaterial3D.new(); m.albedo_texture = arms_tex(); m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		for pl in places:
 			if pl["own"]: (pl["flag"].get_node("Tuch") as MeshInstance3D).material_override = m
@@ -1025,8 +1025,12 @@ func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
 
 # ---------------- Erlasse, Wappen, Treue (Herrschaft wie Web v1.47–1.50) ----------------
 var ed := {"tax": 1, "ra": 1, "wk": 1, "feast": -9999.0}   # Steuern, Rationen, Arbeitszeit je 0/1/2; Feiertag-Abklingzeit
-var arms := {"s": 0, "c": 0}                          # Wappen: Zeichen, Farbe
-const ARMS_COL := [Color(0.15, 0.35, 0.75), Color(0.7, 0.12, 0.1), Color(0.12, 0.45, 0.2), Color(0.85, 0.65, 0.12), Color(0.35, 0.18, 0.5), Color(0.1, 0.1, 0.1)]
+var arms := {"s": 0, "c": 0, "c2": 8, "p": 0}         # Wappen: Zeichen, Hauptfarbe, Zweitfarbe, Teilung
+const ARMS_COL := [Color(0.15, 0.35, 0.75), Color(0.7, 0.12, 0.1), Color(0.12, 0.45, 0.2), Color(0.85, 0.65, 0.12), Color(0.35, 0.18, 0.5), Color(0.1, 0.1, 0.1),
+	Color(0.88, 0.44, 0.16), Color(0.11, 0.54, 0.54), Color(0.91, 0.89, 0.82), Color(0.54, 0.35, 0.17)]
+const ARMS_PAT := ["Einfarbig", "Gespalten", "Geteilt", "Dreispalt", "Dreiteilung", "Geviert", "Schräg"]
+# Gleiche Farben sind erlaubt, wenn Teilung oder Zeichen anders sind (wie Frankreich/Russland).
+# shortcut: KI-Reiche tragen einfarbige Fahnen ohne Zeichen, ein Spielerwappen hat immer ein Zeichen – im Einzelspiel kann es nie gleich sein; auf dem Server die genau gleiche Kombination sperren.
 const ARMS_NM := ["Kreuz", "Andreaskreuz", "Sparren", "Stern", "Halbmond und Stern", "Kugel", "Turm", "Schrägbalken"]
 
 func my_col() -> Color: return ARMS_COL[int(arms.get("c", 0)) % ARMS_COL.size()]
@@ -1037,13 +1041,15 @@ func edict_mood() -> float:
 	if world.clock - float(ed.get("feast", -9999.0)) < 600.0: m += 12.0
 	return m
 
-## Wappenbild: Feld in Farbe, Zeichen hell (wird auf Fahnen eigener Orte und der Ringmauer gezeigt)
+## Wappenbild: Feld in Haupt- und Zweitfarbe (Teilung), Zeichen hell mit dunkler Kante, goldener Rand
 func arms_tex() -> Texture2D:
 	var W := 64; var H := 96
 	var im := Image.create(W, H, false, Image.FORMAT_RGBA8)
-	var bg := my_col(); var fg := Color(0.96, 0.92, 0.8)
-	im.fill(bg)
-	var s := int(arms.get("s", 0))
+	var c1 := my_col(); var c2: Color = ARMS_COL[int(arms.get("c2", 8)) % ARMS_COL.size()]
+	var pat := int(arms.get("p", 0)); var s := int(arms.get("s", 0))
+	var light := c1.get_luminance() > 0.6 and (pat == 0 or c2.get_luminance() > 0.6)
+	var fg := Color(0.16, 0.12, 0.08) if light else Color(0.97, 0.93, 0.82)
+	var mask := PackedByteArray(); mask.resize(W * H)
 	for y in H:
 		for x in W:
 			var u := (x - W * 0.5) / (W * 0.5); var v := (y - H * 0.45) / (H * 0.5)
@@ -1061,8 +1067,22 @@ func arms_tex() -> Texture2D:
 				5: on = Vector2(u, v).length() < 0.42
 				6: on = (absf(u) < 0.36 and v > -0.3 and v < 0.6) or (v > -0.48 and v < -0.3 and int((u + 1.0) * 5.0) % 2 == 0 and absf(u) < 0.42)
 				7: on = absf(u - v * 0.7) < 0.2
-			if on: im.set_pixel(x, y, fg)
-			if x < 3 or x > W - 4 or y < 3 or y > H - 4: im.set_pixel(x, y, Color(0.85, 0.7, 0.3))
+			mask[y * W + x] = 1 if on else 0
+			var sec := false
+			match pat:
+				1: sec = x >= W / 2
+				2: sec = y >= H / 2
+				3: sec = x >= W / 3 and x < W * 2 / 3
+				4: sec = y >= H / 3 and y < H * 2 / 3
+				5: sec = (x >= W / 2) != (y >= H / 2)
+				6: sec = float(x) / W > float(y) / H
+			im.set_pixel(x, y, c2 if sec else c1)
+	for y in H:
+		for x in W:
+			if mask[y * W + x] == 1: im.set_pixel(x, y, fg)
+			elif (x > 0 and mask[y * W + x - 1] == 1) or (x < W - 1 and mask[y * W + x + 1] == 1) or (y > 0 and mask[(y - 1) * W + x] == 1) or (y < H - 1 and mask[(y + 1) * W + x] == 1):
+				im.set_pixel(x, y, fg.inverted().darkened(0.6) if not light else Color(0.95, 0.9, 0.8))
+			if x < 3 or x > W - 4 or y < 3 or y > H - 4: im.set_pixel(x, y, Color(0.85, 0.66, 0.29))
 	return ImageTexture.create_from_image(im)
 
 ## Thronsaal-Banner im Wappen (auch Standardwappen)
@@ -1112,19 +1132,30 @@ func _court_extra(body: VBoxContainer) -> void:
 	body.add_child(ui._section("Wappen", "Erscheint auf deinen Fahnen und der Ringmauer"))
 	var ah := HBoxContainer.new(); ah.add_theme_constant_override("separation", 14); body.add_child(ah)
 	var prev := TextureRect.new(); prev.texture = arms_tex(); prev.custom_minimum_size = Vector2(64, 96); prev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ah.add_child(prev)
-	var av := VBoxContainer.new(); av.size_flags_horizontal = Control.SIZE_EXPAND_FILL; ah.add_child(av)
-	var sg := GridContainer.new(); sg.columns = 4; av.add_child(sg)
-	for i in ARMS_NM.size():
-		var b := Button.new(); b.text = ARMS_NM[i]; b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.button_pressed = int(arms["s"]) == i
-		b.custom_minimum_size = Vector2(150, 40); sg.add_child(b)
-		b.pressed.connect(func(): arms["s"] = i; apply_arms(); prev.texture = arms_tex(); for o in sg.get_children(): o.set_pressed_no_signal(o == b))
-	var cg := HBoxContainer.new(); cg.add_theme_constant_override("separation", 8); av.add_child(cg)
-	for i in ARMS_COL.size():
-		var b := Button.new(); b.custom_minimum_size = Vector2(40, 40)
-		var sb := StyleBoxFlat.new(); sb.bg_color = ARMS_COL[i]; sb.set_corner_radius_all(20); sb.set_border_width_all(3); sb.border_color = UT.GOLD if int(arms["c"]) == i else Color(1, 1, 1, 0.25)
-		for stn in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(stn, sb)
-		cg.add_child(b)
-		b.pressed.connect(func(): arms["c"] = i; apply_arms(); world.ui.close_window(); court())
+	prev.custom_minimum_size = Vector2(96, 144); prev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var av := VBoxContainer.new(); av.size_flags_horizontal = Control.SIZE_EXPAND_FILL; av.add_theme_constant_override("separation", 8); ah.add_child(av)
+	var redo := func(): apply_arms(); world.ui.close_window(); court()
+	var row := func(title: String, names: Array, key: String, cols: int) -> void:
+		av.add_child(ui.lbl(tr(title).to_upper(), 13, UT.GOLD_DIM))
+		var g := GridContainer.new(); g.columns = cols; g.add_theme_constant_override("h_separation", 6); g.add_theme_constant_override("v_separation", 6); av.add_child(g)
+		for i in names.size():
+			var b := Button.new(); b.text = names[i]; b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.button_pressed = int(arms.get(key, 0)) == i
+			b.custom_minimum_size = Vector2(128, 40); g.add_child(b)
+			b.pressed.connect(func(): arms[key] = i; redo.call())
+	row.call("Teilung", ARMS_PAT, "p", 4)
+	for ck in [["Hauptfarbe", "c"], ["Zweitfarbe", "c2"]]:
+		if ck[1] == "c2" and int(arms.get("p", 0)) == 0: continue
+		av.add_child(ui.lbl(tr(ck[0]).to_upper(), 13, UT.GOLD_DIM))
+		var cg := HBoxContainer.new(); cg.add_theme_constant_override("separation", 8); av.add_child(cg)
+		for i in ARMS_COL.size():
+			var b := Button.new(); b.custom_minimum_size = Vector2(40, 40)
+			var sb := StyleBoxFlat.new(); sb.bg_color = ARMS_COL[i]; sb.set_corner_radius_all(20); sb.set_border_width_all(3)
+			sb.border_color = UT.GOLD if int(arms.get(ck[1], 0 if ck[1] == "c" else 8)) == i else Color(1, 1, 1, 0.25)
+			for stn in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(stn, sb)
+			cg.add_child(b)
+			var key: String = ck[1]
+			b.pressed.connect(func(): arms[key] = i; redo.call())
+	row.call("Zeichen", ARMS_NM, "s", 4)
 	# Treue der eigenen Orte
 	var mine: Array = places.filter(func(q): return q["own"])
 	if not mine.is_empty():

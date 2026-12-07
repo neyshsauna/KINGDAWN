@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cg6m318j6ak2t"
-path="res://.godot/imported/strand.jpg-fb163e3518cda4691f0a39fb46e45ee6.ctex"
+uid="uid://dbkk6u5m4lj48"
+path="res://.godot/imported/Blacksmith.png-6a25aa9d9ec0215aada77fa4535ab089.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/loading/strand.jpg"
-dest_files=["res://.godot/imported/strand.jpg-fb163e3518cda4691f0a39fb46e45ee6.ctex"]
+source_file="res://assets/ui/portraits/Blacksmith.png"
+dest_files=["res://.godot/imported/Blacksmith.png-6a25aa9d9ec0215aada77fa4535ab089.ctex"]
 
 [params]
 
