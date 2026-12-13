@@ -99,7 +99,12 @@ func select(i: int) -> void:
 	_sel = i
 	for k in _btns.size(): _btns[k].modulate = Color(1, 0.85, 0.45) if k == i else Color.WHITE
 	var p := spot(i)
-	var inf: Array = world.region_info(p)
+	var dz := []
+	for k in DIRS.size(): dz.append([world.region_danger(spot(k)), k])
+	dz.sort_custom(func(a, b): return a[0] < b[0])
+	var rank := 0
+	for k in dz.size(): if dz[k][1] == i: rank = k
+	var inf: Array = world.region_info(p, rank)
 	_title.text = tr(DIRS[i][0]); _diff.text = tr(inf[0]); _diff.add_theme_color_override("font_color", DCOL.get(inf[0], Color.WHITE))
 	_info.text = inf[1]; _go.disabled = false
 	var out := Vector3(p.x, 0, p.z).normalized(); var side := out.cross(Vector3.UP)

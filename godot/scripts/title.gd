@@ -304,7 +304,7 @@ func show_create() -> void:
 	# Studiolicht wie bei den Figurenbildern: gedämpftes Umgebungslicht, warmes Hauptlicht, kühles Kantenlicht (nichts überstrahlt)
 	var we := WorldEnvironment.new(); var env := Environment.new(); env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.64, 0.72); env.ambient_light_energy = 0.45; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; we.environment = env; sv.add_child(we)
-	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-35, 40, 0); sun.light_energy = 1.25; sun.light_color = Color(1.0, 0.9, 0.78); sun.shadow_enabled = true; sv.add_child(sun)
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-35, 40, 0); sun.light_energy = 1.25; sun.light_color = Color(1.0, 0.9, 0.78); sv.add_child(sun)   # ohne Schatten: gab Streifen auf Gesicht und Rüstung
 	var rim := DirectionalLight3D.new(); rim.rotation_degrees = Vector3(-15, 200, 0); rim.light_energy = 1.1; rim.light_color = Color(0.7, 0.8, 1.0); sv.add_child(rim)
 	var cam := Camera3D.new(); cam.position = Vector3(0, 1.0, 3.7); cam.fov = 32; sv.add_child(cam); cam.look_at(Vector3(0, 0.8, 0))
 	var disc := MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.72; dm.bottom_radius = 0.78; dm.height = 0.1; disc.mesh = dm
@@ -326,11 +326,20 @@ func show_create() -> void:
 	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 56 if touch else 48)
 	name.add_theme_font_size_override("font_size", 24 if touch else 21); name.max_length = 18; name.alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(name)
 	name.text_changed.connect(func(tx): look["name"] = tx)
+	if OS.has_feature("web") and touch:
+		name.editable = false
+		name.gui_input.connect(func(ev):
+			if ev is InputEventScreenTouch and ev.pressed or ev is InputEventMouseButton and ev.pressed:
+				var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(tr("Wie heißt du?")), JSON.stringify(name.text)], true)
+				if r is String and r.strip_edges() != "":
+					name.text = r.strip_edges().left(18); look["name"] = name.text)
 	# rechts: Figuren als Bildkarten + Haarfarben + Start
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 10); rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(rv)
 	rv.add_child(_sub("Figur"))
 	var grid := HFlowContainer.new(); grid.add_theme_constant_override("h_separation", 6); grid.add_theme_constant_override("v_separation", 6); rv.add_child(grid)
 	var cards := []
+	var hair_row := []   # Überschrift + Farbknöpfe; nur sichtbar, wenn die Figur Haare zeigt
+	var hair_vis := func(): for n in hair_row: n.visible = look.get("pk", "Elf_Archer") in HAIR_PK
 	var cw := clampf((pw - ph * 0.82 - 90.0) / 9.0 - 6.0, 62.0, 86.0)
 	for f in PkChar.PLAYER:
 		var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"
@@ -346,10 +355,11 @@ func show_create() -> void:
 		b.pressed.connect(func():
 			look["pk"] = f[0]; look["male"] = not f[0] in ["Elf_Archer", "Queen"]
 			for o in cards: o.set_pressed_no_signal(o == b)
-			show_fig.call()
+			show_fig.call(); hair_vis.call()
 			_preview())
-	rv.add_child(_sub("Haarfarbe"))
+	var hsub: Control = _sub("Haarfarbe"); rv.add_child(hsub)
 	var cr := HBoxContainer.new(); cr.add_theme_constant_override("separation", 10); rv.add_child(cr)
+	hair_row.append_array([hsub, cr]); hair_vis.call()
 	var sw := []
 	for c in HCOL:
 		var b := Button.new(); b.toggle_mode = true; b.custom_minimum_size = Vector2(54, 54) if touch else Vector2(44, 44); b.tooltip_text = tr(c)
@@ -396,6 +406,9 @@ func show_create() -> void:
 	go.pressed.connect(func():
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())
+
+## Figuren, bei denen Haare oder Bart zu sehen sind (Ritter, Paladin, Zauberer, Nekromant tragen Helm/Kapuze)
+const HAIR_PK := ["Elf_Archer", "Dwarf_Warrior", "Hunter", "Blacksmith", "Queen"]
 
 ## weicher Lichtkegel hinter der Vorschau-Figur
 func _spot() -> Texture2D:

@@ -426,6 +426,7 @@ func _build_env() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.45; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.tonemap_exposure = 1.12   # Browser/einfacher Renderer: sonst überbelichtet (Blumen, Wege)
 	env.glow_enabled = true; env.glow_intensity = 0.45; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.7; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_radius = 1.0; env.ssao_intensity = 0.75; env.ssao_power = 1.0   # stärker färbte Schatten an Hausfundamenten schwarz
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
@@ -435,6 +436,11 @@ func _build_env() -> void:
 	env.volumetric_fog_density = 0.004; env.volumetric_fog_albedo = Color(0.95, 0.9, 0.85)
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.0; env.adjustment_brightness = 1.04   # Web-Look: hell, weich, dunstig
+	if comic:   # Entwurf Comic-Look wie 1.43: klar, hell, satt – kein Dunst, keine Körnung
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+		env.ambient_light_color = Color(0.62, 0.66, 0.82); env.ambient_light_energy = 0.75
+		env.fog_depth_begin = 90.0; env.fog_depth_end = 420.0; env.fog_density = 0.45; env.fog_aerial_perspective = 0.15
+		env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.06; env.adjustment_brightness = 1.03
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -450,7 +456,7 @@ const QN := ["Niedrig", "Mittel", "Hoch", "Ultra"]
 
 func _load_quality() -> void:
 	var cf := ConfigFile.new()
-	var start_q: int = 0 if OS.has_feature("mobile") else 1   # Handy/Tablet starten mit „Niedrig“
+	var start_q: int = 0 if _handheld() else 1   # Handy/Tablet (auch im Browser) starten mit „Niedrig“
 	quality = start_q
 	if cf.load("user://settings.cfg") == OK: quality = int(cf.get_value("gfx", "q", start_q))
 
@@ -459,14 +465,14 @@ func set_quality(q: int) -> void:
 	var vp := get_viewport()
 	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 and fp else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.67, 0.75, 0.88, 1.0][quality]
+	vp.scaling_3d_scale = [0.67, 0.75, 0.88, 1.0][quality] if not comic or OS.has_feature("mobile") else 1.0
 	res_max = vp.scaling_3d_scale
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][quality]
 	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-	env.ssao_enabled = quality >= 1 and fp
+	env.ssao_enabled = quality >= 1 and fp and not comic
 	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM][quality], true, 0.5, 2, 50, 300)
-	env.ssil_enabled = quality >= 3
-	env.volumetric_fog_enabled = quality >= 3 and RenderingServer.get_current_rendering_method() == "forward_plus"
+	env.ssil_enabled = quality >= 3 and not comic
+	env.volumetric_fog_enabled = quality >= 3 and RenderingServer.get_current_rendering_method() == "forward_plus" and not comic
 	env.glow_enabled = quality >= 1
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 4096][quality], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][quality])
@@ -522,7 +528,7 @@ func _build_terrain() -> void:
 	for k in ["grass", "dirt", "rock"]:
 		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
 		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
-	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H)
+	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H); m.set_shader_parameter("detail", 0.0 if comic else 1.0)
 	# Gelände in 32-m-Kacheln mit 3 Detailstufen (1 m / 2 m / 4 m) und Schürzen gegen Lücken.
 	# Nur sichtbare Kacheln werden gezeichnet, ferne grob – wie Terrain-LOD in Open-World-Spielen.
 	var tc := 32.0
@@ -1195,8 +1201,12 @@ func _dyn_res(dt: float) -> void:
 ## Auto-Grafik: bleibt die Bildrate trotz kleinster Auflösung zu niedrig, eine Stufe runter (nur Handy)
 var _aq_t := 0.0
 var _aq_low := 0.0
+## Handy oder Tablet – als App oder im Browser (iPhone/iPad-Safari, Claude-App)
+func _handheld() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
+
 func _auto_quality(dt: float) -> void:
-	if not OS.has_feature("mobile") or quality == 0 or get_tree().paused: return
+	if not _handheld() or quality == 0 or get_tree().paused: return
 	_aq_t += dt
 	if _aq_t < 1.0: return
 	_aq_t = 0.0
@@ -1374,9 +1384,11 @@ func _notification(what: int) -> void:
 
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
+var comic := OS.get_environment("STYLE") == "comic"   # Entwurf: Comic-Look wie Version 1.43
 func _menu_blur(dt: float) -> void:
 	if cam == null: return
 	var want: float = 1.0 if quality >= 1 and (ui.open or (title and title.mode == "pause")) else 0.0
+	if comic: want = 0.0
 	_dof = move_toward(_dof, want, dt * 4.0)
 	if _dof <= 0.001:
 		if cam.attributes: cam.attributes.dof_blur_far_enabled = false
@@ -3728,7 +3740,16 @@ func region_spot(a: float) -> Vector3:
 		return Vector3(p.x, y, p.z)
 	return Vector3(c.x, h(c.x, c.z), c.z)
 
-func region_info(p: Vector3) -> Array:   # [Schwierigkeit, Umgebung] – bewusst ohne Ortsnamen
+## Gefahr eines Startplatzes: Abstand zur nächsten Burg / zum nächsten Banditenlager (kleiner = gefährlicher)
+func region_danger(p: Vector3) -> float:
+	var fort := 1e9
+	for q in realm.places:
+		if q["t"] == "f": fort = minf(fort, Vector2(q["pos"].x, q["pos"].z).distance_to(Vector2(p.x, p.z)))
+	for q in creatures.camps: fort = minf(fort, Vector2(q["pos"].x, q["pos"].z).distance_to(Vector2(p.x, p.z)) + 20.0)
+	return fort
+
+## rank: Platz dieses Gebiets unter allen 8, sortiert von gefährlich (0) nach sicher (7) → 3 schwer, 2 mittel, 3 leicht
+func region_info(p: Vector3, rank := -1) -> Array:   # [Schwierigkeit, Umgebung] – bewusst ohne Ortsnamen
 	var fort := 1e9; var nv := 0; var nf := 0
 	for q in realm.places:
 		var d: float = Vector2(q["pos"].x, q["pos"].z).distance_to(Vector2(p.x, p.z))
@@ -3741,7 +3762,8 @@ func region_info(p: Vector3) -> Array:   # [Schwierigkeit, Umgebung] – bewusst
 	if in_lake(p, 40.0): parts.append(tr("Wasser in der Nähe"))
 	parts.append(tr("Dörfer in der Nähe: %d") % nv)
 	if nf > 0: parts.append(tr("Burgen in der Nähe: %d") % nf)
-	return ["SCHWER" if fort < 110.0 else ("MITTEL" if fort < 170.0 else "LEICHT"), "  ·  ".join(parts)]
+	var lvl := ("SCHWER" if fort < 110.0 else ("MITTEL" if fort < 170.0 else "LEICHT")) if rank < 0 else ("SCHWER" if rank <= 2 else ("MITTEL" if rank <= 4 else "LEICHT"))
+	return [lvl, "  ·  ".join(parts)]
 
 func _flytest() -> void:
 	await get_tree().create_timer(2.0).timeout

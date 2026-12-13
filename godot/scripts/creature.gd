@@ -430,6 +430,11 @@ func _move(dt: float) -> void:
 	# Animation
 	if atk_t >= 0.0: pass
 	elif speed < 0.1: _play("idle", 0.25)
+	elif human and not spec.get("horse", false):
+		# Menschen/Skelette: Schrittlänge der Animation passt zum Tempo (Gehen ≈1,35 m/s, Joggen ≈3,5 m/s),
+		# sonst rennen die Beine, während die Figur langsam vorankommt
+		if speed < 2.6: _play("walk", 0.2, clampf(speed / 1.35, 0.6, 1.7))
+		else: _play("run", 0.2, clampf(speed / 3.5, 0.7, 1.6))
 	elif speed < float(spec.get("walk", 1.5)) + 0.6: _play("walk", 0.2, speed / maxf(float(spec.get("walk", 1.5)), 0.1) * float(spec.get("walk_anim", 1.0)))
 	else: _play("run", 0.2, speed / maxf(float(spec.get("run", 5.0)), 0.1) * float(spec.get("run_anim", 1.0)))
 
