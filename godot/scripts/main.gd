@@ -1389,7 +1389,7 @@ func _notification(what: int) -> void:
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
 var comic := OS.get_environment("STYLE") == "comic"   # Entwurf: Comic-Look wie Version 1.43
-var paint_ground := OS.get_environment("GROUND") == "paint"   # Entwurf: gemalter Boden
+var paint_ground := OS.get_environment("GROUND") != "photo"   # gemalter Boden ist Standard; GROUND=photo = alter Fotoboden
 func _menu_blur(dt: float) -> void:
 	if cam == null: return
 	var want: float = 1.0 if quality >= 1 and (ui.open or (title and title.mode == "pause")) else 0.0
@@ -4382,6 +4382,18 @@ func _audit(path: String) -> void:
 			if h(x, z) > top.y: top = Vector3(x, h(x, z), z)
 	await look.call("berg_blick", top + Vector3(0, 2.5, 0), Vector3(0, top.y - 20.0, 0))
 	await look.call("berg_nah", top + Vector3(10, 4, 10), top)
+	# Fels: steilste Stelle (Felsmaterial im Boden-Shader)
+	var stp := Vector3.ZERO; var sbest := 0.0; var sdir := Vector3.ZERO
+	for x in range(-int(SIZE * 0.45), int(SIZE * 0.45), 6):
+		for z in range(-int(SIZE * 0.45), int(SIZE * 0.45), 6):
+			if h(x, z) < WATER_H + 6.0 : continue
+			var gx: float = h(x + 2, z) - h(x - 2, z); var gz: float = h(x, z + 2) - h(x, z - 2)
+			var sl: float = Vector2(gx, gz).length()
+			if sl > sbest: sbest = sl; stp = Vector3(x, h(x, z), z); sdir = Vector3(gx, 0, gz).normalized()
+	print("FELS steil=", sbest / 4.0, " bei ", stp)
+	var sfrom: Vector3 = stp - sdir * 10.0
+	var sg: Vector3 = g.call(sfrom.x, sfrom.z); sg.y = maxf(sg.y, WATER_H + 0.5)
+	await look.call("fels", sg + Vector3(0, 1.7, 0), stp + Vector3(0, 1.5, 0))
 	# Höhle
 	if not caves.caves.is_empty():
 		var cv: Dictionary = caves.caves[0]
