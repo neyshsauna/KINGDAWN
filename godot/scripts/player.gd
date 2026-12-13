@@ -44,6 +44,8 @@ func setup(c: Camera3D, lk: Dictionary) -> void:
 	cam = c
 	floor_max_angle = deg_to_rad(50.0)   # Haustreppen in 4-m-Häusern sind 44° steil
 	look = lk
+	var cf := ConfigFile.new()   # zuletzt gewählte Sicht (Ich-Sicht / von hinten) gilt auch nach dem Neustart
+	if cf.load("user://settings.cfg") == OK: first_person = bool(cf.get_value("view", "fp", first_person))
 	_build_model(look)
 
 ## Figur (neu) aufbauen – auch zum Durchschalten der Rollen-Outfits (Taste O)
@@ -102,7 +104,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; _just_captured = true
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		if e.keycode == KEY_V: set_first_person(not first_person)
+		if e.keycode == KEY_V: toggle_view()
 		if e.keycode == KEY_O: cycle_outfit()
 		if e.keycode == KEY_H and get_parent().ride: get_parent().ride.toggle()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _act()
@@ -407,6 +409,12 @@ func _show_shield(k: String) -> void:
 	var sh: Node3D = Weapons.shield("kite" if k == "shield2" else "round", Color(0.55, 0.56, 0.6) if k == "shield2" else Color(0.5, 0.33, 0.18))
 	bl.add_child(Weapons.strap(sh))
 
+## Spieler wechselt die Sicht (V-Taste / Kamera-Knopf): wechseln, merken, kurz anzeigen
+func toggle_view() -> void:
+	set_first_person(not first_person)
+	var cf := ConfigFile.new(); cf.load("user://settings.cfg"); cf.set_value("view", "fp", first_person); cf.save("user://settings.cfg")
+	get_parent().toast(tr("Ich-Sicht") if first_person else tr("Sicht von hinten"))
+
 func set_first_person(on: bool) -> void:
 	first_person = on
 	# Ego-Sicht: Figur unsichtbar, wirft aber weiter Schatten
@@ -670,11 +678,32 @@ func update_cam(dt := 0.016) -> void:
 	if shake_t > 0.0: want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.25
 	cam.global_transform = Transform3D(rot, want)
 	_fade_houses(occl, dt)
+	_fade_people(pivot, want)
 	# ganz nah an der Figur (enge Ecke): Figur halb durchsichtig, damit man nicht in den Kopf schaut
 	var mt := clampf((0.9 - _cd) / 0.5, 0.0, 0.7)
 	if absf(mt - _self_t) > 0.02:
 		_self_t = mt
 		for g in model.find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).transparency = mt
+
+## Figuren (Leute, Tiere) direkt vor der Kamera oder auf der Linie zur eigenen Figur werden durchsichtig
+var _faded_people := {}
+func _fade_people(pivot: Vector3, cp: Vector3) -> void:
+	var cr = get_parent().creatures
+	if cr == null: return
+	var now := {}
+	var seg := pivot - cp
+	for c in cr.list:
+		if not is_instance_valid(c): continue
+		var q: Vector3 = (c as Node3D).global_position + Vector3(0, 0.9, 0)
+		var t := clampf((q - cp).dot(seg) / maxf(seg.length_squared(), 0.01), 0.0, 1.0)
+		if q.distance_to(cp + seg * t) < 0.75: now[c] = true
+	for c in now:
+		if not _faded_people.has(c):
+			for g in (c as Node).find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).transparency = 0.8
+	for c in _faded_people:
+		if not now.has(c) and is_instance_valid(c):
+			for g in (c as Node).find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).transparency = 0.0
+	_faded_people = now
 
 ## Alle 0,15 s: drinnen? (in einem Haus oder Decke über dem Kopf) – dann Raumgröße und Deckenhöhe messen
 func _cam_scan() -> void:

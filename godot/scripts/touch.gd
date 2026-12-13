@@ -108,7 +108,7 @@ func _press(k: String) -> void:
 	var p = world.player
 	match k:
 		"inv": world.build.cancel(); world.ui.toggle()
-		"cam": p.set_first_person(not p.first_person)
+		"cam": p.toggle_view()
 		"map": world.map.toggle()
 		"menu": world.title.show_pause()
 		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])

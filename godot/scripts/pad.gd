@@ -105,7 +105,7 @@ func _input(e: InputEvent) -> void:
 		JOY_BUTTON_LEFT_SHOULDER: world.surv.select(posmod(world.surv.sel - 1, world.surv.hotbar.size()))
 		JOY_BUTTON_RIGHT_SHOULDER: world.surv.select(posmod(world.surv.sel + 1, world.surv.hotbar.size()))
 		JOY_BUTTON_LEFT_STICK: sprint = not sprint
-		JOY_BUTTON_RIGHT_STICK: p.set_first_person(not p.first_person)
+		JOY_BUTTON_RIGHT_STICK: p.toggle_view()
 		JOY_BUTTON_DPAD_UP: if world.ride: world.ride.toggle()
 		JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD: world.map.toggle()
 		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
