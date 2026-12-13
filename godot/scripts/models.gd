@@ -30,6 +30,7 @@ static func parts(path: String) -> Array:
 					sm.set_shader_parameter("transl", 0.2 if bloom else 0.55)
 					if bloom: sm.set_shader_parameter("rim", 0.06); sm.set_shader_parameter("tint", Color(0.78, 0.76, 0.74))
 					sm.set_shader_parameter("lift", 1.0 if n.contains("lea") else 0.0)
+					sm.set_shader_parameter("winter_hide", 1.0 if bloom or path.contains("Flower_") else 0.0)   # im Winter keine Blüten
 					sm.set_shader_parameter("autumn_ok", 0.0 if path.contains("Pine") else (0.5 if (n.contains("grass") or n.contains("clover")) else 1.0))
 					mesh.surface_set_material(s, sm)
 				else:
