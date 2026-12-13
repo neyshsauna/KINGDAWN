@@ -7,6 +7,7 @@ uniform bool has_tex = false;
 uniform bool has_n = false;
 uniform vec4 col : source_color = vec4(1.0);
 uniform float moss = 0.0;
+uniform float wbark = 0.0;   // Laubbaum-Rinde: im Winter kalt graubraun statt orange
 uniform float sat = 1.15;
 uniform bool tri = false;          // Welt-Projektion statt UV (Bretter/Gras auf großen Grundformen, 2 m je Kachel)
 global uniform float season_snow;
@@ -27,6 +28,7 @@ void fragment(){
 	c = mix(c, c*vec3(1.08,1.0,0.88), vn(wp*0.25));
 	float m = smoothstep(0.45, 0.8, wn.y + (vn(wp*1.7)-0.5)*0.5) * moss;
 	c = mix(c, pow(vec3(0.30,0.46,0.13), vec3(2.2))*mix(0.8,1.15,v), m);
+	c = mix(c, vec3(dot(c, vec3(0.333)))*vec3(0.95,0.85,0.75), season_snow*wbark*0.75);
 	float sn = season_snow * smoothstep(0.35, 0.7, wn.y + (vn(wp*2.3)-0.5)*0.3);
 	c = mix(c, vec3(0.62,0.66,0.72), sn);   // linear: sonst blendet Schnee auf Steinen
 	ALBEDO = c;

@@ -30,7 +30,8 @@ static func parts(path: String) -> Array:
 					sm.set_shader_parameter("transl", 0.2 if bloom else 0.55)
 					if bloom: sm.set_shader_parameter("rim", 0.06); sm.set_shader_parameter("tint", Color(0.78, 0.76, 0.74))
 					sm.set_shader_parameter("lift", 1.0 if n.contains("lea") else 0.0)
-					sm.set_shader_parameter("winter_hide", 1.0 if bloom or path.contains("Flower_") else 0.0)   # im Winter keine Blüten
+					var bare := n.contains("lea") and (path.contains("CommonTree") or path.contains("TwistedTree"))   # Laubbäume kahl, Nadelbäume bleiben
+					sm.set_shader_parameter("winter_hide", 2.0 if bare else (1.0 if bloom or path.contains("Flower_") else 0.0))   # im Winter keine Blüten, kein Laub
 					sm.set_shader_parameter("autumn_ok", 0.0 if path.contains("Pine") else (0.5 if (n.contains("grass") or n.contains("clover")) else 1.0))
 					mesh.surface_set_material(s, sm)
 				else:
@@ -40,6 +41,7 @@ static func parts(path: String) -> Array:
 					if bm.normal_enabled and bm.normal_texture: pm.set_shader_parameter("nmap", bm.normal_texture); pm.set_shader_parameter("has_n", true)
 					var rocky := n.contains("rock") or n.contains("stone") or n.contains("pebble") or path.contains("Rock")
 					pm.set_shader_parameter("moss", 0.85 if rocky and not path.contains("Pebble") else 0.0)
+					pm.set_shader_parameter("wbark", 1.0 if n.contains("bark") and (path.contains("CommonTree") or path.contains("TwistedTree")) else 0.0)
 					mesh.surface_set_material(s, pm)
 		out.append([mesh, _global(m, root)])
 	root.free()
