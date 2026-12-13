@@ -23,7 +23,7 @@ void vertex(){
 	float t=TIME*1.6+w.x*0.21+w.z*0.17;
 	VERTEX.x+=sin(t)*sway*k+sin(t*2.3+VERTEX.y)*sway*0.35*k;
 	VERTEX.z+=cos(t*0.8)*sway*0.6*k;
-	if(winter_hide>0.5&&winter_hide<1.5) VERTEX*=1.0-smoothstep(0.2,0.6,season_snow);   // Blumen weg; Laubbäume (2) siehe fragment
+	if(winter_hide>0.5&&winter_hide<1.5) VERTEX*=1.0-smoothstep(0.02,0.3,season_snow);   // Blumen weg; Laubbäume (2) siehe fragment
 }
 void fragment(){
 	CLOUD_FRAG
@@ -39,11 +39,11 @@ void fragment(){
 	a=mix(a,vec3(0.8,0.83,0.88),season_snow*up*0.65);
 	float alpha=c.a;
 	if(winter_hide>1.5){   // Laubbaum im Winter: nur dünne, verschneite Zweige bleiben (Blattkarte als Zweigmuster ausdünnen)
-		float hd=smoothstep(0.2,0.6,season_snow);
+		float hd=smoothstep(0.05,0.45,season_snow);
 		vec2 q=UV*vec2(14.0,14.0); float r=fract(sin(dot(floor(q),vec2(12.9898,78.233))+tv*7.0)*43758.5453);
 		float twig=1.0-smoothstep(0.08,0.16,abs(fract(q.x*0.5+q.y*0.3)-0.5));   // schräge Zweig-Striche
-		alpha=mix(alpha,alpha*max(step(0.55,r)*twig,step(0.93,r)),hd);
-		a=mix(a,mix(vec3(0.22,0.18,0.15),vec3(0.78,0.81,0.86),up*0.45),hd);
+		alpha=mix(alpha,alpha*step(0.6,r)*twig,hd);
+		a=mix(a,mix(vec3(0.17,0.14,0.12),vec3(0.70,0.73,0.78),up*up*0.3),hd);
 	}
 	ALBEDO=a*vec3(1.0,0.98,0.9); ALPHA=alpha; ALPHA_SCISSOR_THRESHOLD=0.45;
 	ROUGHNESS=0.85; SPECULAR=0.2;

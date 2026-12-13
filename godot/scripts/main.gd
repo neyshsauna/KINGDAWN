@@ -4366,6 +4366,28 @@ func _audit(path: String) -> void:
 		events._after_storm(); print("WRACK nach Sturm: ", events.wrecks.size(), " kisten=", wr["crates"])
 		for k in events.WRECK_CUTS: events._cut_wreck(0)
 		print("WRACK abgebaut gone=", wr["gone"], " holz=", surv.count("wood"))
+	# Sicht-Wechsel: speichern + Durchsichtig-Werden von Leuten zwischen Kamera und Spieler
+	if "sicht" in only.split(","):
+		var fp0: bool = player.first_person
+		player.toggle_view(); var cf := ConfigFile.new(); cf.load("user://settings.cfg")
+		print("SICHT nach Wechsel fp=", player.first_person, " gespeichert=", cf.get_value("view", "fp", null), " (vorher ", fp0, ")")
+		player.toggle_view(); cf.load("user://settings.cfg"); print("SICHT zurück fp=", player.first_person, " gespeichert=", cf.get_value("view", "fp", null))
+		player.set_first_person(false); player.visible = true
+		player.global_position = m + Vector3(0, 0.2, 0); await get_tree().create_timer(1.5).timeout
+		var vcam: Camera3D = player.cam; vcam.current = true; player.update_cam(0.016); var mid: Vector3 = vcam.global_position.lerp(player.global_position + Vector3(0, 1.4, 0), 0.5)
+		var who: Node3D = null
+		for c in creatures.list:
+			if is_instance_valid(c) and c.get("human"): who = c; break
+		if who:
+			who.set_process(false); who.set_physics_process(false)
+			for fr in 20:   # Kreaturen-Verwaltung schiebt sonst zurück
+				mid = vcam.global_position.lerp(player.global_position + Vector3(0, 1.4, 0), 0.5)
+				who.global_position = mid - Vector3(0, 0.9, 0); player.update_cam(0.016); await get_tree().process_frame
+			var gi: GeometryInstance3D = who.find_children("*", "GeometryInstance3D", true, false)[0]
+			print("SICHT person zwischen kamera und spieler: transparenz=", gi.transparency, " cam=", vcam.name, " ", vcam.global_position, " spieler=", player.global_position, " person=", who.global_position, " in_liste=", creatures.list.has(who), " faded=", player._faded_people.size(), " fp=", player.first_person)
+			_shot(path + "_sicht.png")
+			await get_tree().create_timer(0.3).timeout
+		else: print("SICHT keine Person gefunden")
 	# Todesbeutel je Schwierigkeit
 	for dv in [0, 1, 2]:
 		player_look["dif"] = dv; surv.add("stone", 5, false); surv.give_tool("axe")
@@ -4452,7 +4474,18 @@ func _audit(path: String) -> void:
 	weather.forced = 2; await get_tree().create_timer(2.0).timeout
 	await look.call("regen", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0)); weather.forced = 0
 	seasons.forced = 3; seasons.snow = 1.0; seasons.autumn = 0.0; await get_tree().create_timer(3.0).timeout
-	await look.call("winter", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0)); seasons.forced = 1
+	await look.call("winter", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0))
+	# Laubbaum im Winter aus der Nähe (unter der Krone, Blick nach oben)
+	var lt: Vector3 = tpos
+	for tr in trees:
+		if String(tr["path"]).contains("CommonTree"): lt = (tr["t"] as Transform3D).origin; break
+	await look.call("baum_winter_nah", g.call(lt.x + 3.0, lt.z + 2.0) + Vector3(0, 1.6, 0), lt + Vector3(0, 5.5, 0))
+	# Übergang Herbst → Winter eingefroren
+	seasons.set_process(false)
+	for u in [0.3, 0.5]:
+		RenderingServer.global_shader_parameter_set("season_snow", u); RenderingServer.global_shader_parameter_set("season_autumn", 1.0 - u)
+		await look.call("uebergang_%d" % int(u * 100), gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0))
+	seasons.set_process(true); seasons.forced = 1
 	seasons.forced = 2; seasons.snow = 0.0; seasons.autumn = 1.0; await get_tree().create_timer(3.0).timeout
 	await look.call("herbst", gt.call(14, 6, 2.2), tpos + Vector3(0, 2, 0)); seasons.forced = -1
 	get_tree().quit()

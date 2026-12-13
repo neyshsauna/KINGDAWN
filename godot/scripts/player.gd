@@ -694,9 +694,10 @@ func _fade_people(pivot: Vector3, cp: Vector3) -> void:
 	var seg := pivot - cp
 	for c in cr.list:
 		if not is_instance_valid(c): continue
-		var q: Vector3 = (c as Node3D).global_position + Vector3(0, 0.9, 0)
-		var t := clampf((q - cp).dot(seg) / maxf(seg.length_squared(), 0.01), 0.0, 1.0)
-		if q.distance_to(cp + seg * t) < 0.75: now[c] = true
+		for hy in [0.5, 1.1, 1.7]:   # ganzer Körper, nicht nur die Mitte: die Sichtlinie läuft meist auf Kopfhöhe
+			var q: Vector3 = (c as Node3D).global_position + Vector3(0, hy, 0)
+			var t := clampf((q - cp).dot(seg) / maxf(seg.length_squared(), 0.01), 0.0, 1.0)
+			if q.distance_to(cp + seg * t) < 0.75: now[c] = true; break
 	for c in now:
 		if not _faded_people.has(c):
 			for g in (c as Node).find_children("*", "GeometryInstance3D", true, false): (g as GeometryInstance3D).transparency = 0.8
