@@ -163,17 +163,23 @@ func _wreck_model(wr: Dictionary) -> Node3D:
 	n.add_child(N._cyl(0.12, 1.4, "dark", Vector3(0, 1.1, -0.3)))
 	var mast: MeshInstance3D = N._cyl(0.1, 5.5, "dark", Vector3(2.6, 0.2, 1.8), Vector3(1.45, 0.6, 0.0)); n.add_child(mast)
 	var sm := SurfaceTool.new(); sm.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sw := 6; var sh := 4
+	var sw := 14; var sh := 9; var srng := RandomNumberGenerator.new(); srng.seed = 41
+	var tear := func(xx: int, yy: int) -> bool:   # ausgefranste Risse: Lücken vom unteren Rand und ein Loch
+		return (yy >= sh - 1 - int(abs(sin(xx * 1.7)) * 3.0)) or Vector2(xx - 9, yy - 4).length() < 1.6
 	for yy in sh:
 		for xx in sw:
-			if (xx + yy * 3) % 5 == 0 and yy > 0: continue   # Risse
+			if tear.call(xx, yy) or srng.randf() < 0.04: continue
 			var c := [Vector2(xx, yy), Vector2(xx + 1, yy), Vector2(xx + 1, yy + 1), Vector2(xx, yy + 1)]
 			for idx in [0, 1, 2, 0, 2, 3]:
 				var v: Vector2 = c[idx]
-				sm.set_uv(Vector2(v.x / sw, v.y / sh))
-				sm.add_vertex(Vector3(v.x * 0.6, -v.y * 0.5 + sin(v.x * 1.3) * 0.15, sin(v.x * 0.9 + v.y) * 0.25))
+				var dirt: float = clampf(v.y / sh, 0.0, 1.0)
+				sm.set_color(Color(1.0, 1.0, 1.0).lerp(Color(0.62, 0.55, 0.45), dirt * 0.8))   # unten nass und schmutzig
+				sm.set_uv(Vector2(v.x / sw, v.y / sh) * 2.0)
+				# Falten: lange Wellen quer, kleine Knitter
+				sm.add_vertex(Vector3(v.x * 0.26, -v.y * 0.24 + sin(v.x * 0.55) * 0.12, sin(v.x * 0.45 + v.y * 0.3) * 0.32 + sin(v.x * 1.9) * 0.05 + v.y * v.y * 0.012))
 	sm.generate_normals()
-	var lin := StandardMaterial3D.new(); lin.albedo_color = Color(0.7, 0.64, 0.52); lin.roughness = 1.0; lin.cull_mode = BaseMaterial3D.CULL_DISABLED   # verschmutztes Segeltuch
+	var lin := StandardMaterial3D.new(); lin.albedo_texture = load("res://assets/village/T_Plaster_BaseColor.png")   # gemaltes Leinen
+	lin.albedo_color = Color(0.92, 0.86, 0.74); lin.vertex_color_use_as_albedo = true; lin.roughness = 1.0; lin.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var sail := MeshInstance3D.new(); sail.mesh = sm.commit(); sail.material_override = lin
 	sail.position = Vector3(1.3, 0.9, 0.6); sail.rotation = Vector3(-1.2, 0.5, 0.25); n.add_child(sail)
 	# Truhe im Rumpf (je Spieler einmal), Treibgut-Kisten am Strand (für alle, füllen sich nach Stürmen)

@@ -529,6 +529,10 @@ func _build_terrain() -> void:
 		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
 		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
 	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H); m.set_shader_parameter("detail", 0.0 if comic else 1.0)
+	if paint_ground:
+		m.set_shader_parameter("paint", 1.0)
+		for k in [["pg", "grass"], ["pm", "meadow"], ["pd", "dirt"], ["pp", "path"], ["pr", "rock"]]:
+			m.set_shader_parameter(k[0] + "_d", load("res://tex/p_%s_d.jpg" % k[1])); m.set_shader_parameter(k[0] + "_n", load("res://tex/p_%s_n.jpg" % k[1]))
 	# Gelände in 32-m-Kacheln mit 3 Detailstufen (1 m / 2 m / 4 m) und Schürzen gegen Lücken.
 	# Nur sichtbare Kacheln werden gezeichnet, ferne grob – wie Terrain-LOD in Open-World-Spielen.
 	var tc := 32.0
@@ -1385,6 +1389,7 @@ func _notification(what: int) -> void:
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
 var comic := OS.get_environment("STYLE") == "comic"   # Entwurf: Comic-Look wie Version 1.43
+var paint_ground := OS.get_environment("GROUND") == "paint"   # Entwurf: gemalter Boden
 func _menu_blur(dt: float) -> void:
 	if cam == null: return
 	var want: float = 1.0 if quality >= 1 and (ui.open or (title and title.mode == "pause")) else 0.0
