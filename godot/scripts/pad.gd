@@ -46,10 +46,14 @@ func cap(k: String) -> String:
 		"L": return "R2" if p else "RT"
 		"R": return "← →"
 		"C": return "○" if p else "B"
+		"A": return "✕" if p else "A"
 	return k
 
 func _menu() -> bool:
-	return world.ui.open or world.title.mode != "" or world.map.visible
+	return world.ui.open or world.title.mode != "" or world.map.visible or _startwahl()
+
+func _startwahl() -> bool:
+	return world.startwahl != null and world.startwahl._root != null and is_instance_valid(world.startwahl._root) and not world.startwahl._root.is_queued_for_deletion()
 
 func _wake() -> void:
 	if active: return
@@ -84,10 +88,18 @@ func _input(e: InputEvent) -> void:
 	if _menu():
 		match b:
 			JOY_BUTTON_A: _click(e.pressed)
+			JOY_BUTTON_X:
+				if e.pressed: _info()   # □/X = Infos (wie Rechtsklick)
+			JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+				if e.pressed: snap({JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN, JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT}[b])
 			JOY_BUTTON_B, JOY_BUTTON_START:
 				if e.pressed: _back()
 			JOY_BUTTON_Y:
 				if e.pressed and world.ui.open: world.ui.toggle()
+			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:   # L1/R1 bzw. LB/RB: Reiter wechseln
+				var u = world.ui
+				if e.pressed and u.open and not (u.modal and is_instance_valid(u.modal)):
+					u.tab = posmod(u.tab + (1 if b == JOY_BUTTON_RIGHT_SHOULDER else -1), u.TABS.size()); u._fill_panel()
 			JOY_BUTTON_BACK:
 				if e.pressed and world.map.visible: world.map.toggle()
 		get_viewport().set_input_as_handled()
@@ -132,15 +144,77 @@ func _back() -> void:
 func _win(p: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * p
 
-func _click(down: bool) -> void:
-	if down == _click_down: return
-	_click_down = down
+func _click(down: bool, btn := MOUSE_BUTTON_LEFT) -> void:
+	if btn == MOUSE_BUTTON_LEFT:
+		if down == _click_down: return
+		_click_down = down
 	var m := InputEventMouseButton.new()
 	m.device = -2   # eigene Markierung: kommt vom Controller, nicht von der Maus
-	m.button_index = MOUSE_BUTTON_LEFT; m.pressed = down
+	m.button_index = btn; m.pressed = down
 	m.position = _win(cur); m.global_position = m.position
-	m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	m.button_mask = (MOUSE_BUTTON_MASK_LEFT if btn == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT) if down else 0
 	Input.parse_input_event(m)
+
+## Welche Oberfläche gerade vorne liegt: nur dort wird gesprungen (nicht auf Knöpfe hinter einem Fenster)
+func _scope() -> Node:
+	if world.title.mode != "": return world.title
+	if _startwahl(): return world.startwahl._root
+	if world.ui.open: return world.ui.modal if world.ui.modal and is_instance_valid(world.ui.modal) else world.ui
+	if world.map.visible: return world.map
+	return null
+
+## Bedienbare Felder: Knöpfe, Regler, Eingabefelder und Inventar-Felder (Control mit eigenem Klick-Handler)
+func targets() -> Array:
+	var sc := _scope()
+	if sc == null: return []
+	var vr: Rect2 = get_viewport().get_visible_rect()
+	var out := []
+	for n in sc.find_children("*", "Control", true, false):
+		var c := n as Control
+		if not c.is_visible_in_tree() or c.mouse_filter == Control.MOUSE_FILTER_IGNORE: continue
+		var ok: bool = (c is BaseButton and not (c as BaseButton).disabled) or c is Slider or c is LineEdit or (c is PanelContainer and c.gui_input.get_connections().size() > 0)
+		if not ok: continue
+		var r := c.get_global_rect()
+		if r.size.x < 4 or not vr.has_point(r.get_center()): continue
+		var p := c.get_parent()
+		var clipped := false
+		while p is Control:
+			if (p as Control).clip_contents and not (p as Control).get_global_rect().has_point(r.get_center()): clipped = true; break
+			p = p.get_parent()
+		if not clipped: out.append(c)
+	return out
+
+## D-Pad: Zeiger springt zum nächsten Feld in dieser Richtung; gibt es keins, wird die Liste weitergerollt
+func snap(d: Vector2) -> void:
+	var best: Control = null
+	var bs := INF
+	for c in targets():
+		var v: Vector2 = (c as Control).get_global_rect().get_center() - cur
+		var along := v.dot(d)
+		if along < 6.0: continue
+		var s := along + absf(v.cross(d)) * 2.5
+		if s < bs: bs = s; best = c
+	if best:
+		_move_to(best.get_global_rect().get_center())
+	elif d.y != 0.0:
+		for i in 3: _wheel(d.y < 0.0)
+
+func _move_to(p: Vector2) -> void:
+	var m := InputEventMouseMotion.new(); m.device = -2
+	m.relative = p - cur; cur = p
+	m.position = _win(cur); m.global_position = m.position
+	Input.parse_input_event(m)
+	_cv.queue_redraw()
+
+## Rechtsklick unter dem Zeiger: direkt an das Feld (bzw. seinen nächsten Eltern-Knoten mit Klick-Handler) geben.
+## shortcut: ein über parse_input_event erzeugter Rechtsklick kam in Godot 4.5 nicht beim Feld an – daher direkt; ersetzen, falls das behoben ist.
+func _info() -> void:
+	var c: Node = get_viewport().gui_get_hovered_control()
+	while c is Control and c.gui_input.get_connections().is_empty(): c = c.get_parent()
+	if not c is Control: return
+	var m := InputEventMouseButton.new(); m.device = -2; m.button_index = MOUSE_BUTTON_RIGHT; m.pressed = true
+	m.position = (c as Control).get_global_transform_with_canvas().affine_inverse() * cur; m.global_position = cur
+	(c as Control).gui_input.emit(m)
 
 func _wheel(up: bool) -> void:
 	for down in [true, false]:
@@ -164,9 +238,7 @@ func _process(dt: float) -> void:
 	block = float(_ax.get(JOY_AXIS_TRIGGER_LEFT, 0.0)) > 0.4
 	if _menu():
 		move = Vector2.ZERO; jump = false
-		var dpad := Vector2(float(_bt.get(JOY_BUTTON_DPAD_RIGHT, false)) - float(_bt.get(JOY_BUTTON_DPAD_LEFT, false)),
-			float(_bt.get(JOY_BUTTON_DPAD_DOWN, false)) - float(_bt.get(JOY_BUTTON_DPAD_UP, false)))
-		var v := ls + dpad * 0.5
+		var v := ls
 		if v != Vector2.ZERO:
 			var vr: Vector2 = get_viewport().get_visible_rect().size
 			cur = (cur + v * CUR * dt).clamp(Vector2.ZERO, vr)
@@ -193,9 +265,9 @@ func _process(dt: float) -> void:
 
 func _paint() -> void:
 	if not active or not _menu(): return
-	# Zeiger: goldener Pfeil mit dunklem Rand
+	# Zeiger: silberner Pfeil mit dunklem Rand
 	var c := cur
 	var pts := PackedVector2Array([c, c + Vector2(0, 26), c + Vector2(7, 20), c + Vector2(12, 31), c + Vector2(17, 29), c + Vector2(12, 18), c + Vector2(20, 18)])
-	_cv.draw_colored_polygon(pts, Color(0.97, 0.8, 0.38))
+	_cv.draw_colored_polygon(pts, Color(0.86, 0.9, 0.96))
 	pts.append(c)
-	_cv.draw_polyline(pts, Color(0.18, 0.09, 0.02), 2.0, true)
+	_cv.draw_polyline(pts, Color(0.05, 0.08, 0.16), 2.0, true)

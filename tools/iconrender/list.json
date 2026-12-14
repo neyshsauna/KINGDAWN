@@ -1,0 +1,960 @@
+[
+ {
+  "out": "wood",
+  "m": "proc:logs",
+  "yaw": -35,
+  "pitch": 25
+ },
+ {
+  "out": "stone",
+  "m": "m/Rock_Medium_1.gltf",
+  "yaw": -20,
+  "pitch": 15,
+  "ore": [
+   0.5,
+   0.5,
+   0.5
+  ],
+  "om": 0.0,
+  "thr": 2.0,
+  "rock": [
+   0.3,
+   0.3,
+   0.32
+  ]
+ },
+ {
+  "out": "fiber",
+  "m": "proc:fiber",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -30
+ },
+ {
+  "out": "berry",
+  "m": "proc:berry",
+  "yaw": -20,
+  "pitch": 30
+ },
+ {
+  "out": "mush",
+  "m": "m/Mushroom.obj",
+  "yaw": -20,
+  "pitch": 15
+ },
+ {
+  "out": "meat",
+  "m": "m/Steak.obj",
+  "yaw": -20,
+  "pitch": 35
+ },
+ {
+  "out": "cmeat",
+  "m": "m/Steak.obj",
+  "yaw": -20,
+  "pitch": 35,
+  "col": {
+   "*": [
+    0.55,
+    0.3,
+    0.16,
+    0,
+    0.7
+   ]
+  }
+ },
+ {
+  "out": "fish",
+  "m": "m/Fish.obj",
+  "yaw": -25,
+  "pitch": 65
+ },
+ {
+  "out": "cfish",
+  "m": "m/Fish.obj",
+  "yaw": -25,
+  "pitch": 65,
+  "col": {
+   "*": [
+    0.8,
+    0.52,
+    0.24,
+    0,
+    0.6
+   ]
+  }
+ },
+ {
+  "out": "hide",
+  "m": "proc2:hide",
+  "yaw": -30,
+  "pitch": 20
+ },
+ {
+  "out": "ore",
+  "m": "m/Rock_Medium_2.gltf",
+  "yaw": -25,
+  "pitch": 15,
+  "ore": [
+   0.78,
+   0.68,
+   0.6
+  ],
+  "om": 0.8
+ },
+ {
+  "out": "coal",
+  "m": "m/Rock_Medium_3.gltf",
+  "yaw": -25,
+  "pitch": 15,
+  "ore": [
+   0.12,
+   0.12,
+   0.13
+  ],
+  "om": 0.6,
+  "rock": [
+   0.07,
+   0.07,
+   0.08
+  ]
+ },
+ {
+  "out": "gold",
+  "m": "m/Rock_Medium_2.gltf",
+  "yaw": -25,
+  "pitch": 15,
+  "ore": [
+   1.0,
+   0.76,
+   0.28
+  ],
+  "om": 0.9
+ },
+ {
+  "out": "star",
+  "m": "m/Rock_Medium_1.gltf",
+  "yaw": -25,
+  "pitch": 15,
+  "ore": [
+   0.35,
+   0.62,
+   1.0
+  ],
+  "om": 0.4,
+  "glow": 0.7,
+  "thr": 0.64,
+  "rock": [
+   0.12,
+   0.12,
+   0.16
+  ]
+ },
+ {
+  "out": "ibar",
+  "m": "m/Gold_Ingots.obj",
+  "yaw": -30,
+  "pitch": 22,
+  "col": {
+   "*": [
+    0.6,
+    0.62,
+    0.66,
+    0.9,
+    0.32
+   ]
+  }
+ },
+ {
+  "out": "gbar",
+  "m": "m/Gold_Ingots.obj",
+  "yaw": -30,
+  "pitch": 22,
+  "col": {
+   "*": [
+    1.0,
+    0.78,
+    0.32,
+    1.0,
+    0.25
+   ]
+  }
+ },
+ {
+  "out": "steel",
+  "m": "m/Gold_Ingots.obj",
+  "yaw": -30,
+  "pitch": 22,
+  "col": {
+   "*": [
+    0.42,
+    0.48,
+    0.58,
+    1.0,
+    0.2
+   ]
+  }
+ },
+ {
+  "out": "obs",
+  "m": "m/Mineral.obj",
+  "yaw": -20,
+  "pitch": 18,
+  "col": {
+   "Grey": [
+    0.12,
+    0.11,
+    0.11,
+    0,
+    0.9
+   ],
+   "Pink": [
+    0.1,
+    0.06,
+    0.16,
+    0.6,
+    0.08
+   ]
+  }
+ },
+ {
+  "out": "wool",
+  "m": "proc:wool",
+  "yaw": -20,
+  "pitch": 20
+ },
+ {
+  "out": "cloth",
+  "m": "proc2:cloth",
+  "yaw": -30,
+  "pitch": 20
+ },
+ {
+  "out": "leather",
+  "m": "proc:leather",
+  "yaw": -30,
+  "pitch": 30
+ },
+ {
+  "out": "plank",
+  "m": "proc:plank",
+  "yaw": -30,
+  "pitch": 25
+ },
+ {
+  "out": "brick",
+  "m": "proc:brick",
+  "yaw": -30,
+  "pitch": 25
+ },
+ {
+  "out": "glass",
+  "m": "m/Bottle2.obj",
+  "yaw": -20,
+  "pitch": 10,
+  "col": {
+   "*": [
+    0.55,
+    0.85,
+    0.8,
+    0.2,
+    0.05
+   ]
+  }
+ },
+ {
+  "out": "spice",
+  "m": "m/Pouch.obj",
+  "yaw": -25,
+  "pitch": 15,
+  "col": {
+   "*": [
+    0.8,
+    0.36,
+    0.18,
+    0,
+    0.8
+   ]
+  }
+ },
+ {
+  "out": "pulver",
+  "m": "m/Barrel.gltf",
+  "yaw": -25,
+  "pitch": 15,
+  "col": {
+   "*": [
+    0.2,
+    0.18,
+    0.17,
+    0,
+    0.8
+   ]
+  }
+ },
+ {
+  "out": "patr",
+  "m": "proc:patr",
+  "yaw": -25,
+  "pitch": 20
+ },
+ {
+  "out": "arw",
+  "m": "proc:arrows",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "bone",
+  "m": "m/Bone.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -35
+ },
+ {
+  "out": "seed_w",
+  "m": "m/Pouch.obj",
+  "yaw": -25,
+  "pitch": 15,
+  "col": {
+   "*": [
+    0.78,
+    0.68,
+    0.45,
+    0,
+    0.9
+   ]
+  }
+ },
+ {
+  "out": "potato",
+  "m": "m/Turnip.obj",
+  "yaw": -20,
+  "pitch": 10
+ },
+ {
+  "out": "bpot",
+  "m": "proc2:bpot",
+  "yaw": -20,
+  "pitch": 40
+ },
+ {
+  "out": "carrot",
+  "m": "m/Carrot.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -35
+ },
+ {
+  "out": "wheat",
+  "m": "proc:wheat",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -25
+ },
+ {
+  "out": "flour",
+  "m": "m/Pouch.obj",
+  "yaw": -25,
+  "pitch": 15,
+  "col": {
+   "*": [
+    0.93,
+    0.9,
+    0.84,
+    0,
+    0.9
+   ]
+  }
+ },
+ {
+  "out": "bread",
+  "m": "m/Bread.obj",
+  "yaw": -30,
+  "pitch": 25
+ },
+ {
+  "out": "egg",
+  "m": "m/Egg_Whole_White.obj",
+  "yaw": -20,
+  "pitch": 15
+ },
+ {
+  "out": "milk",
+  "m": "proc:milk",
+  "yaw": -20,
+  "pitch": 55
+ },
+ {
+  "out": "ration",
+  "m": "m/Bacon_Cooked.obj",
+  "yaw": -20,
+  "pitch": 55,
+  "add": [
+   {
+    "m": "m/Bacon_Cooked.obj",
+    "pos": [
+     0.05,
+     0.06,
+     0.12
+    ],
+    "ry": 18
+   },
+   {
+    "m": "m/Bacon_Cooked.obj",
+    "pos": [
+     -0.04,
+     0.12,
+     -0.1
+    ],
+    "ry": -14
+   }
+  ]
+ },
+ {
+  "out": "soup",
+  "m": "m/CookingPot2_Soup.obj",
+  "yaw": -20,
+  "pitch": 35
+ },
+ {
+  "out": "roast",
+  "m": "m/ChickenLeg.obj",
+  "yaw": -30,
+  "pitch": 15
+ },
+ {
+  "out": "omelet",
+  "m": "m/Egg_Fried.obj",
+  "yaw": -20,
+  "pitch": 50
+ },
+ {
+  "out": "cake",
+  "m": "proc:cake",
+  "yaw": -25,
+  "pitch": 30
+ },
+ {
+  "out": "pumpkin",
+  "m": "m/Pumpkin.obj",
+  "yaw": -20,
+  "pitch": 12
+ },
+ {
+  "out": "honey",
+  "m": "m/Jar_Large.obj",
+  "yaw": -20,
+  "pitch": 10,
+  "col": {
+   "*": [
+    0.95,
+    0.62,
+    0.12,
+    0.1,
+    0.25
+   ]
+  }
+ },
+ {
+  "out": "met",
+  "m": "m/Mug.gltf",
+  "yaw": -30,
+  "pitch": 15
+ },
+ {
+  "out": "food",
+  "m": "m/Apple.obj",
+  "yaw": -30,
+  "pitch": 15
+ },
+ {
+  "out": "hand",
+  "m": "m/Glove.obj",
+  "yaw": -20,
+  "pitch": 18,
+  "bright": 1.9
+ },
+ {
+  "out": "axe",
+  "m": "m/Axe_small.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "pick",
+  "m": "proc:pick",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "ham",
+  "m": "m/Hammer_Small.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "knife",
+  "m": "m/Knife.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "rod",
+  "m": "proc:rod",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "spade",
+  "m": "m/Shovel.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "torch",
+  "m": "m/WoodenTorch_Fire.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "coin",
+  "m": "proc2:coins",
+  "yaw": -25,
+  "pitch": 30
+ },
+ {
+  "out": "wsword",
+  "m": "m/Sword.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40,
+  "col": {
+   "*": [
+    0.62,
+    0.42,
+    0.24,
+    0,
+    0.8
+   ]
+  }
+ },
+ {
+  "out": "sword",
+  "m": "m/Sword.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "sword2",
+  "m": "m/Sword_2.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40,
+  "col": {
+   "*": [
+    0.14,
+    0.1,
+    0.18,
+    0.5,
+    0.15
+   ]
+  }
+ },
+ {
+  "out": "sword3",
+  "m": "m/Sword_Big.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40,
+  "col": {
+   "*": [
+    0.45,
+    0.75,
+    1.0,
+    0.6,
+    0.2
+   ]
+  }
+ },
+ {
+  "out": "gsword",
+  "m": "m/Claymore.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40,
+  "col": {
+   "*": [
+    0.7,
+    0.72,
+    0.76,
+    0.85,
+    0.3
+   ]
+  }
+ },
+ {
+  "out": "spear",
+  "m": "m/Spear.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "club",
+  "m": "proc:club",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "whammer",
+  "m": "m/Hammer_Double.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40
+ },
+ {
+  "out": "bow",
+  "m": "m/Bow_Wooden.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -45,
+  "bright": 1.35
+ },
+ {
+  "out": "xbow",
+  "m": "proc3:xbow",
+  "yaw": 15,
+  "pitch": -25,
+  "roll": 35
+ },
+ {
+  "out": "musket",
+  "m": "proc3:musket",
+  "yaw": -15,
+  "pitch": 12,
+  "roll": 35
+ },
+ {
+  "out": "rifle",
+  "m": "proc3:rifle",
+  "yaw": -15,
+  "pitch": 12,
+  "roll": 35
+ },
+ {
+  "out": "repeat",
+  "m": "proc3:repeat",
+  "yaw": -15,
+  "pitch": 12,
+  "roll": 35
+ },
+ {
+  "out": "arm",
+  "m": "m/Armor_Metal.obj",
+  "yaw": -25,
+  "pitch": 8,
+  "col": {
+   "*": [
+    0.55,
+    0.34,
+    0.18,
+    0,
+    0.65
+   ]
+  }
+ },
+ {
+  "out": "arm2",
+  "m": "m/Armor_Metal.obj",
+  "yaw": -25,
+  "pitch": 8,
+  "col": {
+   "*": [
+    0.42,
+    0.44,
+    0.48,
+    0.85,
+    0.38
+   ]
+  }
+ },
+ {
+  "out": "shield",
+  "m": "m/Shield_Round.obj",
+  "yaw": -20,
+  "pitch": 0
+ },
+ {
+  "out": "shield2",
+  "m": "m/Shield_Heater.obj",
+  "yaw": -20,
+  "pitch": 0
+ },
+ {
+  "out": "hat",
+  "m": "proc:hat",
+  "yaw": -20,
+  "pitch": 25
+ },
+ {
+  "out": "coat",
+  "m": "proc2:coat",
+  "yaw": -25,
+  "pitch": 8,
+  "c": [
+   0.5,
+   0.44,
+   0.38
+  ]
+ },
+ {
+  "out": "garb",
+  "m": "proc2:tunic",
+  "yaw": -25,
+  "pitch": 8,
+  "c": [
+   0.28,
+   0.42,
+   0.66
+  ]
+ },
+ {
+  "out": "bnd",
+  "m": "m/Bandages.obj",
+  "yaw": -25,
+  "pitch": 20
+ },
+ {
+  "out": "wsk",
+  "m": "proc:wsk",
+  "yaw": -25,
+  "pitch": 10
+ },
+ {
+  "out": "wsk2",
+  "m": "proc:wsk",
+  "yaw": -25,
+  "pitch": 10,
+  "big": 1
+ },
+ {
+  "out": "saddle",
+  "m": "proc2:saddle",
+  "yaw": -55,
+  "pitch": 22
+ },
+ {
+  "out": "boat",
+  "m": "proc:boat",
+  "yaw": -30,
+  "pitch": 30
+ },
+ {
+  "out": "tmap",
+  "m": "m/Parchment.obj",
+  "yaw": -20,
+  "pitch": 35
+ },
+ {
+  "out": "scar",
+  "m": "proc:car",
+  "yaw": -35,
+  "pitch": 18
+ },
+ {
+  "out": "a_huhn",
+  "m": "m/Chicken.glb",
+  "yaw": -55,
+  "pitch": 10,
+  "hide": [
+   "Cylinder"
+  ]
+ },
+ {
+  "out": "a_pute",
+  "m": "m/Chicken.glb",
+  "yaw": -55,
+  "pitch": 10,
+  "hide": [
+   "Cylinder"
+  ],
+  "tint": [
+   0.55,
+   0.42,
+   0.36
+  ],
+  "add": [
+   {
+    "m": "proc2:turkey_tail",
+    "pos": [
+     0,
+     6.5,
+     -3.8
+    ],
+    "s": 15.0,
+    "rx": -12
+   }
+  ]
+ },
+ {
+  "out": "a_schaf",
+  "m": "m/Sheep.glb",
+  "yaw": 35,
+  "pitch": 6
+ },
+ {
+  "out": "a_kuh",
+  "m": "m/Cow.glb",
+  "yaw": 35,
+  "pitch": 6
+ },
+ {
+  "out": "a_pferd",
+  "m": "m/Horse.glb",
+  "yaw": 35,
+  "pitch": 6
+ },
+ {
+  "out": "r_amphore",
+  "m": "m/Vase_2.gltf",
+  "yaw": -20,
+  "pitch": 8,
+  "col": {
+   "*": [
+    0.72,
+    0.42,
+    0.26,
+    0,
+    0.85
+   ]
+  }
+ },
+ {
+  "out": "r_gefaess",
+  "m": "m/Pot_1.gltf",
+  "yaw": -20,
+  "pitch": 15,
+  "col": {
+   "*": [
+    0.55,
+    0.4,
+    0.28,
+    0,
+    0.9
+   ]
+  }
+ },
+ {
+  "out": "r_beil",
+  "m": "m/Axe_small.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40,
+  "col": {
+   "*": [
+    0.45,
+    0.43,
+    0.42,
+    0,
+    0.9
+   ]
+  }
+ },
+ {
+  "out": "r_bernstein",
+  "m": "m/Crystal1.obj",
+  "yaw": -20,
+  "pitch": 10,
+  "col": {
+   "*": [
+    1.0,
+    0.62,
+    0.15,
+    0.1,
+    0.15
+   ]
+  }
+ },
+ {
+  "out": "r_faustkeil",
+  "m": "proc:flint",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -20
+ },
+ {
+  "out": "r_meteorit",
+  "m": "m/Rock_Medium_3.gltf",
+  "yaw": -25,
+  "pitch": 15,
+  "ore": [
+   0.55,
+   0.55,
+   0.62
+  ],
+  "om": 1.0,
+  "rock": [
+   0.1,
+   0.09,
+   0.09
+  ]
+ },
+ {
+  "out": "r_pfeil",
+  "m": "m/Arrow.obj",
+  "yaw": 0,
+  "pitch": 0,
+  "roll": -40,
+  "col": {
+   "*": [
+    0.4,
+    0.36,
+    0.33,
+    0,
+    0.8
+   ]
+  }
+ },
+ {
+  "out": "r_rune",
+  "m": "proc:rune",
+  "yaw": -15,
+  "pitch": 5
+ },
+ {
+  "out": "r_scheibe",
+  "m": "proc:disk",
+  "yaw": 0,
+  "pitch": 55
+ },
+ {
+  "out": "r_siegel",
+  "m": "proc2:seal",
+  "yaw": -15,
+  "pitch": 50
+ },
+ {
+  "out": "r_ammonit",
+  "m": "proc:ammonit",
+  "yaw": 0,
+  "pitch": 15
+ },
+ {
+  "out": "r_mammut",
+  "m": "proc2:tusk",
+  "yaw": 0,
+  "pitch": 10,
+  "roll": 0
+ }
+]

@@ -172,4 +172,4 @@ func _paint() -> void:
 		var w := lf.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var tp: Vector2 = b[0] + Vector2(-w / 2.0, b[1] * 0.62)
 		cv.draw_string_outline(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.85))
-		cv.draw_string(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.84))
+		cv.draw_string(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.95, 0.97, 1.0))

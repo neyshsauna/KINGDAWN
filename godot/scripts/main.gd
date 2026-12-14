@@ -1637,6 +1637,14 @@ func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42))
 var toast_lbl: Label
 var _toast_tw: Tween
 var msg_log: Array = []   # [Zeit, Text] – Pause → Meldungen
+## Meldung platzieren: offenes Menü → unten über der Liste, sonst oben
+func toast_place() -> void:
+	if toast_lbl == null: return
+	var pcn: Control = toast_lbl.get_parent()
+	var vs := get_viewport().get_visible_rect().size
+	pcn.position = Vector2((vs.x - pcn.size.x) * 0.5, (vs.y - pcn.size.y - 10.0) if ui and ui.open else vs.y * 0.17)   # offenes Menü: ganz unten (über der Werkzeugleiste, nicht über Knöpfen)
+	(pcn.get_parent() as CanvasLayer).layer = 5 if ui and ui.open else 0   # offen: über dem Menü; sonst unter Bannern/Todesbild wie früher
+
 func toast(t: String) -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	if toast_lbl == null:
@@ -1646,7 +1654,7 @@ func toast(t: String) -> void:
 		var hl: CanvasLayer = hud.get_parent(); tl.visible = hl.visible
 		hl.visibility_changed.connect(func(): tl.visible = hl.visible)   # Pause/Titel blenden die HUD-Ebene aus → Meldung mit
 		toast_lbl = Label.new(); toast_lbl.add_theme_font_size_override("font_size", 22); toast_lbl.add_theme_font_override("font", UT.font_bold())
-		toast_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84)); toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		toast_lbl.add_theme_color_override("font_color", UT.TEXT); toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pc.add_child(toast_lbl)
 	var pcn: PanelContainer = toast_lbl.get_parent()
 	var tt: String = tr(t)
@@ -1661,7 +1669,7 @@ func toast(t: String) -> void:
 	if natural > vs.x * 0.6:
 		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; toast_lbl.custom_minimum_size.x = vs.x * 0.6
 	pcn.reset_size()
-	pcn.position = Vector2((vs.x - pcn.size.x) * 0.5, vs.y * (0.78 if ui and ui.open else 0.17))   # offenes Menü: unten statt auf den Reitern
+	toast_place()
 	if _toast_tw: _toast_tw.kill()
 	var tw := create_tween(); tw.tween_property(pcn, "modulate:a", 1.0, 0.18); tw.tween_interval(1.6 + t.length() * 0.035); tw.tween_property(pcn, "modulate:a", 0.0, 0.5)
 	_toast_tw = tw
@@ -3820,12 +3828,12 @@ func _flytest() -> void:
 	for q in realm.places:   # Schilder: Burg rot, Dorf gold; klein, mit Kontur
 		var l := Label3D.new(); l.text = str(q["nm"]); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.font = UT.font_title(); l.no_depth_test = true; l.font_size = 48; l.outline_size = 14; l.pixel_size = 0.05; l.fixed_size = false
-		l.modulate = Color(1.0, 0.5, 0.4) if q["t"] == "f" else Color(1.0, 0.88, 0.55); l.outline_modulate = Color(0.08, 0.05, 0.03)
+		l.modulate = Color(1.0, 0.5, 0.4) if q["t"] == "f" else Color(0.86, 0.9, 0.97); l.outline_modulate = Color(0.03, 0.05, 0.1)
 		add_child(l); l.global_position = q["pos"] + Vector3(0, 16, 0)
 	# Anzeige unten links: Gebiet, Schwierigkeit, Nachbarn
 	var hud := CanvasLayer.new(); hud.layer = 90; add_child(hud)
 	var box := VBoxContainer.new(); box.position = Vector2(48, 470); hud.add_child(box)
-	var t1: Label = UT.title_label("", 40, Color(1, 0.96, 0.88)); var t2 := Label.new(); var t3 := Label.new()
+	var t1: Label = UT.title_label("", 40, UT.TEXT); var t2 := Label.new(); var t3 := Label.new()
 	for l in [t2, t3]: l.add_theme_font_override("font", UT.font_bold()); l.add_theme_font_size_override("font_size", 18); l.add_theme_constant_override("outline_size", 6); l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	t2.add_theme_color_override("font_color", UT.GOLD); t3.add_theme_color_override("font_color", Color(0.92, 0.88, 0.8))
 	for l in [t1, t2, t3]: box.add_child(l)
@@ -3947,6 +3955,7 @@ func _loadtest(path: String) -> void:
 func _gamepadtest(path: String) -> void:
 	await get_tree().create_timer(2.5).timeout
 	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; weather.forced = 0
+	for k in ["berry", "wood", "stone", "fiber"]: surv.inv[k] = 60
 	var ok := func(n: String, c: bool): print("PAD %s %s" % ["OK  " if c else "FEHL", n])
 	var mot := func(a: int, v: float): var m := InputEventJoypadMotion.new(); m.axis = a; m.axis_value = v; Input.parse_input_event(m)
 	var btn := func(b: int, d: bool): var m := InputEventJoypadButton.new(); m.button_index = b; m.pressed = d; Input.parse_input_event(m)
@@ -3979,6 +3988,49 @@ func _gamepadtest(path: String) -> void:
 	ok.call("Zeiger bewegt %.0f px" % (pad.cur.x - c0.x), pad.cur.x - c0.x > 100.0)
 	await get_tree().create_timer(0.3).timeout
 	_shot(path + "_3_inventar.png")
+	# □/X auf einem Inventar-Feld → Infokarte
+	await get_tree().process_frame; await get_tree().process_frame
+	var slots: Array = pad.targets().filter(func(c): return c is PanelContainer and (ui.pages[0] as Node).is_ancestor_of(c))
+	ok.call("Inventar-Felder als Sprungziele (%d)" % slots.size(), slots.size() > 0)
+	if slots.size() > 0:
+		pad._move_to((slots[0] as Control).get_global_rect().get_center()); await get_tree().create_timer(0.1).timeout
+		await get_tree().process_frame; await get_tree().process_frame
+		await tap.call(JOY_BUTTON_X)
+		ok.call("□/X zeigt Infos", ui._detail.visible)
+	# R1 → Reiter Herstellen; Steuerkreuz springt auf Felder
+	await tap.call(JOY_BUTTON_RIGHT_SHOULDER)
+	ok.call("R1 wechselt zu Herstellen", ui.tab == 1)
+	await get_tree().create_timer(0.2).timeout
+	pad._move_to(Vector2(get_viewport().get_visible_rect().size.x * 0.5, 120.0))
+	var before: Vector2 = pad.cur
+	await tap.call(JOY_BUTTON_DPAD_DOWN)
+	var on_t: bool = pad.targets().any(func(c): return (c as Control).get_global_rect().get_center().distance_to(pad.cur) < 1.0)
+	ok.call("Steuerkreuz springt auf ein Feld (%.0f px)" % before.distance_to(pad.cur), on_t and before.distance_to(pad.cur) > 1.0)
+	# Mehrfach-Herstellen nur mit dem Controller: + drücken, dann Herstellen
+	for k in ["wood", "stone", "fiber"]: surv.inv[k] = 60
+	ui._fill_panel(); await get_tree().create_timer(0.3).timeout
+	var qty := func():   # Zähler des ersten Rezepts mit Mehrfach-Herstellen (frisch suchen: Klicks bauen die Liste neu)
+		for st in ui.pages[1].find_children("Qty", "HBoxContainer", true, false):
+			if not st.is_queued_for_deletion() and (st as Control).size.x > 4: return st
+		return null
+	var st0 = qty.call()
+	ok.call("Zähler vorhanden", st0 != null)
+	if st0:
+		var key: String = st0.get_meta("key")
+		var rr = surv.recipes.filter(func(r): return r["nm"] == key)[0]
+		var ok_k: String = String(rr["out"].keys()[0])
+		(ui.pages[1] as ScrollContainer).ensure_control_visible(st0); await get_tree().create_timer(0.2).timeout
+		var plus: Button = (qty.call() as Node).get_child(2)
+		pad._move_to(plus.get_global_rect().get_center()); await tap.call(JOY_BUTTON_A)
+		await tap.call(JOY_BUTTON_A)   # derselbe Zeiger, die Liste wurde neu gebaut: Rollposition muss bleiben
+		ok.call("Zähler per ✕/A auf %d (%s)" % [int(ui.craft_qty.get(key, 1)), key], int(ui.craft_qty.get(key, 1)) == 3)
+		_shot(path + "_5_zaehler.png")
+		var st1: Node = qty.call(); var row: Node = st1.get_parent()
+		var go: Button = row.get_child(row.get_child_count() - 1)
+		var c0n: int = int(surv.inv.get(ok_k, 0))
+		pad._move_to(go.get_global_rect().get_center()); await tap.call(JOY_BUTTON_A)
+		var got: int = int(surv.inv.get(ok_k, 0)) - c0n
+		ok.call("3× hergestellt per Controller (+%d %s)" % [got, ok_k], got >= 3)
 	await tap.call(JOY_BUTTON_B)
 	ok.call("Inventar zu", not ui.open)
 	await tap.call(JOY_BUTTON_START)
@@ -3986,6 +4038,14 @@ func _gamepadtest(path: String) -> void:
 	_shot(path + "_4_pause.png")
 	await tap.call(JOY_BUTTON_B)
 	ok.call("Pause zu", title.mode == "")
+	# Startgebiet wählen nur mit dem Controller
+	startwahl.open("neu", func(_p): pass); await get_tree().create_timer(1.0).timeout
+	ok.call("Startwahl gilt als Menü", pad._menu())
+	ok.call("Startwahl-Knöpfe als Sprungziele (%d)" % pad.targets().size(), pad.targets().size() >= 9)
+	pad._move_to(startwahl._btns[0].get_global_rect().get_center()); await tap.call(JOY_BUTTON_A)
+	ok.call("Gebiet per ✕/A gewählt", startwahl._sel == 0 and not startwahl._go.disabled)
+	_shot(path + "_6_startwahl.png")
+	startwahl._root.queue_free(); startwahl._root = null; startwahl._take(false); player.visible = true
 	if touch.can:
 		var ev := InputEventScreenTouch.new(); ev.position = Vector2(5, 5); ev.pressed = true; Input.parse_input_event(ev)
 		await get_tree().create_timer(0.2).timeout

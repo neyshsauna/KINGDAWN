@@ -127,4 +127,54 @@ def divider():
         d.line([(x, H // 2), (x, H // 2 + S - 1)], fill=(255, 255, 255, int(70 * t ** 0.8)))
     save(im, "divider", 256, 12)
 divider()
+
+def divider_royal():   # Silberlinie mit Raute in der Mitte
+    W, H = 256 * S, 12 * S
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for x in range(W):
+        t = 1 - abs(x / W - 0.5) * 2
+        d.line([(x, H // 2), (x, H // 2 + S - 1)], fill=ICE + (int(150 * t ** 0.9),))
+    cx, cy, r = W // 2, H // 2, 4 * S
+    d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=ICE + (255,))
+    save(im, "divider", 256, 12)
+divider_royal()
+
+def banner():   # großes Ereignis-Band: Navy-Mitte, nach außen ausgeblendet, Silberlinien mit Rauten
+    W, H = 1024 * S // 2, 160 * S // 2; s2 = S // 2
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for x in range(W):
+        t = 1 - abs(x / W - 0.5) * 2; e = min(1.0, t * 2.2) ** 1.2
+        for y in range(0, H, s2):
+            v = 1 - abs(y / H - 0.5) * 2
+            d.line([(x, y), (x, y + s2 - 1)], fill=(14, 22, 40, int(215 * e * (0.75 + 0.25 * v))))
+    for y in (6 * s2, H - 7 * s2):
+        for x in range(W):
+            t = 1 - abs(x / W - 0.5) * 2
+            d.line([(x, y), (x, y + s2)], fill=ICE + (int(220 * min(1, t * 1.6)),))
+        for cx in (W // 2,):
+            r = 5 * s2; d.polygon([(cx, y - r), (cx + r, y), (cx, y + r), (cx - r, y)], fill=ICE + (255,))
+    # Königsblauer Schimmer in der Mitte
+    g = Image.new("RGBA", (W, H), (0, 0, 0, 0)); ImageDraw.Draw(g).ellipse([W * 0.3, H * 0.25, W * 0.7, H * 0.75], fill=ROY0 + (70,))
+    im.alpha_composite(g.filter(ImageFilter.GaussianBlur(30 * s2)))
+    save(im, "banner", 1024, 160)
+banner()
+
+def side():   # Titel/Pause: linke Abdunklung in Navy
+    W, H = 512, 8
+    im = Image.new("RGBA", (W, H)); d = ImageDraw.Draw(im)
+    for x in range(W):
+        t = x / (W - 1); a = int(235 * (1 - t) ** 1.6)
+        d.line([(x, 0), (x, H)], fill=(9, 14, 26, a))
+    im.save(os.path.join(OUT, "side.png"))
+side()
+
+def vignette():
+    W = 256; im = Image.new("RGBA", (W, W)); px = im.load()
+    for y in range(W):
+        for x in range(W):
+            dx, dy = x / (W - 1) * 2 - 1, y / (W - 1) * 2 - 1
+            r = min(1.0, (dx * dx + dy * dy) ** 0.5 / 1.414)
+            px[x, y] = (6, 10, 20, int(255 * max(0.0, r - 0.45) / 0.55 * 0.85))
+    im.save(os.path.join(OUT, "vignette.png"))
+vignette()
 print("ok")

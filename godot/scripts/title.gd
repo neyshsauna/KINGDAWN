@@ -158,7 +158,7 @@ func _card(h: Control, t: String, ic: String, f: Callable, primary := false, sub
 	var sbp := sbn.duplicate(); sbp.bg_color = sbn.bg_color.lightened(0.15)
 	for st in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(st, sbn)
 	b.add_theme_stylebox_override("pressed", sbp)
-	b.add_theme_color_override("font_color", UT.TEXT if not primary else Color(1, 0.95, 0.82)); b.add_theme_color_override("font_pressed_color", UT.GOLD)
+	b.add_theme_color_override("font_color", UT.TEXT if not primary else UT.INK); b.add_theme_color_override("font_pressed_color", UT.GOLD)
 	b.pressed.connect(func(): f.call())
 	if sub != "":
 		b.text = t + "\n" + sub; b.add_theme_font_size_override("font_size", 18)
@@ -238,7 +238,7 @@ func show_title() -> void:
 	var logo := TextureRect.new(); logo.texture = UT.tex("logo"); logo.custom_minimum_size = Vector2(440, 132)
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; v.add_child(logo)
 	var sf := FontVariation.new(); sf.base_font = UT.font_title(); sf.spacing_glyph = 4
-	var st: Label = UT.title_label("ERST EIN FEUER. DANN EIN REICH.", 17, Color(0.97, 0.92, 0.8)); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var st: Label = UT.title_label("ERST EIN FEUER. DANN EIN REICH.", 17, UT.TEXT); st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	st.add_theme_font_override("font", sf); st.add_theme_constant_override("outline_size", 6); st.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.8)); v.add_child(st)
 	var gap := Control.new(); gap.custom_minimum_size.y = 26 if touch else 34; v.add_child(gap)
 	var first: Button
@@ -251,7 +251,7 @@ func show_title() -> void:
 	_item(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _item(v, "Beenden", func(): world.get_tree().quit())
 	root.add_child(hint)
-	var keys: Label = world.ui.lbl("↑ ↓  wählen     Enter  bestätigen", 13, Color(0.8, 0.74, 0.62, 0.75)); root.add_child(keys); keys.visible = not touch
+	var keys: Label = world.ui.lbl("↑ ↓  wählen     Enter  bestätigen", 13, Color(UT.TEXT_DIM, 0.75)); root.add_child(keys); keys.visible = not touch
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size; var ins: Vector4 = world.safe_ins()
 		v.position = Vector2(maxf(56.0, vs.x * 0.05) + ins.x, maxf(20.0 + ins.y, (vs.y - v.size.y) * 0.45))
@@ -308,23 +308,34 @@ func show_create() -> void:
 	var rim := DirectionalLight3D.new(); rim.rotation_degrees = Vector3(-15, 200, 0); rim.light_energy = 1.1; rim.light_color = Color(0.7, 0.8, 1.0); sv.add_child(rim)
 	var cam := Camera3D.new(); cam.position = Vector3(0, 1.0, 3.7); cam.fov = 32; sv.add_child(cam); cam.look_at(Vector3(0, 0.8, 0))
 	var disc := MeshInstance3D.new(); var dm := CylinderMesh.new(); dm.top_radius = 0.72; dm.bottom_radius = 0.78; dm.height = 0.1; disc.mesh = dm
-	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(0.11, 0.08, 0.06); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; disc.material_override = dmat; disc.position.y = -0.05; sv.add_child(disc)
+	var dmat := StandardMaterial3D.new(); dmat.albedo_color = Color(0.05, 0.08, 0.15); dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; disc.material_override = dmat; disc.position.y = -0.05; sv.add_child(disc)
 	var ring := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.74; tm.outer_radius = 0.79; ring.mesh = tm
-	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.85, 0.66, 0.29); rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.79, 0.83, 0.88); rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = rmat; tm.inner_radius = 0.76; tm.outer_radius = 0.785; ring.position.y = 0.0; sv.add_child(ring)
 	_pv_holder = Node3D.new(); sv.add_child(_pv_holder)
 	var sway := create_tween().set_loops(); sway.bind_node(svc)   # dreht sich langsam hin und her, Gesicht bleibt sichtbar
 	sway.tween_property(_pv_holder, "rotation:y", 0.55, 4.0).from(-0.55).set_trans(Tween.TRANS_SINE)
 	sway.tween_property(_pv_holder, "rotation:y", -0.55, 4.0).set_trans(Tween.TRANS_SINE)
 	_preview()
-	var fig_name: Label = UT.title_label("", 24, Color(1.0, 0.95, 0.85)); fig_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_name)
-	var fig_txt: Label = world.ui.lbl("", 16, Color(0.8, 0.73, 0.58)); fig_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_txt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_txt)
+	var fig_name: Label = UT.title_label("", 24, UT.TEXT); fig_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_name)
+	var fig_txt: Label = world.ui.lbl("", 16, UT.TEXT_DIM); fig_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_txt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_txt)
 	var show_fig := func():
 		for f in PkChar.PLAYER:
 			if f[0] == look.get("pk", "Elf_Archer"): fig_name.text = tr(String(f[1])); fig_txt.text = tr(FIG_TXT.get(f[0], ""))
 	show_fig.call()
 	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 56 if touch else 48)
-	name.add_theme_font_size_override("font_size", 24 if touch else 21); name.max_length = 18; name.alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(name)
+	name.add_theme_font_size_override("font_size", 24 if touch else 21); name.max_length = 18; name.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nrow := HBoxContainer.new(); nrow.add_theme_constant_override("separation", 6); lv.add_child(nrow); nrow.add_child(name)
+	# Würfel: zufälliger Name – damit kommt man auch ohne Tastatur (Controller) zu einem Namen
+	var dice := Button.new(); dice.text = tr("Zufall")
+	dice.tooltip_text = tr("Zufälliger Name"); dice.custom_minimum_size = Vector2(0, 56 if touch else 48); nrow.add_child(dice)
+	dice.pressed.connect(func():
+		var Settlers = load("res://scripts/settlers.gd")
+		var pool: Array = Settlers.NAMES_M + Settlers.NAMES_F
+		var nn: String = name.text
+		while nn == name.text: nn = String(pool.pick_random())
+		name.text = nn; look["name"] = nn)
 	name.text_changed.connect(func(tx): look["name"] = tx)
 	if OS.has_feature("web") and touch:
 		name.editable = false
@@ -363,7 +374,7 @@ func show_create() -> void:
 	var sw := []
 	for c in HCOL:
 		var b := Button.new(); b.toggle_mode = true; b.custom_minimum_size = Vector2(54, 54) if touch else Vector2(44, 44); b.tooltip_text = tr(c)
-		var n := StyleBoxFlat.new(); n.bg_color = HCOL_C[c]; n.set_corner_radius_all(40); n.set_border_width_all(3); n.border_color = Color(1, 0.95, 0.85, 0.3)
+		var n := StyleBoxFlat.new(); n.bg_color = HCOL_C[c]; n.set_corner_radius_all(40); n.set_border_width_all(3); n.border_color = Color(0.86, 0.9, 0.96, 0.3)
 		var on := n.duplicate(); on.border_color = UT.GOLD; on.set_border_width_all(4)
 		for st in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(st, n)
 		b.add_theme_stylebox_override("pressed", on); b.add_theme_stylebox_override("hover_pressed", on)
@@ -412,7 +423,7 @@ const HAIR_PK := ["Elf_Archer", "Dwarf_Warrior", "Hunter", "Blacksmith", "Queen"
 
 ## weicher Lichtkegel hinter der Vorschau-Figur
 func _spot() -> Texture2D:
-	var g := Gradient.new(); g.set_color(0, Color(1.0, 0.82, 0.55, 0.30)); g.set_color(1, Color(1.0, 0.82, 0.55, 0.0))
+	var g := Gradient.new(); g.set_color(0, Color(0.55, 0.7, 1.0, 0.30)); g.set_color(1, Color(0.55, 0.7, 1.0, 0.0))
 	var t := GradientTexture2D.new(); t.gradient = g; t.fill = GradientTexture2D.FILL_RADIAL; t.fill_from = Vector2(0.5, 0.4); t.fill_to = Vector2(0.5, 0.0); t.width = 128; t.height = 160
 	return t
 
@@ -566,15 +577,23 @@ func show_options(back: String) -> void:
 		2:
 			_slider(c, "Empfindlichkeit", 0.3, 2.5, 0.05, float(world.opt("sens")), "%d %%", func(x): world.set_opt("sens", x), 100.0)
 			_check(c, "Y-Achse umkehren", bool(world.opt("invert")), func(on): world.set_opt("invert", on))
-			c.add_child(_sub("Tasten"))
-			var keys := GridContainer.new(); keys.columns = 2; keys.add_theme_constant_override("h_separation", 24); keys.add_theme_constant_override("v_separation", 6); c.add_child(keys)
-			for kk in [["W A S D", "Laufen"], ["Shift", "Rennen"], ["Leertaste", "Springen"], ["E / Linksklick", "Benutzen, Schlagen"], ["Rechtsklick", "Blocken"], ["1 – 9", "Werkzeug wählen"], ["Tab", "Menü"], ["M", "Karte"], ["H", "Pferd rufen"], ["Esc", "Pause"]]:
-				var kh := HBoxContainer.new(); kh.add_theme_constant_override("separation", 10); keys.add_child(kh)
-				var cap := PanelContainer.new(); cap.add_theme_stylebox_override("panel", UT.sb("keycap", 10, Vector4(10, 3, 10, 6))); cap.custom_minimum_size.x = 120
-				var kl = ui.lbl(kk[0], 14); kl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if kk[0] in ["W A S D", "M", "H", "Tab", "1 – 9"] else Node.AUTO_TRANSLATE_MODE_INHERIT
-				kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; kl.add_theme_font_override("font", UT.font_bold()); kl.add_theme_color_override("font_color", Color(0.2, 0.13, 0.06))
-				cap.add_child(kl); kh.add_child(cap)
-				var dl = ui.lbl(kk[1], 15, UT.TEXT_DIM); dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; kh.add_child(dl)
+			var pd = world.pad
+			var p: bool = pd != null and pd.ps()
+			var lists := [["Tasten", [["W A S D", "Laufen"], ["Shift", "Rennen"], ["Leertaste", "Springen"], ["E / Linksklick", "Benutzen, Schlagen"], ["Rechtsklick", "Blocken"], ["1 – 9", "Werkzeug wählen"], ["Tab", "Menü"], ["M", "Karte"], ["H", "Pferd rufen"], ["Esc", "Pause"]]],
+				["Controller", [["L-Stick", "Laufen"], ["R-Stick", "Umsehen"], ["L3", "Rennen"], ["✕" if p else "A", "Springen"], ["□" if p else "X", "Benutzen (halten: abreißen)"], ["R2" if p else "RT", "Schlagen, Bauteil setzen"], ["L2" if p else "LT", "Blocken"], ["L1 / R1" if p else "LB / RB", "Werkzeug wählen"], ["△" if p else "Y", "Menü"], ["↓", "Karte"], ["↑", "Pferd rufen"], ["← →", "Drehen, Kamera-Abstand"], ["R3", "Ansicht wechseln"], ["Options" if p else "Menü-Taste", "Pause"]]],
+				["Controller in Menüs", [["L-Stick", "Zeiger bewegen"], ["Steuerkreuz", "Zum nächsten Feld springen"], ["✕" if p else "A", "Auswählen"], ["□" if p else "X", "Infos"], ["○" if p else "B", "Zurück"], ["L1 / R1" if p else "LB / RB", "Reiter wechseln"], ["R-Stick", "Liste rollen, Regler/Zähler ändern"]]]]
+			# Nur was zum Gerät passt (alles zusammen passt nicht auf den Bildschirm): Controller verbunden → Controller-Belegung
+			lists = lists.slice(1) if not Input.get_connected_joypads().is_empty() else lists.slice(0, 1)
+			for li in lists:
+				c.add_child(_sub(li[0]))
+				var keys := GridContainer.new(); keys.columns = 2; keys.add_theme_constant_override("h_separation", 24); keys.add_theme_constant_override("v_separation", 6); c.add_child(keys)
+				for kk in li[1]:
+					var kh := HBoxContainer.new(); kh.add_theme_constant_override("separation", 10); keys.add_child(kh)
+					var cap := PanelContainer.new(); cap.add_theme_stylebox_override("panel", UT.sb("keycap", 10, Vector4(10, 3, 10, 6))); cap.custom_minimum_size.x = 120
+					var kl = ui.lbl(kk[0], 14); kl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED if kk[0] in ["W A S D", "M", "H", "Tab", "1 – 9", "L3", "R3", "R2", "L2", "RT", "LT", "↓", "↑", "← →", "✕", "□", "○", "△", "A", "B", "X", "Y", "Options", "L1 / R1", "LB / RB"] else Node.AUTO_TRANSLATE_MODE_INHERIT
+					kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; kl.add_theme_font_override("font", UT.font_bold()); kl.add_theme_color_override("font_color", UT.INK)
+					cap.add_child(kl); kh.add_child(cap)
+					var dl = ui.lbl(kk[1], 15, UT.TEXT_DIM); dl.size_flags_vertical = Control.SIZE_SHRINK_CENTER; kh.add_child(dl)
 		3:
 			_check(c, "Kamerawackeln und Treffer-Stopp", bool(world.opt("shake")), func(on): world.set_opt("shake", on))
 			_check(c, "Schadenszahlen anzeigen", bool(world.opt("dmgnum")), func(on): world.set_opt("dmgnum", on))

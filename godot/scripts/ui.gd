@@ -145,7 +145,7 @@ func _build_panel() -> void:
 	wr.add_child(icon_rect("_bag", 30))
 	var wl := lbl("", 17, UT.TEXT); wl.name = "L"; wl.custom_minimum_size.x = 330; wr.add_child(wl)
 	var wb := ProgressBar.new(); wb.name = "B"; wb.show_percentage = false; wb.custom_minimum_size = Vector2(320, 14); wb.size_flags_vertical = Control.SIZE_SHRINK_CENTER; wr.add_child(wb)
-	p0.add_child(_section("Vorräte", "Antippen für Infos" if _mobile() else "Klick zum Essen · Rechtsklick für Infos"))
+	_sup_hint = _section("Vorräte", "Antippen für Infos" if _mobile() else "Klick zum Essen · Rechtsklick für Infos"); p0.add_child(_sup_hint)
 	inv_box = GridContainer.new(); inv_box.columns = 12; inv_box.add_theme_constant_override("h_separation", 8); inv_box.add_theme_constant_override("v_separation", 8); p0.add_child(inv_box)
 	p0.add_child(_section("Werkzeuge & Ausrüstung", ""))
 	var tg := GridContainer.new(); tg.columns = 12; tg.name = "Tools"; tg.add_theme_constant_override("h_separation", 8); tg.add_theme_constant_override("v_separation", 8); p0.add_child(tg)
@@ -407,6 +407,8 @@ func toggle() -> void:
 	if chest_panel and chest_panel.visible: return close_chest()
 	open = not open
 	panel.visible = open
+	if _banner and is_instance_valid(_banner): _banner.visible = not open   # Ereignis-Band nicht übers Menü legen
+	surv.world.toast_place()   # laufende Meldung nicht über Reiter/Inhalt liegen lassen
 	if surv.world.sound: surv.world.sound.ui("open" if open else "close")
 	_cap(not open)
 	# Größe an den Bildschirm anpassen (Handy, Tablet, PC)
@@ -452,7 +454,11 @@ func refresh() -> void:
 		sel_name.set_meta("k", eq); sel_name.text = surv.NM.get(eq, eq); _sel_t = 2.0; sel_name.modulate.a = 1.0
 	if open: _fill_panel()
 
+var _sup_hint: Control
 func _fill_panel() -> void:
+	var pd = surv.world.pad
+	if _sup_hint and _sup_hint.get_child_count() > 1 and not _mobile():   # Hinweis passend zum Eingabegerät
+		(_sup_hint.get_child(1) as Label).text = (tr("%s essen · %s Infos") % [pd.cap("A"), pd.cap("X")]) if pd and pd.active else tr("Klick zum Essen · Rechtsklick für Infos")
 	for i in pages.size():
 		pages[i].visible = i == tab
 		(tab_btns[i] as Button).set_pressed_no_signal(i == tab)
@@ -534,7 +540,7 @@ func _fill_craft() -> void:
 var craft_qty := {}   # gewählte Anzahl je Rezept (Mehrfach-Herstellen)
 func _qty_stepper(row: PanelContainer, key: String, n: int, mx: int) -> void:
 	var h: HBoxContainer = row.get_child(0)
-	var st := HBoxContainer.new(); st.add_theme_constant_override("separation", 4); st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var st := HBoxContainer.new(); st.name = "Qty"; st.set_meta("key", key); st.add_theme_constant_override("separation", 4); st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var big := _touch_on() or _mobile()
 	var setn := func(v: int): craft_qty[key] = clampi(v, 1, mx); _fill_panel()
 	for d in [["−", -1], ["+", 1]]:
@@ -602,7 +608,7 @@ func note(name: String, n: int, key := "") -> void:
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8)
 	var ic := TextureRect.new(); ic.texture = UT.icon(key) if key != "" else null; ic.custom_minimum_size = Vector2(30, 30)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; row.add_child(ic)
-	var l := hud_lbl("+%d  %s" % [n, tr(name)], 18, Color(1, 0.95, 0.8)); l.add_theme_font_override("font", UT.font_bold()); row.add_child(l)
+	var l := hud_lbl("+%d  %s" % [n, tr(name)], 18, UT.TEXT); l.add_theme_font_override("font", UT.font_bold()); row.add_child(l)
 	notes.add_child(row)
 	_note[name] = [row, n, 2.6, l]
 

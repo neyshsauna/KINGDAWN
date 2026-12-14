@@ -67,7 +67,7 @@ func setup(new_world: bool) -> void:
 	_cap = VBoxContainer.new(); _cap.position = Vector2(vs.x * 0.042, vs.y * 0.30); _cap.custom_minimum_size.x = minf(vs.x * 0.42, 560 * u)
 	_cap.add_theme_constant_override("separation", int(12 * u)); _root.add_child(_cap)
 	_kick = _lbl(int(14 * u), UT.GOLD, UT.font_bold()); _cap.add_child(_kick)
-	_ttl = _lbl(int(36 * u), Color(1.0, 0.96, 0.88), UT.font_title()); _ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _cap.add_child(_ttl)
+	_ttl = _lbl(int(36 * u), UT.TEXT, UT.font_title()); _ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _cap.add_child(_ttl)
 	for l in [_kick, _ttl]: l.custom_minimum_size.x = _cap.custom_minimum_size.x
 	# Tipp-Kasten: dunkel, goldene Kante links, Symbol, eigene Überschrift – liest sich auf jedem Bild
 	var tb := PanelContainer.new(); _tipbox = tb
@@ -81,15 +81,15 @@ func setup(new_world: bool) -> void:
 	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", int(3 * u)); th.add_child(tv)
 	var tt: Label = UT.title_label(tr("TIPP"), int(13 * u), UT.GOLD); tv.add_child(tt)
 	_tip = Label.new(); _tip.add_theme_font_override("font", UT.font_body()); _tip.add_theme_font_size_override("font_size", int(19 * u))
-	_tip.add_theme_color_override("font_color", Color(0.99, 0.95, 0.87)); _tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip.add_theme_color_override("font_color", UT.TEXT); _tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip.custom_minimum_size.x = minf(vs.x * 0.40, 520 * u); tv.add_child(_tip)
 	tb.resized.connect(func(): tb.position = Vector2(vs.x * 0.042, vs.y * 0.875 - tb.size.y))
 	# Sonnenaufgangs-Linie (echter Fortschritt)
-	_barbg = ColorRect.new(); _barbg.color = Color(1.0, 0.9, 0.7, 0.16); _root.add_child(_barbg)
+	_barbg = ColorRect.new(); _barbg.color = Color(0.8, 0.86, 0.95, 0.16); _root.add_child(_barbg)
 	_barbg.position = Vector2(vs.x * 0.042, vs.y * 0.905); _barbg.size = Vector2(vs.x * 0.916, maxf(2.0, 2.0 * u))
-	_bar = ColorRect.new(); _bar.color = Color(1.0, 0.88, 0.6); _barbg.add_child(_bar); _bar.size = Vector2(0, _barbg.size.y)
+	_bar = ColorRect.new(); _bar.color = UT.GOLD; _barbg.add_child(_bar); _bar.size = Vector2(0, _barbg.size.y)
 	_stat = _lbl(int(13 * u), UT.GOLD, UT.font_bold()); _stat.position = Vector2(vs.x * 0.042, vs.y * 0.925); _root.add_child(_stat)
-	_num = _lbl(int(13 * u), Color(0.6, 0.56, 0.5), UT.font_body()); _root.add_child(_num)
+	_num = _lbl(int(13 * u), UT.TEXT_DIM, UT.font_body()); _root.add_child(_num)
 	_num.position = Vector2(vs.x * 0.958 - 220 * u, vs.y * 0.925); _num.custom_minimum_size.x = 220 * u; _num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_i = 0 if new_world else randi() % SCENES.size()
 	_show(true)

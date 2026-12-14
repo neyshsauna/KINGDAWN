@@ -53,7 +53,7 @@ func _build_ui(mode: String) -> void:
 	if _root: _root.queue_free()
 	_root = Control.new(); _root.set_anchors_preset(Control.PRESET_FULL_RECT); _root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_root)
 	# oben: Frage
-	var head: Label = UT.title_label("Wo beginnt deine Geschichte?" if mode == "neu" else "Wo willst du neu beginnen?", int(30 * u), Color(1, 0.95, 0.85))
+	var head: Label = UT.title_label("Wo beginnt deine Geschichte?" if mode == "neu" else "Wo willst du neu beginnen?", int(30 * u), UT.TEXT)
 	head.position = Vector2(vs.x * 0.04, vs.y * 0.06); head.add_theme_constant_override("outline_size", int(8 * u)); head.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	_root.add_child(head)
 	# rechts: Kompass mit 8 Gebieten + Zufällig in der Mitte
@@ -73,10 +73,10 @@ func _build_ui(mode: String) -> void:
 	rnd.pressed.connect(func(): select(randi() % DIRS.size())); _root.add_child(rnd)
 	# unten links: Gebiet, Schwierigkeit, Umgebung, Start
 	var box := VBoxContainer.new(); box.position = Vector2(vs.x * 0.04, vs.y * 0.62); box.add_theme_constant_override("separation", int(6 * u)); _root.add_child(box)
-	_title = UT.title_label("", int(44 * u), Color(1, 0.96, 0.88)); _title.add_theme_constant_override("outline_size", int(10 * u)); _title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75)); box.add_child(_title)
+	_title = UT.title_label("", int(44 * u), UT.TEXT); _title.add_theme_constant_override("outline_size", int(10 * u)); _title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75)); box.add_child(_title)
 	_diff = _lbl(int(20 * u), UT.GOLD); box.add_child(_diff)
-	_info = _lbl(int(17 * u), Color(0.95, 0.91, 0.84)); box.add_child(_info)
-	_go = _btn("Hier beginnen", int(20 * u), Vector2(260, 56) * u); _go.disabled = true; _go.pressed.connect(_begin)
+	_info = _lbl(int(17 * u), UT.TEXT); box.add_child(_info)
+	_go = _btn("Hier beginnen", int(20 * u), Vector2(260, 56) * u); _go.disabled = true; _go.theme_type_variation = "PrimaryButton"; _go.pressed.connect(_begin)
 	box.add_child(_go)
 	_title.text = ""; _diff.text = ""; _info.text = "Wähle ein Gebiet."
 
@@ -97,7 +97,7 @@ func spot(i: int) -> Vector3:
 func select(i: int) -> void:
 	if busy: return
 	_sel = i
-	for k in _btns.size(): _btns[k].modulate = Color(1, 0.85, 0.45) if k == i else Color.WHITE
+	for k in _btns.size(): _btns[k].modulate = Color(0.75, 0.86, 1.0) if k == i else Color.WHITE
 	var p := spot(i)
 	var dz := []
 	for k in DIRS.size(): dz.append([world.region_danger(spot(k)), k])
@@ -220,7 +220,7 @@ func _ring(p: Vector3) -> void:
 	tw.chain().tween_callback(r.queue_free)
 
 func _flash() -> void:
-	var f := ColorRect.new(); f.color = Color(1.0, 0.96, 0.86, 0.0); f.set_anchors_preset(Control.PRESET_FULL_RECT); f.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(f)
+	var f := ColorRect.new(); f.color = Color(0.92, 0.95, 1.0, 0.0); f.set_anchors_preset(Control.PRESET_FULL_RECT); f.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(f)
 	var tw := create_tween()
 	tw.tween_property(f, "color:a", 0.85, 0.08); tw.tween_property(f, "color:a", 0.0, 0.9); tw.tween_callback(f.queue_free)
 
@@ -236,7 +236,7 @@ func death_menu(bed: Vector3, done: Callable) -> void:
 	var t: Label = UT.title_label("Du bist gefallen", int(52 * u), Color(0.92, 0.4, 0.32)); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(t)
 	if bed != Vector3.INF:
 		var d: float = bed.distance_to(world.player.global_position)
-		var b1 := _btn(tr("Am Bett aufwachen") + "  ·  %d m" % int(d), int(20 * u), Vector2(440, 64) * u); v.add_child(b1)
+		var b1 := _btn(tr("Am Bett aufwachen") + "  ·  %d m" % int(d), int(20 * u), Vector2(440, 64) * u); b1.theme_type_variation = "PrimaryButton"; v.add_child(b1)
 		b1.pressed.connect(func(): _root.queue_free(); _root = null; await awaken(bed, false); done.call(bed))
 	var b2 := _btn("Neu beginnen – Gebiet wählen", int(20 * u), Vector2(440, 64) * u); v.add_child(b2)
 	b2.pressed.connect(func(): _root.queue_free(); _root = null; open("tod", done))
