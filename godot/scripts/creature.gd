@@ -98,6 +98,9 @@ func _build_model() -> void:
 	else:
 		var path: String = String(spec["model"]) if not spec.has("models") else String((spec["models"] as Array).pick_random())
 		model = (load(path) as PackedScene).instantiate()
+		if path.ends_with("Chicken.glb"):   # Modell enthält einen Hilfszylinder ohne Material → weißer Klotz am Huhn
+			var stray := model.find_child("Cylinder", true, false)
+			if stray: stray.free()
 		add_child(model)
 		ap = model.find_child("AnimationPlayer", true, false)
 		_map_anims()

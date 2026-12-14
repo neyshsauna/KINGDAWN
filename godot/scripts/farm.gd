@@ -192,6 +192,8 @@ func _sync(p: Dictionary, k: String) -> void:
 		var kd: Dictionary = KIND[an[i]]
 		var holder := Node3D.new(); holder.set_meta("kind", an[i]); add_child(holder)
 		var m: Node3D = (load(kd["model"]) as PackedScene).instantiate()
+		var stray := m.find_child("Cylinder", true, false) if String(kd["model"]).ends_with("Chicken.glb") else null   # weißer Hilfszylinder im Huhn-Modell
+		if stray: stray.free()
 		m.scale = Vector3.ONE * float(kd["scale"]); holder.add_child(m)
 		if kd.has("tint"): world.creatures._tint(m, kd["tint"])
 		var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
