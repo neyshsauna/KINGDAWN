@@ -1,14 +1,15 @@
 extends RefCounted
 ## Einheitliches Aussehen der ganzen Oberfläche (ein Theme für alles):
-## dunkles Glas, eine Akzentfarbe (Eisblau; Name GOLD bleibt für Kompatibilität), Cinzel für Überschriften, Alegreya Sans für Text,
+## Königsblau & Silber: dunkelblaue Flächen, Silber als Akzent (Name GOLD bleibt für Kompatibilität), Cinzel für Überschriften, Alegreya Sans für Text,
 ## 9-Slice-Texturen für Rahmen, Knöpfe, Reiter, Plätze und Leisten (assets/ui, selbst erzeugt).
 
 const U := "res://assets/ui/"
-const GOLD := Color(0.56, 0.83, 1.0)   # Akzent Eisblau #8fd3ff
-const GOLD_DIM := Color(0.42, 0.62, 0.78)
+const GOLD := Color(0.79, 0.83, 0.88)   # Akzent Silber #c9d3e0
+const GOLD_DIM := Color(0.58, 0.64, 0.72)
+const ROYAL := Color(0.18, 0.37, 0.62)   # Königsblau für aktive Flächen
 const TEXT := Color(0.95, 0.97, 1.0)
 const TEXT_DIM := Color(0.66, 0.72, 0.80)
-const INK := Color(0.05, 0.08, 0.13)   # Schrift auf Akzentflächen
+const INK := Color(0.96, 0.97, 1.0)   # Schrift auf königsblauen Flächen
 const RED := Color(0.94, 0.45, 0.38)
 const GREEN := Color(0.6, 0.85, 0.5)
 
@@ -97,8 +98,9 @@ static func build() -> Theme:
 	t.set_stylebox("pressed", "TabButton", sb("tab_active", 12, tp))
 	t.set_stylebox("hover_pressed", "TabButton", sb("tab_active", 12, tp))
 	t.set_color("font_color", "TabButton", TEXT_DIM)
-	t.set_color("font_pressed_color", "TabButton", GOLD)
-	t.set_color("font_hover_pressed_color", "TabButton", GOLD)
+	t.set_color("font_pressed_color", "TabButton", INK)
+	t.set_color("font_hover_pressed_color", "TabButton", INK)
+	t.set_font("font", "TabButton", font_title())
 	t.set_color("font_hover_color", "TabButton", TEXT)
 	# Rahmen
 	t.set_stylebox("panel", "PanelContainer", panel())
@@ -140,7 +142,7 @@ static func build() -> Theme:
 	pm.content_margin_left = 6; pm.content_margin_right = 6; pm.content_margin_top = 6; pm.content_margin_bottom = 6
 	pm.shadow_color = Color(0, 0, 0, 0.5); pm.shadow_size = 10
 	t.set_stylebox("panel", "PopupMenu", pm)
-	var ph := StyleBoxFlat.new(); ph.bg_color = Color(0.56, 0.83, 1.0, 0.22); ph.set_corner_radius_all(5)
+	var ph := StyleBoxFlat.new(); ph.bg_color = Color(0.18, 0.37, 0.62, 0.6); ph.set_corner_radius_all(5)
 	t.set_stylebox("hover", "PopupMenu", ph)
 	t.set_color("font_color", "PopupMenu", TEXT); t.set_color("font_hover_color", "PopupMenu", Color(1, 1, 1))
 	t.set_font_size("font_size", "PopupMenu", 18); t.set_constant("v_separation", "PopupMenu", 10); t.set_constant("icon_max_width", "PopupMenu", 22)

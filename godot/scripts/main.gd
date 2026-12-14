@@ -1641,7 +1641,10 @@ func toast(t: String) -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	if toast_lbl == null:
 		var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UT.sb("toast", 14, Vector4(26, 12, 26, 14)))
-		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.get_parent().add_child(pc)
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tl := CanvasLayer.new(); tl.layer = 5; add_child(tl); tl.add_child(pc)   # über dem Menü, sonst ist „Hergestellt“ im offenen Menü unsichtbar
+		var hl: CanvasLayer = hud.get_parent(); tl.visible = hl.visible
+		hl.visibility_changed.connect(func(): tl.visible = hl.visible)   # Pause/Titel blenden die HUD-Ebene aus → Meldung mit
 		toast_lbl = Label.new(); toast_lbl.add_theme_font_size_override("font_size", 22); toast_lbl.add_theme_font_override("font", UT.font_bold())
 		toast_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84)); toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pc.add_child(toast_lbl)
@@ -1658,7 +1661,7 @@ func toast(t: String) -> void:
 	if natural > vs.x * 0.6:
 		toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; toast_lbl.custom_minimum_size.x = vs.x * 0.6
 	pcn.reset_size()
-	pcn.position = Vector2((vs.x - pcn.size.x) * 0.5, vs.y * 0.17)
+	pcn.position = Vector2((vs.x - pcn.size.x) * 0.5, vs.y * (0.78 if ui and ui.open else 0.17))   # offenes Menü: unten statt auf den Reitern
 	if _toast_tw: _toast_tw.kill()
 	var tw := create_tween(); tw.tween_property(pcn, "modulate:a", 1.0, 0.18); tw.tween_interval(1.6 + t.length() * 0.035); tw.tween_property(pcn, "modulate:a", 0.0, 0.5)
 	_toast_tw = tw
@@ -1815,6 +1818,16 @@ func _e1btest(path: String) -> void:
 	for r in surv.recipes:
 		if r.get("out", {}).has("cmeat"): print("E1B Kochen: ", surv.recipe_ok(r)); surv.craft(r)
 		if r.get("id", "") == "bow": print("E1B Bogen am Feuer: ", surv.recipe_ok(r))
+	# Mehrfach-Herstellen: 3× kochen kostet genau 3× Material und gibt 3× Ertrag; mehr als möglich wird gekappt
+	for r in surv.recipes:
+		if r.get("out", {}).has("cmeat"):
+			for k in r["c"]: surv.inv[k] = int(r["c"][k]) * 4
+			var c0: int = surv.count("cmeat"); var mx: int = surv.max_craft(r)
+			surv.craft(r, 3); var c1: int = surv.count("cmeat")
+			surv.craft(r, 50); var c2: int = surv.count("cmeat")
+			var ok3: bool = c1 - c0 == 3 * int(r["out"]["cmeat"]) and c2 - c1 == 1 * int(r["out"]["cmeat"]) and mx == 4
+			print("MEHRFACH ", "ok" if ok3 else "FEHLER", " max=", mx, " nach3=", c1 - c0, " rest=", c2 - c1, " max_danach=", surv.max_craft(r))
+			break
 	var wb: Vector3 = hp + Vector3(9, 0, 0)
 	player.global_position = Vector3(wb.x, h(wb.x, wb.z + 1.6) + 0.1, wb.z + 1.6)
 	await get_tree().create_timer(0.3).timeout
@@ -2101,6 +2114,20 @@ func _uitest(path: String) -> void:
 		else: ui._fill_panel()
 		await get_tree().create_timer(0.4).timeout
 		_shot(path + "_tab%d.png" % tb)
+		if tb == 1:   # Mehrfach-Herstellen sichtbar machen: erstes Rezept mit Zähler auf 3×, dorthin scrollen
+			var mr = null
+			for r in surv.recipes:
+				if r.has("out") and surv.max_craft(r) > 1: ui.craft_qty[r["nm"]] = 3; mr = r; break
+			ui._fill_panel(); await get_tree().create_timer(0.3).timeout
+			for b in ui.find_children("*", "Button", true, false):
+				if (b as Button).text.begins_with("MAX "):
+					var sc: Node = b.get_parent()
+					while sc and not (sc is ScrollContainer): sc = sc.get_parent()
+					if sc: (sc as ScrollContainer).ensure_control_visible(b.get_parent().get_parent().get_parent())
+					break
+			await get_tree().create_timer(0.3).timeout
+			_shot(path + "_mehrfach.png")
+			if mr: surv.craft(mr, 3); await get_tree().create_timer(0.5).timeout; _shot(path + "_mehrfach2.png")
 	ui.toggle()
 	ui.open_chest(build.placed[0]); await get_tree().create_timer(0.4).timeout; _shot(path + "_truhe.png"); ui.close_chest()
 	harbor.trade(); await get_tree().create_timer(0.4).timeout; _shot(path + "_handel.png"); ui.toggle()

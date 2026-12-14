@@ -259,18 +259,39 @@ func recipe_ok(r: Dictionary) -> String:
 
 func max_hp() -> float: return world.skills.max_hp() if world and world.get("skills") else 100.0
 
-func craft(r: Dictionary) -> void:
+## Wie oft geht das Rezept gerade? Werkzeuge nur einmal (ein zweites ersetzt nur das erste), Material auch aus Truhen in der Nähe
+func max_craft(r: Dictionary) -> int:
+	if recipe_ok(r) != "": return 0
+	if r.has("id"):
+		if owns(String(r["id"])) and not DUR.has(String(r["id"])): return 0
+		return 1 if has_cost(r["c"]) else 0
+	var m := 99
+	for k in r["c"]: m = mini(m, maxi(count(k), avail(k)) / maxi(int(r["c"][k]), 1))
+	return m
+
+func craft(r: Dictionary, n := 1) -> void:
+	var can := max_craft(r)
+	if can <= 0 or n <= 1: return _craft_one(r, false)
+	n = mini(n, can)
+	for i in n: _craft_one(r, true)
+	_msg("Hergestellt: %d× %s" % [n, String(r["nm"])])
+	if world and world.sound: world.sound.ui("ok")
+	changed.emit()
+
+func _craft_one(r: Dictionary, quiet: bool) -> void:
 	if recipe_ok(r) != "": return
 	if not has_cost(r["c"]): return _msg("Dafür fehlt Material.")
 	if r.has("id") and owns(String(r["id"])) and DUR.has(String(r["id"])) == false: return _msg("Hast du schon.")
 	pay(r["c"])
 	if world and world.get("skills"): world.skills.gain("craft")
 	if r.get("furn", 0) and r.has("out") and world and world.build.queue_smelt(r):
-		changed.emit(); return
+		if not quiet: changed.emit()
+		return
 	if r.has("out"):
 		for k in r["out"]: add(String(k), int(r["out"][k]), false)
 	elif r.has("id"):
 		give_tool(String(r["id"]))
+	if quiet: return
 	_msg("Hergestellt: " + String(r["nm"]))
 	if world and world.sound: world.sound.ui("ok")
 	changed.emit()

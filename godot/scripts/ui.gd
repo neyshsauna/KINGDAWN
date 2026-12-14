@@ -129,6 +129,11 @@ func _build_panel() -> void:
 		b.custom_minimum_size = Vector2(170, 48); b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func(): tab = i; _fill_panel())
 		tb.add_child(b); tab_btns.append(b)
+		# Banner-Spitze unter dem aktiven Reiter (Variante A)
+		var tip := Polygon2D.new(); tip.name = "Tip"; tip.polygon = PackedVector2Array([Vector2(-11, -1), Vector2(11, -1), Vector2(0, 9)]); tip.color = Color(0.11, 0.25, 0.45)
+		var tl := Line2D.new(); tl.points = PackedVector2Array([Vector2(-11, -1), Vector2(0, 9), Vector2(11, -1)]); tl.width = 1.5; tl.default_color = UT.GOLD; tip.add_child(tl)
+		tip.visible = false; b.add_child(tip)
+		b.resized.connect(func(): tip.position = Vector2(b.size.x / 2.0, b.size.y))
 	var hs := HSeparator.new(); v.add_child(hs)
 	for i in TABS.size():
 		var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(1030, 520); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -451,6 +456,8 @@ func _fill_panel() -> void:
 	for i in pages.size():
 		pages[i].visible = i == tab
 		(tab_btns[i] as Button).set_pressed_no_signal(i == tab)
+		var tip = (tab_btns[i] as Button).get_node_or_null("Tip")
+		if tip: tip.visible = i == tab
 	match tab:
 		0: _fill_inv()
 		1: _fill_craft()
@@ -514,7 +521,37 @@ func _fill_craft() -> void:
 			if ic == "" and r.has("out"): ic = String(r["out"].keys()[0])
 			var ok: bool = why == "" and surv.has_cost(r["c"]) and not have
 			var note_t := why if why != "" else ("vorhanden" if have else "")
-			craft_box.add_child(card_row(ic, r["nm"], r.get("ds", ""), r["c"], "Herstellen", ok, func(): surv.craft(r); _fill_panel(), note_t))
+			var mx: int = surv.max_craft(r)
+			var multi: bool = r.has("out") and mx > 1   # Mehrfach nur bei Gütern; Werkzeuge gibt es einzeln
+			var n: int = clampi(int(craft_qty.get(r["nm"], 1)), 1, maxi(mx, 1)) if multi else 1
+			var cost: Dictionary = {}
+			for k in r["c"]: cost[k] = int(r["c"][k]) * n
+			var row := card_row(ic, r["nm"], r.get("ds", ""), cost, ("%d× herstellen" % n) if n > 1 else "Herstellen", ok,
+				func(): surv.craft(r, mx if Input.is_key_pressed(KEY_SHIFT) else n); craft_qty.erase(r["nm"]); _fill_panel(), note_t)
+			if multi: _qty_stepper(row, r["nm"], n, mx)
+			craft_box.add_child(row)
+
+var craft_qty := {}   # gewählte Anzahl je Rezept (Mehrfach-Herstellen)
+func _qty_stepper(row: PanelContainer, key: String, n: int, mx: int) -> void:
+	var h: HBoxContainer = row.get_child(0)
+	var st := HBoxContainer.new(); st.add_theme_constant_override("separation", 4); st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var big := _touch_on() or _mobile()
+	var setn := func(v: int): craft_qty[key] = clampi(v, 1, mx); _fill_panel()
+	for d in [["−", -1], ["+", 1]]:
+		var b := Button.new(); b.text = d[0]; b.custom_minimum_size = Vector2(44, 44) if big else Vector2(32, 32); b.focus_mode = Control.FOCUS_NONE
+		b.disabled = (n <= 1 and d[1] < 0) or (n >= mx and d[1] > 0)
+		var dv: int = d[1]; b.pressed.connect(func(): setn.call(n + dv))
+		if d[1] > 0:
+			var nl := lbl("%d×" % n, 18, UT.TEXT); nl.add_theme_font_override("font", UT.font_bold()); nl.custom_minimum_size.x = 40; nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; st.add_child(nl)
+		st.add_child(b)
+	var mb := Button.new(); mb.text = "MAX %d" % mx; mb.focus_mode = Control.FOCUS_NONE; mb.add_theme_font_size_override("font_size", 14)
+	mb.custom_minimum_size = Vector2(0, 44 if big else 32); mb.pressed.connect(func(): setn.call(mx)); st.add_child(mb)
+	# Mausrad über dem Zähler ändert die Anzahl
+	st.mouse_filter = Control.MOUSE_FILTER_STOP
+	st.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			setn.call(n + (1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1)); st.accept_event())
+	h.add_child(st); h.move_child(st, h.get_child_count() - 2)
 
 func _fill_build() -> void:
 	for c in build_box.get_children(): c.queue_free()
