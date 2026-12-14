@@ -60,7 +60,7 @@ func _build_ui(mode: String) -> void:
 	var r := 118.0 * u
 	var cc := Vector2(vs.x - r - 70.0 * u, vs.y * 0.5 - 20.0 * u)
 	var disc := Panel.new(); disc.size = Vector2(r * 2.0 + 110 * u, r * 2.0 + 70 * u); disc.position = cc - disc.size * 0.5
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.06, 0.04, 0.03, 0.55); sb.set_corner_radius_all(int(r)); disc.add_theme_stylebox_override("panel", sb)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.06, 0.08, 0.12, 0.55); sb.set_corner_radius_all(int(r)); disc.add_theme_stylebox_override("panel", sb)
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE; _root.add_child(disc)
 	_btns.clear()
 	for i in DIRS.size():

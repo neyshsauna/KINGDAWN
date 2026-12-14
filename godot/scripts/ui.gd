@@ -22,8 +22,8 @@ var _hb: HBoxContainer
 var sel_name: Label
 var _sel_t := 0.0
 
-const WOOD := Color(0.16, 0.11, 0.07, 0.82)
-const EDGE := Color(0.55, 0.42, 0.26)
+const WOOD := Color(0.07, 0.09, 0.14, 0.78)   # Glas (Name bleibt)
+const EDGE := Color(1, 1, 1, 0.16)
 
 ## Rahmen: große Fenster bekommen den Leder-/Goldrahmen, kleine Elemente eine schlichte Fläche
 static func box(bg: Color, edge := EDGE, r := 8, b := 2) -> StyleBox:
@@ -34,7 +34,7 @@ static func box(bg: Color, edge := EDGE, r := 8, b := 2) -> StyleBox:
 	if b >= 3: s.shadow_color = Color(0, 0, 0, 0.45); s.shadow_size = 12; s.set_content_margin_all(22)
 	return s
 
-static func lbl(t: String, size := 16, col := Color(0.93, 0.89, 0.8)) -> Label:
+static func lbl(t: String, size := 16, col := UT.TEXT) -> Label:
 	var l := Label.new(); l.text = t
 	l.add_theme_font_size_override("font_size", size + 1)
 	if size >= 22:
@@ -45,10 +45,10 @@ static func lbl(t: String, size := 16, col := Color(0.93, 0.89, 0.8)) -> Label:
 	return l
 
 ## Text über der 3D-Welt (mit Kontur, damit er überall lesbar bleibt)
-static func hud_lbl(t: String, size := 16, col := Color(0.96, 0.93, 0.86)) -> Label:
+static func hud_lbl(t: String, size := 16, col := Color(0.97, 0.98, 1.0)) -> Label:
 	var l := Label.new(); l.text = t
 	l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0.04, 0.025, 0.015, 0.9)); l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.85)); l.add_theme_constant_override("outline_size", 6)
 	return l
 
 func _mobile() -> bool: return "--touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile")
@@ -82,7 +82,7 @@ func setup(s) -> void:
 		var ic := TextureRect.new(); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT); ic.offset_left = 6; ic.offset_top = 6; ic.offset_right = -6; ic.offset_bottom = -8
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.add_child(ic)
-		var num := hud_lbl(str(i + 1), 13, Color(0.8, 0.72, 0.58)); num.position = Vector2(2, -4); c.add_child(num)
+		var num := hud_lbl(str(i + 1), 13, Color(1, 1, 1, 0.6)); num.position = Vector2(2, -4); c.add_child(num)
 		var dur := ProgressBar.new(); dur.show_percentage = false; dur.max_value = 1.0; dur.custom_minimum_size = Vector2(0, 5)
 		dur.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); dur.offset_top = -5; dur.offset_left = 6; dur.offset_right = -6
 		var dbg := StyleBoxFlat.new(); dbg.bg_color = Color(0, 0, 0, 0.6); dbg.set_corner_radius_all(2); dur.add_theme_stylebox_override("background", dbg)
@@ -98,10 +98,10 @@ func setup(s) -> void:
 	prompt_key = TextureRect.new(); prompt_key.texture = UT.tex("keycap"); prompt_key.custom_minimum_size = Vector2(32, 32)
 	prompt_key.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; prompt_key.size_flags_vertical = Control.SIZE_SHRINK_CENTER; ph.add_child(prompt_key)
 	prompt_keyl = Label.new(); prompt_keyl.add_theme_font_override("font", UT.font_bold()); prompt_keyl.add_theme_font_size_override("font_size", 18)
-	prompt_keyl.add_theme_color_override("font_color", Color(0.2, 0.13, 0.06)); prompt_keyl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_keyl.add_theme_color_override("font_color", UT.INK); prompt_keyl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_keyl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; prompt_keyl.set_anchors_preset(Control.PRESET_FULL_RECT); prompt_keyl.offset_bottom = -3
 	prompt_key.add_child(prompt_keyl)
-	prompt = Label.new(); prompt.add_theme_font_size_override("font_size", 19); prompt.add_theme_color_override("font_color", Color(0.97, 0.93, 0.84))
+	prompt = Label.new(); prompt.add_theme_font_size_override("font_size", 19); prompt.add_theme_color_override("font_color", UT.TEXT)
 	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; ph.add_child(prompt)
 	prompt_box.visible = false
 	# Sammelanzeige rechts

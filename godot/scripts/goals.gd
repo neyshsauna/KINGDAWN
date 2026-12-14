@@ -82,14 +82,14 @@ func setup(w) -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	var cl := CanvasLayer.new(); cl.layer = 2; add_child(cl)
 	# Auftrags-Karte links: Ziel + Geschichte
-	card = PanelContainer.new(); card.position = Vector2(16, 244)
-	var st := StyleBoxFlat.new(); st.bg_color = Color(0.05, 0.035, 0.025, 0.62); st.set_corner_radius_all(10)
-	st.border_color = Color(0.79, 0.64, 0.38, 0.45); st.border_width_left = 3
+	card = PanelContainer.new(); card.position = Vector2(16, 62)
+	var st := StyleBoxFlat.new(); st.bg_color = Color(0.07, 0.09, 0.14, 0.62); st.set_corner_radius_all(12)
+	st.border_color = UT.GOLD; st.border_width_left = 3
 	st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 8; st.content_margin_bottom = 10
 	card.add_theme_stylebox_override("panel", st); cl.add_child(card)
 	qbox = VBoxContainer.new(); qbox.add_theme_constant_override("separation", 2); card.add_child(qbox)
 	qbox.add_child(_head(UT, "_goal", "Ziel"))
-	lbl = Label.new(); lbl.add_theme_font_size_override("font_size", 17); lbl.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
+	lbl = Label.new(); lbl.add_theme_font_size_override("font_size", 17); lbl.add_theme_color_override("font_color", UT.TEXT)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lbl.custom_minimum_size.x = 320
 	qbox.add_child(lbl)
 	_show()
@@ -99,7 +99,7 @@ func setup(w) -> void:
 	var ic := TextureRect.new(); ic.texture = UT.icon("_goal"); ic.custom_minimum_size = Vector2(30, 30)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mark.add_child(ic)
-	mark_lbl = Label.new(); mark_lbl.add_theme_font_size_override("font_size", 14); mark_lbl.add_theme_color_override("font_color", Color(0.98, 0.9, 0.62))
+	mark_lbl = Label.new(); mark_lbl.add_theme_font_size_override("font_size", 14); mark_lbl.add_theme_color_override("font_color", UT.GOLD)
 	mark_lbl.add_theme_constant_override("outline_size", 5); mark_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8)); mark_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mark.add_child(mark_lbl); mark.size = Vector2(60, 50); mark.visible = false
 	cl.add_child(mark)
@@ -143,7 +143,7 @@ func _process(dt: float) -> void:
 	if mark: _update_mark(dt)
 	if card:
 		card.visible = not world.ui.open and not (world.map and world.map.visible)
-		var ins: Vector4 = world.safe_ins(); card.position = Vector2(16 + ins.x, 244 + ins.y)
+		var ins: Vector4 = world.safe_ins(); card.position = Vector2(16 + ins.x, 62 + ins.y)
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0

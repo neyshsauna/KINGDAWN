@@ -1,6 +1,6 @@
 extends Control
-## HUD wie im Web-Spiel: Herzen, Keulen und Tropfen über der Werkzeugleiste, Ausdauer- und Erfahrungsleiste,
-## runde Minikarte oben rechts und Kompassband oben in der Mitte.
+## HUD im Glas-Look: schmale Leisten (Leben, Hunger, Durst) in einer Glas-Pille über der Werkzeugleiste,
+## Stufe/Erfahrung daneben, Ausdauer als Ring ums Fadenkreuz (nur wenn nicht voll), runde Minikarte mit Nordmarke.
 
 const UT := preload("res://scripts/ui_theme.gd")
 const ICON := 22.0
@@ -20,7 +20,8 @@ void fragment() {
 	vec2 d = UV - 0.5; float l = length(d);
 	COLOR = texture(TEXTURE, c + d * 2.0 * r);
 	COLOR.a *= smoothstep(0.5, 0.48, l);
-	COLOR.rgb = mix(COLOR.rgb, vec3(0.16, 0.11, 0.07), smoothstep(0.43, 0.46, l));   // Rahmen
+	COLOR.rgb = mix(COLOR.rgb, vec3(0.06, 0.08, 0.12), smoothstep(0.44, 0.465, l));   // Glasrand
+	COLOR.rgb = mix(COLOR.rgb, vec3(1.0), smoothstep(0.455, 0.465, l) * (1.0 - smoothstep(0.47, 0.48, l)) * 0.35);
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh; mini.material = m
 	add_child(mini)
@@ -43,59 +44,49 @@ func _process(_dt: float) -> void:
 func _draw() -> void:
 	var s = world.surv
 	var hb: Control = world.ui._hb
-	var x0 := hb.position.x; var w := hb.size.x; var y := hb.position.y - 8.0
-	# Erfahrung (Stufe in der Mitte) und Ausdauer
+	var vs := get_viewport_rect().size
+	# Glas-Pille über der Leiste: drei schmale Leisten mit Symbol
+	var bw := 118.0; var gap := 22.0; var pw := 3 * (22.0 + bw) + 2 * gap + 28.0; var ph := 30.0
+	var pr := Rect2(hb.position.x + (hb.size.x - pw) / 2.0, hb.position.y - ph - 10.0, pw, ph)
+	draw_style_box(UT.sb("pill", 14, Vector4.ZERO), pr)
+	var x := pr.position.x + 14.0; var cy := pr.position.y + ph / 2.0
+	for it in [["_hp", s.hp / s.max_hp(), "hp"], ["_hun", s.hun / 100.0, "hun"], ["_thr", s.thr / 100.0, "thr"]]:
+		draw_texture_rect(_ic[it[0]], Rect2(x, cy - 9, 18, 18), false)
+		var r := Rect2(x + 22, cy - 3.5, bw, 7)
+		draw_style_box(_flat(Color(1, 1, 1, 0.16)), r)
+		var f: float = clampf(float(it[1]), 0.0, 1.0)
+		if f > 0.0: draw_style_box(UT.bar_fill(String(it[2])), Rect2(r.position, Vector2(maxf(r.size.x * f, 7.0), r.size.y)))
+		x += 22.0 + bw + gap
+	# Stufe als kleine Marke rechts neben der Pille, Erfahrung als dünne Linie unter der Pille
 	var sk = world.get("skills")
 	if sk:
 		var need: float = float(sk.need(sk.level + 1)); var prev: float = float(sk.need(sk.level)) if sk.level > 0 else 0.0
-		var f := clampf((float(sk.xp) - prev) / maxf(need - prev, 1.0), 0.0, 1.0)
-		_bar(Rect2(x0, y - 7, w, 7), f, Color(0.55, 0.85, 0.3))
+		var fx := clampf((float(sk.xp) - prev) / maxf(need - prev, 1.0), 0.0, 1.0)
+		var lr := Rect2(pr.end.x + 8, pr.position.y, ph, ph)
+		draw_style_box(UT.sb("pill", 14, Vector4.ZERO), lr)
 		var fnt := UT.font_bold(); var t := str(sk.level)
 		var tw := fnt.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		draw_string_outline(fnt, Vector2(x0 + (w - tw) / 2.0, y - 9), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.8))
-		draw_string(fnt, Vector2(x0 + (w - tw) / 2.0, y - 9), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 1.0, 0.45))
-	y -= 14.0
-	_bar(Rect2(x0, y - 5, w * 0.48, 5), s.sta / 100.0, Color(0.95, 0.85, 0.35))
-	y -= 9.0
-	# Herzen links, Keulen rechts (wie Minecraft), Tropfen darüber rechts
-	_row(Vector2(x0, y - ICON), "_hp", s.hp / s.max_hp(), false)
-	_row(Vector2(x0 + w - 10 * ICON, y - ICON), "_hun", s.hun / 100.0, true)
-	_row(Vector2(x0 + w - 10 * ICON, y - 2 * ICON - 2), "_thr", s.thr / 100.0, true)
-	# Kompass: Band mit Himmelsrichtungen, Blickrichtung in der Mitte
-	var vs := get_viewport_rect().size
-	var cw := 360.0; var cx := vs.x / 2.0; var cy: float = 22.0 + world.safe_ins().y
-	draw_rect(Rect2(cx - cw / 2, cy - 14, cw, 28), Color(0.08, 0.06, 0.04, 0.55))
+		draw_string(fnt, Vector2(lr.position.x + (ph - tw) / 2.0, cy + 5), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UT.GOLD)
+		draw_arc(lr.get_center(), ph / 2.0 - 2.0, -PI / 2.0, -PI / 2.0 + TAU * fx, 32, UT.GOLD, 2.0, true)
+	# Ausdauer: Ring ums Fadenkreuz, nur wenn nicht voll
+	if s.sta < 99.5:
+		var c := vs / 2.0
+		draw_arc(c, 13.0, 0, TAU, 40, Color(1, 1, 1, 0.18), 3.0, true)
+		draw_arc(c, 13.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(s.sta / 100.0, 0, 1), 40, Color(0.69, 0.93, 0.55) if s.sta > 25.0 else Color(1, 0.45, 0.45), 3.0, true)
+	# Minikarte: Nordmarke oben am Ring, Spielerpfeil in Akzentfarbe (Karte ist genordet)
 	var yaw: float = world.player.yaw
-	var fnt2 := UT.font_bold()
-	for i in 8:
-		var a := i * PI / 4.0
-		var d := wrapf(a + yaw, -PI, PI)   # yaw 0 = Blick nach -Z = Norden, yaw wächst nach Westen
-		if absf(d) > PI / 2.2: continue
-		var px := cx + d / (PI / 2.2) * cw / 2.0
-		var lab: String = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"][i]
-		var sz := 17 if i % 2 == 0 else 12
-		var tw := fnt2.get_string_size(lab, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
-		draw_string(fnt2, Vector2(px - tw / 2, cy + sz * 0.35), lab, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(1, 0.35, 0.3) if i == 0 else Color(0.97, 0.93, 0.84, 1.0 - absf(d) / 1.6))
-	draw_line(Vector2(cx, cy - 14), Vector2(cx, cy - 8), Color(1, 0.85, 0.4), 2.0)
-	# Spielerpfeil auf der Minikarte (Karte ist genordet)
 	var mc := mini.position + mini.size / 2.0
+	var fnt2 := UT.font_bold()
+	var nw := fnt2.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	draw_circle(mc + Vector2(0, -mini.size.y / 2.0 + 2), 11.0, Color(0.06, 0.08, 0.12, 0.92))
+	draw_string(fnt2, mc + Vector2(-nw / 2.0, -mini.size.y / 2.0 + 7), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UT.GOLD)
 	var fw := Vector2(-sin(yaw), -cos(yaw))
-	draw_colored_polygon(PackedVector2Array([mc + fw * 9, mc + fw.rotated(2.5) * 7, mc + fw.rotated(-2.5) * 7]), Color(1, 0.95, 0.85))
+	var tri := PackedVector2Array([mc + fw * 10, mc + fw.rotated(2.5) * 8, mc + fw.rotated(-2.5) * 8])
+	draw_colored_polygon(tri, UT.GOLD)
+	draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0.02, 0.04, 0.07), 1.5, true)
 
-func _row(p: Vector2, k: String, f: float, rtl: bool) -> void:
-	var tex: Texture2D = _ic[k]
-	for i in 10:
-		var j := 9 - i if rtl else i
-		var r := Rect2(p.x + j * ICON, p.y, ICON - 2, ICON - 2)
-		draw_texture_rect(tex, r, false, Color(0.15, 0.12, 0.1, 0.55))   # leer
-		var part := clampf(f * 10.0 - i, 0.0, 1.0)
-		if part <= 0.0: continue
-		var ts := tex.get_size()
-		if rtl:   # von rechts füllen
-			draw_texture_rect_region(tex, Rect2(r.position.x + r.size.x * (1 - part), r.position.y, r.size.x * part, r.size.y), Rect2(ts.x * (1 - part), 0, ts.x * part, ts.y))
-		else:
-			draw_texture_rect_region(tex, Rect2(r.position, Vector2(r.size.x * part, r.size.y)), Rect2(0, 0, ts.x * part, ts.y))
-
-func _bar(r: Rect2, f: float, c: Color) -> void:
-	draw_rect(r.grow(1), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(f, 0, 1), r.size.y)), c)
+var _fb := {}
+func _flat(c: Color) -> StyleBoxFlat:
+	if not _fb.has(c):
+		var b := StyleBoxFlat.new(); b.bg_color = c; b.set_corner_radius_all(4); _fb[c] = b
+	return _fb[c]

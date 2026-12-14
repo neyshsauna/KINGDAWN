@@ -140,17 +140,17 @@ func _axis(neg: String, pos: String, x: float) -> void:
 
 func _paint() -> void:
 	var vs := _vs()
-	var dark := Color(0.08, 0.06, 0.04, 0.45)
-	var edge := Color(0.95, 0.85, 0.62, 0.75)
+	var dark := Color(0.06, 0.08, 0.12, 0.45)
+	var edge := Color(1, 1, 1, 0.5)
 	# Stick
 	if not world.ui.open:
 		var c := stick_o if stick_id >= 0 else Vector2(180, vs.y - 230)
 		var a := 1.0 if stick_id >= 0 else 0.45
-		cv.draw_circle(c, R, Color(0.07, 0.05, 0.035, 0.5 * a))
-		cv.draw_arc(c, R - 2, 0, TAU, 64, Color(0.92, 0.78, 0.5, 0.6 * a), 2.5, true)
-		cv.draw_arc(c, R * 0.55, 0, TAU, 48, Color(0.92, 0.78, 0.5, 0.15 * a), 1.0, true)
-		cv.draw_circle(c + stick_v * R, 40.0, Color(0.14, 0.1, 0.07, 0.8 * a))
-		cv.draw_arc(c + stick_v * R, 39.0, 0, TAU, 40, Color(0.95, 0.82, 0.55, 0.9 * a), 3.0, true)
+		cv.draw_circle(c, R, Color(0.06, 0.08, 0.12, 0.5 * a))
+		cv.draw_arc(c, R - 2, 0, TAU, 64, Color(1, 1, 1, 0.45 * a), 2.5, true)
+		cv.draw_arc(c, R * 0.55, 0, TAU, 48, Color(1, 1, 1, 0.12 * a), 1.0, true)
+		cv.draw_circle(c + stick_v * R, 40.0, Color(0.12, 0.16, 0.22, 0.8 * a))
+		cv.draw_arc(c + stick_v * R, 39.0, 0, TAU, 40, Color(0.56, 0.83, 1.0, 0.9 * a), 3.0, true)
 	# Knöpfe
 	# Knöpfe: dunkle Scheibe, Goldring, Symbol, kleine Beschriftung darunter
 	var UT = load("res://scripts/ui_theme.gd")
@@ -161,9 +161,9 @@ func _paint() -> void:
 		var b: Array = btns[k]
 		var lit: bool = (k == "sprint" and sprint) or _held.values().has(k)
 		cv.draw_circle(b[0] + Vector2(0, 3), b[1], Color(0, 0, 0, 0.35))
-		cv.draw_circle(b[0], b[1], Color(0.55, 0.38, 0.14, 0.78) if lit else Color(0.07, 0.05, 0.035, 0.62))
-		cv.draw_arc(b[0], b[1] - 1.5, 0, TAU, 48, Color(0.92, 0.78, 0.5, 0.95 if lit else 0.7), 2.5, true)
-		cv.draw_arc(b[0], b[1] - 6.0, 0, TAU, 48, Color(0.92, 0.78, 0.5, 0.18), 1.0, true)
+		cv.draw_circle(b[0], b[1], Color(0.56, 0.83, 1.0, 0.55) if lit else Color(0.06, 0.08, 0.12, 0.62))
+		cv.draw_arc(b[0], b[1] - 1.5, 0, TAU, 48, Color(0.56, 0.83, 1.0, 0.95) if lit else Color(1, 1, 1, 0.4), 2.5, true)
+		cv.draw_arc(b[0], b[1] - 6.0, 0, TAU, 48, Color(1, 1, 1, 0.1), 1.0, true)
 		var tx: Texture2D = UT.icon(IC.get(k, "")) if IC.has(k) else null
 		var isz: float = b[1] * 1.0
 		if tx: cv.draw_texture_rect(tx, Rect2(b[0] - Vector2(isz, isz) * 0.5 - Vector2(0, 6), Vector2(isz, isz)), false)

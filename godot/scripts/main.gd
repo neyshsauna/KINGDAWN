@@ -1353,11 +1353,11 @@ func _build_hud() -> void:
 		var ic := TextureRect.new(); ic.custom_minimum_size = Vector2(24, 24); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.texture = UT.icon("_sun" if k == "day" else "_coin"); h.add_child(ic)
 		var l := Label.new(); l.add_theme_font_size_override("font_size", 17); l.add_theme_font_override("font", UT.font_bold())
-		l.add_theme_color_override("font_color", UT.GOLD if k == "coin" else Color(0.95, 0.91, 0.82)); h.add_child(l)
+		l.add_theme_color_override("font_color", UT.TEXT); h.add_child(l)
 		hud_chip[k] = [ic, l]
 	hud = Label.new(); hud.position = Vector2(18, 180)
-	hud.add_theme_font_size_override("font_size", 16); hud.add_theme_color_override("font_color", Color(0.96, 0.92, 0.84))
-	var hsb := StyleBoxFlat.new(); hsb.bg_color = Color(0.05, 0.035, 0.025, 0.62); hsb.set_corner_radius_all(8)   # lesbar auf hellem Gras und Himmel
+	hud.add_theme_font_size_override("font_size", 16); hud.add_theme_color_override("font_color", UT.TEXT)
+	var hsb := StyleBoxFlat.new(); hsb.bg_color = Color(0.07, 0.09, 0.14, 0.62); hsb.set_corner_radius_all(10)   # lesbar auf hellem Gras und Himmel
 	hsb.content_margin_left = 10; hsb.content_margin_right = 12; hsb.content_margin_top = 5; hsb.content_margin_bottom = 6
 	hud.add_theme_stylebox_override("normal", hsb); hud.add_theme_constant_override("line_spacing", 2)
 	cl.add_child(hud)
@@ -1381,7 +1381,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		DirAccess.make_dir_recursive_absolute(dir)
 		var f := dir + "/kingdawn_%d.png" % Time.get_unix_time_from_system()
 		get_viewport().get_texture().get_image().save_png(f)
-		hud.text = "Foto gespeichert: " + f; foto_t = 3.0
+		hud.text = "Foto gespeichert: " + f; hud.visible = true; foto_t = 3.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and surv: surv.save_game()
@@ -1443,16 +1443,28 @@ func _process(dt: float) -> void:
 			hud_chip["day"][1].text = "Tag %d · %s · %02d:%02d" % [creatures.day, tr(seasons.name_now()), hh, mn] + ("" if weather == null or weather.state == 0 else " · " + tr(weather.name_now())) + (" · " + tr("Überladen") if surv.overloaded() else "")
 			hud_chip["day"][0].texture = load("res://scripts/ui_theme.gd").icon("_sun" if is_day() else "_moon")
 			hud_chip["coin"][1].text = str(surv.count("coin"))
-			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 16 + ins.y); hud.position = Vector2(18 + ins.x, 52 + ins.y)
-		hud.text = "%s %s  ·  %s" % [tr(realm.TTL[realm.rank]), player_look.get("name", ""), tr(settlers.STAGES[settlers.stage])]
-		if seasons.cold: hud.text += "  ·  Dir ist kalt! (Wollmantel/Feuer)"
-		if perf_on: hud.text += "   ·   %d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]]
+			var ins := safe_ins(); hud_chips.position = Vector2(16 + ins.x, 16 + ins.y)
+			# Münzen unter der runden Minikarte (wie im Entwurf)
+			var cc: Control = hud_chip["coin"][1].get_parent().get_parent()
+			if cc.get_parent() == hud_chips: cc.reparent(hud_chips.get_parent())
+			var vs := get_viewport().get_visible_rect().size
+			cc.position = Vector2(vs.x - ins.z - 91 - cc.size.x / 2.0, (140.0 if touch and touch.on else 54.0) + ins.y + 158)
+			cc.visible = hud_chips.visible
+		# Info-Zeile: nur Warnungen, Hilfe in den ersten Minuten und Leistungswerte
+		var lines := []
+		if seasons.cold: lines.append(tr("Dir ist kalt! (Wollmantel/Feuer)"))
 		if (clock < 150.0 and bool(opt("hints"))) or perf_on:
-			if pad.active: hud.text += "\n" + (PAD_HELP_PS if pad.ps() else PAD_HELP_XB)
-			elif touch and touch.on: hud.text += "\nLinker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"
-			else: hud.text += "\nWASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause" + ("  ·  H Pferd" if ride.has_horse() else "") + ("  ·  H Dampfwagen" if surv.owns("scar") else "")
+			if pad.active: lines.append(PAD_HELP_PS if pad.ps() else PAD_HELP_XB)
+			elif touch and touch.on: lines.append(tr("Linker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"))
+			else: lines.append(tr("WASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause") + ("  ·  H Pferd" if ride.has_horse() else "") + ("  ·  H Dampfwagen" if surv.owns("scar") else ""))
 		if perf_on:
-			hud.text += "\nZeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)]
+			lines.append("%d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]])
+			lines.append("Zeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)])
+		hud.text = "\n".join(lines)
+		hud.visible = hud.text != "" and ui.visible and not ui.open
+		if hud.visible:
+			var ins2 := safe_ins(); var vs2 := get_viewport().get_visible_rect().size
+			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, vs2.y - ins2.w - 175 - hud.size.y)
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:

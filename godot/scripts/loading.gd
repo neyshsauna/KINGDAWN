@@ -71,7 +71,7 @@ func setup(new_world: bool) -> void:
 	for l in [_kick, _ttl]: l.custom_minimum_size.x = _cap.custom_minimum_size.x
 	# Tipp-Kasten: dunkel, goldene Kante links, Symbol, eigene Überschrift – liest sich auf jedem Bild
 	var tb := PanelContainer.new(); _tipbox = tb
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.055, 0.04, 0.03, 0.86); sb.border_color = Color(0.85, 0.66, 0.29, 0.4); sb.set_border_width_all(1)
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.07, 0.09, 0.14, 0.86); sb.border_color = Color(0.56, 0.83, 1.0, 0.5); sb.set_border_width_all(1)
 	sb.border_width_left = int(4 * u); sb.set_corner_radius_all(int(6 * u)); sb.shadow_color = Color(0, 0, 0, 0.45); sb.shadow_size = int(10 * u)
 	sb.content_margin_left = 16 * u; sb.content_margin_right = 18 * u; sb.content_margin_top = 12 * u; sb.content_margin_bottom = 13 * u
 	tb.add_theme_stylebox_override("panel", sb); _root.add_child(tb)

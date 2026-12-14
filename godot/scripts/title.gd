@@ -152,7 +152,7 @@ func _card(h: Control, t: String, ic: String, f: Callable, primary := false, sub
 	var b := Button.new(); b.text = t; b.icon = UT.icon(ic); b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = false; b.add_theme_constant_override("icon_max_width", 34)
 	b.custom_minimum_size = Vector2(205 if primary else 150, 104); b.add_theme_font_override("font", UT.font_title()); b.add_theme_font_size_override("font_size", 20)
-	var sbn := StyleBoxFlat.new(); sbn.bg_color = Color(0.1, 0.075, 0.05, 0.86) if not primary else Color(0.42, 0.29, 0.1, 0.92)
+	var sbn := StyleBoxFlat.new(); sbn.bg_color = Color(0.07, 0.09, 0.14, 0.86) if not primary else Color(0.18, 0.3, 0.42, 0.92)
 	sbn.set_corner_radius_all(16); sbn.set_border_width_all(2); sbn.border_color = Color(UT.GOLD, 0.55 if not primary else 0.95)
 	sbn.content_margin_top = 14; sbn.content_margin_bottom = 10; sbn.shadow_color = Color(0, 0, 0, 0.35); sbn.shadow_size = 8
 	var sbp := sbn.duplicate(); sbp.bg_color = sbn.bg_color.lightened(0.15)

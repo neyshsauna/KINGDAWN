@@ -1,13 +1,14 @@
 extends RefCounted
 ## Einheitliches Aussehen der ganzen Oberfläche (ein Theme für alles):
-## dunkles, warmes Leder/Holz, eine Akzentfarbe (Gold), Cinzel für Überschriften, Alegreya Sans für Text,
+## dunkles Glas, eine Akzentfarbe (Eisblau; Name GOLD bleibt für Kompatibilität), Cinzel für Überschriften, Alegreya Sans für Text,
 ## 9-Slice-Texturen für Rahmen, Knöpfe, Reiter, Plätze und Leisten (assets/ui, selbst erzeugt).
 
 const U := "res://assets/ui/"
-const GOLD := Color(0.92, 0.78, 0.5)
-const GOLD_DIM := Color(0.79, 0.64, 0.38)
-const TEXT := Color(0.93, 0.89, 0.8)
-const TEXT_DIM := Color(0.66, 0.6, 0.52)
+const GOLD := Color(0.56, 0.83, 1.0)   # Akzent Eisblau #8fd3ff
+const GOLD_DIM := Color(0.42, 0.62, 0.78)
+const TEXT := Color(0.95, 0.97, 1.0)
+const TEXT_DIM := Color(0.66, 0.72, 0.80)
+const INK := Color(0.05, 0.08, 0.13)   # Schrift auf Akzentflächen
 const RED := Color(0.94, 0.45, 0.38)
 const GREEN := Color(0.6, 0.85, 0.5)
 
@@ -74,19 +75,20 @@ static func build() -> Theme:
 	t.set_stylebox("disabled", "Button", sb("btn_disabled", 16, bp))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_font("font", "Button", font_bold())
-	t.set_color("font_color", "Button", Color(0.96, 0.9, 0.76))
-	t.set_color("font_hover_color", "Button", Color(1.0, 0.95, 0.8))
+	t.set_color("font_color", "Button", TEXT)
+	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
 	t.set_color("font_pressed_color", "Button", GOLD)
 	t.set_color("font_hover_pressed_color", "Button", GOLD)
-	t.set_color("font_disabled_color", "Button", Color(0.55, 0.5, 0.44))
-	t.set_color("font_focus_color", "Button", Color(1.0, 0.95, 0.8))
+	t.set_color("font_disabled_color", "Button", Color(0.5, 0.55, 0.62))
+	t.set_color("font_focus_color", "Button", Color(1, 1, 1))
 	t.set_constant("h_separation", "Button", 10)
 	# Hauptknopf (Variation)
 	t.set_type_variation("PrimaryButton", "Button")
 	t.set_stylebox("normal", "PrimaryButton", sb("btn_primary", 16, bp))
 	t.set_stylebox("hover", "PrimaryButton", sb("btn_primary_hover", 16, bp))
-	t.set_color("font_color", "PrimaryButton", Color(0.16, 0.1, 0.04))
-	t.set_color("font_hover_color", "PrimaryButton", Color(0.12, 0.07, 0.02))
+	t.set_color("font_color", "PrimaryButton", INK)
+	t.set_color("font_hover_color", "PrimaryButton", INK)
+	t.set_color("font_pressed_color", "PrimaryButton", INK); t.set_color("font_hover_pressed_color", "PrimaryButton", INK)
 	# Reiter (Variation)
 	t.set_type_variation("TabButton", "Button")
 	var tp := Vector4(16, 8, 16, 10)
@@ -97,6 +99,7 @@ static func build() -> Theme:
 	t.set_color("font_color", "TabButton", TEXT_DIM)
 	t.set_color("font_pressed_color", "TabButton", GOLD)
 	t.set_color("font_hover_pressed_color", "TabButton", GOLD)
+	t.set_color("font_hover_color", "TabButton", TEXT)
 	# Rahmen
 	t.set_stylebox("panel", "PanelContainer", panel())
 	t.set_stylebox("panel", "Panel", panel())
@@ -114,38 +117,38 @@ static func build() -> Theme:
 	for c in ["CheckBox", "CheckButton"]:
 		t.set_icon("checked", c, tex("check_on")); t.set_icon("unchecked", c, tex("check_off"))
 		for s in ["normal", "hover", "pressed", "hover_pressed", "focus"]: t.set_stylebox(s, c, StyleBoxEmpty.new())
-		t.set_color("font_color", c, TEXT); t.set_color("font_hover_color", c, Color(1, 0.95, 0.8)); t.set_color("font_pressed_color", c, TEXT)
+		t.set_color("font_color", c, TEXT); t.set_color("font_hover_color", c, Color(1, 1, 1)); t.set_color("font_pressed_color", c, TEXT)
 	# Bildlauf: schmal, golden
 	for o in ["VScrollBar", "HScrollBar"]:
 		var sc := StyleBoxFlat.new(); sc.bg_color = Color(0, 0, 0, 0.25); sc.set_corner_radius_all(4); sc.content_margin_left = 4; sc.content_margin_right = 4
-		var gr := StyleBoxFlat.new(); gr.bg_color = Color(0.79, 0.64, 0.38, 0.75); gr.set_corner_radius_all(4)
+		var gr := StyleBoxFlat.new(); gr.bg_color = Color(1, 1, 1, 0.28); gr.set_corner_radius_all(4)
 		var grh := gr.duplicate(); grh.bg_color = GOLD
 		t.set_stylebox("scroll", o, sc); t.set_stylebox("grabber", o, gr); t.set_stylebox("grabber_highlight", o, grh); t.set_stylebox("grabber_pressed", o, grh)
 	# Eingabe
-	var le := StyleBoxFlat.new(); le.bg_color = Color(0.05, 0.035, 0.025, 0.9); le.border_color = GOLD_DIM; le.set_border_width_all(1); le.set_corner_radius_all(6)
+	var le := StyleBoxFlat.new(); le.bg_color = Color(0.06, 0.08, 0.12, 0.85); le.border_color = Color(1, 1, 1, 0.18); le.set_border_width_all(1); le.set_corner_radius_all(6)
 	le.content_margin_left = 12; le.content_margin_right = 12; le.content_margin_top = 6; le.content_margin_bottom = 6
 	var lef := le.duplicate(); lef.border_color = GOLD
 	t.set_stylebox("normal", "LineEdit", le); t.set_stylebox("focus", "LineEdit", lef)
 	t.set_color("font_color", "LineEdit", TEXT); t.set_color("caret_color", "LineEdit", GOLD)
 	# Tooltip
-	var tt := StyleBoxFlat.new(); tt.bg_color = Color(0.07, 0.05, 0.035, 0.96); tt.border_color = GOLD_DIM; tt.set_border_width_all(1); tt.set_corner_radius_all(6)
+	var tt := StyleBoxFlat.new(); tt.bg_color = Color(0.07, 0.09, 0.14, 0.96); tt.border_color = Color(1, 1, 1, 0.16); tt.set_border_width_all(1); tt.set_corner_radius_all(6)
 	tt.content_margin_left = 12; tt.content_margin_right = 12; tt.content_margin_top = 8; tt.content_margin_bottom = 8
 	t.set_stylebox("panel", "TooltipPanel", tt)
 	t.set_color("font_color", "TooltipLabel", TEXT); t.set_font_size("font_size", "TooltipLabel", 17)
 	# Auswahllisten (Beruf usw.)
-	var pm := StyleBoxFlat.new(); pm.bg_color = Color(0.07, 0.05, 0.035, 0.98); pm.border_color = GOLD_DIM; pm.set_border_width_all(1); pm.set_corner_radius_all(8)
+	var pm := StyleBoxFlat.new(); pm.bg_color = Color(0.07, 0.09, 0.14, 0.98); pm.border_color = Color(1, 1, 1, 0.16); pm.set_border_width_all(1); pm.set_corner_radius_all(8)
 	pm.content_margin_left = 6; pm.content_margin_right = 6; pm.content_margin_top = 6; pm.content_margin_bottom = 6
 	pm.shadow_color = Color(0, 0, 0, 0.5); pm.shadow_size = 10
 	t.set_stylebox("panel", "PopupMenu", pm)
-	var ph := StyleBoxFlat.new(); ph.bg_color = Color(0.79, 0.64, 0.38, 0.25); ph.set_corner_radius_all(5)
+	var ph := StyleBoxFlat.new(); ph.bg_color = Color(0.56, 0.83, 1.0, 0.22); ph.set_corner_radius_all(5)
 	t.set_stylebox("hover", "PopupMenu", ph)
-	t.set_color("font_color", "PopupMenu", TEXT); t.set_color("font_hover_color", "PopupMenu", Color(1, 0.95, 0.8))
+	t.set_color("font_color", "PopupMenu", TEXT); t.set_color("font_hover_color", "PopupMenu", Color(1, 1, 1))
 	t.set_font_size("font_size", "PopupMenu", 18); t.set_constant("v_separation", "PopupMenu", 10); t.set_constant("icon_max_width", "PopupMenu", 22)
 	t.set_icon("radio_checked", "PopupMenu", tex("check_on")); t.set_icon("radio_unchecked", "PopupMenu", StyleBoxEmpty.new() if false else tex("check_off"))
 	for s in ["normal", "hover", "pressed", "disabled"]:
 		t.set_stylebox(s, "OptionButton", t.get_stylebox(s, "Button"))
 	t.set_font("font", "OptionButton", font_bold())
-	t.set_color("font_color", "OptionButton", Color(0.96, 0.9, 0.76))
+	t.set_color("font_color", "OptionButton", TEXT)
 	# Trenner
 	var sep := StyleBoxTexture.new(); sep.texture = tex("divider"); sep.content_margin_top = 6; sep.content_margin_bottom = 6
 	t.set_stylebox("separator", "HSeparator", sep); t.set_constant("separation", "HSeparator", 14)
