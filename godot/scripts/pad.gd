@@ -98,7 +98,8 @@ func _input(e: InputEvent) -> void:
 				if e.pressed and world.ui.open: world.ui.toggle()
 			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:   # L1/R1 bzw. LB/RB: Reiter wechseln
 				var u = world.ui
-				if e.pressed and u.open and not (u.modal and is_instance_valid(u.modal)):
+				if e.pressed and _startwahl(): world.startwahl.step(1 if b == JOY_BUTTON_RIGHT_SHOULDER else -1)
+				elif e.pressed and u.open and not (u.modal and is_instance_valid(u.modal)):
 					u.tab = posmod(u.tab + (1 if b == JOY_BUTTON_RIGHT_SHOULDER else -1), u.TABS.size()); u._fill_panel()
 			JOY_BUTTON_BACK:
 				if e.pressed and world.map.visible: world.map.toggle()

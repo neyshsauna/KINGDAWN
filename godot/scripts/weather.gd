@@ -152,7 +152,9 @@ func apply(sun: DirectionalLight3D, env: Environment) -> void:
 	env.fog_depth_end = lerpf(world.fog_end_base, minf(world.fog_end_base, 60.0), maxf(fog, wet * 0.5))
 	env.adjustment_saturation = 1.05 - 0.3 * cloud
 	env.adjustment_brightness = 1.04 - 0.08 * cloud + flash * 0.7
-	if world.flying:   # Kameraflug (Startwahl): klare Fernsicht
-		env.fog_depth_begin = 150.0; env.fog_depth_end = 950.0; env.fog_density = 0.45; env.fog_aerial_perspective = 0.12
+	if not has_meta("ap0"): set_meta("ap0", env.fog_aerial_perspective)
+	env.fog_aerial_perspective = float(get_meta("ap0"))   # nach dem Kameraflug wieder der normale Wert
+	if world.flying:   # Kameraflug (Startwahl): Dunst in der Ferne
+		env.fog_depth_begin = 110.0; env.fog_depth_end = 780.0; env.fog_density = 0.7; env.fog_aerial_perspective = 0.4; env.fog_depth_curve = 1.5   # Dunst in der Ferne: Tiefe statt Spielzeuglandschaft
 
 func grow_factor() -> float: return 0.8 if raining() else 1.0

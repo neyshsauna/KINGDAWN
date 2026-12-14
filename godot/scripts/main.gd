@@ -253,6 +253,7 @@ func _ready() -> void:
 		if s.begins_with("--mapshot="): _mapshot(s.substr(10)); return
 		if s == "--flytest": _flytest(); return
 		if s.begins_with("--pickertest="): _pickertest(s.substr(13)); return
+		if s.begins_with("--pickshots="): _pickshots(s.substr(12)); return
 		if s.begins_with("--holdtest="): _holdtest(s.substr(11)); return
 		if s.begins_with("--settlertest="): _settlertest(s.substr(14)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
@@ -3875,6 +3876,21 @@ func _flytest() -> void:
 	get_tree().quit()
 
 ## 3.21 Startwahl + Erwachen + Tod: Ablauf mit Bildern und Prüfungen
+## Startwahl-Entwurfsbilder: Überblick, zwei Gebiete, kurzes Kreisen; dann Ende
+func _pickshots(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var snap := func(n: String):
+		if OS.get_environment("NOUI") == "1" and startwahl._root: startwahl._root.visible = false   # Hintergründe für Entwürfe
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(path + n + ".png")
+	startwahl.open("neu", func(_p): pass)
+	await get_tree().create_timer(6.5).timeout; await snap.call("_1_ueberblick")
+	startwahl.step(-1); startwahl.select(4); await get_tree().create_timer(4.0).timeout; await snap.call("_2_sued")
+	await get_tree().create_timer(5.0).timeout; await snap.call("_3_kreisen")
+	startwahl.step(1); startwahl.select(1); await get_tree().create_timer(0.15).timeout; await snap.call("_4_gleiten")
+	await get_tree().create_timer(4.0).timeout; await snap.call("_5_nordost")
+	get_tree().quit()
+
 func _pickertest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	var ok := func(n: String, c: bool): print("PICK %s %s" % ["OK  " if c else "FEHL", n])
@@ -4044,6 +4060,12 @@ func _gamepadtest(path: String) -> void:
 	ok.call("Startwahl-Knöpfe als Sprungziele (%d)" % pad.targets().size(), pad.targets().size() >= 9)
 	pad._move_to(startwahl._btns[0].get_global_rect().get_center()); await tap.call(JOY_BUTTON_A)
 	ok.call("Gebiet per ✕/A gewählt", startwahl._sel == 0 and not startwahl._go.disabled)
+	await tap.call(JOY_BUTTON_RIGHT_SHOULDER); await tap.call(JOY_BUTTON_RIGHT_SHOULDER)
+	ok.call("R1 blättert weiter (Gebiet %d)" % startwahl._sel, startwahl._sel == 2)
+	await tap.call(JOY_BUTTON_LEFT_SHOULDER)
+	ok.call("L1 blättert zurück (Gebiet %d)" % startwahl._sel, startwahl._sel == 1)
+	ok.call("L1/R1-Hinweis an den Pfeilen sichtbar", ((startwahl._arrows[0] as Button).get_meta("cap") as Label).visible)
+	await get_tree().create_timer(3.5).timeout
 	_shot(path + "_6_startwahl.png")
 	startwahl._root.queue_free(); startwahl._root = null; startwahl._take(false); player.visible = true
 	if touch.can:
