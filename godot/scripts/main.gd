@@ -4119,6 +4119,16 @@ func _gamepadtest(path: String) -> void:
 	get_tree().quit()
 
 ## Ladebildschirm-Szenen wie Filmbilder (NOHUD=1, 1920x1080): tiefe Kamera, Abend-/Morgenlicht, Tiefenunschärfe
+var _ka_step: Callable   # pro Einzelbild im Ladefilm (Figuren bewegen, Animationen um 1/30 s weiterschalten)
+
+## Animationen dieser Figuren nur noch von Hand weiterschalten (Ladefilm: gleich schnell, egal wie langsam gerendert wird)
+static func _ka_manual(nodes: Array) -> Array:
+	var aps := []
+	for n in nodes:
+		for ap in (n as Node).find_children("*", "AnimationPlayer", true, false):
+			(ap as AnimationPlayer).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; aps.append(ap)
+	return aps
+
 func _ka(path: String, from: Vector3, at: Vector3, focus: float, fov := 45.0, near := 0.0) -> void:
 	var c := Camera3D.new(); add_child(c); c.fov = fov; c.far = 900.0
 	c.global_position = from; c.look_at(at)
@@ -4136,6 +4146,7 @@ func _ka(path: String, from: Vector3, at: Vector3, focus: float, fov := 45.0, ne
 		for k in 135:
 			var t := smoothstep(0.0, 1.0, k / 134.0)
 			c.global_position = from.lerp(to, t); c.look_at(at)
+			if _ka_step.is_valid(): _ka_step.call(k)   # Szene bewegt sich mit (Heer läuft, Bogen wird gespannt)
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg(path + "_mov_%03d.jpg" % k, 0.92)
 		get_tree().quit(); return
@@ -4191,19 +4202,30 @@ func _keyart(path: String) -> void:
 		await get_tree().create_timer(1.0).timeout
 		if only in ["", "heer"]:
 			await _ka(path + "_heer.png", gnd.call(out - dir * 10.0 + side * 6.0) + Vector3(0, 7.0, 0), out + dir * 14.0 + Vector3(0, 2, 0), 18.0, 45.0)
-		if only in ["", "kampf"]:   # Sturmangriff: Held vorn, Ritter und Reiter rennen auf die Kamera zu (sie steht auf der Burgseite)
-			clear_area(out + dir * 22.0, 6.0)
-			await go.call(out + dir * 17.5 - side * 1.2, c)
+		if only in ["", "kampf"]:   # Sturmangriff: Held vorn, großes Heer rennt wirklich auf die Kamera zu (sie steht auf der Burgseite)
+			for k in 16:   # Verstärkung: hintere Reihen, breiter gefächert (mehr bremst das Aufnehmen stark)
+				var p: Vector3 = gnd.call(out + dir * (-1.0 - (k / 6) * 3.2) + side * ((k % 6) - 2.5) * 3.0 + Vector3(randf() - 0.5, 0, randf() - 0.5))
+				creatures.spawn(["soldat", "ritter", "soldat", "berittener", "ritter", "soldat"][k % 6], p, {"warn": false, "aggro_r": 0.0})
+			clear_area(out + dir * 24.0, 10.0)
+			await go.call(out + dir * 17.0 - side * 1.2, c)
 			await pose.call("Run" if player.model.anim.has_animation("Run") else "Idle", "sword")
 			creatures.set_process(false)
-			var kc: Vector3 = gnd.call(out + dir * 24.0 + side * 1.5)
-			for m in creatures.list:
-				if m.kind != "katapult":
-					var d: Vector3 = kc - m.global_position; m.rotation.y = atan2(-d.x, -d.z)   # alle stürmen auf die Kamera zu
+			var kc: Vector3 = gnd.call(out + dir * 25.0 + side * 1.5)
+			var army: Array = creatures.list.filter(func(m): return m.kind != "katapult")
+			for m in army:
+				var d: Vector3 = kc - m.global_position; m.rotation.y = atan2(d.x, d.z) if m.kind in ["ritter", "berittener"] else atan2(-d.x, -d.z)   # alle stürmen auf die Kamera zu (Ritter-Modelle schauen andersherum)
 				m._play("run", 0.05, 1.0, true)
 			await get_tree().create_timer(0.35).timeout
-			for m in creatures.list: m.set_process(false)   # mitten im Lauf einfrieren
-			await _ka(path + "_kampf.png", gnd.call(out + dir * 24.0 + side * 1.5) + Vector3(0, 1.0, 0), gnd.call(out + dir * 12.0 - side * 0.8) + Vector3(0, 1.5, 0), 9.0, 44.0)
+			for m in creatures.list: m.set_process(false); m.set_physics_process(false)
+			var aps := _ka_manual(army + [player.model])
+			var spd: Array = army.map(func(_m): return randf_range(0.045, 0.06))   # Meter je Einzelbild (≈1,6 m/s bei 30 Bildern; vordere Reihe endet kurz vor der Kamera)
+			_ka_step = func(_k: int):
+				for q in army.size():
+					var m: Node3D = army[q]; var np: Vector3 = m.global_position + dir * float(spd[q]); np.y = h(np.x, np.z); m.global_position = np
+				var pp: Vector3 = player.global_position + dir * 0.03; pp.y = h(pp.x, pp.z) + 0.3; player.global_position = pp
+				for ap in aps: (ap as AnimationPlayer).advance(1.0 / 30.0)
+			await _ka(path + "_kampf.png", kc + Vector3(0, 1.7, 0), gnd.call(out + dir * 12.0 - side * 0.8) + Vector3(0, 1.3, 0), 10.0, 48.0)
+			_ka_step = Callable()
 			creatures.set_process(true)
 		# Reiter von vorn, tiefe Kamera
 		free.call()
@@ -4226,10 +4248,17 @@ func _keyart(path: String) -> void:
 		clear_area(b + Vector3(0, 0, -7), 8.0)
 		var d = creatures.spawn("hirsch", gnd.call(b + Vector3(1.5, 0, -14))); d.rotation.y = PI * 0.5
 		if creatures.has_method("set_process"): creatures.set_process(false)
-		for k in 6: clear_area((b + Vector3(2.0, 0, 6.0)).lerp(b + Vector3(0.6, 0, -14), k / 5.0), 3.5)   # freie Sicht Kamera → Hirsch
+		var jc := b + Vector3(-3.2, 0, 2.6)   # von links hinten: Bogenarm und Bogen sichtbar
+		clear_veg_rect(jc + Vector3(1.0, 0, -1.5), 0.0, 3.0, 3.0)
+		for k in 6: clear_area(jc.lerp(b + Vector3(1.5, 0, -14), k / 5.0), 3.5)   # freie Sicht Kamera → Hirsch
 		await pose.call("Bow_Draw", "bow")
 		await get_tree().create_timer(0.6).timeout
-		await _ka(path + "_jagd.png", gnd.call(b + Vector3(2.0, 0, 6.0)) + Vector3(0, 2.3, 0), gnd.call(b + Vector3(0.6, 0, -14)) + Vector3(0, 0.6, 0), 15.0, 36.0, 1.6)   # über die Schulter: Held links, Hirsch frei
+		var jap := _ka_manual([player.model])
+		(player.model.anim as AnimationPlayer).seek(0.0, true)
+		_ka_step = func(_k: int): for ap in jap: (ap as AnimationPlayer).advance(1.0 / 40.0)   # Sehne wird langsam gezogen
+		if OS.get_environment("KAMOV") != "1": (player.model.anim as AnimationPlayer).advance(0.9)   # Standbild: Bogen gespannt
+		await _ka(path + "_jagd.png", gnd.call(jc) + Vector3(0, 1.7, 0), gnd.call(b + Vector3(1.6, 0, -9)) + Vector3(0, 1.1, 0), 13.0, 42.0, 1.6)   # Held rechts im Bild, Hirsch links dahinter
+		_ka_step = Callable()   # über die Schulter: Held links, Hirsch frei
 		creatures.set_process(true)
 		free.call()
 	# 5 Nacht an der Hütte: Fackel in der Hand
