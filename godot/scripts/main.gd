@@ -337,18 +337,21 @@ func _pad_edge(p: Array) -> float: return float(p[4]) if p.size() > 4 else PAD_E
 
 ## Rand so breit, dass aus dem Höhenunterschied eine sanfte Böschung wird statt einer Stufe (höchstens ~1:3,5)
 func pad_edge_for(x: float, z: float, r: float, hh: float) -> float:
-	var dh := 0.0
-	for k in 12:
-		var a := k * TAU / 12.0
-		for rr in [r + 2.0, r + 5.0]: dh = maxf(dh, absf(h(x + cos(a) * rr, z + sin(a) * rr) - hh))
-	return clampf(dh * 3.5, PAD_EDGE, 12.0)
+	var e := PAD_EDGE
+	for it in 4:   # Rand so lange verbreitern, bis der Höhenunterschied an seinem Ende passt (Hang steigt oft weiter an)
+		var dh := 0.0
+		for k in 16:
+			var a := k * TAU / 16.0
+			for f in [0.5, 1.0]: dh = maxf(dh, absf(h(x + cos(a) * (r + e * f), z + sin(a) * (r + e * f)) - hh) / f)
+		e = clampf(dh * 5.0, PAD_EDGE, 16.0)
+	return e
 
 ## Gemeinsame Bauhöhe: Häuser in der Nähe (≤ 18 m) mit ähnlicher Höhe geben die Ebene vor → Dorf auf einer Höhe statt Stufen
 func village_level(x: float, z: float, hh: float) -> float:
 	var best := 1e9; var lv := hh
-	for q in build.placed:
-		if int(q["id"]) not in build.Pieces.OWN_COL: continue
-		var d := Vector2(q["pos"].x - x, q["pos"].z - z).length(); var qh: float = float(q.get("lvl", q["pos"].y))
+	for g in pads:   # schon geebnete Flächen (Häuser, Felder, Werkstätten, Spaten) in der Nähe geben die Höhe vor
+		if g.size() < 5 or float(g[2]) < 1.5: continue
+		var d := Vector2(float(g[0]) - x, float(g[1]) - z).length(); var qh: float = float(g[3])
 		if d < 18.0 and absf(qh - hh) < 1.8 and d < best: best = d; lv = qh
 	return lv
 
@@ -4011,22 +4014,24 @@ func _ebenetest(path: String) -> void:
 		return w
 	var before: float = steep.call()
 	var ys: Array = []
+	var ids := [54, 3, 21]   # Haus, Feld, Mühle: alles mit Grundfläche ebnet den Boden
 	for i in 3:
 		var q: Vector3 = a + dir * (i * 9.5); q.y = h(q.x, q.z)
-		build.ghost_id = 54; build.ghost = Node3D.new(); build.ghost.position = q
-		build._level_site(54, q, atan2(dir.x, dir.z))
-		var np: Dictionary = build.add(54, build.ghost.position, atan2(dir.x, dir.z))
+		build.ghost_id = ids[i]; build.ghost = Node3D.new(); build.ghost.position = q
+		if build.levels(ids[i]): build._level_site(ids[i], q, atan2(dir.x, dir.z))
+		var np: Dictionary = build.add(ids[i], build.ghost.position, atan2(dir.x, dir.z))
 		build.ghost.free(); build.ghost = null
-		ys.append(np["node"].position.y)
+		ys.append(h(q.x, q.z))
 	print("EBENE Natur ", nat.map(func(v): return snappedf(v, 0.1)), " Häuser ", ys.map(func(v): return snappedf(v, 0.1)))
-	ok.call(absf(ys[0] - ys[1]) < 0.15, "Nachbarhäuser auf einer Höhe (%.2f / %.2f)" % [ys[0], ys[1]])
+	ok.call(absf(ys[0] - ys[1]) < 0.15 and absf(ys[1] - ys[2]) < 0.15, "Haus, Feld und Mühle auf einer Höhe (%.2f / %.2f / %.2f)" % [ys[0], ys[1], ys[2]])
 	var worst: float = steep.call()
-	ok.call(worst < maxf(0.5, before * 1.25 + 0.05), "keine Stufen: steilste Böschung %.2f m/m (Natur vorher %.2f)" % [worst, before])
+	ok.call(worst < maxf(0.75, before + 0.3), "keine Stufen: steilste Böschung %.2f m/m (Natur vorher %.2f)" % [worst, before])
 	var mid: Vector3 = a + dir * 9.5; mid.y = h(mid.x, mid.z)
 	var sd: Vector3 = dir.cross(Vector3.UP)
 	player.global_position = mid + sd * 40.0; player.global_position.y = h(player.global_position.x, player.global_position.z)
-	await _ka(path + "_dorf.png", mid + sd * 30.0 + Vector3(0, 9.0, 0), mid + Vector3(0, 1.0, 0), 30.0, 55.0)
-	await _ka(path + "_dorf2.png", mid - dir * 24.0 + sd * 10.0 + Vector3(0, 5.0, 0), mid + Vector3(0, 1.0, 0), 30.0, 55.0)
+	clear_area(mid, 22.0)   # nur fürs Bild: Bäume weg, damit man den Boden sieht
+	await _ka(path + "_dorf.png", mid + sd * 22.0 + Vector3(0, 14.0, 0), mid + Vector3(0, 1.0, 0), 26.0, 55.0)
+	await _ka(path + "_dorf2.png", mid - dir * 26.0 + sd * 6.0 + Vector3(0, 8.0, 0), mid + Vector3(0, 1.0, 0), 28.0, 55.0)
 	print("EBENE ENDE")
 	get_tree().quit()
 

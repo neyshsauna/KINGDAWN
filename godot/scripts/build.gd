@@ -189,7 +189,7 @@ func try_place() -> void:
 	if not free: world.surv.pay(cost(ghost_id))
 	world.surv.changed.emit()
 	world.skills.gain("build")
-	if ghost_id in Pieces.OWN_COL: _level_site(ghost_id, ghost.position, ghost.rotation.y)
+	if levels(ghost_id): _level_site(ghost_id, ghost.position, ghost.rotation.y)
 	if ghost_id == 66:   # Graben ausheben
 		var gp: Vector3 = ghost.position
 		world.apply_pad([gp.x, gp.z, 2.0, world.h(gp.x, gp.z) - 1.3, 1.4])
@@ -197,8 +197,7 @@ func try_place() -> void:
 	if ghost_id == 65:   # Pechnase richtet sich nach dem Tor aus
 		var gq: Dictionary = _gate_near(ghost.position, 3.5)
 		ghost.position = gq["pos"]; ghost.rotation.y = gq["rot"]
-	var np: Dictionary = add(ghost_id, ghost.position, ghost.rotation.y)
-	if ghost_id in Pieces.OWN_COL: np["lvl"] = ghost.position.y
+	add(ghost_id, ghost.position, ghost.rotation.y)
 	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult", 62: "belagerungsturm", 63: "blide", 64: "kanone"}.get(ghost_id, "")
 	if lk != "" and world.research and not world.research.quiz.has(lk): world.research.show_card(lk, true)   # Wissenskarte beim ersten Bau
 	world.toast((pname(ghost_id) + " gebaut – Baumeister: ohne Kosten!") if free else (pname(ghost_id) + " gebaut."))
@@ -293,7 +292,12 @@ func field_use(p: Dictionary, who = null) -> String:
 	_field_show(p)
 	return "Geerntet!"
 
-## Haus bauen: Boden unter dem Grundriss auf eine Höhe ebnen (mit Nachbarhäusern abgestimmt) und sanft auslaufen lassen
+## Welche Bauteile den Boden ebnen: alles mit Grundfläche (Häuser, Felder, Ställe, Mühle, Brunnen, Werkstätten …),
+## nicht Zäune/Mauern (folgen dem Gelände), Belagerungsgeräte, Steg, Fallen, Pechnase, Graben und Kleinkram
+const NO_LEVEL := [27, 28, 10, 11, 12, 15, 29, 34, 58, 59, 60, 62, 63, 64, 65, 66]
+func levels(id: int) -> bool: return id not in NO_LEVEL and float(PD[id]["w"]) * float(PD[id]["d"]) >= 3.0
+
+## Bauen: Boden unter dem Grundriss auf eine Höhe ebnen (mit Nachbarhäusern abgestimmt) und sanft auslaufen lassen
 func _level_site(id: int, pos: Vector3, rot: float) -> void:
 	var sm := 0.0
 	for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
