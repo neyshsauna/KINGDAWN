@@ -727,27 +727,7 @@ func _sieges(dt: float) -> void:
 	if not _warn.is_empty():
 		_warn["t"] -= dt
 		if _warn["t"] <= 0.0:
-			var pl: Dictionary = _warn["pl"]
-			var n: int = mini(3 + world.creatures.day / 3, 8)
-			for i in n:
-				var g = world.creatures.spawn("soldat", pl["pos"] + Vector3(randf_range(-4, 4), 0, 16 + randf_range(0, 4)), {"herald": realm_col(pl)})
-				g.raid = true
-			# ab Tag 10: Katapult vor der Siedlung, dazu ein Ritter zu Pferd
-			var base: Vector3 = world.settlers.base()
-			var dir: Vector3 = (pl["pos"] - base); dir.y = 0; dir = dir.normalized()
-			if world.creatures.day >= 10:
-				var cp: Vector3 = base + dir * 42.0
-				for k in 8:
-					if world.walkable(cp): break
-					cp = base + dir.rotated(Vector3.UP, (k + 1) * 0.4 * (1 if k % 2 == 0 else -1)) * 42.0
-				cp.y = world.h(cp.x, cp.z)
-				var cat = world.creatures.spawn("katapult", cp)
-				cat.yaw = atan2(base.x - cp.x, base.z - cp.z) + PI; cat.rotation.y = cat.yaw
-				world.toast("Ein Katapult wird vor deiner Siedlung aufgebaut – zerstöre es!")
-			var rider = world.creatures.spawn("berittener", pl["pos"] + Vector3(0, 0, 20), {"herald": realm_col(pl)})
-			rider.raid = true
-			world.toast("Die Truppen von %s greifen an!" % pl["nm"])
-			if world.diplomacy: world.diplomacy.siege_help()
+			world.angriff.start(_warn["pl"])   # Wellen, Rammbock, Leitern, Artillerie (angriff.gd)
 			_warn = {}
 		return
 	if _siege_t < 600.0: return
@@ -1294,8 +1274,8 @@ const SQ_NM := ["Fußvolk", "Speerträger", "Schützen"]
 const SQ_IC := ["_swords", "spear", "bow"]
 const SQ_COST := [{"coin": 30, "ibar": 1}, {"coin": 25, "ibar": 1}, {"coin": 30, "wood": 6, "fiber": 3}]
 const SQ_ROLE := ["Allrounder mit Schwert und Schild", "Hält die Linie, stark gegen Reiter", "Bleibt hinten, schießt über die Linie"]
-enum {O_FOLLOW, O_HOLD, O_ATK, O_STURM, O_BACK, O_FORM, O_CREW, O_CLIMB}
-const ORDER_NM := ["Folgen", "Halten", "Angreifen", "Sturm!", "Rückzug", "Formation", "Bemannen", "Klettern"]
+enum {O_FOLLOW, O_HOLD, O_ATK, O_STURM, O_BACK, O_FORM, O_CREW, O_CLIMB, O_SALLY}
+const ORDER_NM := ["Folgen", "Halten", "Angreifen", "Sturm!", "Rückzug", "Formation", "Bemannen", "Klettern", "Ausfall!"]
 const FORM_NM := ["Linie", "Keil", "Kreis"]
 var squads: Array = [{}, {}, {}]   # je Trupp: o (Befehl), hold, hyaw, form, tgt, t (Rückzug-Zeit)
 
@@ -1324,6 +1304,7 @@ func order(si: int, o: int) -> void:
 			var t = aim_target()
 			if t == null: world.toast("Kein Feind im Blick – schau auf einen Gegner oder dein Belagerungsgerät."); return
 			q["tgt"] = t
+	if o == O_STURM and sally_ready(): o = O_SALLY   # Siedlung wird belagert: Sturm wird zum Ausfall gegen die Geräte
 	for u in squad_members(si): u.remove_meta("in")
 	if o == O_HOLD: q["hold"] = _sq_center(si); q["hyaw"] = world.player.model_yaw
 	if o == O_BACK: q["t"] = 8.0
@@ -1339,7 +1320,7 @@ func aim_engine() -> Dictionary:
 	var o: Vector3 = cam.global_position; var f: Vector3 = -cam.global_transform.basis.z
 	var best := {}; var bs := 0.95
 	for p in world.build.placed:
-		if int(p["id"]) not in [58, 59, 60] or not is_instance_valid(p.get("node")): continue
+		if int(p["id"]) not in [58, 59, 60, 62, 63, 64] or not is_instance_valid(p.get("node")): continue
 		var pos: Vector3 = p["pos"]
 		if pos.distance_to(world.player.global_position) > 40.0: continue
 		var d: Vector3 = pos + Vector3(0, 1.2, 0) - o
@@ -1357,11 +1338,28 @@ func crew_at(p: Dictionary) -> int:
 			if u.position.distance_to(_squad_slot(u)) < 2.2: n += 1
 	return n
 
+## Ausfall: feindliches Belagerungsgerät (Rammbock, Katapult, Blide, Kanone) bis 90 m um deine Siedlung
+func sally_target(p: Vector3) -> Variant:
+	var best = null; var bd := 1e9; var base: Vector3 = world.settlers.base()
+	for c in world.creatures.list:
+		if c.alive() and c.spec.get("ai", "") in ["siege", "ram"] and c.position.distance_to(base) < 90.0 and c.position.distance_to(p) < bd: bd = c.position.distance_to(p); best = c
+	return best
+func sally_ready() -> bool: return world.angriff != null and not world.angriff.wave.is_empty() and sally_target(world.player.global_position) != null
+
 ## Soldat ist über die Leiter in den Hof gestiegen: ist die Hälfte drin, stürmt der Trupp
 func climbed(u) -> void:
 	var si := maxi(SQ.find(u.kind), 0); var mem := squad_members(si)
 	if mem.filter(func(m): return m.has_meta("in")).size() * 2 >= mem.size() and int(squads[si].get("o", 0)) == O_CLIMB:
 		squads[si]["o"] = O_STURM; world.toast(tr("%s: %s") % [tr(SQ_NM[si]), tr(ORDER_NM[O_STURM])])
+
+## Belagerungsturm an der Mauer: seine Mannschaft steigt hinüber
+func tower_ready(p: Dictionary) -> void:
+	for si in squads.size():
+		var q: Dictionary = squads[si]
+		if int(q.get("o", 0)) == O_CREW and q.get("eng") == p:
+			q["o"] = O_CLIMB
+			for u in squad_members(si): u.remove_meta("in")
+			world.toast(tr("%s: %s") % [tr(SQ_NM[si]), tr(ORDER_NM[O_CLIMB])])
 
 ## Tor gebrochen: Mannschaft lässt den Bock stehen und stürmt
 func crew_charge(p: Dictionary) -> void:
@@ -1394,7 +1392,7 @@ func aim_target() -> Variant:
 	var o: Vector3 = cam.global_position; var f: Vector3 = -cam.global_transform.basis.z
 	var best = null; var bs := 0.0
 	for c in world.creatures.list:
-		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege"]: continue
+		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege", "ram"]: continue
 		if c.fortress >= 0 and world.diplomacy and not world.diplomacy.hostile(c.fortress): continue
 		var d: Vector3 = c.position + Vector3(0, 1.0, 0) - o
 		if d.length() > 45.0 or c.position.distance_to(world.player.global_position) > 45.0: continue
@@ -1449,7 +1447,7 @@ func set_army_mode(m: int) -> void:
 func army_foe(p: Vector3, r: float) -> Variant:
 	var best = null; var bd := r
 	for c in world.creatures.list:
-		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege"]: continue
+		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege", "ram"]: continue
 		if c.fortress >= 0 and world.diplomacy and not world.diplomacy.hostile(c.fortress): continue
 		if c.has_meta("bt") and not c.aggro and not c.has_meta("btown"): continue
 		var d: float = c.position.distance_to(p)
@@ -1478,7 +1476,7 @@ func _squad_slot(u) -> Vector3:
 	var mem := squad_members(si); var i := maxi(mem.find(u), 0); var n := mem.size()
 	if int(q.get("o", 0)) in [O_CREW, O_CLIMB] and is_instance_valid((q.get("eng", {}) as Dictionary).get("node")):
 		var e: Dictionary = q["eng"]; var en: Node3D = e["node"]; var ep: Vector3 = e["pos"]
-		if int(e["id"]) == 59: return ep   # alle zum Leiterfuß (klettern nacheinander)
+		if int(e["id"]) == 59 or int(q.get("o", 0)) == O_CLIMB: return ep   # alle zum Leiterfuß bzw. in den Turm (klettern nacheinander)
 		var fw: Vector3 = en.global_transform.basis.z; fw.y = 0; fw = fw.normalized(); var sd := Vector3(fw.z, 0, -fw.x)
 		if int(e["id"]) == 58: return ep + sd * (1.45 if i % 2 else -1.45) + fw * (1.3 - (i / 2) * 1.3)   # zu beiden Seiten unter dem Dach
 		return ep + fw * 2.6 + sd * ((i % 4) - 1.5) * 1.2 + fw * (i / 4) * 1.3   # Katapult: dahinter

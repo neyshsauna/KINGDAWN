@@ -25,7 +25,7 @@ func _pick_world() -> void:
 		if a0.begins_with("--seed="): world_seed = int(a0.substr(7)); sv = null   # Test: neue Zufallswelt erzwingen
 	if sv != null:
 		SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
-		for p in sv.get("world", {}).get("tp", []): _pad_add([float(p[0]), float(p[1]), float(p[2]), float(p[3])])   # geebnete Stellen vor dem Geländebau
+		for p in sv.get("world", {}).get("tp", []): _pad_add(p.map(func(x): return float(x)))   # geebnete Stellen vor dem Geländebau ([x, z, r, h] oder mit eigenem Rand [.., rand])
 	elif world_seed != 0:
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
 		for a1 in OS.get_cmdline_user_args():
@@ -153,6 +153,7 @@ func _ready() -> void:
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
 	startwahl = load("res://scripts/startwahl.gd").new(); add_child(startwahl); startwahl.setup(self)
 	befehle = load("res://scripts/befehle.gd").new(); add_child(befehle); befehle.setup(self)
+	angriff = load("res://scripts/angriff.gd").new(); add_child(angriff); angriff.setup(self)
 	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
 	load_opts()
 	sound.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -236,6 +237,10 @@ func _ready() -> void:
 		if s.begins_with("--armytest="): _armytest(s.substr(11)); return
 		if s.begins_with("--trupptest="): _trupptest(s.substr(12)); return
 		if s.begins_with("--belagertest="): _belagertest(s.substr(14)); return
+		if s.begins_with("--geraetetest="): _geraetetest(s.substr(14)); return
+		if s.begins_with("--wellentest="): _wellentest(s.substr(13)); return
+		if s.begins_with("--abwehrtest="): _abwehrtest(s.substr(13)); return
+		if s.begins_with("--kriegsbilder="): _kriegsbilder(s.substr(15)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
 		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
@@ -260,6 +265,7 @@ func _ready() -> void:
 		if s.begins_with("--holdtest="): _holdtest(s.substr(11)); return
 		if s.begins_with("--settlertest="): _settlertest(s.substr(14)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
+		if s.begins_with("--ebenetest="): _ebenetest(s.substr(12)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -321,15 +327,34 @@ const PAD_EDGE := 2.5     # weicher Übergang zum alten Gelände
 func _pad_h(x: float, z: float, v: float) -> float:
 	var sw := 0.0; var swh := 0.0; var mw := 0.0
 	for p in _pad_grid.get(Vector2i(floori(x / 16.0), floori(z / 16.0)), []):
-		var d := Vector2(x - p[0], z - p[1]).length()
-		if d >= p[2] + PAD_EDGE: continue
-		var w := smoothstep(p[2] + PAD_EDGE, p[2], d)
+		var d := Vector2(x - p[0], z - p[1]).length(); var ed: float = _pad_edge(p)
+		if d >= p[2] + ed: continue
+		var w := smoothstep(p[2] + ed, p[2], d)
 		sw += w; swh += w * float(p[3]); mw = maxf(mw, w)
 	return v if sw <= 0.0 else lerpf(v, swh / sw, mw)
 
+func _pad_edge(p: Array) -> float: return float(p[4]) if p.size() > 4 else PAD_EDGE
+
+## Rand so breit, dass aus dem Höhenunterschied eine sanfte Böschung wird statt einer Stufe (höchstens ~1:3,5)
+func pad_edge_for(x: float, z: float, r: float, hh: float) -> float:
+	var dh := 0.0
+	for k in 12:
+		var a := k * TAU / 12.0
+		for rr in [r + 2.0, r + 5.0]: dh = maxf(dh, absf(h(x + cos(a) * rr, z + sin(a) * rr) - hh))
+	return clampf(dh * 3.5, PAD_EDGE, 12.0)
+
+## Gemeinsame Bauhöhe: Häuser in der Nähe (≤ 18 m) mit ähnlicher Höhe geben die Ebene vor → Dorf auf einer Höhe statt Stufen
+func village_level(x: float, z: float, hh: float) -> float:
+	var best := 1e9; var lv := hh
+	for q in build.placed:
+		if int(q["id"]) not in build.Pieces.OWN_COL: continue
+		var d := Vector2(q["pos"].x - x, q["pos"].z - z).length(); var qh: float = float(q.get("lvl", q["pos"].y))
+		if d < 18.0 and absf(qh - hh) < 1.8 and d < best: best = d; lv = qh
+	return lv
+
 func _pad_add(p: Array) -> void:
 	pads.append(p)
-	var e: float = p[2] + PAD_EDGE
+	var e: float = p[2] + _pad_edge(p)
 	for gz in range(floori((p[1] - e) / 16.0), floori((p[1] + e) / 16.0) + 1):
 		for gx in range(floori((p[0] - e) / 16.0), floori((p[0] + e) / 16.0) + 1):
 			var k := Vector2i(gx, gz)
@@ -353,7 +378,7 @@ func level_ground() -> void:
 		var dd := Vector2(c.x - g[0], c.z - g[1]).length()
 		if dd < float(g[2]) + 3.0 and absf(float(g[3]) - hh) < 1.2 and dd < best: best = dd; hh = float(g[3])
 	if absf(h(c.x, c.z) - hh) < 0.08: return toast("Der Boden ist hier schon eben.")
-	apply_pad([c.x, c.z, 2.4, hh])
+	apply_pad([c.x, c.z, 2.4, hh, pad_edge_for(c.x, c.z, 2.4, hh)])
 	surv.wear("spade"); skills.gain("build")
 	sound.play("drop", Vector3(c.x, hh, c.z))
 	fx_hit(Vector3(c.x, hh + 0.2, c.z), Color(0.42, 0.3, 0.18))
@@ -375,7 +400,7 @@ func clear_veg_rect(c: Vector3, rot: float, hw: float, hd: float) -> void:
 			if absf(l.x) < hw and absf(l.z) < hd: mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), t.origin))
 
 func apply_pad(p: Array) -> void:
-	var c := Vector3(p[0], 0, p[1]); var r: float = p[2]; var e: float = r + PAD_EDGE
+	var c := Vector3(p[0], 0, p[1]); var r: float = p[2]; var e: float = r + _pad_edge(p)
 	clear_area(c, r * 0.8)
 	var moves := []
 	var box := AABB(Vector3(c.x - e - 3.0, -100, c.z - e - 3.0), Vector3(e * 2 + 6.0, 400, e * 2 + 6.0))
@@ -795,6 +820,7 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 		else:
 			var di: int = caves.near_door(pos)
 			if di >= 0: return {"k": "cave", "i": di}
+	if angriff and angriff.ladder_near(pos) >= 0: return {"k": "eladder", "i": angriff.ladder_near(pos)}
 	if events:
 		var ev: Dictionary = events.spot_near(pos)
 		if not ev.is_empty(): return {"k": "event", "e": ev}
@@ -838,6 +864,7 @@ func target_text(tg: Dictionary) -> String:
 	if tg.is_empty() and surv.equipped() == "spade": return "E  Boden vor dir auf deine Höhe ebnen"
 	match tg.get("k", ""):
 		"door": return "E  Tür öffnen / schließen"
+		"eladder": return "E  Leiter umstoßen"
 		"event": return events.spot_text(tg["e"])
 		"page": return "E  Tagebuchseite lesen"
 		"ship": return "E  Mit dem Kapitän des Handelsschiffs handeln"
@@ -881,7 +908,7 @@ func target_text(tg: Dictionary) -> String:
 					elif build.field_ripe(p): t = "E  %s ernten" % surv.NM.get(c, c)
 					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.grow_time(c, p["pos"]))]
 				22: t = "E  Wasser trinken"
-				28: t = "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen")
+				28: t = ("E  Fallgatter einbauen (6 Eisenbarren, 4 Holz)" if surv.equipped() == "ham" and not p["store"].get("fg", false) else "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen"))
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
 				35, 57: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
@@ -890,6 +917,7 @@ func target_text(tg: Dictionary) -> String:
 				54, 55, 56: t = build.house_name(p) + ("    ·    E  ausbauen" if surv.equipped() == "ham" else "")
 				_: t = build.pname(int(p["id"]))
 			if int(p["id"]) in build.SHOPS and surv.equipped() == "ham" and p["start"] == 0: t = build.pname(int(p["id"])) + tr("  (Stufe %d)    ·    E  modernisieren") % build.shop_lv(p)
+			if angriff.can_repair(p): t = tr("E  %s flicken (%d Schaden · %d Holz)") % [tr(build.pname(int(p["id"]))), int(p["dmg"]), angriff.REPAIR_WOOD]
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
 		"res":
@@ -906,6 +934,7 @@ func interact(pl) -> void:
 	if tg.is_empty() and surv.equipped() == "spade": return level_ground()
 	match tg.get("k", ""):
 		"door": hut.toggle_door()
+		"eladder": angriff.push_ladder(tg["i"])
 		"event": events.use(tg["e"])
 		"page": story.read_page(tg["n"])
 		"ship": harbor.trade()
@@ -917,7 +946,8 @@ func interact(pl) -> void:
 			pl.start_swing("ore", tg["i"], caves.vein_xf(tg["i"]))
 		"piece":
 			var p: Dictionary = build.placed[tg["i"]]
-			if int(p["id"]) in build.SHOPS and surv.equipped() == "ham" and p["start"] == 0:
+			if angriff.can_repair(p): angriff.repair(p)
+			elif int(p["id"]) in build.SHOPS and surv.equipped() == "ham" and p["start"] == 0:
 				build.shop_menu(p)   # Hammer: Werkstatt modernisieren (vor Lager/Ofen/Mühle)
 			elif int(p["id"]) == 14:
 				if p["start"] == 1: build.open_start(p, int(p.get("tag", 0)))
@@ -928,6 +958,7 @@ func interact(pl) -> void:
 				pass
 			elif int(p["id"]) == 3: toast(build.field_use(p))
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
+			elif int(p["id"]) == 28 and surv.equipped() == "ham" and not p["store"].get("fg", false): build.add_portcullis(p)
 			elif int(p["id"]) == 28: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) in [35, 57]: realm.court()
@@ -1779,6 +1810,7 @@ const HUT_ROT := 35.0                       # Tür zeigt Richtung Startpunkt
 var hut: Hut
 var startwahl            # startwahl.gd: Startgebiet wählen, Erwachen
 var befehle              # befehle.gd: Trupp-Leiste + Befehlsrad
+var angriff              # angriff.gd: Belagerung deiner Siedlung in Wellen
 var start_set := false   # Zufallswelt: Startgebiet gewählt (wird gespeichert)
 ## Startgebiet steht fest: Startpunkt, Tagebuchseite 1 dorthin, Willkommen
 var _welcome_t := ""
@@ -3466,6 +3498,9 @@ func _belagertest(path: String) -> void:
 		var top: Vector3 = w[0][0]; var ow: Vector3 = top - tg["pos"]; ow.y = 0; ow = ow.normalized()
 		lad = build.add(59, Vector3(top.x + ow.x * 4.0, 0, top.z + ow.z * 4.0), 0.0)
 		await get_tree().create_timer(2.0).timeout
+		if realm.squad_members(0).is_empty():   # Fußvolk im Kampf gefallen: zwei neue anwerben
+			for k in 2: realm.recruit_soldier(0)
+			for u in realm.squad_members(0): u.position = (lad["pos"] as Vector3) + o * 8.0
 		realm.squads[0]["eng"] = lad; realm.squads[0]["o"] = realm.O_CLIMB
 		for u in realm.squad_members(0): u.remove_meta("in")
 		await get_tree().create_timer(25.0).timeout
@@ -3476,6 +3511,227 @@ func _belagertest(path: String) -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(path + "_ende.png")
 	print("BELAGER ENDE")
+	get_tree().quit()
+
+## Neue Belagerungsgeräte: Freischaltung, Turm mit Mannschaft an die Mauer + hinüber, Blide und Kanone treffen das Tor
+func _geraetetest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9
+	var ok := func(c: bool, t: String): print(("GERAET OK   " if c else "GERAET FEHL ") + t)
+	ok.call(build.locked(62).contains("Forschung") and build.locked(58).contains("Forschung") and build.locked(59) == "", "gesperrt ohne Forschung: Turm, Rammbock; Leiter frei")
+	for t in ["iron", "mason", "belag", "cannon"]: research.done.append(t)
+	build.stage = 3
+	ok.call(build.locked(62) == "" and build.locked(64) == "", "nach Forschung baubar")
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	for g in fs[0]["guards"]:
+		if is_instance_valid(g): creatures.remove(g)
+	fs[0]["guards"] = []; realm._conquer(fs[0])
+	var tg: Dictionary = realm.places.filter(func(q): return q["t"] == "f" and not q["own"])[0]
+	diplomacy.declare_war(realm.places.find(tg))
+	for c in creatures.list.duplicate():
+		if c.alive() and c.spec.get("ai", "") == "hostile" and c.perch < -1e8 and c.position.distance_to(tg["gate"]) < 90.0 and c.position.distance_to(tg["pos"]) > float(tg.get("R", 20.0)): creatures.remove(c)
+	for a in tg.get("archers", []): if is_instance_valid(a): creatures.remove(a)
+	tg["archers"] = []
+	tg["ghp"] = 100.0; tg["gbroken"] = false; realm._gate_apply(tg, true)
+	surv.add("coin", 900, false); surv.add("ibar", 20, false)
+	for k in 4: realm.recruit_soldier(1)
+	var gate: Vector3 = tg["gate"]; var o: Vector3 = gate - tg["pos"]; o.y = 0; o = o.normalized()
+	# Blide 80 m vor dem Tor, du stehst dabei
+	var bp: Vector3 = gate + o * 80.0; bp.y = h(bp.x, bp.z)
+	clear_area(bp, 6.0)
+	var bl: Dictionary = build.add(63, bp, 0.0)
+	player.global_position = bp + Vector3(3, 1, 0)
+	var g0: float = float(tg["ghp"])
+	await get_tree().create_timer(14.0).timeout
+	ok.call(float(tg["ghp"]) <= g0 - 39.0, "Blide trifft das Tor (%.0f → %.0f)" % [g0, float(tg["ghp"])])
+	build.demolish(build.placed.find(bl))
+	# Kanone ohne und mit Pulver
+	var kp: Vector3 = gate + o * 70.0; kp.y = h(kp.x, kp.z)
+	var kn: Dictionary = build.add(64, kp, 0.0)
+	player.global_position = kp + Vector3(3, 1, 0)
+	surv.inv.erase("pulver")
+	var g1: float = float(tg["ghp"])
+	await get_tree().create_timer(10.0).timeout
+	ok.call(is_equal_approx(float(tg["ghp"]), g1), "Kanone ohne Pulver schießt nicht")
+	surv.add("pulver", 3, false)
+	await get_tree().create_timer(10.0).timeout
+	ok.call(float(tg["ghp"]) <= g1 - 49.0 and surv.inv.get("pulver", 0) == 2, "Kanone mit Pulver: Tor %.0f → %.0f, Pulver übrig %d" % [g1, float(tg["ghp"]), surv.inv.get("pulver", 0)])
+	build.demolish(build.placed.find(kn))
+	# Turm: Mannschaft schiebt ihn an die Mauer, dann klettert sie hinüber
+	var w: Array = (tg["walk"] as Array).filter(func(q): return (q[0] - gate).length() > 10.0)
+	var top: Vector3 = w[0][0]; var ow: Vector3 = top - tg["pos"]; ow.y = 0; ow = ow.normalized()
+	var tp: Vector3 = top + ow * 22.0; tp.y = h(tp.x, tp.z)
+	var tw: Dictionary = build.add(62, tp, 0.0)
+	player.global_position = tp + ow * 30.0; player.global_position.y = h(player.global_position.x, player.global_position.z) + 1.0
+	for u in realm.army: u.position = tp + ow * 4.0
+	realm.squads[1]["eng"] = tw; realm.squads[1]["o"] = realm.O_CREW
+	var t := 0
+	while not tw["store"].has("lt") and t < 80: await get_tree().create_timer(1.0).timeout; t += 1
+	ok.call(tw["store"].has("lt"), "Turm an der Mauer nach %d s" % t)
+	ok.call(int(realm.squads[1]["o"]) == realm.O_CLIMB, "Mannschaft steigt über die Brücke")
+	await get_tree().create_timer(15.0).timeout
+	var inn: int = realm.squad_members(1).filter(func(u): return u.has_meta("in")).size()
+	ok.call(inn >= 2, "über den Turm in die Burg: %d von %d" % [inn, realm.squad_members(1).size()])
+	print("GERAET ENDE")
+	get_tree().quit()
+
+## Angriff auf deine Siedlung: Wellen, Rammbock am Zauntor, Flicken, Leitern + Umstoßen, Abwehr-Meldung
+func _wellentest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; creatures.day = 12
+	var ok := func(c: bool, t: String): print(("WELLE OK   " if c else "WELLE FEHL ") + t)
+	for t in ["axe2", "hunt", "agri", "cart", "iron", "smith"]: research.done.append(t)
+	ok.call(research.era_unlocked() == 3, "Zeitalter Mittelalter (%d)" % research.era_unlocked())
+	var pl: Dictionary = realm.places.filter(func(q): return q["t"] == "f" and not q["own"])[0]
+	var base: Vector3 = settlers.base()
+	var dir: Vector3 = pl["pos"] - base; dir.y = 0; dir = dir.normalized(); var sd := dir.cross(Vector3.UP)
+	for c in creatures.list.duplicate(): if c.alive() and c.position.distance_to(base) < 90.0 and c.spec.get("ai", "") == "hostile": creatures.remove(c)
+	var gate: Dictionary = {}
+	for i in range(-5, 6):
+		var q: Vector3 = base + dir * 13.0 + sd * (i * 4.0); q.y = h(q.x, q.z)
+		var p: Dictionary = build.add(28 if i == 0 else 27, q, atan2(sd.x, sd.z))
+		if i == 0: gate = p
+	angriff.start(pl)
+	await get_tree().create_timer(1.0).timeout
+	var kinds: Array = creatures.list.filter(func(c): return c.raid and c.alive()).map(func(c): return c.kind)
+	ok.call(kinds.has("f_ramm") and kinds.count("soldat") >= 3, "Welle 1: %s" % str(kinds))
+	ok.call(creatures.list.any(func(c): return c.kind == "katapult" and c.alive()), "Katapult ab Mittelalter")
+	player.global_position = base - dir * 20.0; player.global_position.y = h(player.global_position.x, player.global_position.z) + 1.0
+	var t := 0
+	while int(gate.get("dmg", 0)) == 0 and t < 70 and build.placed.has(gate): await get_tree().create_timer(1.0).timeout; t += 1
+	ok.call(int(gate.get("dmg", 0)) > 0, "Rammbock beschädigt dein Tor nach %d s (Schaden %d)" % [t, int(gate.get("dmg", 0))])
+	surv.add("wood", 20, false)
+	var d0: int = int(gate.get("dmg", 0)); var w0: int = surv.count("wood")
+	angriff.repair(gate)
+	ok.call(int(gate["dmg"]) == d0 - 1 and surv.count("wood") == w0 - 4, "Tor geflickt: Schaden %d → %d, Holz −4" % [d0, int(gate["dmg"])])
+	t = 0
+	while int(angriff.wave.get("n", 0)) < 2 and t < 70: await get_tree().create_timer(1.0).timeout; t += 1
+	ok.call(int(angriff.wave.get("n", 0)) == 2, "Welle 2 nach %d s" % t)
+	t = 0
+	while angriff.ladders.is_empty() and t < 100: await get_tree().create_timer(1.0).timeout; t += 1
+	ok.call(not angriff.ladders.is_empty(), "Leiter am Zaun nach %d s" % t)
+	var climbed := false
+	t = 0
+	while not climbed and t < 25:
+		await get_tree().create_timer(1.0).timeout; t += 1
+		climbed = creatures.list.any(func(c): return c.has_meta("climb"))
+	ok.call(climbed, "Angreifer klettern über den Zaun")
+	if not angriff.ladders.is_empty():
+		var l0 = angriff.ladders[0]["node"]
+		angriff.push_ladder(0)
+		await get_tree().create_timer(1.0).timeout
+		ok.call(not is_instance_valid(l0) and not angriff.ladders.any(func(l): return l["node"] == l0), "Leiter umgestoßen")
+	for c in creatures.list.duplicate(): if c.raid and c.alive(): c.take_damage(9999.0, player)
+	for c in creatures.list.duplicate(): if c.kind in ["katapult", "f_ramm"] and c.alive(): c.take_damage(9999.0, player)
+	t = 0
+	while not angriff.wave.is_empty() and t < 80:
+		await get_tree().create_timer(1.0).timeout; t += 1
+		for c in creatures.list.duplicate(): if c.raid and c.alive(): c.take_damage(9999.0, player)
+	ok.call(angriff.wave.is_empty(), "Angriff abgewehrt (alle Wellen)")
+	print("WELLE ENDE")
+	get_tree().quit()
+
+## Verteidigungsbauteile: Fallgatter (8 Treffer, schließt selbst), Pechnase trifft den Rammbock, Graben hält ihn auf, Ausfall gegen Geräte
+func _abwehrtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9; creatures.day = 12
+	var ok := func(c: bool, t: String): print(("ABWEHR OK   " if c else "ABWEHR FEHL ") + t)
+	for t in ["axe2", "hunt", "agri", "cart", "iron", "smith", "mason"]: research.done.append(t)
+	build.stage = 3
+	var pl: Dictionary = realm.places.filter(func(q): return q["t"] == "f" and not q["own"])[0]
+	var base: Vector3 = settlers.base()
+	var dir: Vector3 = pl["pos"] - base; dir.y = 0; dir = dir.normalized(); var sd := dir.cross(Vector3.UP)
+	for c in creatures.list.duplicate(): if c.alive() and c.position.distance_to(base) < 90.0 and c.spec.get("ai", "") == "hostile": creatures.remove(c)
+	var gq: Vector3 = base + dir * 13.0; gq.y = h(gq.x, gq.z)
+	var gate: Dictionary = build.add(28, gq, atan2(sd.x, sd.z))
+	build.gate_toggle(gate)
+	surv.add("ibar", 20, false); surv.add("wood", 40, false); surv.add("stone", 40, false)
+	build.add_portcullis(gate)
+	ok.call(gate["store"].get("fg", false) and gate["node"].get_node_or_null("Fallgatter") != null, "Fallgatter eingebaut")
+	ok.call(build._check(65, gq + sd * 1.0) == "" and build._check(65, gq + dir * 20.0) != "", "Pechnase nur am Tor")
+	var pn: Dictionary = build.add(65, gq, atan2(sd.x, sd.z))
+	angriff.start(pl)
+	ok.call(int(gate["store"].get("open", 0)) == 0, "Fallgatter-Tor schließt bei Angriff")
+	for k in 7: siege.damage_piece(build.placed.find(gate))
+	ok.call(build.placed.has(gate), "Fallgatter-Tor hält 7 Treffer aus")
+	gate["dmg"] = 0
+	# Rammbock direkt vors Tor: Pechnase trifft ihn
+	var r = creatures.list.filter(func(c): return c.kind == "f_ramm")[0]
+	r.position = gq + dir * 2.4; r.position.y = h(r.position.x, r.position.z)
+	var hp0: float = r.hp
+	await get_tree().create_timer(9.0).timeout
+	ok.call(r.hp < hp0 - 24.0, "Pechnase trifft den Rammbock (%.0f → %.0f)" % [hp0, r.hp])
+	# Graben vor einem zweiten Zaun: Bock bleibt stecken
+	var zq: Vector3 = base + sd * 30.0 + dir * 13.0; zq.y = h(zq.x, zq.z)
+	creatures.remove(r)
+	var r2 = creatures.spawn("f_ramm", zq + dir * 16.0, {}); r2.raid = true
+	for i in 2: var g = creatures.spawn("soldat", zq + dir * 17.0, {}); g.raid = true; g.set_meta("escort", r2)
+	build.placed.erase(gate); gate["node"].queue_free()
+	var fz: Dictionary = build.add(27, zq, atan2(sd.x, sd.z))
+	var mq: Vector3 = zq + dir * 6.0
+	apply_pad([mq.x, mq.z, 2.0, h(mq.x, mq.z) - 1.3, 1.4])   # wie beim Bauen (try_place gräbt die Grube)
+	build.add(66, Vector3(mq.x, h(mq.x, mq.z), mq.z), atan2(sd.x, sd.z))
+	await get_tree().create_timer(20.0).timeout
+	ok.call(r2.has_meta("stuck") and int(fz.get("dmg", 0)) == 0, "Graben hält den Rammbock auf (Abstand zum Zaun %.1f m)" % r2.position.distance_to(zq))
+	# Ausfall: Fußvolk zerstört Katapult
+	player.global_position = base + Vector3(0, 1, 0)
+	for k in 3: realm._spawn_soldier(base + Vector3(k, 0, 2), "verbuendeter")
+	realm.army_mode = 0
+	ok.call(realm.sally_ready(), "Ausfall möglich (Geräte vor der Siedlung)")
+	realm.order(0, realm.O_STURM)
+	ok.call(int(realm.squads[0]["o"]) == realm.O_SALLY, "Sturm wird zum Ausfall")
+	var t := 0
+	while realm.sally_ready() and t < 90:
+		await get_tree().create_timer(1.0).timeout; t += 1
+		for c in creatures.list.duplicate(): if c.raid and c.alive() and c.spec.get("ai", "") == "hostile": c.take_damage(9999.0, player)   # Fußsoldaten weg, damit der Ausfall die Geräte erreicht
+	ok.call(not realm.sally_ready(), "Ausfall: Geräte zerstört nach %d s" % t)
+	print("ABWEHR ENDE")
+	get_tree().quit()
+
+## Bilder zum Ansehen: Verteidigung (Fallgatter, Pechnase, Graben, feindlicher Rammbock, Leiter) und eigene Geräte vor einer Burg
+func _kriegsbilder(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.42; surv.hp = 99999.0; realm._war_t = 1e9; creatures.day = 12
+	for t in ["axe2", "hunt", "agri", "cart", "iron", "smith", "mason", "belag", "cannon"]: research.done.append(t)
+	var pl: Dictionary = realm.places.filter(func(q): return q["t"] == "f" and not q["own"])[0]
+	var base: Vector3 = settlers.base()
+	var dir: Vector3 = pl["pos"] - base; dir.y = 0; dir = dir.normalized(); var sd := dir.cross(Vector3.UP)
+	for c in creatures.list.duplicate(): if c.alive() and c.position.distance_to(base) < 90.0 and c.spec.get("ai", "") == "hostile": creatures.remove(c)
+	clear_area(base + dir * 18.0, 16.0)
+	var gate: Dictionary = {}
+	for i in range(-3, 4):
+		var q: Vector3 = base + dir * 13.0 + sd * (i * 4.0); q.y = h(q.x, q.z)
+		var p: Dictionary = build.add(28 if i == 0 else 27, q, atan2(sd.x, sd.z))
+		if i == 0: gate = p
+	surv.add("ibar", 20, false); surv.add("wood", 40, false)
+	build.add_portcullis(gate)
+	build.add(65, gate["pos"], gate["rot"])
+	for k in [-1, 1]:
+		var mq: Vector3 = base + dir * 19.0 + sd * (k * 6.0)
+		apply_pad([mq.x, mq.z, 2.0, h(mq.x, mq.z) - 1.3, 1.4]); build.add(66, Vector3(mq.x, h(mq.x, mq.z), mq.z), atan2(sd.x, sd.z))
+	var r = creatures.spawn("f_ramm", base + dir * 17.0, {}); r.raid = true
+	r.yaw = atan2(dir.x, dir.z); r.rotation.y = r.yaw
+	for i in 2: var g = creatures.spawn("soldat", base + dir * 17.0 + sd * (i * 2.6 - 1.3), {"aggro_r": 0.0}); g.raid = true; g.yaw = atan2(-dir.x, -dir.z)
+	var lq: Vector3 = base + dir * 13.0 + sd * 8.0
+	angriff._place_ladder(build.placed.filter(func(q): return (q["pos"] as Vector3).distance_to(lq) < 1.0)[0], lq + dir * 2.0, lq - dir * 2.2)
+	var cat = creatures.spawn("f_blide", base + dir * 45.0 + sd * 8.0, {}); cat.yaw = atan2(-dir.x, -dir.z) + PI; cat.rotation.y = cat.yaw
+	var kn = creatures.spawn("f_kanone", base + dir * 40.0 - sd * 9.0, {}); kn.yaw = atan2(-dir.x, -dir.z) + PI; kn.rotation.y = kn.yaw
+	creatures.set_process(false)
+	player.global_position = base - dir * 3.0; player.global_position.y = h(player.global_position.x, player.global_position.z)
+	await _ka(path + "_abwehr.png", base + dir * 4.0 - sd * 9.0 + Vector3(0, 7.0, 0), base + dir * 18.0 + Vector3(0, 1.5, 0), 16.0, 55.0)
+	await _ka(path + "_abwehr2.png", base + dir * 30.0 + sd * 10.0 + Vector3(0, 6.0, 0), base + dir * 14.0 + Vector3(0, 1.5, 0), 18.0, 55.0)
+	creatures.set_process(true)
+	# eigene Geräte vor der Burg
+	var tg: Dictionary = pl
+	diplomacy.declare_war(realm.places.find(tg))
+	var g2: Vector3 = tg["gate"]; var o: Vector3 = g2 - tg["pos"]; o.y = 0; o = o.normalized(); var s2 := o.cross(Vector3.UP)
+	clear_area(g2 + o * 30.0, 22.0)
+	var tw: Vector3 = g2 + o * 14.0 + s2 * 12.0; tw.y = h(tw.x, tw.z); build.add(62, tw, atan2(o.x, o.z))
+	var bq: Vector3 = g2 + o * 40.0 + s2 * 6.0; bq.y = h(bq.x, bq.z); build.add(63, bq, atan2(o.x, o.z))
+	var kq: Vector3 = g2 + o * 30.0 - s2 * 7.0; kq.y = h(kq.x, kq.z); build.add(64, kq, atan2(o.x, o.z))
+	player.global_position = g2 + o * 60.0; player.global_position.y = h(player.global_position.x, player.global_position.z)
+	await _ka(path + "_geraete.png", g2 + o * 52.0 - s2 * 14.0 + Vector3(0, 8.0, 0), g2 + o * 18.0 + Vector3(0, 3.0, 0), 30.0, 55.0)
+	print("BILDER ENDE")
 	get_tree().quit()
 
 func _armytest(path: String) -> void:
@@ -3731,6 +3987,49 @@ func _weathertest(path: String) -> void:
 	get_tree().quit()
 
 ## Spaten: 10 Mal hintereinander am Hang ebnen → eine glatte, ebene Fläche (keine Stufen/Buckel)
+## Dorf am Hang: drei Häuser nebeneinander → gleiche Höhe, sanfte Böschungen statt Stufen
+func _ebenetest(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	tod = 0.42
+	var ok := func(c: bool, t: String): print(("EBENE OK   " if c else "EBENE FEHL ") + t)
+	# Hang suchen: 30 m Strecke mit 2–5 m Höhenunterschied, trocken
+	var a := Vector3.ZERO; var dir := Vector3(1, 0, 0)
+	for k in 4000:
+		var x := randf_range(-SIZE * 0.35, SIZE * 0.35); var z := randf_range(-SIZE * 0.35, SIZE * 0.35); var dv := Vector3(cos(k), 0, sin(k))
+		var h0 := h(x, z); var h1 := h(x + dv.x * 24.0, z + dv.z * 24.0)
+		if absf(h1 - h0) > 1.5 and absf(h1 - h0) < 3.5 and minf(h0, h1) > WATER_H + 1.0 and realm.places.all(func(pl): return (pl["pos"] as Vector3).distance_to(Vector3(x, 0, z)) > 60.0): a = Vector3(x, h0, z); dir = dv; break
+	ok.call(a != Vector3.ZERO, "Hang gefunden (%.1f m Gefälle auf 24 m)" % absf(h(a.x + dir.x * 24.0, a.z + dir.z * 24.0) - a.y))
+	var nat: Array = []
+	for i in 3: var q: Vector3 = a + dir * (i * 9.5); nat.append(h(q.x, q.z))
+	var steep := func() -> float:   # steilste Stelle rund um das Dorf (Höhenänderung pro Meter)
+		var w := 0.0
+		for k in 60:
+			var c: Vector3 = a + dir * 9.5; var ang := k * TAU / 60.0
+			for rr in range(4, 24):
+				var p0 := c + Vector3(cos(ang), 0, sin(ang)) * rr; var p1 := c + Vector3(cos(ang), 0, sin(ang)) * (rr + 1)
+				w = maxf(w, absf(h(p1.x, p1.z) - h(p0.x, p0.z)))
+		return w
+	var before: float = steep.call()
+	var ys: Array = []
+	for i in 3:
+		var q: Vector3 = a + dir * (i * 9.5); q.y = h(q.x, q.z)
+		build.ghost_id = 54; build.ghost = Node3D.new(); build.ghost.position = q
+		build._level_site(54, q, atan2(dir.x, dir.z))
+		var np: Dictionary = build.add(54, build.ghost.position, atan2(dir.x, dir.z))
+		build.ghost.free(); build.ghost = null
+		ys.append(np["node"].position.y)
+	print("EBENE Natur ", nat.map(func(v): return snappedf(v, 0.1)), " Häuser ", ys.map(func(v): return snappedf(v, 0.1)))
+	ok.call(absf(ys[0] - ys[1]) < 0.15, "Nachbarhäuser auf einer Höhe (%.2f / %.2f)" % [ys[0], ys[1]])
+	var worst: float = steep.call()
+	ok.call(worst < maxf(0.5, before * 1.25 + 0.05), "keine Stufen: steilste Böschung %.2f m/m (Natur vorher %.2f)" % [worst, before])
+	var mid: Vector3 = a + dir * 9.5; mid.y = h(mid.x, mid.z)
+	var sd: Vector3 = dir.cross(Vector3.UP)
+	player.global_position = mid + sd * 40.0; player.global_position.y = h(player.global_position.x, player.global_position.z)
+	await _ka(path + "_dorf.png", mid + sd * 30.0 + Vector3(0, 9.0, 0), mid + Vector3(0, 1.0, 0), 30.0, 55.0)
+	await _ka(path + "_dorf2.png", mid - dir * 24.0 + sd * 10.0 + Vector3(0, 5.0, 0), mid + Vector3(0, 1.0, 0), 30.0, 55.0)
+	print("EBENE ENDE")
+	get_tree().quit()
+
 func _spadetest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	surv.give_tool("spade")

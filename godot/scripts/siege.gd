@@ -48,7 +48,7 @@ func fire(cat) -> void:
 		rock.global_position = a.lerp(tgt, k) + Vector3(0, sin(k * PI) * dist * 0.35, 0)
 		rock.rotation += Vector3(0.2, 0.13, 0)
 	if is_instance_valid(rock): rock.queue_free()
-	_impact(tgt)
+	_impact(tgt, int(cat.spec.get("hits", 1)))
 
 func _target(from: Vector3) -> Vector3:
 	var best := Vector3.INF; var bd := 1e9
@@ -59,7 +59,7 @@ func _target(from: Vector3) -> Vector3:
 	if pp.distance_to(from) < 60.0 and (best == Vector3.INF or randf() < 0.3): best = pp
 	return best + Vector3(randf_range(-1.5, 1.5), 0.2, randf_range(-1.5, 1.5)) if best != Vector3.INF else best
 
-func _impact(at: Vector3) -> void:
+func _impact(at: Vector3, hits := 1) -> void:
 	world.fx_hit(at + Vector3(0, 0.5, 0), Color(0.45, 0.4, 0.35)); world.fx_smoke(at)
 	world.sound.play("hit", at, 4.0, 0.5)
 	if world.player.global_position.distance_to(at) < 3.0: world.damage_player(18.0, null)
@@ -67,8 +67,15 @@ func _impact(at: Vector3) -> void:
 	for i in range(world.build.placed.size() - 1, -1, -1):
 		var p: Dictionary = world.build.placed[i]
 		if (p["pos"] as Vector3).distance_to(at) > 2.8 or int(p["start"]) == 1: continue
-		p["dmg"] = int(p.get("dmg", 0)) + 1
-		if int(p["dmg"]) >= (5 if WALLS.has(int(p["id"])) else 3):
-			(p["node"] as Node3D).queue_free(); world.build.placed.remove_at(i)
-			world.toast("%s wurde von Angreifern zerstört!" % world.build.pname(p["id"]))
+		for k in hits: damage_piece(world.build.placed.find(p))
 		break
+
+## Ein Treffer an einem Bauteil (Katapult, Kanone, feindlicher Rammbock); Zaun/Tor kannst du mit E flicken
+func damage_piece(i: int) -> void:
+	if i < 0 or i >= world.build.placed.size(): return
+	var p: Dictionary = world.build.placed[i]
+	p["dmg"] = int(p.get("dmg", 0)) + 1
+	if int(p["dmg"]) >= (8 if p["store"].get("fg", false) else (5 if WALLS.has(int(p["id"])) or int(p["id"]) in [27, 28, 11, 12, 15] else 3)):
+		(p["node"] as Node3D).queue_free(); world.build.placed.remove_at(i)
+		world.toast("%s wurde von Angreifern zerstört!" % world.build.pname(p["id"]))
+	elif int(p["id"]) in [27, 28, 10, 11, 12, 15]: world.toast(tr("%s beschädigt (%d) – mit E und Holz flicken") % [tr(world.build.pname(int(p["id"]))), int(p["dmg"])])

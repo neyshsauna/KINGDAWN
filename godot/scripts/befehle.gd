@@ -147,9 +147,10 @@ func _draw_wheel() -> void:
 		var m := c + Vector2.from_angle((a0 + a1) * 0.5) * (r0 + r1) * 0.5
 		var tx: Texture2D = UT.icon(SECT_IC[k])
 		if tx: _wheel.draw_texture_rect(tx, Rect2(m - Vector2(17, 34) * u, Vector2(34, 34) * u), false)
-		var nm: String = tr("Formation") if SECT[k] == 5 else tr(world.realm.ORDER_NM[SECT[k]])
+		var sally: bool = SECT[k] == 3 and world.realm.sally_ready()   # bei Belagerung: Ausfall statt Sturm
+		var nm: String = tr("Formation") if SECT[k] == 5 else tr(world.realm.ORDER_NM[8 if sally else SECT[k]])
 		_wheel.draw_string(f, m + Vector2(-80, 16) * u, nm, HORIZONTAL_ALIGNMENT_CENTER, 160 * u, int(16 * u), UT.TEXT)
-		var sub: String = tr(world.realm.FORM_NM[int(world.realm.squads[sel].get("form", 0))]) if SECT[k] == 5 else tr(SECT_SUB[k])
+		var sub: String = tr(world.realm.FORM_NM[int(world.realm.squads[sel].get("form", 0))]) if SECT[k] == 5 else (tr("Geräte zerstören") if sally else tr(SECT_SUB[k]))
 		_wheel.draw_string(fb, m + Vector2(-80, 32) * u, sub, HORIZONTAL_ALIGNMENT_CENTER, 160 * u, int(12 * u), UT.TEXT_DIM)
 	_wheel.draw_circle(c, r0, Color(0.05, 0.08, 0.16, 0.97))
 	_wheel.draw_arc(c, r0, 0, TAU, 48, UT.GOLD, 2.0 * u, true)

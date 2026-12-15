@@ -55,7 +55,12 @@ func setup(w, m, k: String, s: Dictionary, pos: Vector3) -> void:
 
 func _build_model() -> void:
 	if spec.has("build"):
-		model = _target_model() if spec["build"] == "target" else load("res://scripts/siege.gd").catapult()
+		match String(spec["build"]):
+			"target": model = _target_model()
+			"ram": model = load("res://scripts/siegeworks.gd").ram_model()
+			"blide": model = load("res://scripts/siege_models.gd").trebuchet_model()
+			"cannon": model = load("res://scripts/siege_models.gd").cannon_model()
+			_: model = load("res://scripts/siege.gd").catapult()
 		add_child(model); ap = null
 		base_scale = 1.0
 		return
@@ -226,6 +231,7 @@ func tick(dt: float, near: bool) -> void:
 		"ally": _ally()
 		"duel": _hostile(dpl, pp, dt)   # Turnierritter: nur gegen den Spieler, Verbündete greifen nicht ein
 		"dummy": speed = 0.0
+		"ram": if world.angriff: world.angriff.ram_tick(self, dt)   # feindlicher Rammbock (angriff.gd)
 		"siege":
 			speed = 0.0; state = "wander"
 			_fire_t -= dt
@@ -260,11 +266,14 @@ func _army() -> void:
 	if o == R.O_CLIMB and _climb(sq): return
 	if o == R.O_ATK and is_instance_valid(sq.get("tgt")) and sq["tgt"].alive(): h = sq["tgt"]
 	elif o in [R.O_CREW, R.O_CLIMB]: h = null   # Mannschaft bleibt am Gerät (wehrt sich nur aus nächster Nähe)
+	elif o == R.O_SALLY:
+		h = R.sally_target(position)
+		if h == null: sq["o"] = R.O_FOLLOW; world.toast(tr("Ausfall geglückt – die Geräte sind zerstört!"))
 	elif o == R.O_ATK or o == R.O_STURM: h = R.army_foe(position, 40.0)
 	elif o == R.O_BACK: h = null
 	else: h = R.army_foe(anchor, 40.0 if R.army_mode == 3 else 18.0)
 	if h == null and o != R.O_BACK: h = R.army_foe(position, 2.5 if o == R.O_CREW else 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
-	if h and o not in [R.O_ATK, R.O_STURM] and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
+	if h and o not in [R.O_ATK, R.O_STURM, R.O_SALLY] and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
 	if h and h.fortress >= 0 and h.perch < -1e8 and not has_meta("in"):   # Wachen hinter geschlossenem Tor sind (noch) nicht erreichbar
 		var fp: Dictionary = R.places[h.fortress]
 		if R.gate_closed(fp) and h.position.distance_to(fp["pos"]) < float(fp.get("R", 20.0)) - 1.0: h = null
@@ -467,6 +476,7 @@ func _move(dt: float) -> void:
 		return
 	if state in ["attack", "dead", "carcass"] or atk_t >= 0.0: speed = 0.0
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
+	if raid and speed > 0.0 and world.angriff and world.angriff.moat_at(position): v *= 0.45   # im Graben: mühsam
 	var np := position + v * dt
 	if speed > 0.0 and not _walk_ok(np): np = position
 	np = mgr.separate(self, np)

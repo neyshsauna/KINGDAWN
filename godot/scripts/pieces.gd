@@ -203,6 +203,33 @@ static func palisade_gate() -> Node3D:
 		leaf.add_child(_box(Vector3(1.6, 0.12, 0.08), "plank", Vector3(-side * 0.82, 0.7, -0.17)))
 	return n
 
+## Eisernes Fallgatter vor dem Zauntor (Aufrüstung mit dem Hammer)
+static func portcullis() -> Node3D:
+	var n := Node3D.new(); n.name = "Fallgatter"
+	for i in 9: n.add_child(_box(Vector3(0.1, 2.7, 0.1), "iron", Vector3(-1.6 + i * 0.4, 1.4, 0.32)))
+	for j in 5: n.add_child(_box(Vector3(3.6, 0.1, 0.1), "iron", Vector3(0, 0.4 + j * 0.55, 0.32)))
+	for i in 9: n.add_child(_box(Vector3(0.14, 0.22, 0.14), "iron", Vector3(-1.6 + i * 0.4, 0.05, 0.32)))   # Spitzen unten
+	return n
+
+## Pechnase: Erker auf zwei Pfosten über dem Tor, Bodenöffnungen zum Werfen (Steine, heißes Wasser, Sand)
+static func machicolation() -> Node3D:
+	var n := Node3D.new()
+	for x in [-1.0, 1.0]: n.add_child(_cyl(0.18, 3.4, "bark", Vector3(x, 1.7, 0.6)))
+	n.add_child(_box(Vector3(2.6, 0.18, 1.6), "plank", Vector3(0, 3.4, 0.2)))
+	n.add_child(_box(Vector3(2.6, 0.9, 0.16), "plank", Vector3(0, 3.95, 0.95)))
+	for x in [-1.2, 1.2]: n.add_child(_box(Vector3(0.16, 0.9, 1.6), "plank", Vector3(x, 3.95, 0.2)))
+	n.add_child(_box(Vector3(2.8, 0.14, 1.9), "dark", Vector3(0, 4.45, 0.2), Vector3(0.12, 0, 0)))
+	for x in [-0.6, 0.0, 0.6]: n.add_child(_box(Vector3(0.36, 0.05, 0.3), "dark", Vector3(x, 3.32, 0.75)))   # Wurflöcher
+	n.add_child(_cyl(0.28, 0.4, "iron", Vector3(0.7, 3.7, 0.1)))   # Kessel
+	return n
+
+## Graben: nur Randpfähle als Markierung – die Grube selbst gräbt build.gd ins Gelände
+static func moat() -> Node3D:
+	var n := Node3D.new()
+	for x in [-1.8, -0.6, 0.6, 1.8]:
+		for z in [-1.35, 1.35]: n.add_child(_cyl(0.07, 0.6, "bark", Vector3(x, 0.2, z), Vector3(0.25 * sign(z), 0, 0)))
+	return n
+
 ## Feld 4×4: Ackerboden mit Furchen; Pflanzen kommen per field_crops()
 static func field() -> Node3D:
 	var n := Node3D.new()
@@ -451,7 +478,7 @@ static func efence() -> Node3D:
 
 ## Bauteile mit eigener Kollision (begehbare Häuser) oder ohne (Felder, Teppich)
 const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 61, 8, 46, 47, 48, 50]
-const NO_COL := [0, 3, 23, 43, 29, 58, 59, 60]
+const NO_COL := [0, 3, 23, 43, 29, 58, 59, 60, 62, 63, 64, 65, 66]
 
 static func _smoky(n: Node3D, at: Vector3, k: float) -> Node3D:
 	load("res://scripts/castle.gd").smoke(n, at, k); return n
@@ -505,4 +532,9 @@ static func make(id: int) -> Node3D:
 		58: return load("res://scripts/siegeworks.gd").ram_model()
 		59: return load("res://scripts/siegeworks.gd").ladder_model(4.0)
 		60: return load("res://scripts/siegeworks.gd").catapult_model()
+		65: return machicolation()
+		66: return moat()
+		62: return load("res://scripts/siege_models.gd").tower_model()
+		63: return load("res://scripts/siege_models.gd").trebuchet_model()
+		64: return load("res://scripts/siege_models.gd").cannon_model()
 	return box(1, 1, 1)

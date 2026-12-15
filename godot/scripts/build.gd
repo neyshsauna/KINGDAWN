@@ -8,14 +8,14 @@ const CATS := [
 	["Grundlagen", [2, 5, 14, 16, 18, 13, 17, 22]],
 	["Bauernhof", [3, 20, 21, 26]],
 	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
-	["Verteidigung", [27, 28, 29, 4]],
+	["Verteidigung", [27, 28, 29, 4, 65, 66]],
 	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57, 61]],
 	["Burg", [10, 11, 12, 15]],
 	["Industrie", [8, 46, 47, 48, 49, 6, 7, 50, 51, 52, 53]],
-	["Belagerung", [58, 59, 60]],
+	["Belagerung", [59, 58, 60, 62, 63, 64]],
 ]
 ## Bauteile, die eine Forschung brauchen (wie im Original)
-const PIECE_NEED := {56: "iron", 4: "iron", 10: "mason", 11: "mason", 12: "mason", 15: "mason", 8: "steam", 46: "saw", 47: "brickw",
+const PIECE_NEED := {65: "mason", 58: "iron", 60: "mason", 62: "belag", 63: "belag", 64: "cannon", 56: "iron", 4: "iron", 10: "mason", 11: "mason", 12: "mason", 15: "mason", 8: "steam", 46: "saw", 47: "brickw",
 	48: "steel", 49: "cannon", 6: "elec", 7: "elec", 50: "pump", 51: "efence", 52: "radar", 53: "solar"}
 ## Werke: alle 12 s aus dem Siedlungslager (Original indM/FWK)
 const WORKS := {8: [{"ore": 2, "coal": 1}, {"ibar": 2}], 46: [{"wood": 2}, {"plank": 3}], 47: [{"stone": 2, "coal": 1}, {"brick": 4}],
@@ -28,10 +28,15 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
 	35: "Hof halten, Titel erlangen", 61: "Fundstücke ausstellen: Ruhm, Münzen, zufriedene Siedler – und jedes Stück erzählt etwas aus der Geschichte", 58: "rollt zum Burgtor, wenn du ihn anschiebst (≤ 9 m), und rammt es alle 2 s",
+	65: "direkt an dein Tor bauen: wirft Steine und heißes Wasser auf alles, was vor dem Tor steht – auch auf einen Rammbock",
+	66: "1,3 m tiefe Grube (Spaten nötig): Angreifer werden langsamer, ein Rammbock kommt nicht hinüber",
+	62: "rollt mit einer Mannschaft (ab 3) an die Mauer, lässt die Brücke herab – dein Trupp stürmt den Wehrgang",
+	63: "Gegengewicht-Schleuder: wirft alle 12 s schwere Steine aufs Tor (−40), Reichweite 115 m, braucht Mannschaft oder dich",
+	64: "schießt alle 9 s eine Kugel aufs Tor (−50), Reichweite 100 m · 1 Schwarzpulver pro Schuss",
 	59: "an eine feindliche Burgmauer lehnen – hinauf auf den Wehrgang", 60: "wirft alle 7 s einen Stein aufs Tor (−24) oder auf die Wachen, solange du dabei bist", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
 ## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
 var stage := 0
-const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3, 58: 1, 60: 2, 61: 1}
+const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3, 58: 1, 60: 2, 61: 1, 62: 2, 63: 2, 64: 2}
 const USE_R := 3.2                   # so nah muss man an Werkbank/Ofen/Feuer stehen
 
 var PD: Array = []
@@ -56,6 +61,11 @@ func _ready() -> void:
 	PD.append({"id": 59, "nm": "Sturmleiter", "c": {"wood": 10}, "w": 1.0, "h": 1, "d": 1.0})
 	PD.append({"id": 60, "nm": "Katapult", "c": {"wood": 40, "stone": 10, "fiber": 8}, "w": 2.4, "h": 3, "d": 3.4})
 	PD.append({"id": 61, "nm": "Museum", "c": {"stone": 60, "wood": 30, "glass": 4}, "w": 6.6, "h": 6, "d": 8.6})
+	PD.append({"id": 62, "nm": "Belagerungsturm", "c": {"wood": 70, "hide": 8, "ibar": 4}, "w": 3.4, "h": 9, "d": 3.4})
+	PD.append({"id": 63, "nm": "Blide", "c": {"wood": 80, "stone": 30, "fiber": 12}, "w": 3.2, "h": 6, "d": 5.6})
+	PD.append({"id": 64, "nm": "Feldkanone", "c": {"ibar": 14, "wood": 20}, "w": 1.8, "h": 2, "d": 3.2})
+	PD.append({"id": 65, "nm": "Pechnase", "c": {"wood": 20, "stone": 15, "ibar": 2}, "w": 2.6, "h": 4, "d": 1.6})
+	PD.append({"id": 66, "nm": "Graben", "c": {"wood": 4}, "w": 4.0, "h": 0, "d": 2.7})
 	for i in PD.size(): assert(int(PD[i]["id"]) == i, "Bauteil-Liste: Index muss der Nummer entsprechen")
 	# Maße an die Kit-Häuser anpassen
 	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6
@@ -72,6 +82,10 @@ static func _ghost_mat(c: Color) -> StandardMaterial3D:
 
 func pname(id: int) -> String: return String(PD[id]["nm"])
 func desc(id: int) -> String: return DESC.get(id, "")
+func _gate_near(pos: Vector3, r: float) -> Dictionary:
+	for q in placed: if int(q["id"]) in [28, 11] and (q["pos"] as Vector3).distance_to(pos) < r: return q
+	return {}
+
 func locked(id: int) -> String:
 	if PIECE_NEED.has(id) and world.research and not world.research.has(PIECE_NEED[id]):
 		var t: Array = world.research.TECH.filter(func(x): return String(x[3]) == PIECE_NEED[id])
@@ -132,7 +146,9 @@ func _cost_txt(c: Dictionary) -> String:
 
 ## Darf hier gebaut werden? Leerer Text = ja
 func _check(id: int, pos: Vector3) -> String:
-	if id in [58, 59, 60] and world.siegeworks:
+	if id == 65 and _gate_near(pos, 3.5).is_empty(): return "nur direkt an einem Tor"
+	if id == 66 and not world.surv.owns("spade"): return "dafür brauchst du einen Spaten"
+	if id in [58, 59, 60, 62, 63, 64] and world.siegeworks:
 		var sw: String = world.siegeworks.check(id, pos)
 		if sw != "": return sw
 		if id == 59: return "" if world.surv.has_cost(cost(id)) else "es fehlt " + _cost_txt(cost(id))
@@ -147,11 +163,12 @@ func _check(id: int, pos: Vector3) -> String:
 	if world.h(pos.x, pos.z) < world.WATER_H + 0.15: return "im Wasser"
 	var hs := []
 	for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]: hs.append(world.h(pos.x + o.x, pos.z + o.y))
-	var lim := 1.6 if (id in Pieces.OWN_COL or id in [58, 60]) else (0.8 if id in [3, 20, 21, 22, 27, 28, 4] else 0.55)
+	var lim := 1.6 if (id in Pieces.OWN_COL or id in [58, 60, 62, 63, 64]) else (0.8 if id in [3, 20, 21, 22, 27, 28, 4] else 0.55)
 	if hs.max() - hs.min() > lim: return "zu steil"
 	var hp: Vector3 = world.HUT_POS; hp.y = pos.y
 	if Vector2(pos.x - hp.x, pos.z - hp.z).length() < 4.2 + r: return "zu nah an der Hütte"
 	for p in placed:
+		if id == 65 and int(p["id"]) in [28, 11, 27, 10]: continue   # Pechnase sitzt direkt über dem Tor
 		var pr: float = maxf(PD[p["id"]]["w"], PD[p["id"]]["d"]) * 0.5
 		if Vector2(pos.x - p["pos"].x, pos.z - p["pos"].z).length() < r + pr + 0.2: return "zu nah an " + pname(p["id"])
 	for tr in world.trees:
@@ -172,8 +189,17 @@ func try_place() -> void:
 	if not free: world.surv.pay(cost(ghost_id))
 	world.surv.changed.emit()
 	world.skills.gain("build")
-	add(ghost_id, ghost.position, ghost.rotation.y)
-	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult"}.get(ghost_id, "")
+	if ghost_id in Pieces.OWN_COL: _level_site(ghost_id, ghost.position, ghost.rotation.y)
+	if ghost_id == 66:   # Graben ausheben
+		var gp: Vector3 = ghost.position
+		world.apply_pad([gp.x, gp.z, 2.0, world.h(gp.x, gp.z) - 1.3, 1.4])
+		ghost.position.y = world.h(gp.x, gp.z)
+	if ghost_id == 65:   # Pechnase richtet sich nach dem Tor aus
+		var gq: Dictionary = _gate_near(ghost.position, 3.5)
+		ghost.position = gq["pos"]; ghost.rotation.y = gq["rot"]
+	var np: Dictionary = add(ghost_id, ghost.position, ghost.rotation.y)
+	if ghost_id in Pieces.OWN_COL: np["lvl"] = ghost.position.y
+	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult", 62: "belagerungsturm", 63: "blide", 64: "kanone"}.get(ghost_id, "")
 	if lk != "" and world.research and not world.research.quiz.has(lk): world.research.show_card(lk, true)   # Wissenskarte beim ersten Bau
 	world.toast((pname(ghost_id) + " gebaut – Baumeister: ohne Kosten!") if free else (pname(ghost_id) + " gebaut."))
 	world.surv.save_game()
@@ -207,7 +233,8 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 	placed.append(p)
 	if id == 3: _field_show(p)
 	if id == 28 and store.get("open", 0): _gate_set(p, true, true)
-	if id in [58, 59, 60] and world.siegeworks: world.siegeworks.placed(p)
+	if id in [58, 59, 60, 62, 63, 64] and world.siegeworks: world.siegeworks.placed(p)
+	if id == 28 and store.get("fg", false): n.add_child(Pieces.portcullis())
 	if id in SHOPS and shop_lv(p) > 0: _shop_deco(p)
 	return p
 
@@ -266,6 +293,18 @@ func field_use(p: Dictionary, who = null) -> String:
 	_field_show(p)
 	return "Geerntet!"
 
+## Haus bauen: Boden unter dem Grundriss auf eine Höhe ebnen (mit Nachbarhäusern abgestimmt) und sanft auslaufen lassen
+func _level_site(id: int, pos: Vector3, rot: float) -> void:
+	var sm := 0.0
+	for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
+		var q := Vector3(o.x * PD[id]["w"] * 0.45, 0, o.y * PD[id]["d"] * 0.45).rotated(Vector3.UP, rot)
+		sm += world.h(pos.x + q.x, pos.z + q.z)
+	var hh: float = snappedf(world.village_level(pos.x, pos.z, sm / 5.0), 0.05)
+	if hh < world.WATER_H + 0.3: return
+	var r: float = Vector2(PD[id]["w"], PD[id]["d"]).length() * 0.5 + 0.8
+	world.apply_pad([pos.x, pos.z, r, hh, world.pad_edge_for(pos.x, pos.z, r, hh)])
+	ghost.position.y = hh
+
 # ---------- Tor ----------
 func _gate_set(p: Dictionary, open: bool, instant := false) -> void:
 	p["store"]["open"] = 1 if open else 0
@@ -278,12 +317,25 @@ func _gate_set(p: Dictionary, open: bool, instant := false) -> void:
 	if body: (body.get_child(0) as CollisionShape3D).set_deferred("disabled", open)
 
 func gate_toggle(p: Dictionary) -> void: _gate_set(p, not int(p["store"].get("open", 0)))
+func gate_close(p: Dictionary) -> void: _gate_set(p, false)
+
+## Hammer am Zauntor: eisernes Fallgatter einbauen (hält 8 statt 5 Treffer, schließt bei Angriffen von selbst)
+func add_portcullis(p: Dictionary) -> void:
+	if world.research and not world.research.has("mason"): return world.toast("Fallgatter: braucht Forschung „Steinmetzkunst“")
+	var c := {"ibar": 6, "wood": 4}
+	if not world.surv.has_cost(c): return world.toast("Ein Fallgatter kostet 6 Eisenbarren und 4 Holz.")
+	world.surv.pay(c); world.surv.changed.emit()
+	p["store"]["fg"] = true
+	var g: Node3D = Pieces.portcullis(); p["node"].add_child(g)
+	g.position.y = 3.0; create_tween().tween_property(g, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	world.sound.play("metal", p["pos"] + Vector3(0, 1.5, 0), 4.0, 0.6)
+	world.toast("Fallgatter eingebaut – bei Angriffen schließt das Tor von selbst.")
 
 func demolish(i: int) -> void:
 	var p: Dictionary = placed[i]
 	if p["start"] == 1: return world.toast("Öffne die Truhe zuerst.")
 	for k in p["store"]:
-		if typeof(p["store"][k]) in [TYPE_INT, TYPE_FLOAT] and k != "t": world.surv.add(k, int(p["store"][k]), false)
+		if typeof(p["store"][k]) in [TYPE_INT, TYPE_FLOAT] and k != "t" and world.surv.NM.has(k): world.surv.add(k, int(p["store"][k]), false)
 	for k in p["store"].get("fo", {}): world.surv.add(k, int(p["store"]["fo"][k]), false)
 	var c := cost(p["id"])
 	for k in c: world.surv.add(k, int(c[k]) / 2, false)
@@ -367,7 +419,7 @@ func _works(dt: float) -> void:
 const WALK_ON := [0, 3, 23, 43]
 func blocked(p: Vector3) -> bool:
 	for q in placed:
-		if int(q["id"]) in WALK_ON or int(q["id"]) in [58, 60]: continue   # Rammbock/Katapult: Mannschaft steht direkt daran
+		if int(q["id"]) in WALK_ON or int(q["id"]) in [58, 60, 62, 63, 64]: continue   # Rammbock/Katapult: Mannschaft steht direkt daran
 		if int(q["id"]) == 28 and int(q["store"].get("open", 0)) == 1: continue
 		var r: float = maxf(PD[q["id"]]["w"], PD[q["id"]]["d"]) * 0.5 + 0.3
 		if Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < r: return true

@@ -6,6 +6,11 @@ var world
 const RAM := 58
 const LADDER := 59
 const CAT := 60
+const TOWER := 62
+const TREB := 63
+const GUN := 64
+# Fernwaffen: Reichweite, Takt (s), Schaden am Tor, an Wachen
+const RANGED := {60: [90.0, 7.0, 24.0, 14.0], 63: [115.0, 12.0, 40.0, 22.0], 64: [100.0, 9.0, 50.0, 30.0]}
 
 func setup(w) -> void:
 	world = w
@@ -42,8 +47,8 @@ static func catapult_model() -> Node3D:
 
 ## Darf hier gebaut werden? (zusätzlich zu den normalen Regeln)
 func check(id: int, pos: Vector3) -> String:
-	var f = world.realm.hostile_fort_near(pos, 85.0 if id == CAT else 60.0)
-	if f == null: return tr("nur vor einer feindlichen Burg (Rammbock/Leiter ≤ 60 m vom Tor, Katapult ≤ 85 m)")
+	var f = world.realm.hostile_fort_near(pos, {CAT: 85.0, TREB: 110.0, GUN: 95.0}.get(id, 60.0))
+	if f == null: return tr("nur vor einer feindlichen Burg (Rammbock/Leiter/Turm ≤ 60 m, Katapult ≤ 85 m, Kanone ≤ 95 m, Blide ≤ 110 m)")
 	if id == LADDER and _wall_spot(f, pos).is_empty(): return tr("stell die Leiter direkt vor eine Burgmauer")
 	return ""
 
@@ -106,7 +111,8 @@ func _process(dt: float) -> void:
 	for p in world.build.placed:
 		var id := int(p["id"])
 		if id == RAM: _ram(p, dt, pp)
-		elif id == CAT: _cat(p, dt, pp)
+		elif id == TOWER: _tower(p, dt, pp)
+		elif RANGED.has(id): _cat(p, dt, pp)
 
 func _ram(p: Dictionary, dt: float, pp: Vector3) -> void:
 	var f = world.realm.hostile_fort_near(p["pos"], 70.0)
@@ -147,17 +153,23 @@ func _ram(p: Dictionary, dt: float, pp: Vector3) -> void:
 	if t1 >= 2.3: p["rt"] = 0.0
 
 func _cat(p: Dictionary, dt: float, pp: Vector3) -> void:
+	var id := int(p["id"]); var R: Array = RANGED[id]
 	var c0: float = float(p.get("ct", 3.0)); var c1 := c0 - dt
 	p["ct"] = c1
 	var n0: Node3D = p["node"]
 	var manned: bool = pp.distance_to(p["pos"]) <= 35.0 or world.realm.crew_at(p) >= 2   # du oder eine Mannschaft
-	if c0 > 3.2 and c1 <= 3.2 and manned and world.realm.hostile_fort_near(p["pos"], 90.0) != null:
+	if id == CAT and c0 > 3.2 and c1 <= 3.2 and manned and world.realm.hostile_fort_near(p["pos"], R[0]) != null:
 		_wind(n0)   # Spannen: Arm wird mit der Ratsche heruntergezogen, Stein in die Schale
 	if c1 > 0.0: return
-	p["ct"] = 7.0
+	p["ct"] = R[1]
 	if not manned: return       # schießt nur, wenn du oder eine Mannschaft dabei ist
-	var f = world.realm.hostile_fort_near(p["pos"], 90.0)
+	var f = world.realm.hostile_fort_near(p["pos"], R[0])
 	if f == null: return
+	if id == GUN:   # Kanone braucht Schwarzpulver (aus deinem Lager)
+		if not world.surv.has_cost({"pulver": 1}):
+			if not p.get("nopw", false): world.toast("Die Feldkanone braucht Schwarzpulver."); p["nopw"] = true
+			return
+		world.surv.pay({"pulver": 1}); p["nopw"] = false
 	var tgt: Vector3; var on_gate := false
 	if world.realm.gate_closed(f): tgt = f["gate"] + Vector3(0, 1.5, 0); on_gate = true
 	else:
@@ -169,7 +181,87 @@ func _cat(p: Dictionary, dt: float, pp: Vector3) -> void:
 	var n: Node3D = p["node"]
 	var dv: Vector3 = tgt - n.global_position
 	n.rotation.y = atan2(-dv.x, -dv.z)
-	_throw(n, tgt, f, on_gate)
+	if id == CAT: _throw(n, tgt, f, on_gate)
+	else: _shoot(n, id, tgt, f, on_gate)
+
+## Blide (Arm schwingt hoch, Stein fliegt in hohem Bogen) und Feldkanone (Rückstoß, Rauch, flache Bahn)
+func _shoot(n: Node3D, id: int, tgt: Vector3, f: Dictionary, on_gate: bool) -> void:
+	var R: Array = RANGED[id]
+	var a: Vector3 = n.global_position + Vector3(0, 5.0, 0)
+	if id == TREB:
+		var arm: Node3D = n.find_child("Arm", true, false)
+		if arm:
+			var hang := func(r: float):   # Gewicht und Schlinge hängen lotrecht weiter, während der Arm schwingt
+				if not is_instance_valid(arm): return
+				arm.rotation.x = r
+				for c in arm.get_children(): if c.name in ["Gewicht", "Schlinge"]: c.rotation.x = -r
+			var tw := create_tween(); tw.tween_method(hang, 0.8, -2.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_interval(0.8); tw.tween_method(hang, -2.0, 0.8, 4.0).set_trans(Tween.TRANS_SINE)
+			await get_tree().create_timer(0.55).timeout
+			a = arm.global_transform * Vector3(0, 0, -3.6) if is_instance_valid(arm) else a
+		world.sound.play("chop", n.global_position + Vector3(0, 3, 0), 4.0, 0.45)
+	else:
+		var rohr: Node3D = n.find_child("Rohr", true, false)
+		if rohr:
+			a = rohr.global_transform * Vector3(0, 0, -1.9)
+			var z0: float = rohr.position.z
+			var tw := create_tween(); tw.tween_property(rohr, "position:z", z0 + 0.45, 0.06); tw.tween_property(rohr, "position:z", z0, 0.8)
+		world.sound.play("cannon", a, 6.0, 0.9); world.fx_smoke(a); world.fx_smoke(a + Vector3(0, 0.4, 0))
+	if world.player.global_position.distance_to(n.global_position) < 18.0: world.player.shake(0.12)
+	var rock := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.4 if id == TREB else 0.18; sm.height = sm.radius * 2.0; sm.radial_segments = 8; sm.rings = 5
+	sm.material = load("res://scripts/pieces.gd")._mat("stone" if id == TREB else "iron"); rock.mesh = sm; add_child(rock)
+	var dist := a.distance_to(tgt); var dur := clampf(dist / (22.0 if id == TREB else 60.0), 0.6, 4.0); var arc: float = 0.35 if id == TREB else 0.06
+	var t := 0.0
+	rock.global_position = a
+	while t < dur and is_instance_valid(rock):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		var k := t / dur
+		rock.global_position = a.lerp(tgt, k) + Vector3(0, sin(k * PI) * dist * arc, 0)
+	if is_instance_valid(rock): rock.queue_free()
+	if world.player.global_position.distance_to(tgt) < 30.0: world.player.shake(0.2)
+	world.fx_hit(tgt, Color(0.45, 0.4, 0.35)); world.fx_smoke(tgt); world.sound.play("hit", tgt, 6.0, 0.4)
+	if on_gate: world.realm.gate_hit(f, R[2])
+	else:
+		for g in f.get("guards", []) + f.get("archers", []):
+			if is_instance_valid(g) and g.alive() and g.position.distance_to(tgt) < 4.0: g.take_damage(R[3], world.player)
+
+## Belagerungsturm: rollt mit Mannschaft (≥ 3) oder dir (≤ 9 m) an die nächste Mauer, lässt die Brücke herab;
+## danach steigt die Mannschaft über die Brücke auf den Wehrgang und stürmt (wie über eine Leiter)
+func _tower(p: Dictionary, dt: float, pp: Vector3) -> void:
+	if p["store"].has("lt"): return   # steht schon an der Mauer
+	var f = world.realm.hostile_fort_near(p["pos"], 70.0)
+	if f == null: return
+	var n: Node3D = p["node"]
+	if not p.has("goal"):
+		var best: Array = []; var bd := 1e9
+		for w in f.get("walk", []):
+			var d := Vector2(w[0].x - p["pos"].x, w[0].z - p["pos"].z).length()
+			if d < bd and (w[0] - f["gate"]).length() > 8.0: bd = d; best = w
+		if best.is_empty(): return
+		var top: Vector3 = best[0]; var outw := Vector3(best[1].z, 0, -best[1].x)
+		if (top + outw - f["pos"]).length() < (top - f["pos"]).length(): outw = -outw
+		p["goal"] = [top, outw]
+	var top: Vector3 = p["goal"][0]; var outw: Vector3 = p["goal"][1]
+	var stop: Vector3 = top + outw * 3.2
+	var d := Vector2(stop.x - p["pos"].x, stop.z - p["pos"].z)
+	var crew: int = world.realm.crew_at(p)
+	var face := -outw
+	n.rotation.y = lerp_angle(n.rotation.y, atan2(-face.x, -face.z), minf(1.0, dt * 2.0))
+	if d.length() > 0.3:
+		if crew < 3 and pp.distance_to(p["pos"]) > 9.0: return
+		var step: Vector2 = d.normalized() * minf(0.6 * dt, d.length())
+		var np: Vector3 = p["pos"] + Vector3(step.x, 0, step.y); np.y = world.h(np.x, np.z)
+		p["pos"] = np; n.position = np
+		for r in n.find_children("Rad*", "", false, false): r.rotation.x -= step.length() / 0.6
+		return
+	# angekommen: Brücke senken, Weg für die Mannschaft speichern (wie bei der Leiter)
+	p["store"]["lt"] = [top.x, top.y, top.z, outw.x, outw.z]
+	var br: Node3D = n.find_child("Bruecke", true, false)
+	if br: create_tween().tween_property(br, "rotation:x", -PI / 2.0, 1.4).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	world.sound.play("hit_wood", top, 6.0, 0.6)
+	world.toast("Der Belagerungsturm steht an der Mauer – die Brücke fällt!")
+	world.realm.tower_ready(p)
 
 func _wind(n: Node3D) -> void:
 	var arm: Node3D = n.find_child("Arm", true, false)

@@ -572,7 +572,8 @@ func _fill_build() -> void:
 	for id in bd.CATS[build_cat][1]:
 		var lock: String = bd.locked(id)
 		var ok: bool = lock == "" and surv.owns("ham") and surv.has_cost(bd.cost(id))
-		build_box.add_child(card_row("_build", bd.pname(id), bd.desc(id), bd.cost(id), "Bauen", ok, func(): toggle(); bd.start(id), lock))
+		var ic: String = {59: "s_leiter", 58: "s_ramm", 60: "s_katapult", 62: "s_turm", 63: "s_blide", 64: "s_kanone"}.get(id, "_build")
+		build_box.add_child(card_row(ic, bd.pname(id), bd.desc(id), bd.cost(id), "Bauen", ok, func(): toggle(); bd.start(id), lock))
 
 func _touch_on() -> bool:
 	return surv.world != null and surv.world.touch != null and surv.world.touch.on
