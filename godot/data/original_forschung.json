@@ -12,7 +12,7 @@
   ],
   [
    "Jagdkunst",
-   "Bogen stärker, +50% Fleisch von Kadavern",
+   "Bogen und Armbrust +30 % Schaden, +50 % Fleisch von Kadavern",
    {
     "wood": 10,
     "hide": 4
@@ -72,7 +72,7 @@
   ],
   [
    "Eisenwerkzeug",
-   "Doppelt Stein/Erz, Wachturm, Steinhaus, Eisenrüstung",
+   "Doppelt Stein und Erz, Wachturm, Steinhaus, Eisenrüstung, Eisenwerkzeug",
    {
     "ibar": 4,
     "wood": 10
@@ -102,7 +102,7 @@
   ],
   [
    "Bogenschützen",
-   "Türme schießen schneller und weiter",
+   "Wachtürme schießen schneller und weiter (36 m) · Armbrust an der Werkbank",
    {
     "wood": 20,
     "ibar": 4
@@ -221,7 +221,7 @@
   ],
   [
    "💣 Kanone",
-   "Kanone bauen: schießt bis 50 m auf Feinde · 1 Schießpulver pro Schuss",
+   "Kanone bauen: schießt von selbst bis 32 m auf Feinde",
    {
     "coin": 220,
     "ibar": 8,
@@ -365,7 +365,7 @@
   ],
   [
    "💻 Computer",
-   "Forschung 40 % günstiger, Fabriken arbeiten doppelt",
+   "Forschung 40 % günstiger, die Fabrik arbeitet doppelt",
    {
     "coin": 400,
     "ibar": 16,

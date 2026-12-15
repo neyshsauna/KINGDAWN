@@ -19,7 +19,7 @@ func setup(w) -> void:
 	LRN.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/lern_krieg.json")))   # Belagerung & Burgverteidigung (v3.28)
 	if TECH.filter(func(t): return String(t[3]) == "belag").is_empty():   # v3.29: Belagerungsturm + Blide
 		TECH.append(["⚔ Belagerungsbau", "Belagerungsturm und Blide bauen", {"wood": 40, "stone": 20, "ibar": 6}, "belag", "🏰 Mittelalter"])
-		LRN["belag"] = LRN["blide"]
+		LRN["belag"] = LRN["belagerungsturm"]   # eigene Karte (die Blide-Karte kommt beim ersten Bau)
 
 const KRIEG_NM := {"sturmleiter": "Sturmleiter", "rammbock": "Rammbock", "katapult": "Katapult", "belagerungsturm": "Belagerungsturm", "blide": "Blide", "kanone": "Kanone",
 	"zinnen": "Zinnen", "pechnase": "Pechnase", "fallgatter": "Fallgatter", "burggraben": "Burggraben", "ausfall": "Ausfall"}

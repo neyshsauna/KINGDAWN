@@ -442,7 +442,7 @@ func refresh() -> void:
 		var p: PanelContainer = slots[i][0]; var ic: TextureRect = slots[i][1]; var dur: ProgressBar = slots[i][2]
 		ic.texture = UT.icon(t) if t != "" else null
 		p.tooltip_text = surv.NM.get(t, t) if t != "" else ""
-		var d: int = int(surv.tools.get(t, 0)); var mx: int = int(surv.DUR.get(t, 0))
+		var d: int = int(surv.tools.get(t, 0)); var mx: int = surv.dur_max(t)
 		dur.visible = d > 0 and mx > 0
 		if dur.visible:
 			dur.value = float(d) / float(mx)
@@ -498,7 +498,7 @@ func _fill_inv() -> void:
 	for c in tg.get_children(): c.queue_free()
 	for t in surv.tools:
 		if t == "hand": continue
-		var d: int = int(surv.tools[t]); var mx: int = int(surv.DUR.get(t, 0))
+		var d: int = int(surv.tools[t]); var mx: int = surv.dur_max(t)
 		var sl := item_slot(t, 1, 92.0 if tch else 74.0, (float(d) / mx) if d > 0 and mx > 0 else -1.0)
 		if d > 0: sl.tooltip_text += "  (%d/%d)" % [d, mx]
 		var rc: Dictionary = surv.repair_cost(t)
@@ -515,9 +515,14 @@ func _fill_inv() -> void:
 
 func _fill_craft() -> void:
 	for c in craft_box.get_children(): c.queue_free()
+	if surv.world and surv.world.build.near(30, surv.world.player.global_position) and not surv.repairable().is_empty():   # an der Schmiede: reparieren
+		craft_box.add_child(_section("Schmiede: reparieren", "nur ein Viertel der Herstellkosten"))
+		for t in surv.repairable():
+			var c: Dictionary = surv.repair_cost(t)
+			craft_box.add_child(card_row(t, tr(surv.NM.get(t, t)), tr("Haltbarkeit %d / %d") % [int(surv.tools[t]), surv.dur_max(t)], c, "Reparieren", surv.has_cost(c), func(): surv.repair(t); _fill_craft()))
 	var cats := {"tool": "Werkzeuge", "war": "Waffen", "armor": "Rüstung", "food": "Kochen (Lagerfeuer)", "smelt": "Schmelzen (Ofen)", "mill": "Mühle", "light": "Licht", "misc": "Sonstiges"}
 	for cat in cats:
-		var rs: Array = surv.recipes.filter(func(r): return r.get("cat", "") == cat and surv.recipe_ok(r) != "Verbesserung")
+		var rs: Array = surv.recipes.filter(func(r): return r.get("cat", "") == cat and not (r.has("up") and surv.recipe_ok(r) == "Hast du schon"))
 		if rs.is_empty(): continue
 		craft_box.add_child(_section(cats[cat], ""))
 		for r in rs:

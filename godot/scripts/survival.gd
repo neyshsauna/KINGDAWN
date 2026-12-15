@@ -25,7 +25,7 @@ func dif() -> int: return int(world.player_look.get("dif", 1)) if world else 1
 const SAVE_VERSION := 1
 
 ## Namen (Deutsch) für Rohstoffe und Gegenstände
-const NM := {
+const NM := {"wsk2": "Großer Wasserschlauch", "meal": "Eintopf", "scar": "Dampfwagen", 
 	"wood": "Holz", "stone": "Stein", "fiber": "Fasern", "berry": "Beeren", "mush": "Pilze", "meat": "Rohes Fleisch",
 	"cmeat": "Gegrilltes Fleisch", "fish": "Fisch", "cfish": "Bratfisch", "hide": "Fell", "ore": "Eisenerz", "coal": "Kohle",
 	"gold": "Golderz", "ibar": "Eisenbarren", "gbar": "Goldbarren", "obs": "Obsidian", "wool": "Wolle", "potato": "Rüben",
@@ -90,6 +90,12 @@ const NOHOT := ["arm", "arm2", "shield", "shield2", "hat", "coat", "wsk", "wsk2"
 var _save_t := 0.0
 var world   # main.gd
 
+var tier := {}             # Werkzeugstufe: axe/pick → 2 Eisen, 3 Obsidian (fehlt = 1 Stein)
+var sips := {}             # Wasserschlauch: verbleibende Schlucke
+const TIER_DUR := [60, 160, 420]
+const SIPS := {"wsk": 5, "wsk2": 10}
+func tier_of(t: String) -> int: return int(tier.get(t, 1)) if tools.has(t) else 0
+func dur_max(t: String) -> int: return TIER_DUR[tier_of(t) - 1] if tier.has(t) else int(DUR.get(t, 0))
 const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod": 80, "wsword": 80, "club": 90, "spear": 170, "whammer": 220, "gsword": 260}
 
 func _ready() -> void:
@@ -115,10 +121,16 @@ func _tick10() -> void:
 	elif not overloaded(): _over_said = false
 	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0) * [0.7, 1.0, 1.25][dif()])
 	if hun < 40.0:
-		for k in ["berry", "mush", "carrot", "milk", "ration", "cfish", "cmeat", "bpot", "bread"]:
+		for k in ["berry", "mush", "carrot", "ration", "cfish", "cmeat", "bpot", "bread"]:   # Milch nicht: Zutat für Omelett/Kuchen
 			if int(inv.get(k, 0)) > 0:
 				eat(k, true); break
-	thr = maxf(0.0, thr - 2.2)
+	var summer: bool = world != null and world.seasons != null and world.seasons.index() == 1 and world.is_day()
+	thr = maxf(0.0, thr - 2.2 * ((0.7 if owns("hat") else 1.3) if summer else 1.0))   # Sommerhitze: mehr Durst, Strohhut schützt
+	if thr < 35.0:   # Wasserschlauch: automatisch ein Schluck
+		for k in ["wsk2", "wsk"]:
+			if owns(k) and int(sips.get(k, 0)) > 0:
+				sips[k] = int(sips[k]) - 1; thr = minf(100.0, thr + 30.0)
+				_msg(tr("Schluck aus dem Wasserschlauch (noch %d)") % int(sips[k])); break
 	if hun <= 0.0: _msg("Du verhungerst! Such Nahrung – Beeren und Pilze wachsen überall.")
 	if thr <= 0.0: _msg("Du verdurstest! Trink am See (E am Ufer).")
 	var d := 0.0
@@ -189,33 +201,36 @@ func wear(t: String) -> void:
 	tools[t] = int(tools[t]) - 1
 	if int(tools[t]) == 8: _msg("%s ist fast kaputt." % NM.get(t, t))
 	if int(tools[t]) <= 0:
-		tools.erase(t)
+		tools.erase(t); tier.erase(t)
 		var i := hotbar.find(t)
 		if i >= 0: hotbar[i] = ""
 		_msg("%s ist zerbrochen! Stell eine neue her (Tab → Herstellen)." % NM.get(t, t))
 		select(0)
 	changed.emit()
 
-## Reparatur: halbe Herstellkosten (aufgerundet), volle Haltbarkeit
+## Reparatur: halbe Herstellkosten (aufgerundet), an der Schmiede nur ein Viertel; volle Haltbarkeit (je Werkzeugstufe)
 func repair_cost(t: String) -> Dictionary:
+	var f: float = 0.25 if world and world.player and world.build.near(30, world.player.global_position) else 0.5
 	for r in recipes:
-		if String(r.get("id", "")) == t:
+		var hit: bool = String(r.get("id", "")) == t if not tier.has(t) else (String(r.get("up", "")) == t and int(r.get("t", 0)) == tier_of(t))
+		if hit:
 			var c := {}
-			for k in r["c"]: c[k] = int(ceil(int(r["c"][k]) * 0.5))
+			for k in r["c"]: c[k] = int(ceil(int(r["c"][k]) * f))
 			return c
 	return {}
 
 func repair(t: String) -> void:
 	var c := repair_cost(t)
-	if c.is_empty() or not tools.has(t) or int(tools[t]) >= int(DUR.get(t, 0)): return
+	if c.is_empty() or not tools.has(t) or int(tools[t]) >= dur_max(t): return
 	if not has_cost(c): return _msg("Für die Reparatur fehlt Material.")
-	pay(c); tools[t] = int(DUR.get(t, 0))
+	pay(c); tools[t] = dur_max(t)
 	_msg("Repariert: " + String(NM.get(t, t)))
 	if world and world.sound: world.sound.ui("ok")
 	changed.emit()
 
 func give_tool(t: String) -> void:
-	tools[t] = DUR.get(t, 0)
+	tools[t] = DUR.get(t, 0); tier.erase(t)
+	if SIPS.has(t): sips[t] = SIPS[t]
 	if t == "bnd":
 		tools.erase(t); hp = minf(max_hp(), hp + 35.0); _msg("Verband angelegt: +35 Leben."); changed.emit(); return
 	if t in NOHOT: changed.emit(); return
@@ -242,6 +257,7 @@ func drink() -> void:
 	if thr >= 97.0:
 		_msg("Du hast gerade keinen Durst."); return
 	thr = minf(100.0, thr + 35.0)
+	for k in SIPS: if owns(k): sips[k] = SIPS[k]   # Wasserschläuche nachfüllen
 	_msg("Frisches Wasser – Durst gestillt.")
 	changed.emit()
 
@@ -249,13 +265,19 @@ func drink() -> void:
 ## Ohne Werkbank/Ofen/Forschung nur die einfachen Rezepte; Kochen erst am Lagerfeuer (Etappe 2)
 func recipe_ok(r: Dictionary) -> String:
 	var pp: Vector3 = world.player.global_position if world and world.player else Vector3.ZERO
-	if r.has("up"): return "Verbesserung"
+	if r.has("up"):
+		var b: String = String(r["up"])
+		if not owns(b): return tr("braucht %s") % NM.get(b, b)
+		if tier_of(b) >= int(r["t"]): return "Hast du schon"
+		if tier_of(b) < int(r["t"]) - 1: return "erst die Eisen-Stufe"
 	if r.has("need") and not (world and world.research and world.research.has(String(r["need"]))): return "braucht Forschung"
-	if r.get("wb", 0) and not world.build.near(5, pp): return "an der Werkbank"
+	if r.get("wb", 0) and not world.build.near(5, pp) and not world.build.near(30, pp): return "an der Werkbank oder Schmiede"
 	if r.get("furn", 0) and not world.build.near(16, pp): return "am Schmelzofen"
 	if r.get("cat", "") == "food" and not world.build.near(2, pp): return "am Lagerfeuer"
 	if r.get("cat", "") == "mill" and not world.build.near(21, pp): return "an der Mühle"
 	return ""
+
+func repairable() -> Array: return tools.keys().filter(func(t): return int(tools[t]) > 0 and int(tools[t]) < dur_max(t) and not repair_cost(t).is_empty())
 
 func max_hp() -> float: return world.skills.max_hp() if world and world.get("skills") else 100.0
 
@@ -287,7 +309,11 @@ func _craft_one(r: Dictionary, quiet: bool) -> void:
 	if r.get("furn", 0) and r.has("out") and world and world.build.queue_smelt(r):
 		if not quiet: changed.emit()
 		return
-	if r.has("out"):
+	if r.has("up"):   # Werkzeug verbessern: Stufe + volle Haltbarkeit der neuen Stufe
+		var b: String = String(r["up"]); tier[b] = int(r["t"]); tools[b] = TIER_DUR[int(r["t"]) - 1]
+	elif r.get("cons", 0):   # sofort gegessen (Eintopf)
+		hun = minf(100.0, hun + 60.0); thr = minf(100.0, thr + 40.0)
+	elif r.has("out"):
 		for k in r["out"]: add(String(k), int(r["out"][k]), false)
 	elif r.has("id"):
 		give_tool(String(r["id"]))
@@ -302,7 +328,7 @@ func _msg(t: String) -> void:
 # ---------- Speichern / Laden ----------
 func save_game() -> void:
 	if not world: return
-	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
+	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "tier": tier, "sips": sips, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
 		"world": world.save_state(), "look": world.player_look}
 	var f := FileAccess.open(path(), FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
@@ -314,6 +340,7 @@ func load_game() -> bool:
 	inv = d.get("inv", {}); tools = d.get("tools", {"hand": 0}); hotbar = d.get("hotbar", hotbar)
 	for k in inv: inv[k] = int(inv[k])
 	for k in tools: tools[k] = int(tools[k])
+	tier = d.get("tier", {}); sips = d.get("sips", {})
 	sel = int(d.get("sel", 0)); hp = float(d.get("hp", 100)); hun = float(d.get("hun", 100)); thr = float(d.get("thr", 100))
 	if world: world.load_state(d.get("world", {}))
 	changed.emit()

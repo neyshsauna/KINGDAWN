@@ -23,17 +23,28 @@ const WORKS := {8: [{"ore": 2, "coal": 1}, {"ibar": 2}], 46: [{"wood": 2}, {"pla
 var ALLOWED: Array = []
 const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 14: "Lager für Vorräte", 16: "Erz und Kohle schmelzen (12 s je Stück)",
 	18: "Schlafen, hier wachst du auf", 13: "Licht", 17: "helles Licht", 22: "Trinkwasser (E)", 3: "Weizen, Karotten, Rüben, Kürbis anbauen",
-	20: "Nutztiere halten", 21: "Weizen zu Mehl mahlen", 26: "Honig", 54: "kleines Wohnhaus, 2 Schlafplätze", 55: "Wohnhaus, 3 Schlafplätze",
-	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "Schmied: Werkzeug und Waffen",
-	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "Handel mit Händlern",
-	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "Ausguck, Wachen schießen von oben",
-	35: "Hof halten, Titel erlangen", 61: "Fundstücke ausstellen: Ruhm, Münzen, zufriedene Siedler – und jedes Stück erzählt etwas aus der Geschichte", 58: "rollt zum Burgtor, wenn du ihn anschiebst (≤ 9 m), und rammt es alle 2 s",
+	20: "Nutztiere halten", 21: "Weizen zu Mehl mahlen", 26: "Bienen machen alle 2 Minuten 1 Honig (höchstens 5) – E zum Ernten", 54: "kleines Wohnhaus, 2 Schlafplätze", 55: "Wohnhaus, 3 Schlafplätze",
+	56: "Steinhaus, 4 Schlafplätze", 19: "großes Lager für die Siedlung", 24: "Treffpunkt, macht Siedler froh", 30: "hier schmiedest du wie an der Werkbank und reparierst zum Viertelpreis · dein Schmied macht hier doppelt so schnell Werkzeug für die Siedler",
+	31: "Weber: Wolle → Tuch", 32: "Gerber: Fell → Leder", 33: "Schneider: Kleidung", 9: "E: Handel (kaufen und verkaufen in 5er-Bündeln)",
+	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "schießt auf Feinde bis 26 m (Forschung Bogenschützen: 36 m, schneller), solange du einen Siedler als Wache hast",
+	35: "Hof halten, Titel erlangen", 61: "Fundstücke ausstellen: Ruhm, Münzen, zufriedene Siedler – und jedes Stück erzählt etwas aus der Geschichte", 58: "rollt zum Burgtor und rammt es – mit einer Mannschaft (ab 2 Soldaten) oder wenn du dabei bist (≤ 9 m)",
 	65: "direkt an dein Tor bauen: wirft Steine und heißes Wasser auf alles, was vor dem Tor steht – auch auf einen Rammbock",
 	66: "1,3 m tiefe Grube (Spaten nötig): Angreifer werden langsamer, ein Rammbock kommt nicht hinüber",
 	62: "rollt mit einer Mannschaft (ab 3) an die Mauer, lässt die Brücke herab – dein Trupp stürmt den Wehrgang",
 	63: "Gegengewicht-Schleuder: wirft alle 12 s schwere Steine aufs Tor (−40), Reichweite 115 m, braucht Mannschaft oder dich",
 	64: "schießt alle 9 s eine Kugel aufs Tor (−50), Reichweite 100 m · 1 Schwarzpulver pro Schuss",
-	59: "an eine feindliche Burgmauer lehnen – hinauf auf den Wehrgang", 60: "wirft alle 7 s einen Stein aufs Tor (−24) oder auf die Wachen, solange du dabei bist", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
+	59: "an eine feindliche Burgmauer lehnen – hinauf auf den Wehrgang", 60: "wirft alle 7 s einen Stein aufs Tor (−24) oder auf die Wachen – mit Mannschaft oder wenn du dabei bist", 57: "begehbare Halle mit Thron, Wappenbannern und Feuerschalen – am Thron Hof halten", 34: "ein Ende ans Ufer, das andere ins Wasser – mit Marktstand kommt ein Handelsschiff"}
+## Beschreibungen, die im Original fehlten (v3.31) – nur, was der Code auch tut
+const DESC2 := {8: "Werk: alle 12 s aus dem Siedlungslager 2 Erz + 1 Kohle → 2 Eisenbarren", 46: "Werk: alle 12 s 2 Holz → 3 Bretter (aus dem Siedlungslager)",
+	47: "Werk: alle 12 s 2 Stein + 1 Kohle → 4 Ziegel (aus dem Siedlungslager)", 48: "Werk: alle 12 s 2 Eisenbarren + 2 Kohle → 1 Stahl (aus dem Siedlungslager)",
+	6: "verbrennt Kohle aus dem Lager und liefert Strom im Umkreis von 22 m", 7: "Straßenlampe: leuchtet nachts, macht Siedler zufriedener (braucht Strom)",
+	49: "schießt von selbst auf Feinde bis 32 m", 50: "mit Strom wachsen Felder im Umkreis von 25 m deutlich schneller",
+	51: "mit Strom bekommen Feinde am Draht Stromstöße · Zäune leiten den Strom weiter", 52: "markiert Feinde bis 120 m und meldet Angriffe früher (braucht Strom)",
+	53: "Strom ohne Kohle, aber nur bei Tag (22 m Umkreis)", 10: "4 m hohe Steinmauer, oben begehbar (Burgtreppe), hält 5 Treffer",
+	11: "Tor in der Burgmauer – E öffnet und schließt", 12: "massiver Rundturm, hält 5 Treffer", 15: "führt auf den Wehrgang der Burgmauer",
+	40: "Einrichtung: macht Siedler zufriedener", 41: "Einrichtung: macht Siedler zufriedener", 42: "Einrichtung: macht Siedler zufriedener",
+	43: "Einrichtung: macht Siedler zufriedener", 44: "Einrichtung: macht Siedler zufriedener", 45: "Einrichtung: macht Siedler zufriedener"}
+
 ## Freischaltung nach Siedlungsstufe (Original STGU vereinfacht) – wird von settlers.gd gesetzt
 var stage := 0
 const NEED_STAGE := {24: 2, 30: 2, 31: 1, 32: 1, 33: 2, 9: 1, 21: 1, 4: 1, 35: 1, 56: 2, 19: 0, 57: 3, 58: 1, 60: 2, 61: 1, 62: 2, 63: 2, 64: 2}
@@ -72,6 +83,7 @@ func _ready() -> void:
 	PD[19]["w"] = 4.6; PD[19]["d"] = 6.6
 	PD[24]["w"] = 6.6; PD[24]["d"] = 6.6
 	PD[3]["c"] = {"wood": 2}
+	PD[15]["h"] = 4.0   # Burgtreppe reicht bis auf den Wehrgang
 	for c in CATS: ALLOWED.append_array(c[1])
 	_gm_ok = _ghost_mat(Color(0.35, 1.0, 0.45, 0.45)); _gm_bad = _ghost_mat(Color(1.0, 0.3, 0.25, 0.45))
 
@@ -81,7 +93,7 @@ static func _ghost_mat(c: Color) -> StandardMaterial3D:
 	return m
 
 func pname(id: int) -> String: return String(PD[id]["nm"])
-func desc(id: int) -> String: return DESC.get(id, "")
+func desc(id: int) -> String: return DESC.get(id, DESC2.get(id, ""))
 func _gate_near(pos: Vector3, r: float) -> Dictionary:
 	for q in placed: if int(q["id"]) in [28, 11] and (q["pos"] as Vector3).distance_to(pos) < r: return q
 	return {}
@@ -124,6 +136,9 @@ func _process(dt: float) -> void:
 		if int(p["id"]) == 21:
 			var f: Node3D = p["node"].get_node_or_null("Fluegel")
 			if f: f.rotation.z += dt * 0.6
+		elif int(p["id"]) == 8:
+			var g: Node3D = p["node"].get_node_or_null("Zahnrad")
+			if g: g.rotation.x += dt * 0.8
 	# Feuer flackern lassen
 	var t := Time.get_ticks_msec() / 1000.0
 	for p in placed:
@@ -198,7 +213,7 @@ func try_place() -> void:
 		var gq: Dictionary = _gate_near(ghost.position, 3.5)
 		ghost.position = gq["pos"]; ghost.rotation.y = gq["rot"]
 	add(ghost_id, ghost.position, ghost.rotation.y)
-	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult", 62: "belagerungsturm", 63: "blide", 64: "kanone"}.get(ghost_id, "")
+	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult", 62: "belagerungsturm", 63: "blide", 64: "kanone", 65: "pechnase", 66: "burggraben", 10: "zinnen"}.get(ghost_id, "")
 	if lk != "" and world.research and not world.research.quiz.has(lk): world.research.show_card(lk, true)   # Wissenskarte beim ersten Bau
 	world.toast((pname(ghost_id) + " gebaut – Baumeister: ohne Kosten!") if free else (pname(ghost_id) + " gebaut."))
 	world.surv.save_game()
@@ -224,6 +239,15 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 		var w: float = PD[id]["w"]; var hh: float = PD[id]["h"]; var d: float = PD[id]["d"]
 		bs.size = Vector3(w * 0.9, maxf(hh, 0.4), d * 0.9); cs.shape = bs; cs.position.y = maxf(hh, 0.4) * 0.5
 		if id == 34: bs.size = Vector3(2.0, 0.2, 8.0); cs.position.y = 0.3
+		if id == 10: bs.size = Vector3(w + 0.05, hh, d)   # Wehrgang ohne Lücken zwischen den Mauerstücken
+		if id == 15:   # Treppe als Rampe (45°, Spieler schafft bis 50°) statt Klotz
+			bs.size = Vector3(1.6, 0.3, 5.66); cs.position = Vector3(0, 2.0, 0); cs.rotation.x = PI / 4.0
+		if id == 11:   # Burgtor: Pfeiler + Sturz fest, Torflügel als eigener Körper (öffnet mit E)
+			bs.size = Vector3(4.0, 0.6, 1.4); cs.position.y = 4.3
+			for x in [-1.55, 1.55]:
+				var pc := CollisionShape3D.new(); var pb := BoxShape3D.new(); pb.size = Vector3(0.9, 4.6, 1.4); pc.shape = pb; pc.position = Vector3(x, 2.3, 0); body.add_child(pc)
+			var tb := StaticBody3D.new(); tb.name = "TorKoerper"; var tc := CollisionShape3D.new(); var tbx := BoxShape3D.new()
+			tbx.size = Vector3(2.2, 3.3, 0.3); tc.shape = tbx; tc.position.y = 1.65; tb.add_child(tc); n.add_child(tb)
 		body.add_child(cs); n.add_child(body)
 		if id == 28: body.name = "TorKoerper"
 	if id == 34: n.position.y = world.WATER_H + 0.25
@@ -231,7 +255,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 	var p := {"id": id, "pos": pos, "rot": rot, "node": n, "store": store, "start": start}
 	placed.append(p)
 	if id == 3: _field_show(p)
-	if id == 28 and store.get("open", 0): _gate_set(p, true, true)
+	if id in [28, 11] and store.get("open", 0): _gate_set(p, true, true)
 	if id in [58, 59, 60, 62, 63, 64] and world.siegeworks: world.siegeworks.placed(p)
 	if id == 28 and store.get("fg", false): n.add_child(Pieces.portcullis())
 	if id in SHOPS and shop_lv(p) > 0: _shop_deco(p)
@@ -318,7 +342,18 @@ func _gate_set(p: Dictionary, open: bool, instant := false) -> void:
 		if instant: leaf.rotation_degrees.y = target
 		else: create_tween().tween_property(leaf, "rotation_degrees:y", target, 0.5)
 	var body: Node = p["node"].get_node_or_null("TorKoerper")
-	if body: (body.get_child(0) as CollisionShape3D).set_deferred("disabled", open)
+	if body: (body.get_child(body.get_child_count() - 1) as CollisionShape3D).set_deferred("disabled", open)
+
+## Bienenstock: alle 2 Minuten 1 Honig (höchstens 5), im Winter ruhen die Bienen
+const HONEY_T := 120.0
+func honey(p: Dictionary) -> int:
+	if not p["store"].has("t"): p["store"]["t"] = world.clock
+	return mini(5, int((world.clock - float(p["store"]["t"])) / HONEY_T))
+func honey_take(p: Dictionary) -> void:
+	var n := honey(p)
+	if n <= 0: return world.toast("Die Bienen sammeln noch Nektar – in %d s gibt es Honig." % int(HONEY_T - fmod(world.clock - float(p["store"]["t"]), HONEY_T)))
+	world.surv.add("honey", n); p["store"]["t"] = world.clock
+	world.sound.play("drop", p["pos"], 0.0, 1.3)
 
 func gate_toggle(p: Dictionary) -> void: _gate_set(p, not int(p["store"].get("open", 0)))
 func gate_close(p: Dictionary) -> void: _gate_set(p, false)
@@ -334,6 +369,7 @@ func add_portcullis(p: Dictionary) -> void:
 	g.position.y = 3.0; create_tween().tween_property(g, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	world.sound.play("metal", p["pos"] + Vector3(0, 1.5, 0), 4.0, 0.6)
 	world.toast("Fallgatter eingebaut – bei Angriffen schließt das Tor von selbst.")
+	if world.research and not world.research.quiz.has("fallgatter"): world.research.show_card("fallgatter", true)
 
 func demolish(i: int) -> void:
 	var p: Dictionary = placed[i]
@@ -392,9 +428,22 @@ func find_any(id: int) -> bool:
 
 ## Werke produzieren alle 12 s aus dem Lager der Siedlung (mit Strom doppelt, Elektromotor/Automatisierung)
 func _powered(p: Dictionary) -> bool:
+	if _near_power(p["pos"]): return true
+	if int(p["id"]) != 51: return false
+	# Elektrozaun: Strom läuft über aneinanderstoßende Zäune weiter (Elektro- und Holzzaun, ≤ 4,6 m)
+	var seen := {p: true}; var todo := [p]
+	while not todo.is_empty() and seen.size() < 80:
+		var c: Dictionary = todo.pop_back()
+		for q in placed:
+			if seen.has(q) or int(q["id"]) not in [51, 27, 28] or (q["pos"] as Vector3).distance_to(c["pos"]) > 4.6: continue
+			if _near_power(q["pos"]): return true
+			seen[q] = true; todo.append(q)
+	return false
+
+func _near_power(pos: Vector3) -> bool:
 	for q in placed:
 		if (int(q["id"]) == 6 and float(q["store"].get("on", 0.0)) > 0.0) or (int(q["id"]) == 53 and world.is_day()):
-			if q["pos"].distance_to(p["pos"]) < 22.0: return true
+			if q["pos"].distance_to(pos) < 22.0: return true
 	return false
 
 func _works(dt: float) -> void:
@@ -405,7 +454,7 @@ func _works(dt: float) -> void:
 		if float(p["_wt"]) < 12.0: continue
 		p["_wt"] = 0.0
 		var rounds := 1
-		if id != 6 and _powered(p) and world.research.has("emotor"): rounds = 3 if world.research.has("auto") else 2
+		if id != 6 and _powered(p) and (world.research.has("emotor") or world.research.has("auto")): rounds = 3 if world.research.has("auto") else 2
 		if id == 8 and world.research.has("comp"): rounds *= 2
 		for r in rounds:
 			var inp: Dictionary = WORKS[id][0]
@@ -424,7 +473,7 @@ const WALK_ON := [0, 3, 23, 43]
 func blocked(p: Vector3) -> bool:
 	for q in placed:
 		if int(q["id"]) in WALK_ON or int(q["id"]) in [58, 60, 62, 63, 64]: continue   # Rammbock/Katapult: Mannschaft steht direkt daran
-		if int(q["id"]) == 28 and int(q["store"].get("open", 0)) == 1: continue
+		if int(q["id"]) in [28, 11] and int(q["store"].get("open", 0)) == 1: continue
 		var r: float = maxf(PD[q["id"]]["w"], PD[q["id"]]["d"]) * 0.5 + 0.3
 		if Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < r: return true
 	return false
@@ -493,7 +542,7 @@ func house_menu(p: Dictionary) -> void:
 	var maxfl := mini(2, 1 + eras)
 	if not brick:
 		var c := {"stone": 30 + 10 * fl, "wood": 8}
-		body.add_child(ui.card_row("_build", "Zum Steinhaus umbauen", "Bruchstein-Mauern statt Fachwerk – hält Feuer und Katapulten besser stand", c, "Umbauen", world.surv.has_cost(c), func():
+		body.add_child(ui.card_row("_build", "Zum Steinhaus umbauen", "Bruchstein-Mauern statt Fachwerk – hält Katapulten besser stand (6 statt 3 Treffer)", c, "Umbauen", world.surv.has_cost(c), func():
 			world.surv.pay(c); world.surv.changed.emit(); st["st"] = "brick"; _rebuild_house(p); ui.close_window(); world.toast("Das Haus ist jetzt ein Steinhaus.")))
 	if fl < 2:
 		var c := {"wood": int(24 * pow(1.5, fl)), "stone": int(16 * pow(1.5, fl)), "coin": 20 * (fl + 1)}
@@ -518,7 +567,8 @@ func save_state() -> Array:
 	var out := []
 	for p in placed:
 		var st: Dictionary = p["store"].duplicate(true)
-		if st.has("t") and int(p["id"]) == 3: st["t"] = float(st["t"]) - world.clock   # Feld: Alter speichern
+		if st.has("t") and int(p["id"]) in [3, 26]: st["t"] = float(st["t"]) - world.clock   # Feld/Bienenstock: Alter speichern
+		if int(p.get("dmg", 0)) > 0: st["_dmg"] = int(p["dmg"])   # Schaden von Angriffen bleibt erhalten
 		out.append([p["id"], p["pos"].x, p["pos"].y, p["pos"].z, p["rot"], st, p["start"], p.get("tag", -1)])
 	return out
 
@@ -529,8 +579,10 @@ func load_state(a: Array) -> void:
 		var st: Dictionary = e[5]
 		for k in st:
 			if typeof(st[k]) == TYPE_FLOAT and k != "t": st[k] = int(st[k])
-		if st.has("t") and int(e[0]) == 3: st["t"] = float(st["t"]) + world.clock
+		if st.has("t") and int(e[0]) in [3, 26]: st["t"] = float(st["t"]) + world.clock
+		var dm: int = int(st.get("_dmg", 0)); st.erase("_dmg")
 		var p := add(int(e[0]), Vector3(e[1], e[2], e[3]), float(e[4]), st, int(e[6]))
+		if dm > 0: p["dmg"] = dm
 		p["tag"] = int(e[7]) if e.size() > 7 else -1
 
 
@@ -613,7 +665,7 @@ func shop_menu(p: Dictionary) -> void:
 	var L: Array = SHOP_LV[lv]
 	var ok: bool = era >= int(L[1])
 	var c: Dictionary = L[2]
-	body.add_child(ui.card_row("_build", tr("Modernisieren auf Stufe %d (%s)") % [lv + 1, tr(String(L[0]))], (tr(String(L[3])) + " · +25 % Tempo, +1 Stimmung") if ok else tr("Braucht das Zeitalter %s (Forschung)") % tr(String(L[0])), c, "Modernisieren", ok and world.surv.has_cost(c), func():
+	body.add_child(ui.card_row("_build", tr("Modernisieren auf Stufe %d (%s)") % [lv + 1, tr(String(L[0]))], (tr(String(L[3])) + (" · +25 % Tempo, +1 Stimmung" if int(p["id"]) not in [9, 19, 24] else " · +1 Stimmung")) if ok else tr("Braucht das Zeitalter %s (Forschung)") % tr(String(L[0])), c, "Modernisieren", ok and world.surv.has_cost(c), func():
 		world.surv.pay(c); world.surv.changed.emit(); p["store"]["lv"] = lv + 1; _shop_deco(p)
 		ui.close_window(); world.toast(tr("%s ist jetzt Stufe %d.") % [tr(pname(int(p["id"]))), lv + 1])))
 

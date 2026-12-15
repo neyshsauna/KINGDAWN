@@ -296,10 +296,11 @@ func vein_hit(k: int, from: Vector3) -> bool:
 	world.surv.wear("pick")
 	world.sound.play("chop", v["pos"], -2.0, 1.7)
 	var kind: String = v["kind"]
-	if kind == "obs" and not world.research.has("iron"):
-		world.toast("Obsidian ist zu hart für Stein – erforsche Eisenverarbeitung.")
+	if kind in ["obs", "gold"] and world.surv.tier_of("pick") < 2:
+		world.toast(tr("%s ist zu hart für Stein – du brauchst eine Eisenspitzhacke (Werkbank).") % tr(ORE[kind][0]))
 		return false
-	world.surv.add(kind, int(ORE[kind][2]) * (2 if kind == "coal" and world.research.has("coalm") else 1))
+	var mul := 2 if (kind == "coal" and world.research.has("coalm")) or (kind in ["ore", "gold"] and world.research.has("iron")) else 1   # Eisenwerkzeug: doppelt Erz
+	world.surv.add(kind, int(ORE[kind][2]) * mul)
 	world._chips(v["pos"] + Vector3(0, 0.7, 0), from, 10, ORE[kind][1])
 	v["hp"] = int(v["hp"]) - 1
 	if int(v["hp"]) <= 0:

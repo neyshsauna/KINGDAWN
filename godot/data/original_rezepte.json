@@ -27,7 +27,7 @@
    "t": 2,
    "ic": "🪓",
    "nm": "Eisenaxt",
-   "ds": "Doppelt so schnell, doppelt Holz · hält 160 Schläge",
+   "ds": "1,5× so schnell, doppelt Holz · hält 160 Schläge",
    "c": {
     "ibar": 3,
     "wood": 3
@@ -41,7 +41,7 @@
    "t": 2,
    "ic": "⛏",
    "nm": "Eisenspitzhacke",
-   "ds": "Doppelt so schnell · baut Gold & Obsidian ab · hält 160 Schläge",
+   "ds": "1,5× so schnell · baut Golderz und Obsidian ab · hält 160 Schläge",
    "c": {
     "ibar": 3,
     "wood": 3
@@ -55,7 +55,7 @@
    "t": 3,
    "ic": "🪓",
    "nm": "Obsidianaxt",
-   "ds": "Dreifach schnell · hält 420 Schläge",
+   "ds": "Doppelt so schnell, doppelt Holz · hält 420 Schläge",
    "c": {
     "obs": 3,
     "gbar": 1,
@@ -70,7 +70,7 @@
    "t": 3,
    "ic": "⛏",
    "nm": "Obsidianspitzhacke",
-   "ds": "Dreifach schnell · hält 420 Schläge",
+   "ds": "Doppelt so schnell · hält 420 Schläge",
    "c": {
     "obs": 3,
     "gbar": 1,
@@ -95,7 +95,7 @@
    "id": "knife",
    "ic": "🔪",
    "nm": "Jagdmesser",
-   "ds": "Erlegte Tiere direkt vor Ort ausnehmen – kein Schleppen mehr",
+   "ds": "Erlegte Tiere ausnehmen bringt doppelten Ertrag",
    "c": {
     "stone": 2,
     "wood": 2
@@ -143,7 +143,7 @@
    "id": "sword",
    "ic": "⚔",
    "nm": "Eisenschwert",
-   "ds": "Doppelte Schlagkraft",
+   "ds": "Schaden 18 (Faust 5, Holzschwert 9)",
    "c": {
     "wood": 4,
     "ibar": 2
@@ -155,7 +155,7 @@
    "id": "sword2",
    "ic": "🗡",
    "nm": "Obsidianschwert",
-   "ds": "Rasiermesserscharf: vierfache Schlagkraft",
+   "ds": "Rasiermesserscharf: Schaden 30",
    "c": {
     "obs": 3,
     "ibar": 1,
@@ -344,7 +344,7 @@
    "id": "hat",
    "ic": "👒",
    "nm": "Strohhut",
-   "ds": "Sonnenschutz: in der Wüste deutlich weniger Durst",
+   "ds": "Sonnenschutz: im Sommer bei Tag weniger Durst (ohne Hut mehr)",
    "c": {
     "fiber": 5
    },
@@ -467,7 +467,7 @@
    "id": "wsk",
    "ic": "💧",
    "nm": "Wasserschlauch",
-   "ds": "Leder-Schlauch für unterwegs: 5 Schlucke (je +30 Durst) · füllt sich im Wasser und am Brunnen · trinken mit 💧",
+   "ds": "Leder-Schlauch: 5 Schlucke (je +30 Durst) · du trinkst automatisch, wenn der Durst unter 35 fällt · füllt sich beim Trinken am Wasser/Brunnen",
    "c": {
     "hide": 2,
     "fiber": 1
@@ -478,7 +478,7 @@
    "id": "wsk2",
    "ic": "💧",
    "nm": "Großer Wasserschlauch",
-   "ds": "Mit Wolle gefüttert, fasst 10 Schlucke",
+   "ds": "Mit Wolle gefüttert: 10 Schlucke, sonst wie der Wasserschlauch",
    "c": {
     "hide": 3,
     "wool": 3
@@ -514,7 +514,7 @@
    "id": "meal",
    "ic": "🍲",
    "nm": "Eintopf",
-   "ds": "Sofort essen: stillt Hunger, löscht Durst",
+   "ds": "Sofort essen: Hunger +60, Durst +40",
    "c": {
     "meat": 2,
     "potato": 1
@@ -661,6 +661,7 @@
   "roast": 100,
   "cake": 100,
   "omelet": 70,
-  "met": 10
+  "met": 10,
+  "honey": 12
  }
 }

@@ -200,7 +200,7 @@ func _nearest_fence(from: Vector3, r: float, gates_first := false) -> Dictionary
 	return best
 
 ## Tor/Zaun flicken (E): 4 Holz je Schaden
-func can_repair(p: Dictionary) -> bool: return int(p["id"]) in FENCE and int(p.get("dmg", 0)) > 0
+func can_repair(p: Dictionary) -> bool: return int(p.get("dmg", 0)) > 0 and int(p["start"]) == 0   # jedes beschädigte Bauteil
 func repair(p: Dictionary) -> void:
 	if not world.surv.has_cost({"wood": REPAIR_WOOD}): return world.toast(tr("Zum Flicken brauchst du %d Holz.") % REPAIR_WOOD)
 	world.surv.pay({"wood": REPAIR_WOOD}); world.surv.changed.emit()

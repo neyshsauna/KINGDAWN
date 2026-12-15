@@ -258,7 +258,7 @@ func shoot() -> void:
 	else:
 		w.sound.play("cloth", global_position + Vector3(0, 1.4, 0), -3.0, 1.6)
 	var a := Arrow.new()
-	a.world = w; a.dmg = float(rw[3]); a.grav = float(rw[4]); a.bullet = bool(rw[5])
+	a.world = w; a.dmg = float(rw[3]) * (1.3 if eq in ["bow", "xbow"] and w.research.has("hunt") else 1.0); a.grav = float(rw[4]); a.bullet = bool(rw[5])   # Jagdkunst: Bogen +30 %
 	w.add_child(a)
 	a.launch(global_position + Vector3(0, 1.45, 0) + dir * 0.6, dir * float(rw[2]))
 
@@ -313,6 +313,8 @@ func start_swing(kind: String, i: int, t: Transform3D) -> void:
 	var flat := Vector3(global_position.x - o.x, 0, global_position.z - o.z)
 	chop_spot = Vector3(o.x, global_position.y, o.z) + flat.normalized() * sd
 	model.play("TreeChopping", 0.15)
+	var tl: int = get_parent().surv.tier_of("axe" if kind == "tree" else "pick")
+	model.anim.speed_scale = [1.0, 1.0, 1.5, 2.0][clampi(tl, 0, 3)]   # Eisen 1,5×, Obsidian 2× so schnell
 
 ## Sammeln mit der Hand (Kiesel, Pilze, Beeren, Gras) oder Trinken am Ufer
 func start_gather(kind: String, i: int) -> void:
@@ -622,6 +624,7 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if first_person: model_yaw = yaw
 	elif hs > 0.3: model_yaw = lerp_angle(model_yaw, atan2(-velocity.x, -velocity.z), clampf(dt * 10.0, 0.0, 1.0))
 	model.rotation.y = model_yaw + PI       # Quaternius-Figuren schauen nach +Z
+	if chop_tree < 0 and model.anim.speed_scale != 1.0: model.anim.speed_scale = 1.0
 	if chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0 or shot_age < 0.35: model.rotation.y = model_yaw + PI; return
 	if blocking: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Sword_Block", 0.15); return
 	var rd = get_parent().ride

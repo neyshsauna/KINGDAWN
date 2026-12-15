@@ -75,7 +75,8 @@ func damage_piece(i: int) -> void:
 	if i < 0 or i >= world.build.placed.size(): return
 	var p: Dictionary = world.build.placed[i]
 	p["dmg"] = int(p.get("dmg", 0)) + 1
-	if int(p["dmg"]) >= (8 if p["store"].get("fg", false) else (5 if WALLS.has(int(p["id"])) or int(p["id"]) in [27, 28, 11, 12, 15] else 3)):
+	var stone: bool = int(p["id"]) == 56 or String(p["store"].get("st", "")) == "brick"   # Steinhaus hält mehr aus
+	if int(p["dmg"]) >= (8 if p["store"].get("fg", false) else (6 if stone else (5 if WALLS.has(int(p["id"])) or int(p["id"]) in [27, 28, 11, 12, 15] else 3))):
 		(p["node"] as Node3D).queue_free(); world.build.placed.remove_at(i)
 		world.toast("%s wurde von Angreifern zerstört!" % world.build.pname(p["id"]))
 	elif int(p["id"]) in [27, 28, 10, 11, 12, 15]: world.toast(tr("%s beschädigt (%d) – mit E und Holz flicken") % [tr(world.build.pname(int(p["id"]))), int(p["dmg"])])

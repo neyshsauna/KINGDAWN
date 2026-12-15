@@ -24,11 +24,14 @@ func _guards() -> int:
 		if s.job == 5: n += 1
 	return n
 
-func has_radar() -> bool: return world.build.find_any(52)
+func has_radar() -> bool:   # Radar arbeitet nur mit Strom
+	for p in world.build.placed:
+		if int(p["id"]) == 52 and world.build._powered(p): return true
+	return false
 
 func pump_near(pos: Vector3) -> bool:
 	for p in world.build.placed:
-		if int(p["id"]) == 50 and (p["pos"] as Vector3).distance_to(pos) < 25.0: return true
+		if int(p["id"]) == 50 and (p["pos"] as Vector3).distance_to(pos) < 25.0 and world.build._powered(p): return true
 	return false
 
 func _process(dt: float) -> void:
@@ -42,7 +45,7 @@ func _process(dt: float) -> void:
 		var base: Vector3 = world.settlers.base()
 		var near := false
 		for c in hostile:
-			if c.position.distance_to(base) < 140.0:
+			if c.position.distance_to(base) < 120.0:
 				radar_marks.append(c.position)
 				if c.position.distance_to(base) < 90.0 and c.fortress < 0: near = true
 		if near and not _radar_warned:
@@ -76,9 +79,10 @@ func _process(dt: float) -> void:
 			4:
 				if guards == 0: continue
 				var top := pos + Vector3(0, 5.2, 0)
-				var c = _nearest(hostile, pos, 26.0)
+				var ar: bool = world.research.has("arch")   # Forschung Bogenschützen: weiter und schneller
+				var c = _nearest(hostile, pos, 36.0 if ar else 26.0)
 				if c:
-					_arrow(top, c, 12.0); cd[k] = 2.6 / minf(2.0, float(guards))
+					_arrow(top, c, 12.0); cd[k] = 2.6 / minf(2.0, float(guards)) * (0.7 if ar else 1.0)
 			49:
 				var c = _nearest(hostile, pos, 32.0)
 				if c:

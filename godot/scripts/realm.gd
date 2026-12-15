@@ -10,7 +10,7 @@ const TTL := ["Anführer", "Häuptling", "Freiherr", "Graf", "Herzog", "König"]
 ## Händlerpreise (Original TR) in Münzen pro Stück
 const TR := {"fish": 3, "cfish": 7, "cloth": 14, "leather": 16, "milk": 3, "wool": 5, "egg": 2, "wheat": 2, "flour": 4, "bread": 6, "carrot": 2,
 	"potato": 2, "pumpkin": 6, "soup": 9, "roast": 12, "bone": 3, "wood": 2, "stone": 3, "ore": 6, "coal": 3, "ibar": 14, "gold": 12, "gbar": 35,
-	"hide": 8, "honey": 4, "met": 7, "meat": 3, "cmeat": 5, "arw": 1, "berry": 1, "star": 45}
+	"hide": 8, "honey": 4, "met": 7, "meat": 3, "cmeat": 5, "arw": 1, "berry": 1, "star": 45, "spice": 6}
 ## Wappenfarben der Festungen (Wappenröcke, Schilde): Krapprot, Waidblau, Grün, Schwarz-Gold
 const HERALD := [Color(0.55, 0.12, 0.1), Color(0.18, 0.28, 0.55), Color(0.2, 0.38, 0.2), Color(0.14, 0.13, 0.12)]
 const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried", "Mühlbach", "Tannwald", "Hohenau", "Wiesental", "Erlenbrunn", "Steinfurt", "Moosbach"]
@@ -516,7 +516,7 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 	var ui = world.ui; var UT = ui.UT
 	var pl = _place_of(trader)
 	var f: float = 1.0 if pl == null or not pl["own"] else 0.85
-	f /= sell_mult
+	var fs: float = f / sell_mult   # sell_mult hebt nur den Verkaufspreis (Hafen, Jahrmarkt) – Kaufen bleibt gleich teuer
 	var body: VBoxContainer = ui.window(String(trader.nm), "_anchor" if not extra.is_empty() else "_scales", 980.0, "", 470.0)
 	var fill := func(): pass
 	var row := func(k: String, note: String, acts: Array) -> void:
@@ -557,11 +557,14 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 		body.add_child(ui._section("Waren", "je 5 Stück" + ("  ·  Rabatt in deinem Dorf" if f < 1.0 else "")))
 		for k in TR:
 			if k == "pumpkin" and not world.research.has("nw"): continue   # Kürbis kommt erst aus der Neuen Welt
-			if k == "star" and world.surv.count("star") < 5: continue      # Sternenerz kauft der Händler nur an, verkauft es nicht
-			var buy: int = maxi(1, int(round(TR[k] * 1.2 * f)))
-			var sell: int = maxi(1, int(round(TR[k] * 0.85 / f)))
-			row.call(k, "", [["Kaufen · %d" % (buy * 5), coins >= buy * 5, func(): world.surv.inv["coin"] -= buy * 5; world.surv.add(k, 5, false)],
-				["Verkaufen · %d" % (sell * 5), world.surv.count(k) >= 5, func(): world.surv.inv[k] -= 5; world.surv.add("coin", sell * 5, false)]])
+			if k == "star" and world.surv.count("star") < 5: continue      # Sternenerz: nur Ankauf (Zeile erscheint, wenn du welches hast)
+			var buy: int = maxi(2, int(round(TR[k] * 1.2 * f)))
+			var sell: int = clampi(int(round(TR[k] * 0.85 / fs)), 0, buy - 1)   # nie teurer verkaufen als einkaufen (kein Geld aus dem Nichts)
+			if extra.has(k): sell = mini(sell, int(int(extra[k]) * 0.8) / 1)   # Sonderwaren: Ankauf unter dem eigenen Verkaufspreis
+			var acts: Array = []
+			if k != "star": acts.append(["Kaufen · %d" % (buy * 5), coins >= buy * 5, func(): world.surv.inv["coin"] -= buy * 5; world.surv.add(k, 5, false)])   # Sternenerz kauft der Händler nur an
+			if sell > 0: acts.append(["Verkaufen · %d" % (sell * 5), world.surv.count(k) >= 5, func(): world.surv.inv[k] -= 5; world.surv.add("coin", sell * 5, false)])
+			row.call(k, "", acts)
 		world.surv.changed.emit()
 	fill.call()
 
@@ -739,7 +742,7 @@ func _sieges(dt: float) -> void:
 
 func warn_attack(pl: Dictionary) -> void:
 	if not _warn.is_empty(): return
-	var sec := 60.0 + (90.0 if world.research.has("tele") else 0.0) + (120.0 if world.settlers.find_piece(52) else 0.0)
+	var sec := 60.0 + (90.0 if world.research.has("tele") else 0.0) + (120.0 if world.defense and world.defense.has_radar() else 0.0)
 	_warn = {"pl": pl, "t": sec}
 	var who := "Der Telegraf meldet" if world.research.has("tele") else "Späher melden"
 	world.toast(tr(who) + ": " + tr("%s schickt Truppen gegen dich! Angriff in %d Sekunden – stell Wachen auf!") % [pl["nm"], int(sec)])
@@ -1304,7 +1307,9 @@ func order(si: int, o: int) -> void:
 			var t = aim_target()
 			if t == null: world.toast("Kein Feind im Blick – schau auf einen Gegner oder dein Belagerungsgerät."); return
 			q["tgt"] = t
-	if o == O_STURM and sally_ready(): o = O_SALLY   # Siedlung wird belagert: Sturm wird zum Ausfall gegen die Geräte
+	if o == O_STURM and sally_ready():   # Siedlung wird belagert: Sturm wird zum Ausfall gegen die Geräte
+		o = O_SALLY
+		if world.research and not world.research.quiz.has("ausfall"): world.research.call_deferred("show_card", "ausfall", true)
 	for u in squad_members(si): u.remove_meta("in")
 	if o == O_HOLD: q["hold"] = _sq_center(si); q["hyaw"] = world.player.model_yaw
 	if o == O_BACK: q["t"] = 8.0

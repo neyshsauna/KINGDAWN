@@ -8,7 +8,10 @@ static var _m := {}
 static func _mat(key: String) -> Material:
 	if _m.has(key): return _m[key]
 	var m := StandardMaterial3D.new()
+	if key.begins_with("c:"):   # einfache Farbe, z. B. "c:8a3b2a"
+		m.albedo_color = Color.html(key.substr(2)); m.roughness = 0.9; _m[key] = m; return m
 	match key:
+		"iron": m.albedo_color = Color(0.42, 0.44, 0.47); m.metallic = 0.6; m.roughness = 0.45
 		"stone":
 			m.albedo_texture = load(V + "T_RockTrim_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_RockTrim_Normal.png")
 			m.uv1_triplanar = true; m.uv1_scale = Vector3(1.6, 1.6, 1.6); m.roughness = 0.9
@@ -403,20 +406,90 @@ static func castle_tower() -> Node3D:
 	return n
 
 static func castle_stairs() -> Node3D:
-	var n := Node3D.new()
-	for i in 8: n.add_child(_box(Vector3(1.6, 0.4 * (i + 1), 0.5), "stone", Vector3(0, 0.2 * (i + 1), 1.75 - i * 0.5)))
+	var n := Node3D.new()   # 10 Stufen à 0,4 m: oben genau auf Höhe des Wehrgangs (Burgmauer 4 m)
+	for i in 10: n.add_child(_box(Vector3(1.6, 0.4 * (i + 1), 0.4), "stone", Vector3(0, 0.2 * (i + 1), 1.8 - i * 0.4)))
 	return n
 
-## Werke der Industriezeit: Ziegelhaus mit rauchendem Schornstein
+## Werke der Industriezeit: Ziegelhaus, je nach Werk eigene Ausstattung (8 Fabrik, 46 Sägewerk, 47 Ziegelei, 48 Stahlwerk, 50 Pumpenhaus)
 static func works(kind: String) -> Node3D:
 	var n: Node3D = House.make(4, 4, "brick", "werkstatt")
-	var ch := _cyl(0.35, 3.0, "stone", Vector3(1.4, 4.6, -1.2)); n.add_child(ch)
+	_props(n, {"8": "fabrik", "46": "saege", "47": "ziegel", "48": "stahl", "50": "pumpe"}.get(kind, ""))
+	if kind == "50": return n   # Pumpenhaus raucht nicht
+	var tall: float = 6.0 if kind == "48" else 3.0
+	var ch := _cyl(0.35 if kind != "48" else 0.5, tall, "stone", Vector3(1.4, 3.1 + tall * 0.5, -1.2)); n.add_child(ch)
 	var sm := CPUParticles3D.new(); sm.amount = 14; sm.lifetime = 4.0; sm.local_coords = false
 	var q := QuadMesh.new(); q.size = Vector2(0.7, 0.7); q.material = _mat("smoke"); sm.mesh = q
 	sm.direction = Vector3.UP; sm.spread = 8; sm.gravity = Vector3(0.2, 0.4, 0); sm.initial_velocity_min = 0.5; sm.initial_velocity_max = 0.8
 	var g2 := Gradient.new(); g2.set_color(0, Color(0.3, 0.3, 0.3, 0.45)); g2.set_color(1, Color(0.55, 0.55, 0.58, 0.0)); sm.color_ramp = g2
 	var sc2 := Curve.new(); sc2.add_point(Vector2(0, 0.6)); sc2.add_point(Vector2(1, 2.8)); sm.scale_amount_curve = sc2
-	sm.position = Vector3(1.4, 6.2, -1.2); n.add_child(sm)
+	sm.position = Vector3(1.4, 3.2 + tall, -1.2); n.add_child(sm)
+	return n
+
+## Ausstattung vor dem Haus (rechte Seite, +X): zeigt auf einen Blick, was hier gearbeitet wird
+static func _props(n: Node3D, kind: String) -> Node3D:
+	var x := 2.75
+	match kind:
+		"schmiede":   # Amboss auf Klotz, Wassertrog, Schleifstein
+			n.add_child(_cyl(0.32, 0.6, "bark", Vector3(x, 0.3, 0.6)))
+			n.add_child(_box(Vector3(0.7, 0.22, 0.3), "iron", Vector3(x, 0.72, 0.6)))
+			n.add_child(_box(Vector3(0.3, 0.12, 0.22), "iron", Vector3(x + 0.42, 0.78, 0.6)))
+			n.add_child(_box(Vector3(0.5, 0.4, 1.2), "plank", Vector3(x, 0.2, -0.8)))
+			n.add_child(_box(Vector3(0.38, 0.06, 1.05), "c:3d6f8a", Vector3(x, 0.38, -0.8)))
+			n.add_child(_cyl(0.4, 0.12, "stone", Vector3(x + 0.1, 0.75, 1.7), Vector3(0, 0, PI / 2), 12))
+			for z in [1.5, 1.9]: n.add_child(_box(Vector3(0.08, 0.75, 0.08), "bark", Vector3(x + 0.1, 0.37, z)))
+		"weberei":   # Webrahmen mit buntem Tuch
+			for z in [-0.9, 0.9]: n.add_child(_box(Vector3(0.12, 1.8, 0.12), "bark", Vector3(x, 0.9, z)))
+			n.add_child(_box(Vector3(0.1, 0.1, 2.0), "bark", Vector3(x, 1.75, 0)))
+			n.add_child(_box(Vector3(0.04, 1.2, 1.6), "c:9c3b33", Vector3(x, 1.05, 0)))
+			n.add_child(_box(Vector3(0.05, 0.3, 1.6), "c:d8b24a", Vector3(x - 0.01, 1.2, 0)))
+		"gerberei":   # Trockengestell mit Häuten, Bottich
+			for z in [-1.0, 1.0]: n.add_child(_box(Vector3(0.1, 1.7, 0.1), "bark", Vector3(x, 0.85, z)))
+			n.add_child(_box(Vector3(0.08, 0.08, 2.2), "bark", Vector3(x, 1.65, 0)))
+			for z in [-0.5, 0.5]: n.add_child(_box(Vector3(0.03, 1.0, 0.8), "c:7a5234", Vector3(x, 1.12, z), Vector3(0.05, 0, 0)))
+			n.add_child(_cyl(0.45, 0.6, "plank", Vector3(x + 0.1, 0.3, 1.9), Vector3.ZERO, 10))
+			n.add_child(_cyl(0.4, 0.05, "c:4a3a22", Vector3(x + 0.1, 0.58, 1.9), Vector3.ZERO, 10))
+		"schneiderei":   # Leine mit Kleidern, Schneiderpuppe
+			for z in [-1.2, 1.2]: n.add_child(_box(Vector3(0.08, 1.9, 0.08), "bark", Vector3(x, 0.95, z)))
+			n.add_child(_box(Vector3(0.02, 0.02, 2.4), "c:d9cfb8", Vector3(x, 1.85, 0)))
+			for i in 3: n.add_child(_box(Vector3(0.03, 0.7, 0.5), ["c:2f5d8a", "c:a23b30", "c:5b7d3a"][i], Vector3(x, 1.45, -0.75 + i * 0.75)))
+			n.add_child(_cyl(0.05, 1.0, "bark", Vector3(x + 0.1, 0.5, 2.0)))
+			n.add_child(_cyl(0.22, 0.6, "c:e8dcc0", Vector3(x + 0.1, 1.2, 2.0), Vector3.ZERO, 8, 0.16))
+		"saege":   # Holzstapel, großes Sägeblatt
+			for i in 3: n.add_child(_cyl(0.22, 2.2, "bark", Vector3(x + (i % 2) * 0.4, 0.22 + (i / 2) * 0.38, -0.6 + i * 0.45), Vector3(PI / 2, 0, 0)))
+			n.add_child(_cyl(0.7, 0.05, "iron", Vector3(x - 0.2, 1.1, 1.4), Vector3(0, 0, PI / 2), 20))
+			n.add_child(_box(Vector3(0.5, 0.7, 1.6), "plank", Vector3(x - 0.2, 0.35, 1.4)))
+		"ziegel":   # Ziegelstapel, Brennofen-Kuppel
+			for i in 3: n.add_child(_box(Vector3(0.8, 0.5, 0.5), "c:a4482f", Vector3(x, 0.25 + (i % 2) * 0.5, -1.2 + (i / 2) * 0.6)))
+			n.add_child(_cyl(0.9, 1.1, "c:8c3d28", Vector3(x + 0.2, 0.55, 1.1), Vector3.ZERO, 12, 0.5))
+			n.add_child(_box(Vector3(0.1, 0.45, 0.5), "ember", Vector3(x - 0.62, 0.3, 1.1)))
+		"stahl":   # glühender Hochofen, Erz-Haufen
+			n.add_child(_cyl(0.8, 2.2, "stone", Vector3(x + 0.1, 1.1, 0.8), Vector3.ZERO, 12, 0.55))
+			n.add_child(_box(Vector3(0.1, 0.5, 0.5), "ember", Vector3(x - 0.62, 0.45, 0.8)))
+			n.add_child(_cyl(0.6, 0.5, "c:5a4a44", Vector3(x, 0.25, -1.2), Vector3.ZERO, 8, 0.1))
+		"fabrik":   # Zahnrad an der Wand, Kisten
+			var g := Node3D.new(); g.name = "Zahnrad"; g.position = Vector3(2.32, 2.2, 0); n.add_child(g)
+			g.add_child(_cyl(0.7, 0.12, "iron", Vector3.ZERO, Vector3(0, 0, PI / 2), 16))
+			for k in 8: g.add_child(_box(Vector3(0.12, 0.22, 0.2), "iron", Vector3(0, cos(k * TAU / 8) * 0.78, sin(k * TAU / 8) * 0.78), Vector3(k * TAU / 8, 0, 0)))
+			for i in 2: n.add_child(_box(Vector3(0.7, 0.7, 0.7), "plank", Vector3(x, 0.35 + i * 0.7, -1.2)))
+		"pumpe":   # Wassertank auf Stelzen, Rohr in den Boden
+			for z in [-0.5, 0.5]:
+				for dx in [-0.4, 0.4]: n.add_child(_box(Vector3(0.1, 1.6, 0.1), "iron", Vector3(x + dx, 0.8, z)))
+			n.add_child(_cyl(0.7, 1.1, "c:6d7f86", Vector3(x, 2.1, 0), Vector3.ZERO, 14))
+			n.add_child(_cyl(0.09, 2.2, "iron", Vector3(x - 0.75, 1.1, 0.8)))
+	return n
+
+## Bienenstock: Strohkorb (Bienenkorb) auf Holzbank, Bienen schwirren
+static func beehive() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_box(Vector3(1.4, 0.1, 0.8), "plank", Vector3(0, 0.55, 0)))
+	for x in [-0.6, 0.6]: n.add_child(_box(Vector3(0.1, 0.55, 0.6), "bark", Vector3(x, 0.27, 0)))
+	for x in [-0.35, 0.35]:
+		for k in 4: n.add_child(_cyl(0.34 - k * 0.07, 0.17, "c:c9a45a", Vector3(x, 0.68 + k * 0.15, 0), Vector3.ZERO, 12, 0.34 - (k + 1) * 0.07))
+		n.add_child(_box(Vector3(0.1, 0.06, 0.04), "c:2a1d10", Vector3(x, 0.66, 0.31)))   # Flugloch
+	var b := CPUParticles3D.new(); b.amount = 10; b.lifetime = 2.5; b.local_coords = true
+	var q := SphereMesh.new(); q.radius = 0.025; q.height = 0.05; q.material = _mat("c:2b2205"); b.mesh = q
+	b.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; b.emission_sphere_radius = 0.6; b.gravity = Vector3.ZERO
+	b.initial_velocity_min = 0.2; b.initial_velocity_max = 0.5; b.spread = 180; b.position = Vector3(0, 1.0, 0.4); n.add_child(b)
 	return n
 
 static func generator() -> Node3D:
@@ -503,8 +576,9 @@ static func make(id: int) -> Node3D:
 		27: return palisade()
 		28: return palisade_gate()
 		29: return spikes()
-		30: return _smoky(House.make(4, 4, "brick", "schmiede"), Vector3(1.3, 5.2, -1.2), 1.0)   # Esse: Rauch + Funken
-		31, 32, 33: return _smoky(House.make(4, 4, "plaster", "werkstatt"), Vector3(1.0, 4.8, -1.0), 0.5)
+		30: return _props(_smoky(House.make(4, 4, "brick", "schmiede"), Vector3(1.3, 5.2, -1.2), 1.0), "schmiede")   # Esse: Rauch + Funken
+		31, 32, 33: return _props(_smoky(House.make(4, 4, "plaster", "werkstatt"), Vector3(1.0, 4.8, -1.0), 0.5), ["weberei", "gerberei", "schneiderei"][id - 31])
+		26: return beehive()
 		35: return throne()
 		34: return jetty()
 		40: return fit(PR + "Table_Large.gltf", 1.6, 0.9)
@@ -519,7 +593,7 @@ static func make(id: int) -> Node3D:
 		15: return castle_stairs()
 		6: return generator()
 		7: return lamp()
-		8, 46, 47, 48, 50: return works(str(id))
+		8, 46, 47, 48, 50: return works(str(id))   # je Werk eigene Ausstattung (siehe works)
 		49: return cannon()
 		51: return efence()
 		52: return dish_tower(false)

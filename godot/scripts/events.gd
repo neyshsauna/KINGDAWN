@@ -773,20 +773,20 @@ func fair_talk(s) -> void: world.toast("%s: %s" % [s.nm, tr(FAIR_TALK.pick_rando
 
 func _fair_trade() -> void:
 	var tr_ := {"nm": "Fahrender Händler", "villager": ""}
-	world.realm.trade_open(tr_, {"spice": 8, "glass": 7, "saddle": 36, "met": 5, "cake": 9, "honey": 4, "gbar": 32, "star": 60}, 1.15)
+	world.realm.trade_open(tr_, {"spice": 8, "glass": 7, "saddle": 36, "met": 5, "cake": 24, "honey": 4, "gbar": 32, "star": 60}, 1.15)
 
 func _fair_wheel() -> void:
-	if world.surv.count("coin") < 5: return world.toast("Ein Dreh kostet 5 Münzen.")
-	world.surv.inv["coin"] -= 5; world.surv.changed.emit()
+	if world.surv.count("coin") < 8: return world.toast("Ein Dreh kostet 8 Münzen.")
+	world.surv.inv["coin"] -= 8; world.surv.changed.emit()   # im Schnitt verliert man etwas – wie auf jedem echten Jahrmarkt
 	var disc: Node3D = fair["wheel"]
 	var r := randf()
 	var tw := create_tween(); tw.tween_property(disc, "rotation:z", disc.rotation.z + TAU * randf_range(3.0, 5.0), 2.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	world.sound.play("click2", disc.global_position, 0.0, 1.2)
 	tw.tween_callback(func():
 		if r < 0.35: world.surv.add("bread", 3); world.toast("Glücksrad: 3 Brote!")
-		elif r < 0.6: world.surv.add("coin", 12); world.toast("Glücksrad: 12 Münzen!")
+		elif r < 0.6: world.surv.add("coin", 10); world.toast("Glücksrad: 10 Münzen!")
 		elif r < 0.75: world.surv.add("met", 1); world.surv.add("honey", 2); world.toast("Glücksrad: Met und Honig!")
-		elif r < 0.87: world.surv.add("coin", 40); world.ui.banner("Hauptgewinn!", "40 Münzen vom Glücksrad", "_coin")
+		elif r < 0.87: world.surv.add("coin", 30); world.ui.banner("Hauptgewinn!", "30 Münzen vom Glücksrad", "_coin")
 		elif r < 0.96: new_treasure()
 		else:
 			var k := _relic_random()

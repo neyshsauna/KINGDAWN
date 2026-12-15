@@ -241,6 +241,8 @@ func _ready() -> void:
 		if s.begins_with("--wellentest="): _wellentest(s.substr(13)); return
 		if s.begins_with("--abwehrtest="): _abwehrtest(s.substr(13)); return
 		if s.begins_with("--kriegsbilder="): _kriegsbilder(s.substr(15)); return
+		if s.begins_with("--pakettest="): _pakettest(s.substr(12)); return
+		if s.begins_with("--gebaeudebilder="): _gebaeudebilder(s.substr(17)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
 		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
@@ -911,6 +913,10 @@ func target_text(tg: Dictionary) -> String:
 					elif build.field_ripe(p): t = "E  %s ernten" % surv.NM.get(c, c)
 					else: t = "%s wächst (%d %%)" % [surv.NM.get(c, c), int(100.0 * (clock - float(p["store"]["t"])) / build.grow_time(c, p["pos"]))]
 				22: t = "E  Wasser trinken"
+				26: t = ("E  " + tr("Honig ernten (%d)") % build.honey(p)) if build.honey(p) > 0 else "Bienenstock – die Bienen sammeln Nektar"
+				9: t = "E  Handeln am Marktstand"
+				30: t = "E  Schmiede: schmieden und reparieren"
+				11: t = "E  " + tr("Burgtor schließen" if int(p["store"].get("open", 0)) else "Burgtor öffnen")
 				28: t = ("E  Fallgatter einbauen (6 Eisenbarren, 4 Holz)" if surv.equipped() == "ham" and not p["store"].get("fg", false) else "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen"))
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
@@ -918,9 +924,9 @@ func target_text(tg: Dictionary) -> String:
 				14: t = "E  Truhe öffnen"
 				20: t = farm.text(p)
 				54, 55, 56: t = build.house_name(p) + ("    ·    E  ausbauen" if surv.equipped() == "ham" else "")
-				_: t = build.pname(int(p["id"]))
+				_: t = tr(build.pname(int(p["id"]))) + "    ·    " + tr("E: Info")
 			if int(p["id"]) in build.SHOPS and surv.equipped() == "ham" and p["start"] == 0: t = build.pname(int(p["id"])) + tr("  (Stufe %d)    ·    E  modernisieren") % build.shop_lv(p)
-			if angriff.can_repair(p): t = tr("E  %s flicken (%d Schaden · %d Holz)") % [tr(build.pname(int(p["id"]))), int(p["dmg"]), angriff.REPAIR_WOOD]
+			if angriff.can_repair(p): t = "E  " + tr("%s flicken (%d Schaden · %d Holz)") % [tr(build.pname(int(p["id"]))), int(p["dmg"]), angriff.REPAIR_WOOD]
 			if surv.equipped() == "ham" and p["start"] == 0: t += "    ·    X  abreißen"
 			return t
 		"res":
@@ -930,6 +936,11 @@ func target_text(tg: Dictionary) -> String:
 			if r["kind"] == "fels" and not surv.owns("pick"): return "Felsen: du brauchst eine Spitzhacke (Tab → Herstellen)"
 			return "E  " + RES_TXT[r["kind"]]
 	return ""
+
+## E an Gebäuden ohne eigene Handlung: kurz erklären, was es tut (wer arbeitet hier, was bringt es)
+func piece_info(p: Dictionary) -> void:
+	var d: String = build.desc(int(p["id"]))
+	toast(tr(build.pname(int(p["id"]))) + (": " + tr(d) if d != "" else ""))
 
 ## E/Linksklick: passende Handlung starten (vom Spieler aufgerufen)
 func interact(pl) -> void:
@@ -962,14 +973,16 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 3: toast(build.field_use(p))
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
 			elif int(p["id"]) == 28 and surv.equipped() == "ham" and not p["store"].get("fg", false): build.add_portcullis(p)
-			elif int(p["id"]) == 28: build.gate_toggle(p)
+			elif int(p["id"]) in [28, 11]: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) in [35, 57]: realm.court()
 			elif int(p["id"]) == 61: events.museum_menu(p)
 			elif int(p["id"]) == 20: farm.use(p)
 			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
-			elif p["id"] in [2, 5, 16, 21]: ui.toggle()
-			elif has_method("piece_use"): call("piece_use", p)
+			elif p["id"] in [2, 5, 16, 21, 30]: ui.toggle()
+			elif int(p["id"]) == 26: build.honey_take(p)
+			elif int(p["id"]) == 9: realm.trade_open({"nm": "Marktstand", "villager": ""})
+			else: piece_info(p)
 		"tree":
 			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
@@ -1686,6 +1699,7 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 		if sound: sound.play("treefall", o + away * 3.0, -2.0)
 		var n := 3 + randi() % 3
 		if research.has("axe2"): n *= 2
+		if to_player and surv.tier_of("axe") >= 2: n *= 2   # Eisen-/Obsidianaxt: doppelt Holz
 		if to_player:
 			n += skills.wood_bonus(); skills.gain("tree")
 			surv.add("wood", n))
@@ -3734,6 +3748,109 @@ func _kriegsbilder(path: String) -> void:
 	var kq: Vector3 = g2 + o * 30.0 - s2 * 7.0; kq.y = h(kq.x, kq.z); build.add(64, kq, atan2(o.x, o.z))
 	player.global_position = g2 + o * 60.0; player.global_position.y = h(player.global_position.x, player.global_position.z)
 	await _ka(path + "_geraete.png", g2 + o * 52.0 - s2 * 14.0 + Vector3(0, 8.0, 0), g2 + o * 18.0 + Vector3(0, 3.0, 0), 30.0, 55.0)
+	print("BILDER ENDE")
+	get_tree().quit()
+
+## Prüfung der Reparaturen 3.31: Burgtor, Treppe/Wehrgang, Eintopf, Werkzeugstufen, Wasserschlauch, Schaden speichern, Honig, Schmiede, Strom
+func _pakettest(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	var ok := func(c: bool, t: String): print(("PAKET OK   " if c else "PAKET FEHL ") + t)
+	var base: Vector3 = HUT_POS + Vector3(18, 0, 18); base.y = h(base.x, base.z)
+	clear_area(base, 20.0)
+	apply_pad([base.x, base.z, 12.0, base.y, 6.0])
+	# Burgtor
+	var g: Dictionary = build.add(11, base, 0.0)
+	var tb: Node = g["node"].get_node_or_null("TorKoerper")
+	ok.call(tb != null and build.blocked(base), "Burgtor zu: blockiert")
+	build.gate_toggle(g); await get_tree().create_timer(0.3).timeout
+	ok.call((tb.get_child(0) as CollisionShape3D).disabled and not build.blocked(base), "Burgtor offen: durchgehbar")
+	# Mauer + Treppe: Strahl von oben trifft Wehrgang (4 m) und Treppenmitte (~2 m)
+	var wq: Vector3 = base + Vector3(8, 0, 0); var w: Dictionary = build.add(10, wq, 0.0)
+	var sq: Vector3 = base + Vector3(8, 0, 2.9); build.add(15, sq, 0.0)
+	await get_tree().physics_frame; await get_tree().physics_frame
+	var ss := get_world_3d().direct_space_state
+	var hit := func(p: Vector3) -> float:
+		var r := ss.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 20, 0), p - Vector3(0, 5, 0)))
+		return float(r["position"].y) - p.y if not r.is_empty() else -99.0
+	ok.call(absf(hit.call(wq) - 4.0) < 0.1, "Wehrgang oben begehbar (%.2f m)" % hit.call(wq))
+	ok.call(absf(hit.call(sq) - 2.0) < 0.4 and hit.call(sq + Vector3(0, 0, 1.6)) < 1.0 and hit.call(sq - Vector3(0, 0, 1.6)) > 3.0, "Treppe als Rampe 0 → 4 m (Mitte %.2f)" % hit.call(sq))
+	# Spieler läuft die Treppe hoch auf den Wehrgang (echte Bewegung)
+	player.global_position = sq + Vector3(0, 0.3, 3.2); player.yaw = 0.0; player.model_yaw = 0.0
+	await get_tree().create_timer(0.5).timeout
+	Input.action_press("move_f")
+	var ymax := -99.0
+	for k in 30:
+		await get_tree().create_timer(0.1).timeout
+		ymax = maxf(ymax, player.global_position.y - base.y)
+	Input.action_release("move_f")
+	ok.call(ymax > 3.8, "Spieler läuft die Treppe hoch bis auf den Wehrgang (%.1f m)" % ymax)
+	# Eintopf
+	build.add(2, base + Vector3(-6, 0, 0), 0.0); player.global_position = base + Vector3(-6, 1, 1.5)
+	surv.hun = 20.0; surv.thr = 20.0; surv.add("meat", 2, false); surv.add("potato", 1, false)
+	var meal: Dictionary = surv.recipes.filter(func(r): return r.get("id", "") == "meal")[0]
+	surv._craft_one(meal, true)
+	ok.call(surv.hun >= 79.0 and surv.thr >= 59.0 and not surv.tools.has("meal"), "Eintopf: Hunger %.0f, Durst %.0f, kein Werkzeug" % [surv.hun, surv.thr])
+	# Werkzeugstufen
+	research.done.append("iron"); research.done.append("smith")
+	build.add(5, base + Vector3(-6, 0, -4), 0.0); player.global_position = base + Vector3(-6, 1, -2.5)
+	surv.give_tool("axe"); surv.give_tool("pick"); surv.add("ibar", 10, false); surv.add("wood", 20, false)
+	var up: Dictionary = surv.recipes.filter(func(r): return r.get("up", "") == "pick" and int(r["t"]) == 2)[0]
+	ok.call(surv.recipe_ok(up) == "", "Eisenspitzhacke herstellbar (%s)" % surv.recipe_ok(up))
+	surv._craft_one(up, true)
+	ok.call(surv.tier_of("pick") == 2 and int(surv.tools["pick"]) == 160 and surv.dur_max("pick") == 160, "Spitzhacke Stufe 2, 160 Schläge")
+	ok.call(surv.recipe_ok(up) == "Hast du schon", "Stufe 2 nicht doppelt")
+	# Wasserschlauch
+	surv.give_tool("wsk"); surv.thr = 30.0; surv._tick10()
+	ok.call(surv.thr > 55.0 and int(surv.sips["wsk"]) == 4, "Wasserschlauch: Schluck automatisch (Durst %.0f, %d übrig)" % [surv.thr, int(surv.sips["wsk"])])
+	surv.drink()
+	ok.call(int(surv.sips["wsk"]) == 5, "Wasserschlauch am Wasser nachgefüllt")
+	# Schaden speichern
+	siege.damage_piece(build.placed.find(w))
+	var sv: Array = build.save_state(); build.load_state(sv)
+	var w2: Array = build.placed.filter(func(q): return int(q["id"]) == 10)
+	ok.call(not w2.is_empty() and int(w2[0].get("dmg", 0)) == 1, "Schaden bleibt nach Laden (%d)" % (int(w2[0].get("dmg", 0)) if not w2.is_empty() else -1))
+	# Honig
+	var hv: Dictionary = build.add(26, base + Vector3(0, 0, 8), 0.0)
+	hv["store"]["t"] = clock - 250.0
+	var hn: int = build.honey(hv); var h0: int = surv.count("honey")
+	build.honey_take(hv)
+	ok.call(hn == 2 and surv.count("honey") == h0 + 2 and build.honey(hv) == 0, "Bienenstock: 2 Honig nach 250 s")
+	ok.call(not (hv["node"].get_child(0) is MeshInstance3D and (hv["node"].get_child(0) as MeshInstance3D).mesh is BoxMesh and hv["node"].get_child_count() == 1), "Bienenstock hat ein Modell")
+	# Schmiede: Viertelpreis
+	surv.give_tool("sword"); surv.tools["sword"] = 10
+	var c_far: Dictionary = surv.repair_cost("sword")
+	build.add(30, base + Vector3(6, 0, -8), 0.0); player.global_position = base + Vector3(6, 1, -5.0)
+	var c_near: Dictionary = surv.repair_cost("sword")
+	ok.call(c_near.values().reduce(func(a, b): return a + b, 0) < c_far.values().reduce(func(a, b): return a + b, 0), "Schmiede repariert billiger (%s statt %s)" % [str(c_near), str(c_far)])
+	# Strom: Radar ohne Generator aus, Elektrozaun leitet über Zäune
+	var rd: Dictionary = build.add(52, base + Vector3(-10, 0, 8), 0.0)
+	ok.call(not defense.has_radar(), "Radar ohne Strom aus")
+	var gen: Dictionary = build.add(6, base + Vector3(-30, 0, 0), 0.0); gen["store"]["on"] = 1.0
+	var last: Dictionary = {}
+	for i in 8: last = build.add(27 if i < 7 else 51, base + Vector3(-30 + 6 + i * 4.0, 0, -12), 0.0)
+	ok.call(build._powered(last) and not build._near_power(last["pos"]), "Elektrozaun bekommt Strom über die Zaunkette")
+	print("PAKET ENDE")
+	get_tree().quit()
+
+## Bilder: Werkstätten mit eigener Ausstattung, Werke, Bienenstock, Burgtor/Mauer/Treppe
+func _gebaeudebilder(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	tod = 0.4
+	var base: Vector3 = HUT_POS + Vector3(-55, 0, -45); base.y = h(base.x, base.z)
+	clear_area(base + Vector3(10, 0, -13), 36.0)
+	apply_pad([base.x + 10.0, base.z - 13.0, 34.0, base.y, 8.0])
+	var ids := [30, 31, 32, 33, 26]
+	for i in ids.size(): build.add(ids[i], base + Vector3(i * 7.0, 0, 0), 0.0)
+	var ids2 := [8, 46, 47, 48, 50]
+	for i in ids2.size(): build.add(ids2[i], base + Vector3(i * 7.0, 0, -26), 0.0)
+	var gq: Vector3 = base + Vector3(-14, 0, -12)
+	var gt: Dictionary = build.add(11, gq, 0.0); build.gate_toggle(gt)
+	for x in [-4.0, 4.0, 8.0]: build.add(10, gq + Vector3(x, 0, 0), 0.0)
+	build.add(15, gq + Vector3(8, 0, 2.9), 0.0)
+	player.global_position = base + Vector3(-8, 0, 30); player.global_position.y = h(player.global_position.x, player.global_position.z)
+	await _ka(path + "_werkstatt.png", base + Vector3(14, 5.0, 14.0), base + Vector3(14, 1.5, 0.0), 14.0, 60.0)
+	await _ka(path + "_werke.png", base + Vector3(14, 6.0, -12.0), base + Vector3(14, 1.5, -26.0), 14.0, 60.0)
+	await _ka(path + "_burg.png", gq + Vector3(3, 5, 13), gq + Vector3(3, 2, 0), 14.0, 55.0)
 	print("BILDER ENDE")
 	get_tree().quit()
 
