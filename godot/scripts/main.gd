@@ -152,6 +152,7 @@ func _ready() -> void:
 	weather = load("res://scripts/weather.gd").new(); weather.name = "Wetter"; add_child(weather); weather.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
 	startwahl = load("res://scripts/startwahl.gd").new(); add_child(startwahl); startwahl.setup(self)
+	befehle = load("res://scripts/befehle.gd").new(); add_child(befehle); befehle.setup(self)
 	goals = load("res://scripts/goals.gd").new(); goals.name = "Goals"; add_child(goals); goals.setup(self)
 	load_opts()
 	sound.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -233,6 +234,7 @@ func _ready() -> void:
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
 		if s.begins_with("--armytest="): _armytest(s.substr(11)); return
+		if s.begins_with("--trupptest="): _trupptest(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
 		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
@@ -1775,6 +1777,7 @@ var HUT_POS := Vector3(-8.0, 0.0, -5.0)    # Startpunkt (alte Welt: Starthütte;
 const HUT_ROT := 35.0                       # Tür zeigt Richtung Startpunkt
 var hut: Hut
 var startwahl            # startwahl.gd: Startgebiet wählen, Erwachen
+var befehle              # befehle.gd: Trupp-Leiste + Befehlsrad
 var start_set := false   # Zufallswelt: Startgebiet gewählt (wird gespeichert)
 ## Startgebiet steht fest: Startpunkt, Tagebuchseite 1 dorthin, Willkommen
 var _welcome_t := ""
@@ -3325,6 +3328,80 @@ func _siegetest(path: String) -> void:
 
 
 ## Test Heer + Zeitalter-Optik + Meldungsverlauf
+## Trupps + Befehlsrad: Anwerben je Art, Folgen/Formation, Angreifen mit Blickziel, Schützen schießen, Sturm, Rückzug, Speer gegen Reiter, Speichern
+func _trupptest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 9999.0; realm._war_t = 1e9
+	var ok := func(c: bool, t: String): print(("TRUPP OK   " if c else "TRUPP FEHL ") + t)
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	for g in fs[0]["guards"]:
+		if is_instance_valid(g): creatures.remove(g)
+	fs[0]["guards"] = []
+	realm._conquer(fs[0])
+	if fs.size() > 1: realm._conquer(fs[1])   # zwei Burgen: Platz für 10 Soldaten
+	surv.add("coin", 900, false); surv.add("ibar", 20, false); surv.add("wood", 60, false); surv.add("fiber", 30, false)
+	for si in 3:
+		for k in 3: realm.recruit_soldier(si)
+	ok.call(realm.squads_alive() == [0, 1, 2] and realm.army_alive().size() == 9, "3 Trupps je 3 Mann angeworben (%s)" % str(realm.army_alive().map(func(u): return u.kind)))
+	var p0: Vector3 = (fs[0]["pos"] as Vector3) + Vector3(0, 0, 45); p0.y = h(p0.x, p0.z) + 1.0
+	player.global_position = p0; player.yaw = 0.0; player.model_yaw = 0.0
+	for u in realm.army: u.position = p0 + Vector3(randf_range(-3, 3), 0, 4)
+	await get_tree().create_timer(10.0).timeout
+	var dmax := 0.0
+	for u in realm.army: dmax = maxf(dmax, u.position.distance_to(realm.army_slot(u)))
+	ok.call(dmax < 3.0, "Folgen: alle auf ihrem Platz (max. %.1f m)" % dmax)
+	var bs: float = realm.squad_members(2)[0].position.distance_to(player.global_position); var ss: float = realm.squad_members(0)[0].position.distance_to(player.global_position)
+	ok.call(bs > ss, "Schützen stehen hinter dem Fußvolk (%.1f > %.1f m)" % [bs, ss])
+	realm.order(1, 5); realm.order(1, 5)
+	ok.call(int(realm.squads[1]["form"]) == 2, "Formation wechselt Linie→Keil→Kreis")
+	await get_tree().create_timer(4.0).timeout
+	befehle.open_wheel("key"); befehle.vec = Vector2(0, -100)
+	await get_tree().create_timer(0.6).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path + "_rad.png")
+	ok.call(befehle.open and is_equal_approx(Engine.time_scale, 0.35), "Rad offen, Zeit verlangsamt")
+	befehle.vec = Vector2.ZERO; befehle.release()
+	ok.call(not befehle.open and Engine.time_scale == 1.0, "Rad zu ohne Befehl (Zeiger in der Mitte)")
+	# Angreifen: Feind vor der Kamera
+	var fwd: Vector3 = -cam.global_transform.basis.z; fwd.y = 0; fwd = fwd.normalized()
+	var en: Array = []
+	for k in 3: en.append(creatures.spawn("bandit", player.global_position + fwd * (16.0 + k) + Vector3(k - 1, 0, 0), {"aggro_r": 0.0}))
+	await get_tree().create_timer(0.3).timeout
+	ok.call(realm.aim_target() != null, "Feind im Blick gefunden")
+	befehle.sel = 0; befehle.open_wheel("key"); befehle.vec = Vector2(0, -100); befehle.release()
+	ok.call(int(realm.squads[0]["o"]) == realm.O_ATK, "Rad: Angreifen an Fußvolk")
+	befehle.sel = 2; befehle.open_wheel("key"); befehle.vec = Vector2(100, -50); befehle.release()
+	ok.call(int(realm.squads[2]["o"]) == realm.O_STURM, "Rad: Sturm! an Schützen")
+	var arrows := [0]
+	var hp0: float = 0.0
+	for e in en: hp0 += e.hp
+	await get_tree().create_timer(2.0).timeout
+	var shooting: bool = realm.squad_members(2).any(func(u): return u.state == "attack" and u.foe != null and u.position.distance_to(u.foe.position) > 4.0)
+	ok.call(shooting, "Schützen schießen aus Abstand")
+	await get_tree().create_timer(16.0).timeout
+	var alive: int = en.filter(func(e): return is_instance_valid(e) and e.alive()).size()
+	ok.call(alive == 0, "Feinde besiegt (noch %d)" % alive)
+	ok.call(int(realm.squads[0]["o"]) == realm.O_HOLD, "nach dem Sieg hält der Trupp (Befehl %d)" % int(realm.squads[0]["o"]))
+	realm.order(0, realm.O_BACK)
+	await get_tree().create_timer(9.0).timeout
+	ok.call(int(realm.squads[0]["o"]) == realm.O_FOLLOW, "Rückzug endet mit Folgen")
+	# Speer gegen Reiter
+	var sp = realm.squad_members(1)[0]; var rt = creatures.spawn("berittener", sp.position + Vector3(1.5, 0, 0), {"aggro_r": 0.0})
+	var rh: float = rt.hp; sp.foe = rt; sp.atk_t = 0.0
+	for k in 40: sp._attack_step(0.02)
+	ok.call(rh - rt.hp >= 9.0 * 2.5 - 0.1, "Speer trifft Reiter mit Bonus (%.0f Schaden)" % (rh - rt.hp))
+	creatures.remove(rt)
+	# Speichern/Laden
+	var sv: Dictionary = realm.save_state()
+	realm.load_state(sv)
+	await get_tree().create_timer(0.5).timeout
+	ok.call(realm.army_alive().map(func(u): return u.kind).count("bogenschuetze") == 3 and int(realm.squads[1]["form"]) == 2, "Speichern/Laden behält Truppenarten und Formation")
+	await get_tree().create_timer(3.0).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path + "_leiste.png")
+	print("TRUPP ENDE")
+	get_tree().quit()
+
 func _armytest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.45; surv.hp = 9999.0

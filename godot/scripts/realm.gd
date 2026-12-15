@@ -766,7 +766,7 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army.map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
@@ -779,6 +779,7 @@ func load_state(d: Dictionary) -> void:
 	for i in mini(rk.size(), places.size()):
 		if int(rk[i]) != int(places[i].get("realm", -1)): _set_realm(places[i], int(rk[i]), false)
 	var ar: Array = d.get("ar", [])
+	squads = [{}, {}, {}]
 	for u in army: if is_instance_valid(u): world.creatures.remove(u)
 	army = []
 	var pc: Array = d.get("pc", [])
@@ -787,7 +788,10 @@ func load_state(d: Dictionary) -> void:
 		army_mode = int(ar[1]); army_hold = Vector3(ar[2], ar[3], ar[4])
 		if army_mode == 3 and pcamp.is_empty(): army_mode = 0
 		var at: Vector3 = world.player.global_position if army_mode == 0 else (army_hold if army_mode == 1 else (pcamp["p"] if army_mode == 3 else world.settlers.base()))
-		for i in int(ar[0]): _spawn_soldier(at + Vector3(randf_range(-3, 3), 0, randf_range(2, 5)))
+		var ty: Array = d.get("at", [])
+		for i in int(ar[0]): _spawn_soldier(at + Vector3(randf_range(-3, 3), 0, randf_range(2, 5)), SQ[clampi(int(ty[i]) if i < ty.size() else 0, 0, SQ.size() - 1)])
+		var sf: Array = d.get("sf", [])
+		for i in squads.size(): squads[i] = {"o": army_mode if army_mode in [0, 1] else 0, "hold": army_hold, "form": int(sf[i]) if i < sf.size() else 0}
 	var gh: Array = d.get("gh", [])
 	for i in mini(gh.size(), places.size()):
 		places[i]["ghp"] = float(gh[i][0]); places[i]["gbroken"] = bool(gh[i][1]); _gate_apply(places[i], true)
@@ -1277,8 +1281,71 @@ var army: Array = []          # Soldaten (Kreaturen „verbuendeter“ mit Meta 
 var army_mode := 0            # 0 folgen, 1 hier halten, 2 heim
 var army_hold := Vector3.ZERO
 var _sold_t := 60.0
-const SOLD_COST := {"coin": 30, "ibar": 1}
 const ARMY_MODES := ["Folgen", "Hier halten", "Heimschicken", "Feldzug"]
+
+# Trupps (v3.27): jede Truppenart ist ein eigener Trupp mit eigenem Befehl und eigener Formation
+const SQ := ["verbuendeter", "speertraeger", "bogenschuetze"]
+const SQ_NM := ["Fußvolk", "Speerträger", "Schützen"]
+const SQ_IC := ["_swords", "spear", "bow"]
+const SQ_COST := [{"coin": 30, "ibar": 1}, {"coin": 25, "ibar": 1}, {"coin": 30, "wood": 6, "fiber": 3}]
+const SQ_ROLE := ["Allrounder mit Schwert und Schild", "Hält die Linie, stark gegen Reiter", "Bleibt hinten, schießt über die Linie"]
+enum {O_FOLLOW, O_HOLD, O_ATK, O_STURM, O_BACK}
+const ORDER_NM := ["Folgen", "Halten", "Angreifen", "Sturm!", "Rückzug"]
+const FORM_NM := ["Linie", "Keil", "Kreis"]
+var squads: Array = [{}, {}, {}]   # je Trupp: o (Befehl), hold, hyaw, form, tgt, t (Rückzug-Zeit)
+
+func squad(u) -> Dictionary:
+	var i := SQ.find(u.kind)
+	return squads[maxi(i, 0)]
+func squad_members(si: int) -> Array: return army_alive().filter(func(u): return SQ.find(u.kind) == maxi(si, 0) or (si == 0 and SQ.find(u.kind) < 0))
+func squads_alive() -> Array: return range(SQ.size()).filter(func(i): return not squad_members(i).is_empty())
+func _sq_center(si: int) -> Vector3:
+	var m := squad_members(si); var c := Vector3.ZERO
+	for u in m: c += u.position
+	return c / maxf(1.0, m.size())
+
+## Befehl an einen Trupp (aus dem Befehlsrad)
+func order(si: int, o: int) -> void:
+	var q: Dictionary = squads[si]
+	if o == 5:   # Formation wechseln
+		q["form"] = (int(q.get("form", 0)) + 1) % FORM_NM.size()
+		world.toast(tr("%s: Formation %s") % [tr(SQ_NM[si]), tr(FORM_NM[q["form"]])]); return
+	if o == O_ATK:
+		var t = aim_target()
+		if t == null: world.toast("Kein Feind im Blick – schau auf einen Gegner."); return
+		q["tgt"] = t
+	if o == O_HOLD: q["hold"] = _sq_center(si); q["hyaw"] = world.player.model_yaw
+	if o == O_BACK: q["t"] = 8.0
+	q["o"] = o
+	if army_mode not in [0, 1]: army_mode = 0   # aus „Heim“: Trupp kommt wieder unter dein Kommando
+	world.toast(tr("%s: %s") % [tr(SQ_NM[si]), tr(ORDER_NM[o])])
+
+## Angriff/Sturm erledigt: Trupp hält dort, wo er steht
+func squad_done(u) -> void:
+	var si := maxi(SQ.find(u.kind), 0); var q: Dictionary = squads[si]
+	if int(q.get("o", 0)) not in [O_ATK, O_STURM]: return
+	q["o"] = O_HOLD; q["hold"] = _sq_center(si); q["hyaw"] = world.player.model_yaw; q["tgt"] = null
+
+## Feind, auf den du schaust (für „Angreifen“): nah an der Blickrichtung der Kamera, bis 45 m
+func aim_target() -> Variant:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return null
+	var o: Vector3 = cam.global_position; var f: Vector3 = -cam.global_transform.basis.z
+	var best = null; var bs := 0.0
+	for c in world.creatures.list:
+		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege"]: continue
+		if c.fortress >= 0 and world.diplomacy and not world.diplomacy.hostile(c.fortress): continue
+		var d: Vector3 = c.position + Vector3(0, 1.0, 0) - o
+		if d.length() > 45.0 or c.position.distance_to(world.player.global_position) > 45.0: continue
+		var sc: float = f.dot(d.normalized()) - d.length() * 0.002
+		if sc > bs and f.dot(d.normalized()) > 0.9: bs = sc; best = c
+	return best
+
+func _squad_tick(dt: float) -> void:
+	for q in squads:
+		if int(q.get("o", 0)) == O_BACK:
+			q["t"] = float(q.get("t", 0.0)) - dt
+			if q["t"] <= 0.0: q["o"] = O_FOLLOW
 
 func own_forts() -> Array: return places.filter(func(q): return q["t"] == "f" and q["own"])
 func army_cap() -> int: return mini(16, 4 + 3 * own_forts().size())
@@ -1286,22 +1353,25 @@ func army_alive() -> Array:
 	army = army.filter(func(u): return is_instance_valid(u) and u.alive())
 	return army
 
-func recruit_soldier() -> void:
+func recruit_soldier(si := 0) -> void:
 	var fs := own_forts()
 	if fs.is_empty(): return world.toast("Soldaten wirbst du in einer eigenen Burg an – erobere zuerst eine.")
 	if army_alive().size() >= army_cap(): return world.toast(tr("Mehr Soldaten kannst du nicht versorgen (%d). Jede eroberte Burg gibt +3 Plätze.") % army_cap())
-	if not world.surv.has_cost(SOLD_COST): return world.toast("Ein Soldat kostet 30 Münzen und 1 Eisenbarren.")
-	world.surv.pay(SOLD_COST); world.surv.changed.emit()
+	if not world.surv.has_cost(SQ_COST[si]): return world.toast(tr("%s kostet %s.") % [tr(SQ_NM[si]), _cost_txt(SQ_COST[si])])
+	world.surv.pay(SQ_COST[si]); world.surv.changed.emit()
 	var pp: Vector3 = world.player.global_position
 	var f: Dictionary = fs[0]
 	for q in fs: if (q["pos"] as Vector3).distance_to(pp) < (f["pos"] as Vector3).distance_to(pp): f = q
 	var out: Vector3 = (f.get("gate", f["pos"]) - f["pos"]); out.y = 0
-	_spawn_soldier(f.get("gate", f["pos"]) + out.normalized() * 5.0 + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))   # vor dem Tor antreten
+	_spawn_soldier(f.get("gate", f["pos"]) + out.normalized() * 5.0 + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)), SQ[si])   # vor dem Tor antreten
 	world.toast(tr("Ein Soldat tritt in deinen Dienst (%d/%d). Sold: 1 Münze pro Minute.") % [army.size(), army_cap()])
 
-func _spawn_soldier(p: Vector3):
+func _cost_txt(c: Dictionary) -> String:
+	return ", ".join(c.keys().map(func(k): return "%d %s" % [c[k], tr(world.surv.NM.get(k, k))]))
+
+func _spawn_soldier(p: Vector3, kind := "verbuendeter"):
 	p.y = world.h(p.x, p.z)
-	var u = world.creatures.spawn("verbuendeter", p, {"herald": my_col()})
+	var u = world.creatures.spawn(kind, p, {"herald": my_col()})
 	u.set_meta("army", true)
 	army.append(u)
 	return u
@@ -1309,6 +1379,8 @@ func _spawn_soldier(p: Vector3):
 func set_army_mode(m: int) -> void:
 	army_mode = m
 	if m == 1: army_hold = world.player.global_position
+	for i in squads.size():   # Folgen/Halten fürs ganze Heer gilt für alle Trupps
+		if m in [0, 1]: squads[i]["o"] = m; squads[i]["hold"] = world.player.global_position; squads[i]["hyaw"] = world.player.model_yaw
 	world.toast(tr("Heer: %s") % tr(ARMY_MODES[m]))
 
 ## Gegner fürs Heer: feindliche Kreaturen, aber keine Wachen neutraler/befreundeter Burgen und keine fremden Reichsheere
@@ -1334,10 +1406,33 @@ func army_slot(u) -> Vector3:
 		var to: Vector3 = places[int(pcamp["ti"])]["pos"] - c; to.y = 0
 		if to.length() > 0.5:
 			var fw := to.normalized(); back = -fw; side = Vector3(-fw.z, 0, fw.x)
+	if army_mode in [0, 1]: return _squad_slot(u)
 	var row := i / 4; var col := i % 4
 	return c + back * (2.4 + row * 1.9) + side * ((col - 1.5) * 1.7)
 
+## Platz im eigenen Trupp: Linie, Keil oder Kreis; Trupps stehen hintereinander (Schützen hinten)
+func _squad_slot(u) -> Vector3:
+	var si := maxi(SQ.find(u.kind), 0); var q: Dictionary = squads[si]
+	var mem := squad_members(si); var i := maxi(mem.find(u), 0); var n := mem.size()
+	var holdq: bool = int(q.get("o", 0)) in [O_HOLD, O_ATK, O_STURM]
+	var yaw: float = float(q.get("hyaw", 0.0)) if holdq else world.player.model_yaw
+	var back := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1); var side := Basis(Vector3.UP, yaw) * Vector3(1, 0, 0)
+	var c: Vector3 = q.get("hold", world.player.global_position) if holdq else world.player.global_position
+	var rank := squads_alive().find(si)   # Reihenfolge der Trupps hinter dir
+	var f := int(q.get("form", 0))
+	if f == 2:   # Kreis um dich bzw. den Haltepunkt (Schützen innen)
+		var rad: float = maxf(2.6, n * 1.7 / TAU) + (0.0 if si == 2 else 1.5) + (0.0 if holdq else 1.0)
+		var a := float(i) / maxf(1.0, n) * TAU + rank * 0.4
+		return c + side * cos(a) * rad + back * sin(a) * rad
+	var off: float = (0.0 if holdq else 2.4) + rank * 4.0
+	if f == 1:   # Keil: Spitze vorn
+		var r := int(floor((sqrt(8.0 * i + 1.0) - 1.0) / 2.0)); var j := i - r * (r + 1) / 2
+		return c + back * (off + r * 1.6) + side * ((j - r * 0.5) * 1.6)
+	var w := mini(n, 6); var row := i / w; var col := i % w   # Linie: bis zu 6 nebeneinander
+	return c + back * (off + row * 1.8) + side * ((col - (w - 1) * 0.5) * 1.7)
+
 func _army_tick(dt: float) -> void:
+	_squad_tick(dt)
 	_sold_t -= dt
 	if _sold_t > 0.0: return
 	_sold_t = 60.0
@@ -1351,10 +1446,17 @@ func _army_tick(dt: float) -> void:
 func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 	var ui = world.ui; var UT = ui.UT
 	box.add_child(ui._section("Heer", tr("%d / %d Soldaten · Sold 1 Münze pro Minute") % [army_alive().size(), army_cap()]))
+	# Anwerben je Truppenart: jede Art bildet ihren eigenen Trupp (Befehlsrad: F halten · Controller L1 halten · Touch Trupp antippen)
+	var tf := HFlowContainer.new(); tf.add_theme_constant_override("h_separation", 8); tf.add_theme_constant_override("v_separation", 8); box.add_child(tf)
+	for si in SQ.size():
+		var card := VBoxContainer.new(); card.custom_minimum_size = Vector2(230, 0); tf.add_child(card)
+		var hl: Label = ui.lbl(tr(SQ_NM[si]) + "  ·  " + tr("im Heer: %d") % squad_members(si).size(), 16, UT.TEXT); card.add_child(hl)
+		card.add_child(ui.lbl(SQ_ROLE[si], 13, UT.TEXT_DIM))
+		var rb: Button = UT.icon_button(tr("Anwerben (%s)") % _cost_txt(SQ_COST[si]), SQ_IC[si], si == 0)
+		rb.disabled = own_forts().is_empty() or army.size() >= army_cap() or not world.surv.has_cost(SQ_COST[si])
+		rb.pressed.connect(func(): recruit_soldier(si); refresh.call()); card.add_child(rb)
+	box.add_child(ui.lbl("Befehle im Kampf: F halten (PC) · L1 halten (Controller) · Trupp-Abzeichen antippen (Touch). Q wechselt den Trupp.", 13, UT.TEXT_DIM))
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 8); h.add_theme_constant_override("v_separation", 8); box.add_child(h)
-	var rb: Button = UT.icon_button(tr("Soldat anwerben (30 Münzen, 1 Eisenbarren)"), "_swords", true)
-	rb.disabled = own_forts().is_empty() or army.size() >= army_cap() or not world.surv.has_cost(SOLD_COST)
-	rb.pressed.connect(func(): recruit_soldier(); refresh.call()); h.add_child(rb)
 	for m in 3:
 		var b := Button.new(); b.text = tr(ARMY_MODES[m]); b.toggle_mode = true; b.button_pressed = army_mode == m; b.theme_type_variation = "TabButton"
 		b.custom_minimum_size = Vector2(150, 46); b.disabled = army.is_empty()

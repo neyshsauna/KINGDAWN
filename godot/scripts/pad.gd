@@ -12,6 +12,7 @@ var block := false
 var cur := Vector2.ZERO  # Menü-Zeiger in Oberflächen-Koordinaten
 var _cv: Control
 var _r2 := false
+var _l1_t := -1.0        # wie lange L1 schon gehalten wird (Befehlsrad)
 var _sq_t := -1.0        # wie lange □/X schon gehalten wird (Abreißen)
 var _click_down := false
 
@@ -110,6 +111,15 @@ func _input(e: InputEvent) -> void:
 	if b == JOY_BUTTON_X:
 		_sq_t = 0.0 if e.pressed else -1.0
 		if not e.pressed: return
+	var bf = world.befehle
+	if b == JOY_BUTTON_LEFT_SHOULDER and bf and bf.visible:   # L1 kurz = Werkzeug zurück, L1 halten = Befehlsrad
+		if e.pressed: _l1_t = 0.0
+		else:
+			if bf.open: bf.release()
+			elif _l1_t >= 0.0: world.surv.select(posmod(world.surv.sel - 1, world.surv.hotbar.size()))
+			_l1_t = -1.0
+		get_viewport().set_input_as_handled(); return
+	if b == JOY_BUTTON_RIGHT_SHOULDER and e.pressed and bf and bf.open: bf.cycle(); get_viewport().set_input_as_handled(); return
 	if not e.pressed: return
 	match b:
 		JOY_BUTTON_X: p._act()
@@ -253,6 +263,10 @@ func _process(dt: float) -> void:
 	else:
 		move = ls
 		var p = world.player
+		if _l1_t >= 0.0:
+			_l1_t += dt
+			if _l1_t >= 0.25 and world.befehle and not world.befehle.open: world.befehle.open_wheel("pad"); _l1_t = -1.0
+		if world.befehle and world.befehle.open: rs = Vector2.ZERO   # rechter Stick zeigt im Rad statt die Kamera zu drehen
 		if rs != Vector2.ZERO and p:
 			var sn: float = float(world.opt("sens"))
 			p.yaw -= rs.x * LOOK * sn * dt

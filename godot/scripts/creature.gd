@@ -252,9 +252,16 @@ func _army() -> void:
 	var R = world.realm
 	var anchor: Vector3 = world.player.global_position if R.army_mode == 0 else position
 	if R.army_mode == 3: anchor = R.campaign_anchor()
-	var h = R.army_foe(anchor, 40.0 if R.army_mode == 3 else 18.0)
-	if h == null: h = R.army_foe(position, 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
-	if h and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
+	var sq: Dictionary = R.squad(self)
+	var o: int = int(sq.get("o", 0)) if R.army_mode in [0, 1] else -1   # Trupp-Befehl (nur beim Folgen/Halten; Heim und Feldzug gelten fürs ganze Heer)
+	var h = null
+	if o == R.O_ATK and is_instance_valid(sq.get("tgt")) and sq["tgt"].alive(): h = sq["tgt"]
+	elif o == R.O_ATK or o == R.O_STURM: h = R.army_foe(position, 40.0)
+	elif o == R.O_BACK: h = null
+	else: h = R.army_foe(anchor, 40.0 if R.army_mode == 3 else 18.0)
+	if h == null and o != R.O_BACK: h = R.army_foe(position, 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
+	if h and o not in [R.O_ATK, R.O_STURM] and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
+	if h == null and o in [R.O_ATK, R.O_STURM]: R.squad_done(self)   # Ziel besiegt: Trupp bleibt stehen
 	if h and R.army_mode == 3 and not R.pcamp.is_empty():   # Tor zu: nicht gegen Wachen hinter der Mauer kämpfen, erst das Tor
 		var tp: Dictionary = R.places[int(R.pcamp["ti"])]
 		if R.gate_closed(tp) and h.position.distance_to(tp["pos"]) < float(tp.get("R", 20.0)) - 1.0: h = null
@@ -344,6 +351,15 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 
 func _chase(tgt, d: float, tp: Vector3) -> void:
 	foe = tgt
+	var rng: float = float(spec.get("range", 0.0))
+	if rng > 0.0 and tgt != world.player:   # Bogenschütze deines Heers: Abstand halten und schießen
+		if d > rng: _steer_to(tp, float(spec.get("run", 5.0))); state = "chase"; return
+		speed = 0.0; yaw = atan2(tp.x - position.x, tp.z - position.z); state = "attack"
+		if atk_cd <= 0.0:
+			atk_cd = float(spec.get("atk_cd", 2.4)) * randf_range(0.85, 1.15)
+			_play("aim", 0.1, 1.4, true)
+			world.defense._arrow(position + Vector3(0, 1.45, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.5, tgt, float(spec.get("dmg", 8)))
+		return
 	var reach: float = float(spec.get("reach", 1.6))
 	if d > reach:
 		_steer_to(tp, float(spec.get("run", 5.0)))
@@ -366,7 +382,7 @@ func _attack_step(dt: float) -> void:
 		var fp: Vector3 = foe.global_position
 		if Vector2(fp.x - position.x, fp.z - position.z).length() < float(spec.get("reach", 1.6)) + 0.7:
 			if foe == world.player: world.damage_player(float(spec.get("dmg", 5)), self)
-			elif foe.has_method("take_damage"): foe.take_damage(float(spec.get("dmg", 5)), self)
+			elif foe.has_method("take_damage"): foe.take_damage(float(spec.get("dmg", 5)) * (float(spec.get("vs_horse", 1.0)) if foe.spec.get("horse", false) else 1.0), self)   # Speer gegen Reiter
 	if atk_t > float(spec.get("atk_len", 0.9)): atk_t = -1.0
 
 func _wander() -> void:
