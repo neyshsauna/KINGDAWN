@@ -4191,7 +4191,8 @@ func _keyart(path: String) -> void:
 		var hp: Vector3 = HUT_POS + Vector3(5, 0, 6)
 		await go.call(hp, HUT_POS)
 		await pose.call("Idle", "torch")
-		await _ka(path + "_nacht.png", gnd.call(hp + Vector3(3.6, 0, 2.6)) + Vector3(0, 1.4, 0), gnd.call(HUT_POS + Vector3(1.5, 0, 0)) + Vector3(0, 2.0, 0), 4.5, 45.0)   # Held links, Tür frei
+		var toh: Vector3 = (HUT_POS - hp); toh.y = 0; toh = toh.normalized(); var pr := toh.cross(Vector3.UP)
+		await _ka(path + "_nacht.png", gnd.call(hp + toh * 3.6 + pr * 1.8) + Vector3(0, 1.25, 0), hp + Vector3(0, 1.0, 0) - pr * 0.9, 3.8, 42.0)   # von vorn-schräg: Gesicht und Fackel im Licht, Wald und Sterne dahinter
 		free.call()
 	# 6 Blutmond: Untote kommen, nah und tief
 	if not vs.is_empty() and only in ["", "blutmond"]:

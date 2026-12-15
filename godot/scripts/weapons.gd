@@ -45,7 +45,7 @@ const HOLD := {"sword": -0.09, "gsword": -0.145, "sword2": -0.095, "sword3": -0.
 static func hold(n: Node3D, k: String) -> Node3D:
 	if HOLD.has(k):
 		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
-		if k == "torch": n.rotation_degrees.x = 260.0   # Fackel aufrecht, Flamme über der Schulter (180 zeigte waagrecht nach vorn)
+		if k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
 		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(160, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
