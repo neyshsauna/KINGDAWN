@@ -274,6 +274,7 @@ func _ready() -> void:
 	Engine.set_meta("skip_title", false)
 	for s in a:
 		if s.begins_with("--titleshot="): _titleshot(s.substr(12))
+		if s.begins_with("--titlefilm="): _titlefilm(s.substr(12)); return
 	if not testing and world_seed != 0 and not start_set:   # neue Zufallswelt: Startgebiet wählen, dann erwachen
 		startwahl.open("neu", func(p: Vector3): _set_start(p); surv.save_game())
 	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
@@ -2728,6 +2729,14 @@ func _realmtest(path: String) -> void:
 	get_tree().quit()
 
 
+func _titlefilm(path: String) -> void:
+	await get_tree().create_timer(2.0, true).timeout
+	for k in 4:
+		title._shot_i = k; title.show_title()
+		await get_tree().create_timer(8.5, true).timeout
+		await _shot(path + "_film%d.png" % (k + 1))
+	get_tree().quit()
+
 func _titleshot(path: String) -> void:
 	for k in 3:   # alle Hintergrundszenen des Titels
 		title._shot_i = k; title.show_title()
@@ -4146,7 +4155,7 @@ func _keyart(path: String) -> void:
 		await pose.call("Sword_Idle" if player.model.anim.has_animation("Sword_Idle") else "Idle", "sword")
 		await get_tree().create_timer(1.0).timeout
 		if only in ["", "kampf"]:
-			await _ka(path + "_kampf.png", gnd.call(out - dir * 3.0 - side * 1.4) + Vector3(0, 1.4, 0), c + Vector3(0, 5, 0), 3.5, 40.0)
+			await _ka(path + "_kampf.png", gnd.call(out - dir * 7.0 + side * 2.0) + Vector3(0, 2.4, 0), c + Vector3(0, 6, 0) + side * 6.0, 7.5, 40.0)   # Heer vor der Burg, nichts vor der Linse
 		if only in ["", "kampf", "heer"]:
 			await _ka(path + "_heer.png", gnd.call(out - dir * 10.0 + side * 6.0) + Vector3(0, 7.0, 0), out + dir * 14.0 + Vector3(0, 2, 0), 18.0, 45.0)
 		# Reiter von vorn, tiefe Kamera
@@ -4170,9 +4179,10 @@ func _keyart(path: String) -> void:
 		clear_area(b + Vector3(0, 0, -7), 8.0)
 		var d = creatures.spawn("hirsch", gnd.call(b + Vector3(1.5, 0, -14))); d.rotation.y = PI * 0.5
 		if creatures.has_method("set_process"): creatures.set_process(false)
+		clear_area(b + Vector3(1.4, 0, 3.0), 3.5)   # kein Busch vor der Linse
 		await pose.call("Bow_Draw", "bow")
 		await get_tree().create_timer(0.6).timeout
-		await _ka(path + "_jagd.png", gnd.call(b + Vector3(-1.2, 0, 3.4)) + Vector3(0, 1.7, 0), gnd.call(b + Vector3(1.2, 0, -14)) + Vector3(0, 1.0, 0), 15.0, 32.0, 1.6)
+		await _ka(path + "_jagd.png", gnd.call(b + Vector3(1.4, 0, 3.0)) + Vector3(0, 2.5, 0), gnd.call(b + Vector3(1.0, 0, -14)) + Vector3(0, 0.6, 0), 15.0, 34.0, 1.6)   # über die Schulter: Held links, Hirsch frei
 		creatures.set_process(true)
 		free.call()
 	# 5 Nacht an der Hütte: Fackel in der Hand
@@ -4181,7 +4191,7 @@ func _keyart(path: String) -> void:
 		var hp: Vector3 = HUT_POS + Vector3(5, 0, 6)
 		await go.call(hp, HUT_POS)
 		await pose.call("Idle", "torch")
-		await _ka(path + "_nacht.png", gnd.call(hp + Vector3(2.5, 0, 3.0)) + Vector3(0, 1.3, 0), gnd.call(HUT_POS) + Vector3(0, 2.0, 0), 4.0, 45.0)
+		await _ka(path + "_nacht.png", gnd.call(hp + Vector3(3.6, 0, 2.6)) + Vector3(0, 1.4, 0), gnd.call(HUT_POS + Vector3(1.5, 0, 0)) + Vector3(0, 2.0, 0), 4.5, 45.0)   # Held links, Tür frei
 		free.call()
 	# 6 Blutmond: Untote kommen, nah und tief
 	if not vs.is_empty() and only in ["", "blutmond"]:
@@ -4191,11 +4201,11 @@ func _keyart(path: String) -> void:
 		var dir := (c - out).normalized(); var side := dir.cross(Vector3.UP)
 		await go.call(out + side * 30.0, c)
 		events._blood_start()
-		for k in 7:
-			var m = creatures.spawn("untoter", gnd.call(out + dir * (1.0 + (k / 3) * 2.0) + side * ((k % 3) - 1) * 1.8))
+		for k in 10:   # Untote ziehen aufs Dorf zu – von hinten gesehen, das Dorf vor rotem Himmel
+			var m = creatures.spawn("untoter", gnd.call(out + dir * (2.0 + (k / 3) * 2.6) + side * ((k % 3) - 1) * 2.2 + Vector3(randf() - 0.5, 0, randf() - 0.5)))
 			m.rotation.y = atan2(dir.x, dir.z)
 		await get_tree().create_timer(1.5).timeout
-		await _ka(path + "_blutmond.png", gnd.call(out + dir * 9.0 + side * 1.0) + Vector3(0, 0.7, 0), gnd.call(out + dir * 2.0) + Vector3(0, 1.4, 0), 7.0, 42.0)
+		await _ka(path + "_blutmond.png", gnd.call(out - dir * 2.5 + side * 0.8) + Vector3(0, 1.6, 0), c + Vector3(0, 3.0, 0) - side * 4.0, 7.0, 44.0)
 		events._blood_end()
 		free.call()
 	# Entwürfe Hauptmenü (nur mit KA=menu_*) und neues Anfangsbild (KA=anfang)
@@ -4258,7 +4268,8 @@ func _keyart(path: String) -> void:
 		var ctr := Vector3.ZERO
 		await go.call(ctr + Vector3(0, 0, 60), ctr)
 		await get_tree().create_timer(4.0).timeout
-		await _ka(path + "_anfang.png", ctr + Vector3(-SIZE * 0.42, 70.0, SIZE * 0.42), ctr + Vector3(0, 0, 0), 2000.0, 55.0)
+		var e0 := Vector3(-SIZE * 0.40, 0, SIZE * 0.40)   # tief am Rand, flach übers Tal (wie die Startwahl)
+		await _ka(path + "_anfang.png", Vector3(e0.x, maxf(h(e0.x, e0.z), WATER_H) + 34.0, e0.z), Vector3(0, h(0, 0) + 4.0, 0), 260.0, 46.0)
 		fly_mode(false)
 	get_tree().quit()
 

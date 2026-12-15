@@ -168,7 +168,7 @@ func _card(h: Control, t: String, ic: String, f: Callable, primary := false, sub
 ## Hinter dem Titel wechseln Szenen der Welt (Burg im Morgenrot, Dorf am Abend, Burg im Abendrot),
 ## jede mit langsamer Kamerafahrt; beim Weiterspielen wird die echte Tageszeit wiederhergestellt.
 var _tod_keep := -1.0
-var _shot_i := randi() % 3
+var _shot_i := randi() % 4
 
 func _title_shots() -> Array:
 	var R = world.realm
@@ -179,19 +179,30 @@ func _title_shots() -> Array:
 	if not fs.is_empty():   # Burg im Morgenrot: Fahrt auf die Burg zu, über den Baumwipfeln
 		var c: Vector3 = fs[0]["pos"]; var d := (hp - c); d.y = 0; d = (d.normalized() if d.length() > 1.0 else Vector3(0, 0, 1)).rotated(Vector3.UP, 0.7)
 		var sd0 := d.cross(Vector3.UP)
-		out.append({"tod": 0.262, "fly": false, "a": c + d * 78.0, "b": c + d * 60.0, "ha": 24.0, "hb": 19.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
+		out.append({"tod": 0.262, "fly": false, "a": c + d * 84.0, "b": c + d * 62.0, "ha": 20.0, "hb": 15.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
 	if not vs.is_empty():   # Dorf in der Abenddämmerung: langsamer Schwenk um das Dorf
 		var v: Vector3 = vs[0]["pos"]
-		out.append({"tod": 0.735, "fly": false, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 32.0, "hb": 27.0, "look": v + Vector3(-12, 0, 12)})
+		out.append({"tod": 0.735, "fly": false, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 24.0, "hb": 20.0, "look": v + Vector3(-12, 0, 12)})
 	if not fs.is_empty():   # zweite Burg (oder dieselbe von der anderen Seite) im Abendrot, Kranfahrt nach oben
-		var c2: Vector3 = fs[min(1, fs.size() - 1)]["pos"]; var d2 := (c2 - hp); d2.y = 0; d2 = d2.normalized() if d2.length() > 1.0 else Vector3(1, 0, 0)
-		var sd := d2.cross(Vector3.UP)
-		out.append({"tod": 0.715, "fly": false, "a": c2 - d2 * 62.0 + sd * 20.0, "b": c2 - d2 * 56.0 - sd * 8.0, "ha": 26.0, "hb": 36.0, "look": c2 + Vector3(0, 4, 0) - sd * 22.0})
+		# Kamera auf der Außenseite der Burg, Blick ins Land (nach außen sähe man Inselrand und Burgen über dem Dunst)
+		var c2: Vector3 = fs[min(1, fs.size() - 1)]["pos"]; var d2 := c2; d2.y = 0; d2 = d2.normalized() if d2.length() > 1.0 else Vector3(1, 0, 0)
+		var sd := d2.cross(Vector3.UP); var lim: float = world.SIZE * 0.5 - 14.0
+		var inside := func(q: Vector3) -> Vector3: return Vector3(clampf(q.x, -lim, lim), 0, clampf(q.z, -lim, lim))
+		out.append({"tod": 0.715, "fly": false, "a": inside.call(c2 + d2 * 58.0 + sd * 20.0), "b": inside.call(c2 + d2 * 52.0 - sd * 8.0), "ha": 26.0, "hb": 34.0, "look": c2 + Vector3(0, 4, 0) - d2 * 30.0 - sd * 12.0})
+	# See im Morgenlicht: knapp übers Wasser gleiten, Blick zur Insel in der Mitte
+	var l2: Vector2 = world.lake_c(); var lc := Vector3(l2.x, 0, l2.y); var lr: float = 64.0 if world.lake2 else 40.0
+	var ld := (Vector3.ZERO - lc); ld.y = 0; ld = ld.normalized() if ld.length() > 1.0 else Vector3(1, 0, 0)
+	var lt := ld.cross(Vector3.UP)
+	out.insert(1, {"tod": 0.28, "fly": false, "a": lc - ld * (lr * 0.88) - lt * 22.0, "b": lc - ld * (lr * 0.88) + lt * 22.0, "ha": 8.0, "hb": 10.0, "look": lc + Vector3(0, 5, 0)})
 	return out
 
 func _title_cam() -> void:
 	if not world.cam: return
 	if _tod_keep < 0.0: _tod_keep = world.tod
+	if not world.cam.has_meta("attr0"): world.cam.set_meta("attr0", world.cam.attributes)
+	var ca := CameraAttributesPractical.new()
+	ca.dof_blur_far_enabled = true; ca.dof_blur_far_distance = 150.0; ca.dof_blur_far_transition = 260.0; ca.dof_blur_amount = 0.02
+	world.cam.attributes = ca
 	var shots := _title_shots()
 	var fade := ColorRect.new(); fade.color = Color(0, 0, 0, 1); fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade); root.move_child(fade, 0)
@@ -204,6 +215,7 @@ func _title_cam() -> void:
 			var p: Vector3 = (sh["a"] as Vector3).lerp(sh["b"], t)
 			p.y = maxf(world.h(p.x, p.z), world.WATER_H) + lerpf(sh["ha"], sh["hb"], t)
 			world.cam.global_position = p; world.cam.look_at(sh["look"], Vector3.UP)
+			if world.cam.attributes is CameraAttributesPractical: (world.cam.attributes as CameraAttributesPractical).dof_blur_far_distance = maxf(80.0, p.distance_to(sh["look"]) + 40.0)
 		pose.call(0.0)
 		var tw := create_tween(); tw.bind_node(root)
 		tw.tween_property(fade, "color:a", 0.0, 1.2)
@@ -215,6 +227,7 @@ func _title_cam() -> void:
 ## echte Tageszeit und Sichtweite zurück, wenn das Spiel weiterläuft
 func _title_restore() -> void:
 	if _tod_keep >= 0.0: world.tod = _tod_keep; world._apply_tod(); _tod_keep = -1.0
+	if world.cam and world.cam.has_meta("attr0"): world.cam.attributes = world.cam.get_meta("attr0"); world.cam.remove_meta("attr0")
 	if world.flying: world.fly_mode(false)
 
 func show_title() -> void:
