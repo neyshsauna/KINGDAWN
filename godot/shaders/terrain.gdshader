@@ -1,28 +1,37 @@
 // Gelände, stilisiert: Gras / Erde / Fels / Sand nach Hangneigung, Höhe und Rauschen; Poly-Haven-Fotos nur als Detail
 shader_type spatial;
 #include "res://shaders/paint.gdshaderinc"
+#ifndef PAINT
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
 uniform sampler2D patch_noise : repeat_enable;
 uniform float water_h = 0.0;
 uniform sampler2D road_mask : filter_linear;   // Straßen (1 = Weg), Welt 320 m
 uniform float world_size = 320.0;
 uniform float detail = 1.0;
 uniform float paint = 0.0;   // 1 = gemalter Boden (CC0 Cethiel / eigener Fels), eigene Farben statt Foto-Körnung
+#ifdef PAINT
 uniform sampler2D pg_d : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pm_d : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pd_d : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pp_d : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pr_d : filter_linear_mipmap_anisotropic, repeat_enable;
+#ifdef LITE
+#define NT(s,u) vec3(0.5,0.5,1.0)
+#else
+#define NT(s,u) texture(s,u).rgb
 uniform sampler2D pg_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pm_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pd_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pp_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D pr_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;   // 1 = Fototextur-Körnung, 0 = Comic: glatte, satte Flächen wie Version 1.43
+uniform sampler2D pr_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+#endif   // 1 = Fototextur-Körnung, 0 = Comic: glatte, satte Flächen wie Version 1.43
+#endif
 global uniform float season_autumn;
 global uniform float season_snow;
 varying vec3 wp;
@@ -40,11 +49,13 @@ void fragment(){
 	float gr=clamp(1.0-rk-sd-dt,0.0,1.0);
 	vec2 uv=UV; vec2 uv2=mat2(vec2(0.8,-0.6),vec2(0.6,0.8))*UV*0.29;
 	float lg=1.0, ld=1.0, lr=1.0;
+#ifndef PAINT
 	if(paint<0.5){   // Fotoboden nur abtasten, wenn er auch benutzt wird
 		lg=lum(texture(grass_d,uv).rgb*0.7+texture(grass_d,uv2).rgb*0.3)/0.49;
 		ld=lum(texture(dirt_d,uv).rgb)/0.5;
 		lr=lum(texture(rock_d,uv*0.6).rgb)/0.25;
 	}
+#endif
 	lg=mix(1.0+(n2-0.5)*0.25,lg,detail); ld=mix(1.0+(n2-0.5)*0.2,ld,detail); lr=mix(1.0+(n2-0.5)*0.3,lr,detail);
 	float n3=texture(patch_noise,wp.xz*0.017+vec2(0.61,0.2)).r;
 	vec3 cg=0.8*mix(vec3(0.13,0.31,0.09),vec3(0.33,0.50,0.14),smoothstep(0.25,0.8,n2))*mix(0.82,1.15,clamp(lg-0.6,0.0,1.0));
@@ -61,13 +72,14 @@ void fragment(){
 	}
 	vec3 base=cg*gr+cd*dt+cr*rk+cs*sd;
 	vec3 pnm=vec3(0.5,0.5,1.0);
+#ifdef PAINT
 	if(paint>0.5){
 		// Zwei versetzte, gedrehte Abtastungen; weicher Wechsel per Rauschen → keine sichtbare 3-m-Kachel, Pinselstriche bleiben scharf
 		vec2 ua=UV; vec2 ub=mat2(vec2(0.6,-0.8),vec2(0.8,0.6))*UV*0.83+vec2(0.37,0.71);
 		float wsw=smoothstep(0.4,0.6,texture(patch_noise,wp.xz*0.021).r);
 		float wm=smoothstep(0.55,0.8,n3*0.7+n*0.5)*0.6;          // Wiesen-Flecken: helleres Gras mit Blüten
 		vec3 tg=mix(mix(texture(pg_d,ua).rgb,texture(pg_d,ub).rgb,wsw),mix(texture(pm_d,ua).rgb,texture(pm_d,ub).rgb,wsw),wm);
-		vec3 ng=mix(mix(texture(pg_n,ua).rgb,texture(pg_n,ub).rgb,wsw),mix(texture(pm_n,ua).rgb,texture(pm_n,ub).rgb,wsw),wm);
+		vec3 ng=mix(mix(NT(pg_n,ua),NT(pg_n,ub),wsw),mix(NT(pm_n,ua),NT(pm_n,ub),wsw),wm);
 		tg=mix(tg,tg*cg/vec3(0.30,0.40,0.19),0.7)*0.82;     // Pinselstruktur behalten, Farbe aus der Gras-Palette (passt zu den Halmen)
 		tg=mix(tg,tg*vec3(1.35,1.0,0.55)*0.95,season_autumn*0.6);
 		vec3 tdd=mix(texture(pd_d,ua).rgb,texture(pd_d,ub).rgb,wsw);
@@ -75,26 +87,34 @@ void fragment(){
 		vec3 aw=abs(wn); aw=pow(aw,vec3(4.0)); aw/=aw.x+aw.y+aw.z;
 		vec2 rx=wp.zy*0.19, ry=wp.xz*0.19, rz=wp.xy*0.19;
 		vec3 tr=cr, trn=vec3(0.5,0.5,1.0);
-		if(rk>0.01){ tr=texture(pr_d,rx).rgb*aw.x+texture(pr_d,ry).rgb*aw.y+texture(pr_d,rz).rgb*aw.z; trn=texture(pr_n,rx).rgb*aw.x+texture(pr_n,ry).rgb*aw.y+texture(pr_n,rz).rgb*aw.z; }
+		if(rk>0.01){ tr=texture(pr_d,rx).rgb*aw.x+texture(pr_d,ry).rgb*aw.y+texture(pr_d,rz).rgb*aw.z; trn=NT(pr_n,rx)*aw.x+NT(pr_n,ry)*aw.y+NT(pr_n,rz)*aw.z; }
 		tr=mix(tr,tr*cr/vec3(0.37,0.37,0.33),0.6)*mix(0.78,0.95,n2);
 		vec3 tsd=texture(pp_d,ua).rgb*vec3(1.55,1.45,1.28)+vec3(0.05);   // Sand aus heller Erde
 		base=tg*gr+tdd*dt+tr*rk+tsd*sd;
-		pnm=ng*gr+texture(pd_n,ua).rgb*(dt+sd)+trn*rk;
+		pnm=ng*gr+NT(pd_n,ua)*(dt+sd)+trn*rk;
 	}
+#endif
 	// Straße: festgetretene Erde mit hellerer Fahrspur und Rand, Steinchen aus der Erdtextur
 	float road=texture(road_mask,(wp.xz+world_size*0.5)/world_size).r*(1.0-rk*0.7);
 	vec3 rc=mix(vec3(0.42,0.34,0.24),vec3(0.55,0.46,0.33),smoothstep(0.6,1.0,road))*clamp(ld,0.7,1.3);
 	if(detail<0.5) rc=mix(vec3(0.70,0.57,0.40),vec3(0.80,0.68,0.50),smoothstep(0.6,1.0,road));
+#ifdef PAINT
 	if(paint>0.5) rc=texture(pp_d,uv).rgb*mix(1.0,1.18,smoothstep(0.6,1.0,road));
+#endif
 	base=mix(base,rc,smoothstep(0.05,0.45,road));
 	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(0.1,0.6,wp.y-water_h)*mix(0.85,1.0,n2);
 	vec3 snc=vec3(0.84,0.87,0.92)*mix(0.93,1.0,lg*0.5);
+#ifdef PAINT
 	if(paint>0.5){ float sl=dot(texture(pp_d,uv*0.7).rgb,vec3(0.33)); snc=mix(vec3(0.62,0.68,0.80),vec3(0.80,0.83,0.88),smoothstep(0.3,0.65,sl)*0.6+n2*0.4); }   // Schnee mit gemalten Verwehungen, bläuliche Schattenstriche
+#endif
 	base=mix(base,snc,snow);
 	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear
 	vec3 nm;
-	if(paint>0.5){ nm=mix(pnm,texture(pp_n,uv).rgb,smoothstep(0.05,0.45,road)); }
-	else { nm=texture(grass_n,uv).rgb*gr+texture(dirt_n,uv).rgb*(dt+sd)+texture(rock_n,uv*0.6).rgb*rk; }
+#ifdef PAINT
+	nm=mix(pnm,NT(pp_n,uv),smoothstep(0.05,0.45,road));
+#else
+	nm=texture(grass_n,uv).rgb*gr+texture(dirt_n,uv).rgb*(dt+sd)+texture(rock_n,uv*0.6).rgb*rk;
+#endif
 	NORMAL_MAP=nm; NORMAL_MAP_DEPTH=paint>0.5?0.7-0.35*gr:0.9*detail;
 	ROUGHNESS=0.92-sd*0.1-snow*0.25; SPECULAR=0.3+snow*0.2;
 }

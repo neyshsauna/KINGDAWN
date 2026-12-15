@@ -505,6 +505,7 @@ func set_quality(q: int) -> void:
 	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
 	var cf := ConfigFile.new(); cf.load("user://settings.cfg"); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
+	if flying: fly_mode(true)   # automatisches Senken während der Gebietswahl darf die Flug-Sichtweite nicht zurücksetzen (Bäume ploppten erst beim Anhalten auf)
 
 func _apply_tod() -> void:
 	if caves and caves.current >= 0: return
@@ -528,14 +529,22 @@ func _build_terrain() -> void:
 	var n := int(SIZE / RES) + 1
 	var half := SIZE * 0.5
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader"); terrain_mat = m
-	for k in ["grass", "dirt", "rock"]:
-		m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
-		m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
+	# Nur die gebrauchten Texturen einbauen: WebGL/iPad-Browser erlauben 16 je Shader – mit allen 19 blieb der Boden unsichtbar
+	var lite := OS.has_feature("web") or OS.get_environment("LITE") == "1"
+	if paint_ground or lite:
+		var sh := Shader.new()
+		sh.code = m.shader.code.replace("shader_type spatial;", "shader_type spatial;" + ("\n#define PAINT" if paint_ground else "") + ("\n#define LITE" if lite else ""))
+		m.shader = sh
+	if not paint_ground:
+		for k in ["grass", "dirt", "rock"]:
+			m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
+			m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
 	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H); m.set_shader_parameter("detail", 0.0 if comic else 1.0)
 	if paint_ground:
 		m.set_shader_parameter("paint", 1.0)
 		for k in [["pg", "grass"], ["pm", "meadow"], ["pd", "dirt"], ["pp", "path"], ["pr", "rock"]]:
-			m.set_shader_parameter(k[0] + "_d", load("res://tex/p_%s_d.jpg" % k[1])); m.set_shader_parameter(k[0] + "_n", load("res://tex/p_%s_n.jpg" % k[1]))
+			m.set_shader_parameter(k[0] + "_d", load("res://tex/p_%s_d.jpg" % k[1]))
+			if not lite: m.set_shader_parameter(k[0] + "_n", load("res://tex/p_%s_n.jpg" % k[1]))
 	# Gelände in 32-m-Kacheln mit 3 Detailstufen (1 m / 2 m / 4 m) und Schürzen gegen Lücken.
 	# Nur sichtbare Kacheln werden gezeichnet, ferne grob – wie Terrain-LOD in Open-World-Spielen.
 	var tc := 32.0
