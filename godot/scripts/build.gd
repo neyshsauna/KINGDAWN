@@ -173,6 +173,8 @@ func try_place() -> void:
 	world.surv.changed.emit()
 	world.skills.gain("build")
 	add(ghost_id, ghost.position, ghost.rotation.y)
+	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult"}.get(ghost_id, "")
+	if lk != "" and world.research and not world.research.quiz.has(lk): world.research.show_card(lk, true)   # Wissenskarte beim ersten Bau
 	world.toast((pname(ghost_id) + " gebaut – Baumeister: ohne Kosten!") if free else (pname(ghost_id) + " gebaut."))
 	world.surv.save_game()
 	if not world.surv.has_cost(cost(ghost_id)): cancel()
@@ -365,7 +367,7 @@ func _works(dt: float) -> void:
 const WALK_ON := [0, 3, 23, 43]
 func blocked(p: Vector3) -> bool:
 	for q in placed:
-		if int(q["id"]) in WALK_ON: continue
+		if int(q["id"]) in WALK_ON or int(q["id"]) in [58, 60]: continue   # Rammbock/Katapult: Mannschaft steht direkt daran
 		if int(q["id"]) == 28 and int(q["store"].get("open", 0)) == 1: continue
 		var r: float = maxf(PD[q["id"]]["w"], PD[q["id"]]["d"]) * 0.5 + 0.3
 		if Vector2(p.x - q["pos"].x, p.z - q["pos"].z).length() < r: return true

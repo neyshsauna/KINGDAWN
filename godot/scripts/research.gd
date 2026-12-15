@@ -16,6 +16,10 @@ func setup(w) -> void:
 	world = w
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_forschung.json"))
 	TECH = d["TECH"]; LRN = d["LRN"]; ERAS = d["ERAS"]
+	LRN.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/lern_krieg.json")))   # Belagerung & Burgverteidigung (v3.28)
+
+const KRIEG_NM := {"sturmleiter": "Sturmleiter", "rammbock": "Rammbock", "katapult": "Katapult", "belagerungsturm": "Belagerungsturm", "blide": "Blide", "kanone": "Kanone",
+	"zinnen": "Zinnen", "pechnase": "Pechnase", "fallgatter": "Fallgatter", "burggraben": "Burggraben", "ausfall": "Ausfall"}
 
 func has(id: String) -> bool: return id in done
 
@@ -89,9 +93,10 @@ func research(t: Array) -> void:
 # ---------- Wissenskarte + Quiz ----------
 func show_card(id: String, ask: bool) -> void:
 	var ui = world.ui; var UT = ui.UT
-	var t: Array = TECH.filter(func(x): return String(x[3]) == id)[0]
+	var ts: Array = TECH.filter(func(x): return String(x[3]) == id)
+	var title: String = String(ts[0][0]) if not ts.is_empty() else String(KRIEG_NM.get(id, id))
 	var was_open: bool = ui.panel.visible
-	var body: VBoxContainer = ui.window(String(t[0]), "_quiz", 800.0, "Wissen aus der echten Geschichte", 0.0, not (ask and not quiz.has(id)))
+	var body: VBoxContainer = ui.window(title, "_quiz", 800.0, "Wissen aus der echten Geschichte", 0.0, not (ask and not quiz.has(id)))
 	var txt = ui.lbl(String(LRN[id][0]), 18); txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; txt.custom_minimum_size.x = 720; body.add_child(txt)
 	if ask and not quiz.has(id):
 		body.add_child(ui._section("Quiz", "+15 Münzen für die richtige Antwort"))

@@ -235,6 +235,7 @@ func _ready() -> void:
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
 		if s.begins_with("--armytest="): _armytest(s.substr(11)); return
 		if s.begins_with("--trupptest="): _trupptest(s.substr(12)); return
+		if s.begins_with("--belagertest="): _belagertest(s.substr(14)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
 		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
@@ -3400,6 +3401,81 @@ func _trupptest(path: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path + "_leiste.png")
 	print("TRUPP ENDE")
+	get_tree().quit()
+
+## Belagerung mit Mannschaft: Rammbock bemannen (über den Blick), Tor brechen ohne dich, Sturm; Leiter klettern; Deckungsfeuer
+func _belagertest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; surv.hp = 99999.0; realm._war_t = 1e9
+	var ok := func(c: bool, t: String): print(("BELAGER OK   " if c else "BELAGER FEHL ") + t)
+	var fs: Array = realm.places.filter(func(q): return q["t"] == "f" and not q.get("cap", false))
+	for g in fs[0]["guards"]:
+		if is_instance_valid(g): creatures.remove(g)
+	fs[0]["guards"] = []; realm._conquer(fs[0])
+	var tg: Dictionary = realm.places.filter(func(q): return q["t"] == "f" and not q["own"])[0]
+	var ti: int = realm.places.find(tg)
+	diplomacy.declare_war(ti)
+	for u in realm.army: if is_instance_valid(u): creatures.remove(u)   # sauberer Start (Spielstand kann ein Heer enthalten)
+	realm.army = []; realm.squads = [{}, {}, {}]; realm.army_mode = 0
+	tg["ghp"] = 100.0; tg["gbroken"] = false; realm._gate_apply(tg, true)
+	for c in creatures.list.duplicate():   # Feldwachen vor dem Tor weg (die räumt man im Spiel vorher mit „Sturm!“)
+		if c.alive() and c.spec.get("ai", "") == "hostile" and c.perch < -1e8 and c.position.distance_to(tg["gate"]) < 80.0 and c.position.distance_to(tg["pos"]) > float(tg.get("R", 20.0)): creatures.remove(c)
+	for p in build.placed.duplicate(): if int(p["id"]) in [58, 59, 60]: build.demolish(build.placed.find(p))
+	surv.add("coin", 900, false); surv.add("ibar", 20, false); surv.add("wood", 60, false); surv.add("fiber", 30, false)
+	for k in 3: realm.recruit_soldier(1)
+	for k in 2: realm.recruit_soldier(2)
+	for k in 2: realm.recruit_soldier(0)
+	print("BELAGER dbg Heer ", realm.army_alive().map(func(u): return u.kind), " Platz ", realm.army_cap())
+	var gate: Vector3 = tg["gate"]; var o: Vector3 = gate - tg["pos"]; o.y = 0; o = o.normalized()
+	clear_area(gate + o * 14.0, 12.0)
+	var ram: Dictionary = build.add(58, Vector3(gate.x + o.x * 18.0, h(gate.x + o.x * 18.0, gate.z + o.z * 18.0), gate.z + o.z * 18.0), atan2(o.x, o.z))
+	var pp: Vector3 = gate + o * 30.0; pp.y = h(pp.x, pp.z) + 0.5
+	player.global_position = pp; var dv: Vector3 = (ram["pos"] as Vector3) - pp; player.yaw = atan2(-dv.x, -dv.z); player.model_yaw = player.yaw; player.pitch = -0.15
+	for u in realm.army: u.position = pp + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+	await get_tree().create_timer(3.0).timeout
+	ok.call(not realm.aim_engine().is_empty(), "Rammbock im Blick erkannt")
+	realm.order(1, realm.O_ATK)
+	ok.call(int(realm.squads[1]["o"]) == realm.O_CREW, "Blick auf Rammbock + Angreifen = Bemannen")
+	realm.order(2, realm.O_HOLD); realm.squads[2]["hold"] = gate + o * 14.0   # Schützen in Schussweite der Mauer
+	realm.order(0, realm.O_HOLD); realm.squads[0]["hold"] = gate + o * 60.0   # Fußvolk wartet außer Pfeilweite
+	player.global_position = pp + o * 8.0   # du stehst weit weg (> 9 m): nur die Mannschaft schiebt
+	var d0: float = (ram["pos"] as Vector3).distance_to(gate)
+	await get_tree().create_timer(14.0).timeout
+	var crew: int = realm.crew_at(ram)
+	var d1: float = (ram["pos"] as Vector3).distance_to(gate)
+	ok.call(crew >= 2, "Mannschaft am Bock: %d" % crew)
+	ok.call(d1 < d0 - 5.0, "Bock rollt ohne dich zum Tor (%.1f → %.1f m)" % [d0, d1])
+	await get_tree().create_timer(4.0).timeout
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(path + "_ramm.png")
+	var hp0: float = float(tg.get("ghp", 100.0))
+	for u in realm.squad_members(2): print("BELAGER dbg schuetze ", u.state, " foe ", u.foe.kind if u.foe and is_instance_valid(u.foe) else "-", " wall ", realm.wall_foe(u.position, 26.0) != null, " naechster Mauerschuetze ", snappedf(tg["archers"].map(func(a): return a.position.distance_to(u.position)).min() if not tg.get("archers", []).is_empty() else -1.0, 0.1), " hold ", snappedf(u.position.distance_to(realm.squads[2]["hold"]), 0.1))
+	var shooters: int = realm.squad_members(2).filter(func(u): return u.foe != null and is_instance_valid(u.foe) and u.foe.perch > -1e8).size()
+	for u in realm.squad_members(0) + realm.squad_members(1): print("BELAGER dbg ", u.kind, " hp ", u.hp, " ", u.state)
+	ok.call(shooters > 0 or tg.get("archers", []).is_empty(), "Schützen geben Deckungsfeuer auf Mauerschützen (%d)" % shooters)
+	var t := 0
+	while not bool(tg.get("gbroken", false)) and t < 60: await get_tree().create_timer(1.0).timeout; t += 1
+	ok.call(bool(tg.get("gbroken", false)), "Tor gebrochen nach %d s (vorher %.0f HP)" % [t, hp0])
+	await get_tree().create_timer(1.0).timeout
+	ok.call(int(realm.squads[1]["o"]) == realm.O_STURM, "Mannschaft stürmt durchs offene Tor")
+	# Leiter an einer zweiten Stelle
+	var w: Array = (tg["walk"] as Array).filter(func(q): return (q[0] - gate).length() > 9.0)
+	var lad: Dictionary = {}
+	if not w.is_empty():
+		var top: Vector3 = w[0][0]; var ow: Vector3 = top - tg["pos"]; ow.y = 0; ow = ow.normalized()
+		lad = build.add(59, Vector3(top.x + ow.x * 4.0, 0, top.z + ow.z * 4.0), 0.0)
+		await get_tree().create_timer(2.0).timeout
+		realm.squads[0]["eng"] = lad; realm.squads[0]["o"] = realm.O_CLIMB
+		for u in realm.squad_members(0): u.remove_meta("in")
+		await get_tree().create_timer(25.0).timeout
+		var inn: int = realm.squad_members(0).filter(func(u): return u.has_meta("in")).size()
+		ok.call(inn >= 2 or (inn >= 1 and realm.squad_members(0).size() == 1), "über die Leiter in den Hof: %d von %d" % [inn, realm.squad_members(0).size()])
+		ok.call(int(realm.squads[0]["o"]) in [realm.O_STURM, realm.O_HOLD], "nach dem Klettern: Sturm (danach Halten)")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(path + "_ende.png")
+	print("BELAGER ENDE")
 	get_tree().quit()
 
 func _armytest(path: String) -> void:

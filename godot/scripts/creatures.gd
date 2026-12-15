@@ -81,7 +81,7 @@ var SPEC := {
 	"speertraeger": {"nm": "Speerträger", "role": "wache", "arms": ["spear"], "shields": ["kite"], "herald": Color(0.2, 0.32, 0.62), "height": 1.8, "hp": 80,
 		"ai": "ally", "walk": 1.8, "run": 4.4, "dmg": 9, "reach": 2.4, "atk_cd": 1.7, "atk_len": 1.0, "hit_at": 0.5, "roam": 8.0, "vs_horse": 2.5, "loot": {}},
 	"bogenschuetze": {"nm": "Bogenschütze", "role": "wache", "arms": ["bow"], "shields": [""], "herald": Color(0.2, 0.32, 0.62), "height": 1.8, "hp": 45,
-		"ai": "ally", "walk": 1.9, "run": 4.8, "dmg": 8, "reach": 1.6, "range": 22.0, "atk_cd": 2.4, "atk_len": 1.0, "hit_at": 0.5, "roam": 8.0, "loot": {}},
+		"ai": "ally", "walk": 1.9, "run": 4.8, "dmg": 8, "reach": 1.6, "range": 28.0, "atk_cd": 2.4, "atk_len": 1.0, "hit_at": 0.5, "roam": 8.0, "loot": {}},
 	"nordmann": {"nm": "Nordmann", "role": "nordmann", "arms": ["baxe", "baxe", "spear", "sword"], "shields": ["round", "round", "round", ""], "height": 1.9, "hp": 55,
 		"ai": "hostile", "walk": 1.6, "run": 4.5, "dmg": 10, "reach": 1.8, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0, "leash": 14.0,
 		"roam": 5.0, "warn": true, "loot": {"coin": [4, 10], "ibar": [0, 1], "fish": [0, 2]}},

@@ -252,15 +252,23 @@ func _army() -> void:
 	var R = world.realm
 	var anchor: Vector3 = world.player.global_position if R.army_mode == 0 else position
 	if R.army_mode == 3: anchor = R.campaign_anchor()
+	if has_meta("climb"): return   # klettert gerade die Leiter hoch
 	var sq: Dictionary = R.squad(self)
 	var o: int = int(sq.get("o", 0)) if R.army_mode in [0, 1] else -1   # Trupp-Befehl (nur beim Folgen/Halten; Heim und Feldzug gelten fürs ganze Heer)
+	if o == R.O_HOLD: anchor = sq.get("hold", anchor)   # haltender Trupp verteidigt seinen Platz, nicht deinen
 	var h = null
+	if o == R.O_CLIMB and _climb(sq): return
 	if o == R.O_ATK and is_instance_valid(sq.get("tgt")) and sq["tgt"].alive(): h = sq["tgt"]
+	elif o in [R.O_CREW, R.O_CLIMB]: h = null   # Mannschaft bleibt am Gerät (wehrt sich nur aus nächster Nähe)
 	elif o == R.O_ATK or o == R.O_STURM: h = R.army_foe(position, 40.0)
 	elif o == R.O_BACK: h = null
 	else: h = R.army_foe(anchor, 40.0 if R.army_mode == 3 else 18.0)
-	if h == null and o != R.O_BACK: h = R.army_foe(position, 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
+	if h == null and o != R.O_BACK: h = R.army_foe(position, 2.5 if o == R.O_CREW else 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
 	if h and o not in [R.O_ATK, R.O_STURM] and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
+	if h and h.fortress >= 0 and h.perch < -1e8 and not has_meta("in"):   # Wachen hinter geschlossenem Tor sind (noch) nicht erreichbar
+		var fp: Dictionary = R.places[h.fortress]
+		if R.gate_closed(fp) and h.position.distance_to(fp["pos"]) < float(fp.get("R", 20.0)) - 1.0: h = null
+	if h == null and spec.has("range") and o not in [R.O_BACK, R.O_CREW, R.O_CLIMB]: h = R.wall_foe(position, float(spec["range"]) + 2.0)   # Deckungsfeuer auf Mauerschützen
 	if h == null and o in [R.O_ATK, R.O_STURM]: R.squad_done(self)   # Ziel besiegt: Trupp bleibt stehen
 	if h and R.army_mode == 3 and not R.pcamp.is_empty():   # Tor zu: nicht gegen Wachen hinter der Mauer kämpfen, erst das Tor
 		var tp: Dictionary = R.places[int(R.pcamp["ti"])]
@@ -285,6 +293,29 @@ func _army() -> void:
 	else:
 		speed = 0.0; state = "idle"; set_meta("ad", 1e9)
 		if R.army_mode == 0: yaw = world.player.model_yaw + PI
+
+## Leiter hinauf: am Fuß angekommen → in 2,6 s hoch über die Brüstung, dann in den Burghof hinunter (danach Sturm)
+func _climb(sq: Dictionary) -> bool:
+	var e: Dictionary = sq.get("eng", {})
+	var lt: Array = (e.get("store", {}) as Dictionary).get("lt", [])
+	if lt.size() < 5 or has_meta("in"): return false
+	var base: Vector3 = e["pos"]
+	if Vector2(base.x - position.x, base.z - position.z).length() > 2.5: return false
+	var top := Vector3(lt[0], lt[1], lt[2]); var outw := Vector3(lt[3], 0, lt[4])
+	var hi: Vector3 = top + outw * 1.15 + Vector3(0, 1.8, 0)
+	var inside: Vector3 = top - outw * 3.5; inside.y = world.h(inside.x, inside.z)
+	set_meta("climb", true); speed = 0.0; yaw = atan2(-outw.x, -outw.z); _play("walk", 0.2)
+	var p0 := position
+	var tw := create_tween()
+	var wait: int = world.realm.army.filter(func(m): return m.has_meta("climb")).size()   # nacheinander, nicht alle auf einmal
+	tw.tween_interval(wait * 0.9)
+	tw.tween_method(func(k: float):
+		var q: Vector3 = p0.lerp(hi, k) if k < 0.8 else hi.lerp(inside, (k - 0.8) / 0.2)
+		position = q; perch = q.y, 0.0, 1.0, 3.2)
+	tw.tween_callback(func():
+		perch = -1e9; remove_meta("climb"); set_meta("in", true)
+		world.realm.climbed(self))
+	return true
 
 ## Gezähmter Hund: folgt, verteidigt, kommt mit in Höhlen
 func _pet(dpl: float, pp: Vector3) -> void:

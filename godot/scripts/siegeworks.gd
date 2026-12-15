@@ -17,7 +17,7 @@ static func ram_model() -> Node3D:
 	for x in [-0.95, 0.95]:
 		n.add_child(N._box(Vector3(0.2, 0.2, 4.2), "dark", Vector3(x, 0.55, 0)))
 		for z in [-1.5, 1.5]:
-			var rad := Node3D.new(); rad.name = "Rad"; rad.position = Vector3(x * 1.12, 0.48, z); n.add_child(rad)
+			var rad := Node3D.new(); rad.name = "Rad%d" % n.get_child_count(); rad.position = Vector3(x * 1.12, 0.48, z); n.add_child(rad)
 			rad.add_child(N._cyl(0.48, 0.16, "dark", Vector3.ZERO, Vector3(0, 0, PI / 2), 12))
 			for k in 3: rad.add_child(N._box(Vector3(0.05, 0.86, 0.08), "wood", Vector3(0, 0, 0), Vector3(k * PI / 3.0, 0, 0)))   # Speichen (zeigen das Drehen)
 			n.add_child(N._box(Vector3(0.18, 2.1, 0.18), "wood", Vector3(x, 1.55, z)))
@@ -111,19 +111,23 @@ func _process(dt: float) -> void:
 func _ram(p: Dictionary, dt: float, pp: Vector3) -> void:
 	var f = world.realm.hostile_fort_near(p["pos"], 70.0)
 	var n: Node3D = p["node"]
+	if f != null and not world.realm.gate_closed(f) and bool(f.get("gbroken", false)): world.realm.crew_charge(p)   # Tor offen: Mannschaft stürmt
 	if f == null or not world.realm.gate_closed(f): return
+	var crew: int = world.realm.crew_at(p)
+	var manned: bool = crew >= 2 or pp.distance_to(p["pos"]) <= 9.0   # Mannschaft (ab 2 Soldaten) oder du schiebst selbst
 	var out: Vector3 = (f["gate"] - f["pos"]); out.y = 0; out = out.normalized()
 	var goal: Vector3 = f["gate"] + out * 2.6
 	var pos: Vector3 = p["pos"]
 	var d := Vector2(goal.x - pos.x, goal.z - pos.z)
 	n.rotation.y = atan2(-d.x, -d.y) if d.length() > 0.3 else atan2(out.x, out.z)
 	if d.length() > 0.4:
-		if pp.distance_to(pos) > 9.0: return          # nur wenn du ihn anschiebst (≤ 9 m)
-		var step: Vector2 = d.normalized() * minf(1.1 * dt, d.length())
+		if not manned: return
+		var step: Vector2 = d.normalized() * minf((1.1 if crew < 4 else 1.4) * dt, d.length())
 		pos += Vector3(step.x, 0, step.y); pos.y = world.h(pos.x, pos.z)
 		p["pos"] = pos; n.position = pos
-		for r in n.find_children("Rad", "", false, false): (r as Node3D).rotation.x -= step.length() / 0.48   # Räder rollen
+		for r in n.find_children("Rad*", "", false, false): (r as Node3D).rotation.x -= step.length() / 0.48   # Räder rollen
 		return
+	if not manned: return   # ohne Mannschaft steht der Bock still
 	# am Tor: Balken langsam zurückziehen (1,6 s), dann nach vorn schnellen (0,3 s) – Stoß beim Aufprall
 	var lg: Node3D = n.get_node_or_null("Balken")
 	var t0: float = float(p.get("rt", 0.0)); var t1: float = t0 + dt
@@ -132,7 +136,7 @@ func _ram(p: Dictionary, dt: float, pp: Vector3) -> void:
 		if t1 < 1.6: lg.rotation.x = -0.55 * ease(t1 / 1.6, 0.6)
 		else: lg.rotation.x = lerpf(-0.55, 0.18, ease(clampf((t1 - 1.6) / 0.3, 0.0, 1.0), 2.4))
 	if t0 < 1.9 and t1 >= 1.9:   # Aufprall
-		world.realm.gate_hit(f, 10.0)
+		world.realm.gate_hit(f, 10.0 + 2.0 * mini(crew, 6))   # mehr Leute am Balken = härterer Stoß
 		world.fx_smoke(f["gate"] + out * 0.6 + Vector3(0, 1.2, 0))
 		if pp.distance_to(pos) < 25.0: world.player.shake(0.2)
 		var tor: Node3D = f.get("gtor")
@@ -146,11 +150,12 @@ func _cat(p: Dictionary, dt: float, pp: Vector3) -> void:
 	var c0: float = float(p.get("ct", 3.0)); var c1 := c0 - dt
 	p["ct"] = c1
 	var n0: Node3D = p["node"]
-	if c0 > 3.2 and c1 <= 3.2 and pp.distance_to(p["pos"]) <= 35.0 and world.realm.hostile_fort_near(p["pos"], 90.0) != null:
+	var manned: bool = pp.distance_to(p["pos"]) <= 35.0 or world.realm.crew_at(p) >= 2   # du oder eine Mannschaft
+	if c0 > 3.2 and c1 <= 3.2 and manned and world.realm.hostile_fort_near(p["pos"], 90.0) != null:
 		_wind(n0)   # Spannen: Arm wird mit der Ratsche heruntergezogen, Stein in die Schale
 	if c1 > 0.0: return
 	p["ct"] = 7.0
-	if pp.distance_to(p["pos"]) > 35.0: return       # schießt nur, wenn du dabei bist
+	if not manned: return       # schießt nur, wenn du oder eine Mannschaft dabei ist
 	var f = world.realm.hostile_fort_near(p["pos"], 90.0)
 	if f == null: return
 	var tgt: Vector3; var on_gate := false
