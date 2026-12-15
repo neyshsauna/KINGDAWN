@@ -450,6 +450,7 @@ func _build_env() -> void:
 	# Mond: kühles blaues Licht ohne Schatten (billig), nur nachts
 	moon = DirectionalLight3D.new(); moon.shadow_enabled = false; moon.light_color = Color(0.55, 0.68, 1.0); moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	moon.rotation = Vector3(deg_to_rad(-55.0), deg_to_rad(-140.0), 0.0); add_child(moon)
+	_moon_disc_make()
 	_apply_tod()
 
 # ---------- Grafikstufen (F1 Niedrig, F2 Mittel, F3 Hoch, F4 Ultra) ----------
@@ -1416,7 +1417,41 @@ func _combat_badge(dt: float) -> void:
 	_cmb.visible = combat_t > 0.0 and not player_dead
 	if _cmb.visible: _cmb.position = Vector2((get_viewport().get_visible_rect().size.x - _cmb.size.x) * 0.5, 44.0 + safe_ins().y)
 
+## Mondscheibe am Nachthimmel (bei Blutmond rot). Steht tiefer als das Mondlicht, damit man sie auch beim
+## normalen Blick nach vorn sieht.
+var moon_disc: MeshInstance3D
+var moon_dir := Vector3(-0.56, 0.47, -0.68).normalized()
+func _moon_disc_make() -> void:
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var r := Vector2(x - 63.5, y - 63.5).length() / 63.5
+			var disc := clampf((0.62 - r) * 40.0, 0.0, 1.0)   # scharfe Scheibe
+			var glow := pow(clampf(1.0 - r, 0.0, 1.0), 2.2) * 0.55   # Hof
+			var mare := 0.0   # weiche „Meere“ (dunklere Flecken)
+			for bl in [[52.0, 50.0, 14.0], [76.0, 60.0, 11.0], [62.0, 80.0, 9.0], [44.0, 74.0, 7.0]]:
+				mare += exp(-(pow(x - bl[0], 2.0) + pow(y - bl[1], 2.0)) / (2.0 * bl[2] * bl[2]))
+			var spot := 1.0 - 0.22 * clampf(mare, 0.0, 1.0) * disc
+			img.set_pixel(x, y, Color(spot, spot, spot, clampf(disc + glow, 0.0, 1.0)))
+	moon_disc = MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(150, 150); moon_disc.mesh = qm
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.albedo_texture = ImageTexture.create_from_image(img); m.disable_fog = true; m.disable_receive_shadows = true
+	moon_disc.material_override = m; moon_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; moon_disc.extra_cull_margin = 2000.0
+	add_child(moon_disc)
+
+func _moon_disc_update() -> void:
+	if moon_disc == null: return
+	var c := get_viewport().get_camera_3d()
+	var night: float = 1.0 - clampf(sin((tod - 0.25) * TAU) * 2.0 + 0.35, 0.0, 1.0)
+	moon_disc.visible = c != null and night > 0.01
+	if not moon_disc.visible: return
+	var dist: float = c.far * 0.85   # innerhalb der Sichtweite, sonst wird die Scheibe weggeschnitten
+	moon_disc.global_position = c.global_position + moon_dir * dist; moon_disc.scale = Vector3.ONE * (dist / 1500.0)
+	var bl: bool = events != null and events.blood
+	(moon_disc.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.32, 0.22, night) if bl else Color(0.92, 0.95, 1.0, night * 0.95)
+
 func _process(dt: float) -> void:
+	_moon_disc_update()
 	_combat_badge(dt)
 	_menu_blur(dt)
 	_dyn_res(dt)
@@ -4154,10 +4189,22 @@ func _keyart(path: String) -> void:
 			m.rotation.y = atan2(dir.x, dir.z)
 		await pose.call("Sword_Idle" if player.model.anim.has_animation("Sword_Idle") else "Idle", "sword")
 		await get_tree().create_timer(1.0).timeout
-		if only in ["", "kampf"]:
-			await _ka(path + "_kampf.png", gnd.call(out - dir * 7.0 + side * 2.0) + Vector3(0, 2.4, 0), c + Vector3(0, 6, 0) + side * 6.0, 7.5, 40.0)   # Heer vor der Burg, nichts vor der Linse
-		if only in ["", "kampf", "heer"]:
+		if only in ["", "heer"]:
 			await _ka(path + "_heer.png", gnd.call(out - dir * 10.0 + side * 6.0) + Vector3(0, 7.0, 0), out + dir * 14.0 + Vector3(0, 2, 0), 18.0, 45.0)
+		if only in ["", "kampf"]:   # Sturmangriff: Held vorn, Ritter und Reiter rennen auf die Kamera zu (sie steht auf der Burgseite)
+			clear_area(out + dir * 22.0, 6.0)
+			await go.call(out + dir * 17.5 - side * 1.2, c)
+			await pose.call("Run" if player.model.anim.has_animation("Run") else "Idle", "sword")
+			creatures.set_process(false)
+			var kc: Vector3 = gnd.call(out + dir * 24.0 + side * 1.5)
+			for m in creatures.list:
+				if m.kind != "katapult":
+					var d: Vector3 = kc - m.global_position; m.rotation.y = atan2(-d.x, -d.z)   # alle stürmen auf die Kamera zu
+				m._play("run", 0.05, 1.0, true)
+			await get_tree().create_timer(0.35).timeout
+			for m in creatures.list: m.set_process(false)   # mitten im Lauf einfrieren
+			await _ka(path + "_kampf.png", gnd.call(out + dir * 24.0 + side * 1.5) + Vector3(0, 1.0, 0), gnd.call(out + dir * 12.0 - side * 0.8) + Vector3(0, 1.5, 0), 9.0, 44.0)
+			creatures.set_process(true)
 		# Reiter von vorn, tiefe Kamera
 		free.call()
 	# 3 Dorf am Morgen, Blumen im Vordergrund
@@ -4179,10 +4226,10 @@ func _keyart(path: String) -> void:
 		clear_area(b + Vector3(0, 0, -7), 8.0)
 		var d = creatures.spawn("hirsch", gnd.call(b + Vector3(1.5, 0, -14))); d.rotation.y = PI * 0.5
 		if creatures.has_method("set_process"): creatures.set_process(false)
-		clear_area(b + Vector3(1.4, 0, 3.0), 3.5)   # kein Busch vor der Linse
+		for k in 6: clear_area((b + Vector3(2.0, 0, 6.0)).lerp(b + Vector3(0.6, 0, -14), k / 5.0), 3.5)   # freie Sicht Kamera → Hirsch
 		await pose.call("Bow_Draw", "bow")
 		await get_tree().create_timer(0.6).timeout
-		await _ka(path + "_jagd.png", gnd.call(b + Vector3(1.4, 0, 3.0)) + Vector3(0, 2.5, 0), gnd.call(b + Vector3(1.0, 0, -14)) + Vector3(0, 0.6, 0), 15.0, 34.0, 1.6)   # über die Schulter: Held links, Hirsch frei
+		await _ka(path + "_jagd.png", gnd.call(b + Vector3(2.0, 0, 6.0)) + Vector3(0, 2.3, 0), gnd.call(b + Vector3(0.6, 0, -14)) + Vector3(0, 0.6, 0), 15.0, 36.0, 1.6)   # über die Schulter: Held links, Hirsch frei
 		creatures.set_process(true)
 		free.call()
 	# 5 Nacht an der Hütte: Fackel in der Hand
@@ -4206,7 +4253,12 @@ func _keyart(path: String) -> void:
 			var m = creatures.spawn("untoter", gnd.call(out + dir * (2.0 + (k / 3) * 2.6) + side * ((k % 3) - 1) * 2.2 + Vector3(randf() - 0.5, 0, randf() - 0.5)))
 			m.rotation.y = atan2(dir.x, dir.z)
 		await get_tree().create_timer(1.5).timeout
+		events.blood = true
+		var up := Vector3.UP
+		moon_dir = ((dir - side * 0.62).normalized() * cos(deg_to_rad(17.0)) + up * sin(deg_to_rad(17.0))).normalized()   # Mond über dem Dorf, im Bild
+		await get_tree().create_timer(0.3).timeout
 		await _ka(path + "_blutmond.png", gnd.call(out - dir * 2.5 + side * 0.8) + Vector3(0, 1.6, 0), c + Vector3(0, 3.0, 0) - side * 4.0, 7.0, 44.0)
+		moon_dir = Vector3(-0.56, 0.47, -0.68).normalized()
 		events._blood_end()
 		free.call()
 	# Entwürfe Hauptmenü (nur mit KA=menu_*) und neues Anfangsbild (KA=anfang)
