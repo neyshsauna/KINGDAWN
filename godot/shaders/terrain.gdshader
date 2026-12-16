@@ -65,7 +65,7 @@ void fragment(){
 	vec3 cr=mix(vec3(0.40,0.39,0.36),vec3(0.52,0.49,0.44),n2)*clamp(lr,0.5,1.6);
 	vec3 cs=vec3(0.86,0.74,0.50)*clamp(ld,0.7,1.25);
 	if(detail<0.5){   // Comic-Palette: helles, sattes Grün wie 1.43, warme Erde
-		cg=mix(vec3(0.40,0.70,0.33),vec3(0.52,0.80,0.41),smoothstep(0.25,0.8,n2));   // gemessen an 1.43: Gras ≈ (124,170,98)
+		cg=mix(vec3(0.40,0.55,0.22),vec3(0.56,0.66,0.28),smoothstep(0.25,0.8,n2));   // gemessen an 1.43: Gras ≈ (124,170,98)
 		cg=mix(cg,vec3(0.62,0.72,0.48),smoothstep(0.6,0.85,n3)*0.35);
 		cg=mix(cg,vec3(0.72,0.55,0.22)*mix(0.9,1.1,n2),season_autumn*0.55);
 		cd=vec3(0.62,0.48,0.32); cs=vec3(0.93,0.84,0.62); cr=mix(vec3(0.55,0.54,0.52),vec3(0.64,0.62,0.58),n2);
@@ -96,7 +96,7 @@ void fragment(){
 #endif
 #ifdef LITE
 	base=mix(base,base*vec3(1.3,1.42,1.15),gr*step(0.5,detail));   // nur alter Look; Comic-Palette ist schon hell
-	if(detail<0.5) base=mix(vec3(dot(base,vec3(0.333))),base,0.65)*1.12;   // Comic im Web: einfacher Renderer zeigt die Palette greller/dunkler → an 1.43 angleichen   // Web/iPad: Rasen ist dünner, Boden scheint durch → Grasboden heller, nicht fleckig dunkel
+	if(detail<0.5) base=mix(vec3(dot(base,vec3(0.333))),base,0.7)*1.28;   // Comic im Web: einfacher Renderer zeigt die Palette greller/dunkler → an 1.43 angleichen   // Web/iPad: Rasen ist dünner, Boden scheint durch → Grasboden heller, nicht fleckig dunkel
 #endif
 	// Straße: festgetretene Erde mit hellerer Fahrspur und Rand, Steinchen aus der Erdtextur
 	float road=texture(road_mask,(wp.xz+world_size*0.5)/world_size).r*(1.0-rk*0.7);

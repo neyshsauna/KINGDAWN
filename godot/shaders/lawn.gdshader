@@ -67,6 +67,7 @@ void vertex(){
 	float meadow = smoothstep(0.45, 0.68, n3);
 	float tall = mix(0.55, 2.2, meadow) * mix(0.8, 1.2, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
+	tall *= mix(1.0, 0.6, comic);   // Comic: kurzer Rasen, ruhiger Boden wie in den Vorlagen
 	tall *= alive * (1.0 - season_snow * 0.75);
 	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
 	float ang = r1 * 6.2831;
@@ -84,7 +85,7 @@ void vertex(){
 	// Farbe passend zum Boden darunter (gleiche Palette wie terrain.gdshader): tiefes Grün, frisches Grün, trockene Flecken
 	vec3 cg = mix(vec3(0.13, 0.31, 0.09), vec3(0.33, 0.50, 0.14), smoothstep(0.25, 0.8, n2));
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
-	vec3 cc = mix(vec3(0.40, 0.70, 0.33), vec3(0.52, 0.80, 0.41), smoothstep(0.25, 0.8, n2));
+	vec3 cc = mix(vec3(0.40, 0.55, 0.22), vec3(0.56, 0.66, 0.28), smoothstep(0.25, 0.8, n2));
 	cc = mix(cc, vec3(0.62, 0.72, 0.48), smoothstep(0.6, 0.85, n3) * 0.35);
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);

@@ -110,6 +110,7 @@ func _ready() -> void:
 	_pick_start()
 	await ld.step(0.15)
 	_build_terrain()
+	_build_horizon()
 	await ld.step(0.42)
 	_build_water()
 	patch_img = patch_tex.get_image()
@@ -244,6 +245,7 @@ func _ready() -> void:
 		if s.begins_with("--pakettest="): _pakettest(s.substr(12)); return
 		if s.begins_with("--gebaeudebilder="): _gebaeudebilder(s.substr(17)); return
 		if s.begins_with("--spielstart="): _spielstart(s.substr(13)); return
+		if s.begins_with("--lookbild="): _lookbild(s.substr(11)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
@@ -458,6 +460,7 @@ func _build_env() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new(); var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader")
 	sm.set_shader_parameter("cloud_noise", _noise_tex(0.01, 5, false)); sky.sky_material = sm; env.sky = sky
+	sm.set_shader_parameter("warmth", 1.0 if comic else 0.0)
 	sky.radiance_size = Sky.RADIANCE_SIZE_64; sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	# Sea-of-Thieves-Richtung: warmes Sonnenlicht, kühle lila-blaue Schatten, kräftige Farben, klarer Vordergrund
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
@@ -474,11 +477,12 @@ func _build_env() -> void:
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.0; env.adjustment_brightness = 1.04   # Web-Look: hell, weich, dunstig
 	if comic:   # Entwurf Comic-Look wie 1.43: klar, hell, satt – kein Dunst, keine Körnung
-		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.3; env.tonemap_white = 6.0
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.15; env.tonemap_white = 6.0
 		env.ambient_light_color = Color(0.62, 0.66, 0.82); env.ambient_light_energy = 0.75
-		env.fog_depth_begin = 90.0; env.fog_depth_end = 420.0; env.fog_density = 0.45; env.fog_aerial_perspective = 0.15
-		env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.06; env.adjustment_brightness = 1.03
-		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.adjustment_saturation = 0.85; env.tonemap_exposure = 1.1   # Web: gleiche Palette wirkt dort greller und dunkler
+		env.fog_depth_begin = 35.0; env.fog_depth_end = 300.0; env.fog_density = 0.55; env.fog_aerial_perspective = 0.4; env.fog_sky_affect = 0.45; env.fog_sun_scatter = 0.35
+		env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.12; env.adjustment_brightness = 1.0
+		env.glow_intensity = 0.8; env.glow_bloom = 0.06; env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT   # Leuchten um Sonne/Lichter
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.adjustment_saturation = 0.9; env.tonemap_exposure = 1.3   # Web: gleiche Palette wirkt dort greller und dunkler
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -508,7 +512,7 @@ func set_quality(q: int) -> void:
 	res_max = vp.scaling_3d_scale
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][quality]
 	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-	env.ssao_enabled = quality >= 1 and fp and not comic
+	env.ssao_enabled = quality >= 1 and fp   # auch im Comic: Kontaktschatten an Häusern/Bäumen wie in den Vorlagen
 	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM][quality], true, 0.5, 2, 50, 300)
 	env.ssil_enabled = quality >= 3 and not comic
 	env.volumetric_fog_enabled = quality >= 3 and RenderingServer.get_current_rendering_method() == "forward_plus" and not comic
@@ -546,23 +550,74 @@ func set_quality(q: int) -> void:
 func _apply_tod() -> void:
 	if caves and caves.current >= 0: return
 	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
-	sun.rotation = Vector3(-sin(ang) * 1.25 - 0.05, deg_to_rad(35.0), 0.0)
+	sun.rotation = Vector3(-sin(ang) * (0.78 if comic else 1.25) - 0.05, deg_to_rad(35.0), 0.0)   # Comic: höchstens ~47° → lange Schatten den ganzen Tag
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
 	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
+	if comic:   # warmes Goldlicht wie in den Vorlagebildern (16.12.)
+		sun.light_color = Color(1.0, 0.8, 0.56).lerp(Color(1.0, 0.6, 0.3), warm); sun.light_energy = 2.5 * d
 	if moon: moon.light_energy = 0.6 * (1.0 - d)
 	if water_mat: water_mat.set_shader_parameter("day", d)
 	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.70, 0.73, 0.80).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
 	env.ambient_light_energy = 0.9 + 0.75 * d   # hellere Schatten (dunkle Erde wirkte im Schatten schwarz)
+	if comic: env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.52, 0.6, 0.86), d); env.ambient_light_energy = 0.7 + 0.45 * d   # kühle, dunklere Schatten
 	# einfacher Renderer (Web/iPad) hat keine Luftperspektive: warmer Nebel färbte die ganze Ferne beige → dort bläulicher Dunst
 	var fw: float = 0.2 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.6
 	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.72, 0.82, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * fw), d)
+	if comic: env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.86, 0.8, 0.7).lerp(Color(1.0, 0.7, 0.45), warm), d)   # warmer Dunst in der Ferne
+	if horizon:
+		for c in horizon.get_children(): (c as MeshInstance3D).material_override.set_shader_parameter("haze", Vector3(env.fog_light_color.r, env.fog_light_color.g, env.fog_light_color.b))
 	if weather: weather.apply(sun, env)
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPad: ohne SSAO/GI wirkten Schatten und Wiese fast schwarz
 		env.ambient_light_energy *= 1.45; sun.shadow_opacity *= 0.7
 	if events: events.apply(env)
+
+# ---------- Horizont: Berge + Waldkante in der Ferne (Vorlagebilder 16.12.: kein leerer grauer Rand) ----------
+var horizon: Node3D
+func _build_horizon() -> void:
+	horizon = Node3D.new(); horizon.name = "Horizont"; add_child(horizon)
+	# eigener Dunst statt Szenen-Nebel: der Nebel (im Web schon nach 120 m) machte die Berge zur weißen Wand
+	var sh := Shader.new(); sh.code = """shader_type spatial;
+render_mode fog_disabled, specular_disabled;
+uniform vec3 haze = vec3(0.8, 0.8, 0.8);
+uniform float amt = 0.5;
+varying vec3 col;
+void vertex() { col = COLOR.rgb; }
+void fragment() { vec3 c = pow(mix(col, haze, amt), vec3(2.2)); ALBEDO = c; EMISSION = c * 0.25; ROUGHNESS = 1.0; }"""   # etwas Eigenlicht: im Web wurde die Schattenseite schwarz
+	var rng := RandomNumberGenerator.new(); rng.seed = 7
+	var ph := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
+	var far: float = 330.0   # innerhalb der kleinsten Sichtweite (350 m)
+	# [Radius, Grundhöhe, Höhe, Wald?, Farbe unten, Farbe Mitte, Farbe oben]
+	for ring in [[far * 0.98, -6.0, 62.0, 0.0, Color(0.22, 0.34, 0.22), Color(0.32, 0.4, 0.34), Color(0.52, 0.54, 0.58)],
+			[far * 0.78, -4.0, 20.0, 1.0, Color(0.12, 0.22, 0.13), Color(0.16, 0.3, 0.17), Color(0.22, 0.38, 0.2)]]:
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)   # flache Flächen = Low-Poly-Look
+		var n: int = 600 if ring[3] > 0.0 else 180; var r: float = ring[0]
+		var rows := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]   # Fuß, Mitte (Kanten), Grat
+		for i in n + 1:
+			var a := float(i) / n * TAU
+			var hh: float
+			if ring[3] > 0.0:   # Waldkante: unregelmäßige Tannenspitzen auf sanften Hügeln
+				hh = 0.45 + 0.2 * sin(a * 5.0 + ph[3]) + 0.1 * sin(a * 13.0 + ph[1]) + (rng.randf_range(0.2, 0.55) if i % 2 == 0 else rng.randf_range(-0.15, 0.05))
+			else:   # Gipfel: spitze Grate aus mehreren Wellen + Zufall je Punkt → keine glatte Wand
+				hh = 0.35 + 0.35 * pow(absf(sin(a * 4.0 + ph[0])), 0.6) + 0.22 * pow(absf(sin(a * 9.0 + ph[1])), 1.5) + rng.randf_range(-0.06, 0.1)
+			var dir := Vector3(cos(a), 0, sin(a))
+			var top_h: float = ring[1] + ring[2] * clampf(hh, 0.05, 1.2)
+			rows[0].append(dir * (r + 40.0) + Vector3(0, ring[1] - 30.0, 0))
+			rows[1].append(dir * (r + rng.randf_range(-6.0, 14.0)) + Vector3(0, lerpf(ring[1], top_h, 0.45) + rng.randf_range(-4.0, 4.0), 0))
+			rows[2].append(dir * (r + 22.0) + Vector3(0, top_h, 0))
+		var cols: Array = [ring[4], ring[5], ring[6]]
+		for k in 2:
+			for i in n:
+				var A: Vector3 = rows[k][i]; var B: Vector3 = rows[k + 1][i]; var C: Vector3 = rows[k + 1][i + 1]; var D: Vector3 = rows[k][i + 1]
+				for q in [[A, cols[k]], [B, cols[k + 1]], [C, cols[k + 1]], [A, cols[k]], [C, cols[k + 1]], [D, cols[k]]]:
+					st.set_color(q[1]); st.add_vertex(q[0])
+		st.generate_normals()
+		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.5 if ring[3] == 0.0 else 0.32)
+		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
+		horizon.add_child(mi)
 
 # ---------- Gelände ----------
 func _build_terrain() -> void:
@@ -1519,6 +1574,7 @@ func _moon_disc_update() -> void:
 
 func _process(dt: float) -> void:
 	_moon_disc_update()
+	if horizon and cam: horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
 	_combat_badge(dt)
 	_menu_blur(dt)
 	_dyn_res(dt)
@@ -3856,6 +3912,21 @@ func _figurbild(path: String) -> void:
 		var c := PkChar.new(); add_child(c); c.build({"pk": names[i], "sc": 1.0, "hide": ""})
 		var q: Vector3 = base + Vector3((i - 1.0) * 1.3, 0, 0); q.y = h(q.x, q.z); c.global_position = q
 	await _ka(path + "_ritter.png", base + Vector3(0, 1.8, 3.6), base + Vector3(0, 0.8, 0), 3.6, 45.0)
+	get_tree().quit()
+
+## Bilder für den Look: Spielerblick + Dorf von oben, morgens / mittags / abends
+func _lookbild(path: String) -> void:
+	await get_tree().create_timer(5.0).timeout
+	var v: Vector3 = HUT_POS
+	for pl in realm.places:
+		if pl.get("t", "") == "v": v = pl["pos"]; break
+	var d := (HUT_POS - v); d.y = 0; d = d.normalized() if d.length() > 1.0 else Vector3(0, 0, 1)
+	for t in [0.3, 0.5, 0.7]:
+		tod = t; _apply_tod(); await get_tree().create_timer(1.5).timeout
+		player.yaw = PI * 0.25; await get_tree().create_timer(1.5).timeout
+		await _shot(path + "_p%d.png" % int(t * 100))
+		var a: Vector3 = v + d * 46.0; a.y = h(a.x, a.z) + 18.0
+		await _ka(path + "_d%d.png" % int(t * 100), a, v + Vector3(0, 2, 0), 40.0, 55.0)
 	get_tree().quit()
 
 ## Bilder: so sieht der Spieler die Welt direkt nach dem Start (vier Blickrichtungen)

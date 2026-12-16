@@ -3,6 +3,7 @@
 shader_type sky;
 uniform sampler2D cloud_noise : repeat_enable, filter_linear_mipmap;
 uniform float coverage = 0.47;
+uniform float warmth = 0.0;   // Comic: goldener Horizont und Sonnenhof den ganzen Tag (Vorlagebilder 16.12.)
 
 float fbm(vec2 p){
 	return texture(cloud_noise, p).r * 0.55 + texture(cloud_noise, p * 2.03 + 0.31).r * 0.28 + texture(cloud_noise, p * 4.17 + 0.71).r * 0.17;
@@ -26,10 +27,12 @@ void sky(){
 	float tow = pow(max(dot(normalize(EYEDIR.xz + 1e-4), normalize(sd.xz + 1e-4)), 0.0), 2.0);
 	hor = mix(hor, vec3(1.0, 0.62, 0.36), dusk * (0.35 + 0.55 * tow));
 	zen = mix(zen, vec3(0.22, 0.26, 0.6), dusk * 0.35);
+	hor = mix(hor, vec3(1.0, 0.8, 0.56), warmth * day * (0.35 + 0.4 * tow));
+	zen = mix(zen, vec3(0.34, 0.5, 0.78), warmth * day * 0.4);
 	vec3 c = mix(hor, zen, pow(y, 0.5));
 	if (EYEDIR.y < 0.0) c = mix(hor * 0.9, vec3(0.2, 0.32, 0.42) * day + 0.02, clamp(-EYEDIR.y * 4.0, 0.0, 1.0));
 	float sdot = max(dot(EYEDIR, sd), 0.0);
-	c += vec3(1.0, 0.86, 0.62) * (pow(sdot, 900.0) * 2.4 * smoothstep(-0.05, 0.05, sd.y) + pow(sdot, 8.0) * 0.28 * day);
+	c += vec3(1.0, 0.86, 0.62) * (pow(sdot, 900.0) * 2.4 * smoothstep(-0.05, 0.05, sd.y) + pow(sdot, 8.0) * 0.28 * day + pow(sdot, 3.0) * 0.32 * warmth * day);
 	if (AT_CUBEMAP_PASS) { COLOR = pow(max(c, vec3(0.0)), vec3(2.2)); } else {
 	if (EYEDIR.y > 0.0) {
 		vec2 p = EYEDIR.xz / (EYEDIR.y + 0.09);
@@ -42,6 +45,7 @@ void sky(){
 			lit = smoothstep(0.05, 0.85, lit);
 			vec3 top = mix(vec3(1.0, 0.98, 0.94), vec3(1.0, 0.76, 0.52), dusk * 0.85);
 			vec3 bot = mix(vec3(0.56, 0.62, 0.88), vec3(0.62, 0.46, 0.66), dusk * 0.7);
+			top = mix(top, vec3(1.0, 0.92, 0.78), warmth * 0.4); bot = mix(bot, vec3(0.74, 0.68, 0.64), warmth * 0.6);   // warme Wolken statt lila Unterseiten
 			vec3 cc = mix(bot, top, lit);
 			cc += vec3(1.0, 0.82, 0.55) * pow(sdot, 5.0) * (1.0 - d0) * 1.2 * day;   // Silberrand Richtung Sonne
 			cc *= mix(0.06, 1.0, day);
