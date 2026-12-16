@@ -22,6 +22,7 @@ uniform vec3 cam_pos;
 global uniform float season_autumn;
 global uniform float season_snow;
 uniform float wind = 1.0;
+uniform float lift = 1.0;   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
 uniform vec4 no_grass = vec4(0.0, 0.0, 0.0, 0.0);   // Rechteck ohne Gras (Hütte): Mitte x,z + halbe Größe
 uniform float no_grass_rot = 0.0;
 varying float th;
@@ -96,7 +97,7 @@ void fragment(){
 	vec3 tip = gcol * 1.16 + vec3(0.035, 0.03, 0.0);
 	vec3 c = mix(root, tip, smoothstep(0.05, 1.0, th));
 	c = mix(c, c * 1.18 + vec3(0.03, 0.035, 0.02), gust * th * 0.8);
-	ALBEDO = pow(c, vec3(2.2));
+	ALBEDO = pow(c * lift, vec3(2.2));
 	AO = mix(0.55, 1.0, th); AO_LIGHT_AFFECT = 0.15;
 	ROUGHNESS = 0.82; SPECULAR = 0.3;
 	

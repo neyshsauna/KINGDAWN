@@ -27,7 +27,7 @@ const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith
 	"gelehrter": [["Wizard"], 0.9, ""], "schmied": [["Blacksmith"], 1.0, ""]}
 
 ## Spielerfiguren wie im Web (PCH): [Modell, Name, Größe, versteckte Teile]
-const PLAYER := [["Elf_Archer", "Elfe", 0.9, ""], ["Dwarf_Warrior", "Zwerg", 1.0, ""], ["Paladin", "Paladin", 0.95, ""], ["Knight", "Ritter", 0.9, ""],
+const PLAYER := [["Elf_Archer", "Elfe", 0.9, ""], ["Dwarf_Warrior", "Zwerg", 1.0, ""], ["Paladin", "Paladin", 0.95, ""], ["Knight_01", "Ritter", 0.9, ""],
 	["Wizard", "Zauberer", 0.8, ""], ["Hunter", "Jäger", 0.95, ""], ["Blacksmith", "Schmied", 1.0, ""], ["Queen", "Bürgerin", 1.12, "Crown|Cape"], ["Necromancer", "Nekromant", 0.9, ""]]
 
 static var _tex_cache := {}

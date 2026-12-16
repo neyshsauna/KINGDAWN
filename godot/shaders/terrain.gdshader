@@ -94,6 +94,9 @@ void fragment(){
 		pnm=ng*gr+NT(pd_n,ua)*(dt+sd)+trn*rk;
 	}
 #endif
+#ifdef LITE
+	base=mix(base,base*vec3(1.3,1.42,1.15),gr);   // Web/iPad: Rasen ist dünner, Boden scheint durch → Grasboden heller, nicht fleckig dunkel
+#endif
 	// Straße: festgetretene Erde mit hellerer Fahrspur und Rand, Steinchen aus der Erdtextur
 	float road=texture(road_mask,(wp.xz+world_size*0.5)/world_size).r*(1.0-rk*0.7);
 	vec3 rc=mix(vec3(0.42,0.34,0.24),vec3(0.55,0.46,0.33),smoothstep(0.6,1.0,road))*clamp(ld,0.7,1.3);

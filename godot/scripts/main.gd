@@ -243,6 +243,8 @@ func _ready() -> void:
 		if s.begins_with("--kriegsbilder="): _kriegsbilder(s.substr(15)); return
 		if s.begins_with("--pakettest="): _pakettest(s.substr(12)); return
 		if s.begins_with("--gebaeudebilder="): _gebaeudebilder(s.substr(17)); return
+		if s.begins_with("--spielstart="): _spielstart(s.substr(13)); return
+		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
 		if s.begins_with("--pentest="): _pentest(s.substr(10)); return
@@ -308,8 +310,8 @@ func h(x: float, z: float) -> float:
 		var iv := Vector2(x, z) - ISLE; var di := iv.length(); var ai := atan2(iv.y, iv.x)
 		var ir := 23.0 + noise.get_noise_2d(cos(ai) * 40.0 + 700.0, sin(ai) * 40.0 + 700.0) * 7.0
 		var top := 2.0 + detail.get_noise_2d(x * 1.5, z * 1.5) * 0.5
-		var hd := Vector2(x, z).distance_to(ISLE + Vector2(9, 8))
-		top += pow(clampf(1.0 - hd / 15.0, 0.0, 1.0), 1.4) * 9.0
+		var hd := Vector2(x, z).distance_to(ISLE + Vector2(5, 4))
+		top += smoothstep(15.0, 2.0, hd) * 3.5   # runde Kuppe statt Felsspitze (sah vom See aus wie ein Kegel aus)
 		v = lerp(v, top, smoothstep(ir + 5.0, ir - 7.0, di))
 		v = lerp(v, 2.3 + detail.get_noise_2d(x * 3.0, z * 3.0) * 0.08, smoothstep(13.5, 10.0, Vector2(x, z).distance_to(ISLE_V)))
 	else:
@@ -461,7 +463,7 @@ func _build_env() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.42, 0.48, 0.86); env.ambient_light_energy = 0.6
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.45; env.tonemap_white = 6.0   # AgX: natürlichere Lichter, kein Neon-Grün
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.tonemap_exposure = 1.12   # Browser/einfacher Renderer: sonst überbelichtet (Blumen, Wege)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.tonemap_exposure = 1.4   # Browser/einfacher Renderer: sonst überbelichtet (Blumen, Wege)
 	env.glow_enabled = true; env.glow_intensity = 0.45; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.7; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.ssao_radius = 1.0; env.ssao_intensity = 0.75; env.ssao_power = 1.0   # stärker färbte Schatten an Hausfundamenten schwarz
 	# Nebel nur in der Ferne (Tiefennebel ab 45 m) → blauer Dunst am Horizont, kein Milchschleier vorne
@@ -553,8 +555,12 @@ func _apply_tod() -> void:
 	if water_mat: water_mat.set_shader_parameter("day", d)
 	env.ambient_light_color = Color(0.24, 0.29, 0.52).lerp(Color(0.70, 0.73, 0.80).lerp(Color(0.72, 0.6, 0.62), warm * 0.5), d)
 	env.ambient_light_energy = 0.9 + 0.75 * d   # hellere Schatten (dunkle Erde wirkte im Schatten schwarz)
-	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.78, 0.86, 0.96).lerp(Color(0.98, 0.72, 0.5), warm * 0.6), d)
+	# einfacher Renderer (Web/iPad) hat keine Luftperspektive: warmer Nebel färbte die ganze Ferne beige → dort bläulicher Dunst
+	var fw: float = 0.2 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.6
+	env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.72, 0.82, 0.95).lerp(Color(0.98, 0.72, 0.5), warm * fw), d)
 	if weather: weather.apply(sun, env)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPad: ohne SSAO/GI wirkten Schatten und Wiese fast schwarz
+		env.ambient_light_energy *= 1.45; sun.shadow_opacity *= 0.7
 	if events: events.apply(env)
 
 # ---------- Gelände ----------
@@ -1321,7 +1327,7 @@ func _build_lawn(tier := 1) -> void:
 		var m := ShaderMaterial.new(); m.shader = sh
 		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("grass_mask", _gmask_tex())
 		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
-		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
+		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("lift", 1.15 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
 		# Ring in 8×8 Kacheln → Gras hinter/neben der Kamera wird gar nicht erst berechnet (Frustum-Culling)
 		var ring := Node3D.new(); add_child(ring)
@@ -2904,6 +2910,11 @@ func _isletest(path: String) -> void:
 	tod = 0.42
 	ui.visible = false; hud.visible = false; hud_chips.visible = false
 	story._spawn_norse()
+	var sl := []
+	for r in [0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0]:
+		var q: Vector2 = ISLE + Vector2(5, 4) + Vector2(r, 0)
+		sl.append("r%d h%.1f s%.2f" % [r, h(q.x, q.y), 1.0 - _terrain_normal(q.x, q.y).y])
+	print("ISLE hang ", sl)
 	print("ISLE lake2=", lake2, " island=", story.island, " Nordmänner=", creatures.list.filter(func(c): return c.kind in ["nordmann", "jarl"]).size())
 	for pl in realm.places: print("ISLE Ort ", pl["nm"], " ", pl["pos"], " im See: ", in_lake(pl["pos"]))
 	for cp in creatures.camps: print("ISLE Lager ", cp["pos"], " im See: ", in_lake(cp["pos"]))
@@ -3830,6 +3841,27 @@ func _pakettest(path: String) -> void:
 	for i in 8: last = build.add(27 if i < 7 else 51, base + Vector3(-30 + 6 + i * 4.0, 0, -12), 0.0)
 	ok.call(build._powered(last) and not build._near_power(last["pos"]), "Elektrozaun bekommt Strom über die Zaunkette")
 	print("PAKET ENDE")
+	get_tree().quit()
+
+## Bild: Ritter-Modelle nebeneinander (Auswahl für die Spielerfigur)
+func _figurbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; _apply_tod()
+	var base: Vector3 = HUT_POS + Vector3(-55, 0, -45); base.y = h(base.x, base.z)
+	clear_area(base, 10.0)
+	var names := ["Knight", "Knight_01", "Knight_02"]
+	for i in names.size():
+		var c := PkChar.new(); add_child(c); c.build({"pk": names[i], "sc": 1.0, "hide": ""})
+		var q: Vector3 = base + Vector3((i - 1.0) * 1.3, 0, 0); q.y = h(q.x, q.z); c.global_position = q
+	await _ka(path + "_ritter.png", base + Vector3(0, 1.8, 3.6), base + Vector3(0, 0.8, 0), 3.6, 45.0)
+	get_tree().quit()
+
+## Bilder: so sieht der Spieler die Welt direkt nach dem Start (vier Blickrichtungen)
+func _spielstart(path: String) -> void:
+	await get_tree().create_timer(6.0).timeout
+	for k in 4:
+		player.yaw = k * PI * 0.5; await get_tree().create_timer(2.5).timeout
+		await _shot(path + "_%d.png" % k)
 	get_tree().quit()
 
 ## Bilder: Werkstätten mit eigener Ausstattung, Werke, Bienenstock, Burgtor/Mauer/Treppe

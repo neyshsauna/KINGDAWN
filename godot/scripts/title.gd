@@ -179,21 +179,15 @@ func _title_shots() -> Array:
 	if not fs.is_empty():   # Burg im Morgenrot: Fahrt auf die Burg zu, über den Baumwipfeln
 		var c: Vector3 = fs[0]["pos"]; var d := (hp - c); d.y = 0; d = (d.normalized() if d.length() > 1.0 else Vector3(0, 0, 1)).rotated(Vector3.UP, 0.7)
 		var sd0 := d.cross(Vector3.UP)
-		out.append({"tod": 0.262, "fly": false, "a": c + d * 84.0, "b": c + d * 62.0, "ha": 20.0, "hb": 15.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
+		out.append({"tod": 0.262, "fly": true, "a": c + d * 90.0, "b": c + d * 66.0, "ha": 30.0, "hb": 24.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
 	if not vs.is_empty():   # Dorf in der Abenddämmerung: langsamer Schwenk um das Dorf
 		var v: Vector3 = vs[0]["pos"]
-		out.append({"tod": 0.735, "fly": false, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 24.0, "hb": 20.0, "look": v + Vector3(-12, 0, 12)})
-	if not fs.is_empty():   # zweite Burg (oder dieselbe von der anderen Seite) im Abendrot, Kranfahrt nach oben
-		# Kamera auf der Außenseite der Burg, Blick ins Land (nach außen sähe man Inselrand und Burgen über dem Dunst)
-		var c2: Vector3 = fs[min(1, fs.size() - 1)]["pos"]; var d2 := c2; d2.y = 0; d2 = d2.normalized() if d2.length() > 1.0 else Vector3(1, 0, 0)
-		var sd := d2.cross(Vector3.UP); var lim: float = world.SIZE * 0.5 - 14.0
-		var inside := func(q: Vector3) -> Vector3: return Vector3(clampf(q.x, -lim, lim), 0, clampf(q.z, -lim, lim))
-		out.append({"tod": 0.715, "fly": false, "a": inside.call(c2 + d2 * 58.0 + sd * 20.0), "b": inside.call(c2 + d2 * 52.0 - sd * 8.0), "ha": 26.0, "hb": 34.0, "look": c2 + Vector3(0, 4, 0) - d2 * 30.0 - sd * 12.0})
+		out.append({"tod": 0.735, "fly": true, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 34.0, "hb": 28.0, "look": v + Vector3(-12, 0, 12)})
 	# See im Morgenlicht: knapp übers Wasser gleiten, Blick zur Insel in der Mitte
 	var l2: Vector2 = world.lake_c(); var lc := Vector3(l2.x, 0, l2.y); var lr: float = 64.0 if world.lake2 else 40.0
 	var ld := (Vector3.ZERO - lc); ld.y = 0; ld = ld.normalized() if ld.length() > 1.0 else Vector3(1, 0, 0)
 	var lt := ld.cross(Vector3.UP)
-	out.insert(1, {"tod": 0.28, "fly": false, "a": lc - ld * (lr * 0.88) - lt * 22.0, "b": lc - ld * (lr * 0.88) + lt * 22.0, "ha": 8.0, "hb": 10.0, "look": lc + Vector3(0, 5, 0)})
+	out.insert(1, {"tod": 0.28, "fly": true, "a": lc - ld * (lr * 0.88) - lt * 22.0, "b": lc - ld * (lr * 0.88) + lt * 22.0, "ha": 8.0, "hb": 10.0, "look": lc + Vector3(0, 5, 0)})
 	return out
 
 func _title_cam() -> void:
@@ -243,7 +237,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.31  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.32  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -291,7 +285,7 @@ func _confirm_new() -> void:
 
 # ---------- Charakter-Erstellung ----------
 const FIG_TXT := {"Elf_Archer": "Waldläuferin aus dem Westen", "Dwarf_Warrior": "Bergvolk, zäh und stur", "Paladin": "Ritter des Ordens",
-	"Knight": "Gefallener Hofritter", "Wizard": "Gelehrter mit Bart", "Hunter": "Jäger aus den Wäldern", "Blacksmith": "Schmied ohne Werkstatt",
+	"Knight_01": "Gefallener Hofritter", "Wizard": "Gelehrter mit Bart", "Hunter": "Jäger aus den Wäldern", "Blacksmith": "Schmied ohne Werkstatt",
 	"Queen": "Bürgerin aus der Stadt", "Necromancer": "Verstoßener Magier"}
 const HCOL_C := {"dunkelbraun": Color8(0x3a, 0x24, 0x18), "braun": Color8(0x7a, 0x4a, 0x24), "schwarz": Color8(0x15, 0x11, 0x0e),
 	"blond": Color8(0xc8, 0xa0, 0x50), "rot": Color8(0xb0, 0x4a, 0x28), "grau": Color8(0x9a, 0x9a, 0x9a)}
