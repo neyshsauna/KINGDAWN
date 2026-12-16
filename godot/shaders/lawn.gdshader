@@ -22,7 +22,9 @@ uniform vec3 cam_pos;
 global uniform float season_autumn;
 global uniform float season_snow;
 uniform float wind = 1.0;
-uniform float lift = 1.0;   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
+uniform float lift = 1.0;
+uniform float comic = 0.0;
+uniform float desat = 0.0;   // Web+Comic: Halme entsättigen wie der Boden   // Comic-Look wie 1.43: gleiche helle Palette wie terrain.gdshader (detail<0.5)   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
 uniform vec4 no_grass = vec4(0.0, 0.0, 0.0, 0.0);   // Rechteck ohne Gras (Hütte): Mitte x,z + halbe Größe
 uniform float no_grass_rot = 0.0;
 varying float th;
@@ -82,6 +84,9 @@ void vertex(){
 	// Farbe passend zum Boden darunter (gleiche Palette wie terrain.gdshader): tiefes Grün, frisches Grün, trockene Flecken
 	vec3 cg = mix(vec3(0.13, 0.31, 0.09), vec3(0.33, 0.50, 0.14), smoothstep(0.25, 0.8, n2));
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
+	vec3 cc = mix(vec3(0.40, 0.70, 0.33), vec3(0.52, 0.80, 0.41), smoothstep(0.25, 0.8, n2));
+	cc = mix(cc, vec3(0.62, 0.72, 0.48), smoothstep(0.6, 0.85, n3) * 0.35);
+	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, vec3(0.78, 0.81, 0.86), season_snow * 0.8);
 	gcol = cg * mix(0.9, 1.1, r2);
@@ -93,10 +98,11 @@ void vertex(){
 void fragment(){
 	CLOUD_FRAG
 	// Wurzel = Bodenfarbe (kein sichtbarer Teppich-Rand), Spitzen heller und wärmer, Windwellen als Schimmer
-	vec3 root = gcol * 0.8;
-	vec3 tip = gcol * 1.16 + vec3(0.035, 0.03, 0.0);
+	vec3 root = gcol * mix(0.8, 0.94, comic);
+	vec3 tip = gcol * 1.16 + vec3(0.035, 0.03, 0.0) * (1.0 - comic);
 	vec3 c = mix(root, tip, smoothstep(0.05, 1.0, th));
 	c = mix(c, c * 1.18 + vec3(0.03, 0.035, 0.02), gust * th * 0.8);
+	c = mix(vec3(dot(c, vec3(0.333))), c, 1.0 - desat);
 	ALBEDO = pow(c * lift, vec3(2.2));
 	AO = mix(0.55, 1.0, th); AO_LIGHT_AFFECT = 0.15;
 	ROUGHNESS = 0.82; SPECULAR = 0.3;

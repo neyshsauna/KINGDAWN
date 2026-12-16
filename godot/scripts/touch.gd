@@ -38,32 +38,39 @@ func _vs() -> Vector2:
 	# rechter Rand ohne Notch-Bereich
 	return get_viewport().get_visible_rect().size - Vector2(world.safe_ins().z, 0)
 
-## Welche Knöpfe gerade gebraucht werden und wo sie liegen
+## Welche Knöpfe gerade gebraucht werden und wo sie liegen – Anordnung wie im Web-Spiel 1.43:
+## ☰ oben rechts (öffnet das Knopf-Raster), ✋ groß unten rechts, darunter Rennen und Springen.
+var hub := false   # ☰-Raster offen
+const HUB := [["gfx", "_gfx", "Grafik"], ["cam", "_cam", "Ansicht"], ["t3", "_settle", "Siedlung"], ["t5", "_realm", "Reich"],
+	["t1", "_craft", "Herstellen"], ["t2", "_build", "Bauen"], ["map", "_map", "Karte"], ["t0", "_inv", "Inventar"],
+	["ach", "_trophy", "Erfolge"], ["t4", "_research", "Forschung"], ["log", "_scroll", "Meldungen"], ["opt", "_music", "Optionen"],
+	["save", "_chest", "Speichern"], ["pause", "_crown", "Hauptmenü"]]
 func _layout() -> void:
 	btns.clear()
 	var vs := _vs()
 	var ui = world.ui
-	btns["inv"] = [Vector2(vs.x - 80, 80), 46.0, "Schließen" if ui.open else "Inventar"]
-	if ui.open: return
-	btns["cam"] = [Vector2(vs.x - 190, 80), 40.0, "Kamera"]
-	btns["gfx"] = [Vector2(vs.x - 290, 80), 36.0, "Grafik"]
-	btns["map"] = [Vector2(vs.x - 380, 80), 36.0, "Karte"]
-	btns["menu"] = [Vector2(vs.x - 470, 80), 36.0, "Menü"]
+	if ui.open:
+		btns["inv"] = [Vector2(vs.x - 40, 40), 28.0, ""]   # ✕ schließt das Fenster
+		return
+	btns["menu"] = [Vector2(vs.x - 40, 40), 28.0, ""]
+	if hub:   # Raster offen – die Knöpfe unten rechts bleiben wie in 1.43
+		for i in HUB.size():
+			btns[HUB[i][0]] = [Vector2(vs.x - 248 + (i % 4) * 66, 106 + (i / 4) * 76), 26.0, HUB[i][2]]
 	var b = world.build
 	if b and b.ghost:
-		btns["place"] = [Vector2(vs.x - 150, vs.y - 240), 74.0, "Setzen"]
-		btns["rotate"] = [Vector2(vs.x - 310, vs.y - 170), 52.0, "Drehen"]
-		btns["cancel"] = [Vector2(vs.x - 110, vs.y - 410), 48.0, "Abbruch"]
+		btns["place"] = [Vector2(vs.x - 58, vs.y - 152), 42.0, "Setzen"]
+		btns["rotate"] = [Vector2(vs.x - 52, vs.y - 62), 28.0, "Drehen"]
+		btns["cancel"] = [Vector2(vs.x - 130, vs.y - 62), 28.0, "Abbruch"]
 		return
-	btns["use"] = [Vector2(vs.x - 150, vs.y - 240), 74.0, "Benutzen"]
-	btns["jump"] = [Vector2(vs.x - 310, vs.y - 170), 52.0, "Springen"]
-	btns["sprint"] = [Vector2(vs.x - 110, vs.y - 410), 48.0, "Rennen"]
+	btns["use"] = [Vector2(vs.x - 58, vs.y - 152), 42.0, ""]
+	btns["jump"] = [Vector2(vs.x - 52, vs.y - 62), 28.0, ""]
+	btns["sprint"] = [Vector2(vs.x - 130, vs.y - 62), 28.0, ""]
 	if world.surv.owns("shield") or world.surv.owns("shield2"):
-		btns["block"] = [Vector2(vs.x - 330, vs.y - 330), 44.0, "Blocken"]
+		btns["block"] = [Vector2(vs.x - 150, vs.y - 160), 28.0, "Blocken"]
 	if world.ride and world.ride.has_horse():
-		btns["horse"] = [Vector2(vs.x - 470, vs.y - 120), 40.0, "Absitzen" if world.ride.riding else "Pferd"]
+		btns["horse"] = [Vector2(vs.x - 208, vs.y - 62), 28.0, "Absitzen" if world.ride.riding else "Pferd"]
 	if world.target.get("k", "") == "piece" and world.surv.equipped() == "ham":
-		btns["demolish"] = [Vector2(vs.x - 300, vs.y - 340), 44.0, "Abreißen"]
+		btns["demolish"] = [Vector2(vs.x - 58, vs.y - 250), 28.0, "Abreißen"]
 
 func _hit(p: Vector2) -> String:
 	for k in btns:
@@ -80,6 +87,7 @@ func _input(e: InputEvent) -> void:
 			var k := _hit(e.position)
 			if k != "":
 				_held[e.index] = k; _press(k); get_viewport().set_input_as_handled(); return
+			if hub: hub = false; get_viewport().set_input_as_handled(); return
 			if world.ui.open: return
 			if world.ui._hb.get_global_rect().grow(6).has_point(e.position): return   # Werkzeugleiste antippen
 			if e.position.x < _vs().x * 0.42 and stick_id < 0:
@@ -106,12 +114,22 @@ func _input(e: InputEvent) -> void:
 
 func _press(k: String) -> void:
 	var p = world.player
+	if hub and k != "menu": hub = false
 	match k:
 		"inv": world.build.cancel(); world.ui.toggle()
+		"menu": hub = not hub
 		"cam": p.toggle_view()
 		"map": world.map.toggle()
-		"menu": world.title.show_pause()
+		"pause": world.title.show_pause()
+		"ach": world.title.show_pause(); world.title.show_achievements()
+		"log": world.title.show_pause(); world.title.show_log()
+		"opt": world.title.show_pause(); world.title.show_options("pause")
+		"save": world.surv.save_game(); world.toast("Gespeichert.")
 		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])
+		"t0", "t1", "t2", "t3", "t4", "t5":
+			world.build.cancel(); world.ui.tab = int(k.substr(1))
+			if world.ui.open: world.ui._fill_panel()
+			else: world.ui.toggle()
 		"use": p._act()
 		"jump": jump = true
 		"block": block = true
@@ -140,36 +158,39 @@ func _axis(neg: String, pos: String, x: float) -> void:
 
 func _paint() -> void:
 	var vs := _vs()
-	var dark := Color(0.06, 0.08, 0.12, 0.45)
-	var edge := Color(1, 1, 1, 0.5)
-	# Stick
-	if not world.ui.open:
-		var c := stick_o if stick_id >= 0 else Vector2(180, vs.y - 230)
-		var a := 1.0 if stick_id >= 0 else 0.45
-		cv.draw_circle(c, R, Color(0.06, 0.08, 0.12, 0.5 * a))
-		cv.draw_arc(c, R - 2, 0, TAU, 64, Color(1, 1, 1, 0.45 * a), 2.5, true)
-		cv.draw_arc(c, R * 0.55, 0, TAU, 48, Color(1, 1, 1, 0.12 * a), 1.0, true)
-		cv.draw_circle(c + stick_v * R, 40.0, Color(0.12, 0.16, 0.22, 0.8 * a))
-		cv.draw_arc(c + stick_v * R, 39.0, 0, TAU, 40, Color(0.56, 0.83, 1.0, 0.9 * a), 3.0, true)
-	# Knöpfe
-	# Knöpfe: dunkle Scheibe, Goldring, Symbol, kleine Beschriftung darunter
+	# Stick nur zeigen, solange ein Finger ihn hält (1.43: kein fester Stick am Rand)
+	if not world.ui.open and stick_id >= 0:
+		var c := stick_o
+		cv.draw_circle(c, R, Color(0.06, 0.08, 0.12, 0.35))
+		cv.draw_arc(c, R - 2, 0, TAU, 64, Color(1, 1, 1, 0.35), 2.0, true)
+		cv.draw_circle(c + stick_v * R, 34.0, Color(1, 1, 1, 0.28))
 	var UT = load("res://scripts/ui_theme.gd")
-	var IC := {"inv": "_inv", "cam": "_cam", "gfx": "_gfx", "map": "_map", "menu": "_menu", "place": "_build", "rotate": "_rotate", "cancel": "_cancel",
+	var IC := {"inv": "_close", "menu": "_menu", "place": "_build", "rotate": "_rotate", "cancel": "_cancel",
 		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd"}
+	for h in HUB: IC[h[0]] = h[1]
 	var lf: Font = UT.font_bold()
+	if hub:   # Raster-Fenster unter ☰ wie 1.43
+		var r := Rect2(vs.x - 290, 72, 278, 76 * ceili(HUB.size() / 4.0) + 12)
+		var sb := StyleBoxFlat.new(); sb.bg_color = Color(0.055, 0.07, 0.086, 0.88); sb.set_corner_radius_all(14)
+		sb.border_color = Color(1, 1, 1, 0.12); sb.set_border_width_all(1); cv.draw_style_box(sb, r)
 	for k in btns:
 		var b: Array = btns[k]
-		var lit: bool = (k == "sprint" and sprint) or _held.values().has(k)
-		cv.draw_circle(b[0] + Vector2(0, 3), b[1], Color(0, 0, 0, 0.35))
-		cv.draw_circle(b[0], b[1], Color(0.56, 0.83, 1.0, 0.55) if lit else Color(0.06, 0.08, 0.12, 0.62))
-		cv.draw_arc(b[0], b[1] - 1.5, 0, TAU, 48, Color(0.56, 0.83, 1.0, 0.95) if lit else Color(1, 1, 1, 0.4), 2.5, true)
-		cv.draw_arc(b[0], b[1] - 6.0, 0, TAU, 48, Color(1, 1, 1, 0.1), 1.0, true)
+		var lit: bool = (k == "sprint" and sprint) or _held.values().has(k) or (k == "menu" and hub)
+		var big: bool = k in ["use", "place"]
+		var fill := Color(0.36, 0.6, 0.26, 0.85) if big else Color(0.1, 0.12, 0.15, 0.78)   # ✋ grün wie 1.43, sonst dunkel
+		if lit: fill = fill.lightened(0.3)
+		cv.draw_circle(b[0] + Vector2(0, 3), b[1], Color(0, 0, 0, 0.3))
+		cv.draw_circle(b[0], b[1], fill)
+		cv.draw_arc(b[0], b[1] - 1.0, 0, TAU, 48, Color(1, 1, 1, 0.28), 2.0, true)
 		var tx: Texture2D = UT.icon(IC.get(k, "")) if IC.has(k) else null
-		var isz: float = b[1] * 1.0
-		if tx: cv.draw_texture_rect(tx, Rect2(b[0] - Vector2(isz, isz) * 0.5 - Vector2(0, 6), Vector2(isz, isz)), false)
+		var isz: float = b[1] * 1.15
+		if k == "menu":   # ☰ wie 1.43
+			for j in 3: cv.draw_line(b[0] + Vector2(-10, -7 + j * 7), b[0] + Vector2(10, -7 + j * 7), Color(1, 1, 1, 0.92), 3.0, true)
+		elif tx: cv.draw_texture_rect(tx, Rect2(b[0] - Vector2(isz, isz) * 0.5, Vector2(isz, isz)), false)
 		var txt: String = tr(b[2])
-		var fs := 13 if b[1] < 45.0 else 15
+		if txt == "": continue
+		var fs := 12
 		var w := lf.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var tp: Vector2 = b[0] + Vector2(-w / 2.0, b[1] * 0.62)
+		var tp: Vector2 = b[0] + Vector2(-w / 2.0, b[1] + 15.0)
 		cv.draw_string_outline(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.85))
 		cv.draw_string(lf, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.95, 0.97, 1.0))

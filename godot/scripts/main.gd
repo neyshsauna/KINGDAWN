@@ -474,10 +474,11 @@ func _build_env() -> void:
 	env.volumetric_fog_anisotropy = 0.7; env.volumetric_fog_length = 64.0
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.05; env.adjustment_contrast = 1.0; env.adjustment_brightness = 1.04   # Web-Look: hell, weich, dunstig
 	if comic:   # Entwurf Comic-Look wie 1.43: klar, hell, satt – kein Dunst, keine Körnung
-		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.3; env.tonemap_white = 6.0
 		env.ambient_light_color = Color(0.62, 0.66, 0.82); env.ambient_light_energy = 0.75
 		env.fog_depth_begin = 90.0; env.fog_depth_end = 420.0; env.fog_density = 0.45; env.fog_aerial_perspective = 0.15
 		env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.06; env.adjustment_brightness = 1.03
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.adjustment_saturation = 0.85; env.tonemap_exposure = 1.1   # Web: gleiche Palette wirkt dort greller und dunkler
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -1327,7 +1328,8 @@ func _build_lawn(tier := 1) -> void:
 		var m := ShaderMaterial.new(); m.shader = sh
 		m.set_shader_parameter("hmap", ht); m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("grass_mask", _gmask_tex())
 		m.set_shader_parameter("size", SIZE); m.set_shader_parameter("texn", float(n)); m.set_shader_parameter("water_h", WATER_H)
-		m.set_shader_parameter("spacing", sp); m.set_shader_parameter("lift", 1.15 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
+		m.set_shader_parameter("spacing", sp); var web := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+		m.set_shader_parameter("lift", (1.0 if comic else 1.15) if web else 1.0); m.set_shader_parameter("desat", 0.25 if web and comic else 0.0); m.set_shader_parameter("comic", 1.0 if comic else 0.0); m.set_shader_parameter("transl", 0.22); m.set_shader_parameter("rim", 0.04)
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
 		# Ring in 8×8 Kacheln → Gras hinter/neben der Kamera wird gar nicht erst berechnet (Frustum-Culling)
 		var ring := Node3D.new(); add_child(ring)
@@ -1456,7 +1458,7 @@ func _notification(what: int) -> void:
 
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
-var comic := OS.get_environment("STYLE") == "comic"   # Entwurf: Comic-Look wie Version 1.43
+var comic := OS.get_environment("STYLE") != "soft"   # Comic-Look wie Version 1.43 (Standard seit 3.33); STYLE=soft = alter weicher Look
 var paint_ground := OS.get_environment("GROUND") != "photo"   # gemalter Boden ist Standard; GROUND=photo = alter Fotoboden
 func _menu_blur(dt: float) -> void:
 	if cam == null: return
@@ -1550,7 +1552,7 @@ func _process(dt: float) -> void:
 			var cc: Control = hud_chip["coin"][1].get_parent().get_parent()
 			if cc.get_parent() == hud_chips: cc.reparent(hud_chips.get_parent())
 			var vs := get_viewport().get_visible_rect().size
-			cc.position = Vector2(vs.x - ins.z - 91 - cc.size.x / 2.0, (140.0 if touch and touch.on else 54.0) + ins.y + 158)
+			cc.position = Vector2(14 + ins.x + 52 - cc.size.x / 2.0, 52 + ins.y + 112)   # unter der Minikarte (oben links wie 1.43)
 			cc.visible = hud_chips.visible
 		# Info-Zeile: nur Warnungen, Hilfe in den ersten Minuten und Leistungswerte
 		var lines := []
@@ -1566,7 +1568,7 @@ func _process(dt: float) -> void:
 		hud.visible = hud.text != "" and ui.visible and not ui.open
 		if hud.visible:
 			var ins2 := safe_ins(); var vs2 := get_viewport().get_visible_rect().size
-			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, vs2.y - ins2.w - 175 - hud.size.y)
+			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, vs2.y - ins2.w - 215 - hud.size.y)
 
 # ---------- Testbilder (nur für Claude) ----------
 func _shots(path: String) -> void:
@@ -3862,6 +3864,8 @@ func _spielstart(path: String) -> void:
 	for k in 4:
 		player.yaw = k * PI * 0.5; await get_tree().create_timer(2.5).timeout
 		await _shot(path + "_%d.png" % k)
+	if touch and touch.on:   # ☰-Raster offen
+		touch.hub = true; await get_tree().create_timer(0.5).timeout; await _shot(path + "_hub.png")
 	get_tree().quit()
 
 ## Bilder: Werkstätten mit eigener Ausstattung, Werke, Bienenstock, Burgtor/Mauer/Treppe

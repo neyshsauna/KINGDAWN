@@ -447,6 +447,7 @@ func refresh() -> void:
 		if dur.visible:
 			dur.value = float(d) / float(mx)
 			(slots[i][3] as StyleBoxFlat).bg_color = Color(0.6, 0.85, 0.5) if dur.value > 0.3 else Color(0.95, 0.45, 0.35)
+		p.visible = t != "" or i == surv.sel   # wie 1.43: nur belegte Plätze zeigen
 		p.add_theme_stylebox_override("panel", UT.slot("sel") if i == surv.sel else UT.slot())
 		p.scale = Vector2.ONE * (1.06 if i == surv.sel else 1.0); p.pivot_offset = p.custom_minimum_size * 0.5
 	var eq: String = surv.equipped()
@@ -627,11 +628,11 @@ func _process(dt: float) -> void:
 	(get_node("Status") as Control).position = Vector2(18 + ins.x, 16 + ins.y)
 	notes.position.x = vs.x - 250.0 - ins.z
 	_hb.position = Vector2((vs.x - _hb.size.x) / 2.0, vs.y - _hb.size.y - 16.0 - ins.w)
-	prompt_box.position = Vector2((vs.x - prompt_box.size.x) / 2.0, vs.y - _hb.size.y - 140.0)
+	prompt_box.position = Vector2((vs.x - prompt_box.size.x) / 2.0, vs.y - _hb.size.y - 150.0)   # über Herzen/Keulen
 	if sel_name:
 		_sel_t -= dt
 		sel_name.modulate.a = clampf(_sel_t, 0.0, 1.0)
-		sel_name.position = Vector2((vs.x - sel_name.size.x) / 2.0, vs.y - _hb.size.y - 110.0)
+		sel_name.position = Vector2((vs.x - sel_name.size.x) / 2.0, vs.y - _hb.size.y - 124.0)
 		prompt_box.position.y -= 0.0 if _sel_t <= 0.0 else 22.0
 	for k in _note.keys():
 		_note[k][2] -= dt

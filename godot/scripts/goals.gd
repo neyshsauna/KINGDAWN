@@ -90,7 +90,7 @@ func setup(w) -> void:
 	qbox = VBoxContainer.new(); qbox.add_theme_constant_override("separation", 2); card.add_child(qbox)
 	qbox.add_child(_head(UT, "_goal", "Ziel"))
 	lbl = Label.new(); lbl.add_theme_font_size_override("font_size", 17); lbl.add_theme_color_override("font_color", UT.TEXT)
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lbl.custom_minimum_size.x = 320
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; lbl.custom_minimum_size.x = 470
 	qbox.add_child(lbl)
 	_show()
 	if world.story and world.story.lbl: add_story(world.story.lbl)
@@ -143,7 +143,7 @@ func _process(dt: float) -> void:
 	if mark: _update_mark(dt)
 	if card:
 		card.visible = not world.ui.open and not (world.map and world.map.visible)
-		var ins: Vector4 = world.safe_ins(); card.position = Vector2(16 + ins.x, 62 + ins.y)
+		var ins: Vector4 = world.safe_ins(); card.position = Vector2((card.get_viewport_rect().size.x - card.size.x) * 0.5, 34 + ins.y)   # oben Mitte wie die Tutorial-Karte in 1.43
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0
