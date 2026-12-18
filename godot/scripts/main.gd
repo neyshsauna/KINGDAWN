@@ -247,6 +247,7 @@ func _ready() -> void:
 		if s.begins_with("--spielstart="): _spielstart(s.substr(13)); return
 		if s.begins_with("--lookbild="): _lookbild(s.substr(11)); return
 		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
+		if s.begins_with("--lauftest="): _lauftest(s.substr(11)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
@@ -1321,7 +1322,8 @@ var _drs_good := 0
 func _dyn_res(dt: float) -> void:
 	var vp := get_viewport()
 	var g := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
-	if g <= 0.0: g = dt * 1000.0   # Browser liefert keine GPU-Zeit → Bildzeit nehmen (sonst passte sich die Auflösung im Web nie an)
+	var est := g <= 0.0
+	if est: g = dt * 1000.0   # Browser liefert keine GPU-Zeit → Bildzeit nehmen (sonst passte sich die Auflösung im Web nie an)
 	_drs_gpu += g; _drs_n += 1; _drs_t += dt
 	if _drs_t < 2.0: return
 	var avg := _drs_gpu / _drs_n
@@ -1329,7 +1331,7 @@ func _dyn_res(dt: float) -> void:
 	var budget := 1000.0 / (30.0 if OS.has_feature("mobile") or OS.has_feature("web") else 60.0)
 	if avg > budget * 0.92 and vp.scaling_3d_scale > 0.56:
 		vp.scaling_3d_scale = maxf(0.55, vp.scaling_3d_scale - 0.06); _drs_good = 0
-	elif avg < budget * 0.6 and vp.scaling_3d_scale < res_max:
+	elif avg < budget * 0.6 and vp.scaling_3d_scale < res_max and not est:   # Browser: nur senken – Hoch/Runter-Pendeln ruckelt bei jedem Umschalten
 		_drs_good += 1
 		if _drs_good >= 3: vp.scaling_3d_scale = minf(res_max, vp.scaling_3d_scale + 0.04); _drs_good = 0
 	else: _drs_good = 0
@@ -1816,7 +1818,7 @@ func toast_place() -> void:
 ## Text mit Tastenhinweis: am Touchgerät „Tab“ durch ☰ ersetzen (dort gibt es keine Tab-Taste)
 func keys(t: String) -> String:
 	var s := tr(t)
-	if touch and touch.on: s = s.replace("Tab → ", "☰ → ").replace("(Tab", "(☰")
+	if touch and touch.on: s = s.replace("Tab → ", tr("Menü") + " → ").replace("(Tab", "(" + tr("Menü"))   # ☰ fehlt in der Schrift → Wort statt Zeichen
 	return s
 
 func toast(t: String) -> void:
@@ -3925,6 +3927,27 @@ func _figurbild(path: String) -> void:
 		var c := PkChar.new(); add_child(c); c.build({"pk": names[i], "sc": 1.0, "hide": ""})
 		var q: Vector3 = base + Vector3((i - 1.0) * 1.3, 0, 0); q.y = h(q.x, q.z); c.global_position = q
 	await _ka(path + "_ritter.png", base + Vector3(0, 1.8, 3.6), base + Vector3(0, 0.8, 0), 3.6, 45.0)
+	get_tree().quit()
+
+## Test: kann die Figur nach dem Start laufen? (Nutzer 18.12.: „kann nicht laufen, nur umschauen“)
+func _lauftest(_path: String) -> void:
+	for k in 8: await get_tree().create_timer(1.0).timeout
+	var p0: Vector3 = player.global_position
+	Input.action_press("move_f"); await get_tree().create_timer(3.0).timeout; Input.action_release("move_f")
+	var p1: Vector3 = player.global_position
+	print("LAUF seed ", world_seed, " Weg ", snappedf(Vector2(p1.x - p0.x, p1.z - p0.z).length(), 0.01), " m  start ", p0, " fly ", player.get("fly"), " frozen ", player.get("frozen"), " ui ", ui.open)
+	# echter Daumen links: Touch + Ziehen nach oben, wie auf dem iPhone
+	if touch and touch.on:
+		var vs: Vector2 = touch._vs()
+		var a := Vector2(vs.x * 0.2, vs.y * 0.6)
+		touch._layout(); print("LAUF hit '", touch._hit(a), "' hb ", ui._hb.get_global_rect(), " hub ", touch.hub, " on ", touch.on)
+		var t := InputEventScreenTouch.new(); t.index = 0; t.position = a; t.pressed = true; touch._input(t)
+		await get_tree().process_frame
+		var d := InputEventScreenDrag.new(); d.index = 0; d.position = a + Vector2(0, -80); d.relative = Vector2(0, -80); touch._input(d)
+		var q0: Vector3 = player.global_position
+		await get_tree().create_timer(3.0).timeout
+		var q1: Vector3 = player.global_position
+		print("LAUF touch vs ", vs, " stick_id ", touch.stick_id, " stick_v ", touch.stick_v, " Weg ", snappedf(Vector2(q1.x - q0.x, q1.z - q0.z).length(), 0.01), " m  move_f ", Input.get_action_strength("move_f"))
 	get_tree().quit()
 
 ## Test: stehen alle Palisaden noch auf dem Boden? (Bauhöhe vs. Gelände nach dem Start)

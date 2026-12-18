@@ -640,10 +640,29 @@ func _animate(dt: float, dir: Vector3) -> void:
 	else: model.play("Sprint", 0.2, hs / 7.0)
 
 ## Kamera: Ego = Augenhöhe; Schulter = hinter/über der rechten Schulter, rückt bei Hindernissen heran
+## Umschauen in jedem gezeichneten Bild statt nur im Physik-Takt (60 Hz): sonst „hakt“ die Drehung,
+## wenn Bild- und Physiktakt nicht genau zusammenpassen (iPhone/Browser). Nur wenn niemand sonst die Kamera bewegt hat.
+var _cam_last := Transform3D()
+func _process(_dt: float) -> void:
+	if cam == null or not cam.current or not cam.global_transform.is_equal_approx(_cam_last): return
+	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	var t: Transform3D
+	if first_person:
+		t = Transform3D(rot, global_position + Vector3(0, 1.62, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
+	else:
+		var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
+		var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y, 0)
+		if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
+		var want := pivot + rot * Vector3(0, 0, 1) * _cd
+		if _indoor: want.y = minf(want.y, _ceil - 0.3)
+		t = Transform3D(rot, want)
+	cam.global_transform = t; _cam_last = cam.global_transform
+
 func update_cam(dt := 0.016) -> void:
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	if first_person:
 		cam.global_transform = Transform3D(rot, global_position + Vector3(0, 1.62, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
+		_cam_last = cam.global_transform
 		return
 	_cam_scan_t -= dt
 	if _cam_scan_t <= 0.0: _cam_scan_t = 0.15; _cam_scan()
@@ -679,7 +698,7 @@ func update_cam(dt := 0.016) -> void:
 	var want := pivot + back * _cd
 	if _indoor: want.y = minf(want.y, _ceil - 0.3)
 	if shake_t > 0.0: want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.25
-	cam.global_transform = Transform3D(rot, want)
+	cam.global_transform = Transform3D(rot, want); _cam_last = cam.global_transform
 	_fade_houses(occl, dt)
 	_fade_people(pivot, want)
 	# ganz nah an der Figur (enge Ecke): Figur halb durchsichtig, damit man nicht in den Kopf schaut

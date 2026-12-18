@@ -179,15 +179,15 @@ func _title_shots() -> Array:
 	if not fs.is_empty():   # Burg im Morgenrot: Fahrt auf die Burg zu, über den Baumwipfeln
 		var c: Vector3 = fs[0]["pos"]; var d := (hp - c); d.y = 0; d = (d.normalized() if d.length() > 1.0 else Vector3(0, 0, 1)).rotated(Vector3.UP, 0.7)
 		var sd0 := d.cross(Vector3.UP)
-		out.append({"tod": 0.262, "fly": true, "a": c + d * 90.0, "b": c + d * 66.0, "ha": 30.0, "hb": 24.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
+		out.append({"tod": 0.3, "fly": true, "a": c + d * 90.0, "b": c + d * 66.0, "ha": 30.0, "hb": 24.0, "look": c + Vector3(0, 4, 0) + sd0 * 40.0})
 	if not vs.is_empty():   # Dorf in der Abenddämmerung: langsamer Schwenk um das Dorf
 		var v: Vector3 = vs[0]["pos"]
-		out.append({"tod": 0.735, "fly": true, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 34.0, "hb": 28.0, "look": v + Vector3(-12, 0, 12)})
+		out.append({"tod": 0.69, "fly": true, "a": v + Vector3(58, 0, 26), "b": v + Vector3(28, 0, 56), "ha": 34.0, "hb": 28.0, "look": v + Vector3(-12, 0, 12)})
 	# See im Morgenlicht: knapp übers Wasser gleiten, Blick zur Insel in der Mitte
 	var l2: Vector2 = world.lake_c(); var lc := Vector3(l2.x, 0, l2.y); var lr: float = 64.0 if world.lake2 else 40.0
 	var ld := (Vector3.ZERO - lc); ld.y = 0; ld = ld.normalized() if ld.length() > 1.0 else Vector3(1, 0, 0)
 	var lt := ld.cross(Vector3.UP)
-	out.insert(1, {"tod": 0.28, "fly": true, "a": lc - ld * (lr * 0.88) - lt * 22.0, "b": lc - ld * (lr * 0.88) + lt * 22.0, "ha": 8.0, "hb": 10.0, "look": lc + Vector3(0, 5, 0)})
+	out.insert(1, {"tod": 0.32, "fly": true, "a": lc - ld * (lr * 0.88) - lt * 22.0, "b": lc - ld * (lr * 0.88) + lt * 22.0, "ha": 8.0, "hb": 10.0, "look": lc + Vector3(0, 5, 0)})
 	return out
 
 func _title_cam() -> void:
@@ -207,7 +207,12 @@ func _title_cam() -> void:
 		if world.flying != sh["fly"]: world.fly_mode(sh["fly"])
 		var pose := func(t: float) -> void:
 			var p: Vector3 = (sh["a"] as Vector3).lerp(sh["b"], t)
-			p.y = maxf(world.h(p.x, p.z), world.WATER_H) + lerpf(sh["ha"], sh["hb"], t)
+			# höchster Boden im Umkreis 28 m statt nur direkt darunter: sonst flog die Kamera am Hang durch Baumkronen
+			var gy: float = maxf(world.h(p.x, p.z), world.WATER_H)
+			for k in 8:
+				var o := Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 28.0
+				gy = maxf(gy, world.h(p.x + o.x, p.z + o.z) + 14.0)   # +14: Baumkronen am Rand
+			p.y = gy + lerpf(sh["ha"], sh["hb"], t)
 			world.cam.global_position = p; world.cam.look_at(sh["look"], Vector3.UP)
 			if world.cam.attributes is CameraAttributesPractical: (world.cam.attributes as CameraAttributesPractical).dof_blur_far_distance = maxf(80.0, p.distance_to(sh["look"]) + 40.0)
 		pose.call(0.0)
@@ -237,7 +242,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.35  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.36  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
