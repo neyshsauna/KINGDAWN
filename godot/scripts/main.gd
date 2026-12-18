@@ -249,6 +249,8 @@ func _ready() -> void:
 		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
 		if s.begins_with("--lauftest="): _lauftest(s.substr(11)); return
 		if s.begins_with("--testlichtung="): _testlichtung(s.substr(15)); return
+		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
+		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
@@ -4037,6 +4039,89 @@ func _testlichtung(path: String) -> void:
 			await _ka(path + "_pflanzen_%d.png" % int(t * 100), B + Vector3(-1, 1.8, 15), B + Vector3(-5, 0.3, 6), 10.0, 55.0)
 			await _ka(path + "_boden_%d.png" % int(t * 100), B + Vector3(10, 4.0, 22), B + Vector3(14, 0, 12), 11.0, 55.0)
 	get_tree().quit()
+
+## Testgebäude Wohnhaus vorher/nachher (HAUS=2 = verbesserte Fassung): außen, Seite, innen zwei Blickrichtungen, Ritter als Maßstab
+func _haustest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; _apply_tod()
+	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
+	clear_area(B, 26.0); apply_pad([B.x, B.z, 24.0, B.y, 10.0])
+	player.global_position = B + Vector3(0, 0, 40); player.visible = false
+	var v2 := OS.get_environment("HAUS") == "2"
+	if v2: no_grass(B, Vector2(2.5, 3.5))   # Fix-Vorschlag: gebaute Häuser ohne Gras innen (wie Dorfhäuser)
+	var knight := PkChar.new(); add_child(knight); knight.build({"pk": "Knight_01", "sc": 1.0, "hide": ""})
+	for v in ([0, 1, 2] if v2 else [0]):
+		House.v2_variant = v
+		var n: Node3D = load("res://scripts/pieces.gd").make(55); add_child(n); n.global_position = B
+		var tri := 0; var parts := 0
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).mesh: tri += (mi as MeshInstance3D).mesh.get_faces().size() / 3; parts += 1
+		print("HAUS Variante %d: Teile %d, Dreiecke %d, Lichter %d" % [v, parts, tri, n.find_children("*", "Light3D", true, false).size()])
+		var t := "_v%d" % v if v2 else ""
+		if v == 0:
+			knight.global_position = B + Vector3(-2.6, 0, 4.2); knight.rotation.y = 0.6
+			await _ka(path + "_aussen.png", B + Vector3(5.5, 2.6, 9.5), B + Vector3(-0.3, 1.6, 1.0), 10.0, 50.0)
+			await _ka(path + "_seite.png", B + Vector3(8.5, 2.2, -3.5), B + Vector3(0.5, 1.2, -0.5), 9.0, 50.0)
+		knight.global_position = B + Vector3(-0.6, 0.02, 1.6); knight.rotation.y = 2.6
+		await _ka(path + "_innen1%s.png" % t, B + Vector3(0.9, 1.75, 2.65), B + Vector3(-0.9, 0.7, -2.2), 3.5, 80.0)
+		await _ka(path + "_innen2%s.png" % t, B + Vector3(-0.6, 1.8, -2.55), B + Vector3(0.6, 0.7, 2.6), 3.5, 80.0)
+		n.queue_free(); await get_tree().process_frame
+	get_tree().quit()
+
+## Bestandsaufnahme Gebäude (Nutzer 18.12.): jedes Gebäude einzeln auf ebener Fläche, Ritter als Maßstab,
+## Außenbild + Innenbild (begehbare Häuser), Zahlen (Teile, Dreiecke, Maße) ins Log. Ändert nichts am Spiel.
+func _gebaeudeinventar(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.42; _apply_tod()
+	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
+	clear_area(B, 30.0); apply_pad([B.x, B.z, 28.0, B.y, 10.0])
+	player.global_position = B + Vector3(0, 0, 40); player.visible = false
+	var P = load("res://scripts/pieces.gd")
+	var inside := [19, 24, 30, 31, 54, 55, 56, 57, 61]
+	var ids := [19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 61, 4, 9, 20, 21, 22, 26, 27, 28, 34, 10, 11, 12, 15, 65, 8, 46, 47, 48, 50, 6, 52, 53]
+	var extra := {"55_2og": func(): return House.make(4, 6, "plaster", "wohnen", 2), "56_stein_1og": func(): return House.make(6, 6, "brick", "wohnen", 1),
+		"langhaus": func(): return load("res://scripts/norse.gd").longhouse(12.0, 6.0, true)}
+	var knight := PkChar.new(); add_child(knight); knight.build({"pk": "Knight_01", "sc": 1.0, "hide": ""})
+	var kb := _aabb(knight); print("INV Ritter Höhe %.2f m" % kb.size.y)
+	var all: Array = ids.duplicate(); all.append_array(extra.keys()); all = all.slice(int(OS.get_environment("INV_FROM")))   # Teilläufe (Zeitlimit)
+	if OS.get_environment("INV_IN") == "1": all = all.filter(func(x): return x in inside or (extra.has(x) and x != "langhaus"))
+	for id in all:
+		var n: Node3D = extra[id].call() if extra.has(id) else P.make(id)
+		add_child(n); n.global_position = B
+		await get_tree().process_frame
+		var bb := _aabb(n); var tri := 0; var parts := 0
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).mesh: tri += (mi as MeshInstance3D).mesh.get_faces().size() / 3; parts += 1
+		var nm: String = str(id)
+		for e in build.PD: if id is int and int(e["id"]) == id: nm = "%s_%s" % [id, e["nm"]]
+		print("INV %s | Teile %d | Dreiecke %d | Maße %.1f x %.1f x %.1f m | Unterkante %.2f" % [nm, parts, tri, bb.size.x, bb.size.y, bb.size.z, bb.position.y - B.y])
+		var r: float = maxf(maxf(bb.size.x, bb.size.z), bb.size.y)
+		knight.global_position = B + Vector3(bb.size.x * 0.5 + 0.8, 0, bb.size.z * 0.5 + 0.6)
+		var c := B + Vector3(0, bb.size.y * 0.45, 0)
+		if OS.get_environment("INV_IN") != "1": await _ka(path + "_%s_aussen.png" % nm, c + Vector3(r * 0.75, r * 0.35 + 1.0, r * 1.25), c, r * 1.4, 50.0)
+		if id in inside or extra.has(id) and id != "langhaus":
+			knight.global_position = B + Vector3(-0.5, 0.05, 0.3)
+			var dz: float = (float(n.get("d")) if n.get("d") != null else bb.size.z - 2.0) * 0.5 - 0.45
+			await _ka(path + "_%s_innen.png" % nm, B + Vector3(0.9, 1.65, dz), B + Vector3(-0.3, 1.0, -dz), 3.0, 78.0)
+		n.queue_free(); await get_tree().process_frame
+	if OS.get_environment("INV_IN") == "1": get_tree().quit(); return
+	# Kontakt am Hang: Wohnhaus auf natürlichem Gelände (ohne Ebnung)
+	for ang in [0.0, 1.6, 3.2]:
+		var q: Vector3 = B + Vector3(cos(ang), 0, sin(ang)) * 70.0; q.y = h(q.x, q.z)
+		var n2: Node3D = P.make(55); add_child(n2); n2.global_position = q
+		await _ka(path + "_hang_%d.png" % int(ang * 10), q + Vector3(7, 3.5, 9), q + Vector3(0, 1.2, 0), 10.0, 50.0)
+		n2.queue_free()
+	get_tree().quit()
+
+func _aabb(n: Node3D) -> AABB:
+	var a := AABB(); var first := true
+	for v in n.find_children("*", "VisualInstance3D", true, false):
+		if v is GPUParticles3D or v is CPUParticles3D or v is Light3D: continue
+		var b: AABB = (v as VisualInstance3D).global_transform * (v as VisualInstance3D).get_aabb()
+		if b.size.length() < 0.001: continue
+		if first: a = b; first = false
+		else: a = a.merge(b)
+	return a
 
 ## Test: kann die Figur nach dem Start laufen? (Nutzer 18.12.: „kann nicht laufen, nur umschauen“)
 func _lauftest(_path: String) -> void:

@@ -44,6 +44,7 @@ func build(kind: String) -> void:
 	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.5, 0.5, 0.5); stone.roughness = 0.9
 	var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w + 0.5, 2.3, d + 0.5)
 	bm.material = stone; base.mesh = bm; base.position = Vector3(0, -1.12, 0); add_child(base)
+	if V2 and kind == "wohnen" and w == 4 and d == 6 and floors == 0: base.position.y = -1.165   # v2: Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
 	var floor_k := "Floor_WoodDark" if style == "plaster" else "Floor_UnevenBrick"
 	for ix in w / 2:
 		for iz in d / 2:
@@ -173,8 +174,14 @@ func _collision() -> void:
 	for b in boxes:
 		var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = b[1]; cs.shape = bs; cs.position = b[0]; sb.add_child(cs)
 
+## Gebäude v2 (Test, Nutzer 18.12.): nur mit HAUS=2 und nur Wohnhaus 4×6 ohne Obergeschoss. Variante 0–2 (Bauer, Handwerker, Gelehrter).
+static var V2 := OS.get_environment("HAUS") == "2"
+static var v2_variant := -1
+static var _v2_n := 0
+
 func _interior(kind: String) -> void:
 	var hw := w / 2.0 - 0.6; var hd := d / 2.0 - 0.6
+	if V2 and kind == "wohnen" and w == 4 and d == 6 and floors == 0: return _wohnen_v2()
 	if kind == "thronsaal": return _throne_room(hw, hd)
 	if kind == "museum": return _museum(hw, hd)
 	_cozy(hw, hd, kind)
@@ -308,3 +315,47 @@ func _throne_room(hw: float, hd: float) -> void:
 		fire.draw_pass_1 = fq; add_child(fire)
 		var li := OmniLight3D.new(); li.light_color = Color(1.0, 0.65, 0.3); li.light_energy = 1.6; li.omni_range = 7.0; li.position = bp + Vector3(0, 1.4, 0)
 		add_child(li)
+
+## Wohnhaus v2: Herd unter dem Kamin mit warmem Licht, Schlafecke, Esstisch am Fenster, Regal, Laterne an der Tür,
+## Laufweg Tür → Raummitte frei; außen Trittstein, Bank, Fass, Brennholz. Je Haus eine von drei Einrichtungen.
+func _wohnen_v2() -> void:
+	var v := v2_variant if v2_variant >= 0 else _v2_n % 3
+	_v2_n += 1
+	var F := 0.02
+	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png"); stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.8, 0.8, 0.8); stone.roughness = 0.95
+	var hearth := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(1.0, 0.34, 0.85); hb.material = stone
+	hearth.mesh = hb; hearth.position = Vector3(1.3, F + 0.17, -2.3); add_child(hearth)
+	_prop("Cauldron", Vector3(1.3, F + 0.34, -2.3), 20)
+	var fire := OmniLight3D.new(); fire.light_color = Color(1.0, 0.6, 0.3); fire.light_energy = 1.4; fire.omni_range = 5.5; fire.omni_attenuation = 1.4
+	fire.shadow_enabled = false; fire.position = Vector3(1.2, 0.9, -1.9); add_child(fire)   # ein Licht je Haus, ohne Schatten (günstig)
+	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
+	bed.position = Vector3(-1.2, F, -1.7); add_child(bed)
+	_prop("Nightstand_Shelf", Vector3(-0.35, F, -2.6), 0); _prop("Candle_1", Vector3(-0.35, F + 0.62, -2.6))
+	_prop("Table_Large", Vector3(0.95, F, 0.9), 90)
+	_prop("Bench", Vector3(0.15, F, 0.9), 90); _prop("Chair_1", Vector3(0.95, F, 2.15), 180)
+	_prop("Table_Plate", Vector3(0.8, F + 0.81, 0.6)); _prop("Mug", Vector3(1.1, F + 0.81, 1.2)); _prop("CandleStick", Vector3(1.05, F + 0.81, 0.9))
+	_prop("Shelf_Simple", Vector3(0.2, 1.5, -2.78), 0); _prop("Pot_1", Vector3(0.0, 1.52, -2.78)); _prop("Bottle_1", Vector3(0.45, 1.52, -2.78))
+	_prop("Lantern_Wall", Vector3(0.25, 1.95, 2.78), 180)
+	var rugc: Color = [Color(0.42, 0.18, 0.12), Color(0.24, 0.3, 0.38), Color(0.36, 0.34, 0.16)][v]
+	var rug := MeshInstance3D.new(); var rm := BoxMesh.new(); rm.size = Vector3(1.4, 0.02, 1.9)
+	var rmat := StandardMaterial3D.new(); rmat.albedo_color = rugc; rmat.roughness = 1.0; rm.material = rmat
+	rug.mesh = rm; rug.position = Vector3(-0.35, F + 0.015, 0.4); add_child(rug)
+	match v:
+		0:   # Bauer: Vorräte
+			_prop("Chest_Wood", Vector3(-1.2, F, -0.3)); _prop("FarmCrate_Carrot", Vector3(1.5, F, 2.4), 10); _prop("Barrel_Apples", Vector3(0.45, F, -2.45))
+			_prop("Bag", Vector3(-0.2, F, 2.5)); _prop("Carrot", Vector3(0.7, F + 0.81, 1.3), 40)
+		1:   # Handwerker: Werkzeug
+			_prop("Workbench", Vector3(-1.3, F, -0.15), 90); _prop("Peg_Rack", Vector3(1.2, 1.5, 2.8), 180)
+			_prop("Bucket_Wooden_1", Vector3(0.5, F, -2.5)); _prop("Crate_Wooden", Vector3(1.5, F, 2.35), 15); _prop("Whetstone", Vector3(-0.35, F, -2.0), 30)   # Workbench_Drawers/Axt schwebten (Ursprung oben)
+		2:   # Gelehrter: Bücher und Kerzen
+			_prop("Chest_Wood", Vector3(-1.2, F, -0.3)); _prop("Bookcase_2", Vector3(1.6, F, 2.2), -90)
+			_prop("Book_Stack_1", Vector3(0.75, F + 0.81, 1.25)); _prop("Scroll_1", Vector3(1.15, F + 0.81, 0.45), 30); _prop("CandleStick_Stand", Vector3(0.45, F, -2.45))
+	# außen: Trittstein vor der Tür, Bank, Fass, Brennholz an der rechten Wand
+	var step := MeshInstance3D.new(); var sb := BoxMesh.new(); sb.size = Vector3(1.3, 0.3, 0.6); sb.material = stone
+	step.mesh = sb; step.position = Vector3(-1.0, -0.08, d / 2.0 + 0.45); add_child(step)
+	_prop("Bench", Vector3(1.0, 0, d / 2.0 + 0.55), 0); _prop("Barrel", Vector3(1.85, 0, d / 2.0 + 0.5), 25)
+	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.4, 0.28, 0.18); bark.roughness = 1.0
+	for i in 9:
+		var lg := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.11; cm.bottom_radius = 0.12; cm.height = 1.1; cm.radial_segments = 7; cm.material = bark
+		lg.mesh = cm; lg.position = Vector3(w / 2.0 + 0.2 + (i % 3) * 0.23 + (int(i / 3) % 2) * 0.11, 0.12 + int(i / 3) * 0.2, -1.6)
+		lg.rotation_degrees = Vector3(90, 0, 0); add_child(lg)   # liegen längs der Wand
