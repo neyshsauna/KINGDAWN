@@ -4191,6 +4191,12 @@ func _lauftest(_path: String) -> void:
 			var ld := InputEventScreenDrag.new(); ld.index = 1; ld.relative = Vector2(5, 0) if k % 2 == 0 else Vector2(0.3, 0.2); touch._input(ld)
 		await get_tree().create_timer(0.5).timeout
 		print("LAUF Umsehen: 5 Schritte à 5 px + 5 Zitter-Schritte à 0,4 px → Drehung %.4f (erwartet %.4f)" % [y0 - player.yaw, 25.0 * touch.LOOK * float(opt("sens"))])
+		# hängender Stick: Finger 0 links gedrückt, Loslassen geht verloren, neuer Finger 5 links → muss Stick sein, nicht Kamera
+		var pt0: float = player.pitch
+		var ta := InputEventScreenTouch.new(); ta.index = 5; ta.position = Vector2(vs.x * 0.2, vs.y * 0.7); ta.pressed = true; touch._input(ta)
+		var tb := InputEventScreenDrag.new(); tb.index = 5; tb.position = ta.position + Vector2(0, -60); tb.relative = Vector2(0, -60); touch._input(tb)
+		await get_tree().create_timer(0.3).timeout
+		print("LAUF hängender Stick: neuer linker Finger ist Stick=%s, Kamera gekippt um %.3f (soll 0)" % [touch.stick_id == 5, player.pitch - pt0])
 		print("LAUF touch vs ", vs, " stick_id ", touch.stick_id, " stick_v ", touch.stick_v, " Weg ", snappedf(Vector2(q1.x - q0.x, q1.z - q0.z).length(), 0.01), " m  move_f ", Input.get_action_strength("move_f"))
 	get_tree().quit()
 

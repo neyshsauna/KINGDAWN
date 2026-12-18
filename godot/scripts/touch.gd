@@ -90,10 +90,14 @@ func _input(e: InputEvent) -> void:
 			if hub: hub = false; get_viewport().set_input_as_handled(); return
 			if world.ui.open: return
 			if world.ui._hb.get_global_rect().grow(6).has_point(e.position): return   # Werkzeugleiste antippen
-			if e.position.x < _vs().x * 0.42 and stick_id < 0:
+			# Rolle immer nach Bildschirmseite: meldet iOS ein Loslassen nicht, blieb der Stick „gedrückt“ (Figur lief weiter)
+			# und der nächste linke Daumen drehte die Kamera (Video 18.12.). Neuer Finger ersetzt den hängenden.
+			if e.position.x < _vs().x * 0.42:
 				stick_id = e.index; stick_o = e.position; stick_v = Vector2.ZERO
-			elif look_id < 0:
-				look_id = e.index
+				if look_id == e.index: look_id = -1
+			else:
+				look_id = e.index; look_acc = Vector2.ZERO
+				if stick_id == e.index: stick_id = -1; stick_v = Vector2.ZERO
 		else:
 			if _held.has(e.index):
 				if _held[e.index] == "jump": jump = false
