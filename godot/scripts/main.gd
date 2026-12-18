@@ -4066,7 +4066,40 @@ func _haustest(path: String) -> void:
 		await _ka(path + "_innen1%s.png" % t, B + Vector3(0.9, 1.75, 2.65), B + Vector3(-0.9, 0.7, -2.2), 3.5, 80.0)
 		await _ka(path + "_innen2%s.png" % t, B + Vector3(-0.6, 1.8, -2.55), B + Vector3(0.6, 0.7, 2.6), 3.5, 80.0)
 		n.queue_free(); await get_tree().process_frame
+	if OS.get_environment("HT_EXTRA") == "1": await _haustest_extra(path, B)
 	get_tree().quit()
+
+## Zusatzprüfung: Durch die Tür laufen, 12 Häuser Leistung, Starthütte
+func _haustest_extra(path: String, B: Vector3) -> void:
+	House.v2_variant = -1
+	var hs := []
+	for i in 12:
+		var q: Vector3 = B + Vector3(-12 + (i % 4) * 8.0, 0, -9 + int(i / 4) * 9.0)
+		var n: Node3D = load("res://scripts/pieces.gd").make(55); add_child(n); n.global_position = q; hs.append(n)
+		if OS.get_environment("HAUS") == "2": no_grass(q, Vector2(2.5, 3.5))
+	player.visible = true
+	var door: Vector3 = hs[5].global_position + Vector3(-1.0, 0.2, 5.0)
+	player.global_position = door; player.velocity = Vector3.ZERO; player.yaw = 0.0
+	await get_tree().create_timer(0.5).timeout
+	Input.action_press("move_f"); await get_tree().create_timer(2.2).timeout; Input.action_release("move_f")
+	await get_tree().create_timer(0.3).timeout
+	var rel: Vector3 = player.global_position - hs[5].global_position
+	print("HAUS Lauftest: Start z=+5,0 vor der Tür → jetzt x=%.2f z=%.2f (innen wenn |x|<2 und |z|<3)" % [rel.x, rel.z])
+	player.global_position = B + Vector3(0, 0, 40); player.visible = false
+	var cam := B + Vector3(0, 14, 26)
+	var c := Camera3D.new(); add_child(c); c.global_position = cam; c.look_at(B + Vector3(0, 0, -2)); c.current = true
+	for k in 30: await get_tree().process_frame
+	var ms := 0.0
+	for k in 20:
+		await get_tree().process_frame; ms += Performance.get_monitor(Performance.TIME_PROCESS)
+	print("HAUS Leistung 12 Häuser: Zeichenaufrufe %d · Objekte %d · Dreiecke %.2f Mio · Bilder/s %d (Software-Grafik)" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, Engine.get_frames_per_second()])
+	await _ka(path + "_dorf12.png", cam, B + Vector3(0, 0, -2), 26.0, 55.0)
+	c.queue_free()
+	for n in hs: n.queue_free()
+	var hb := Basis(Vector3.UP, deg_to_rad(HUT_ROT))
+	await _ka(path + "_starthuette_aussen.png", HUT_POS + hb * Vector3(4.5, 2.5, 7.0) + Vector3(0, h(HUT_POS.x, HUT_POS.z), 0), HUT_POS + Vector3(0, h(HUT_POS.x, HUT_POS.z) + 1.2, 0), 8.0, 50.0)
+	await _ka(path + "_starthuette_innen.png", HUT_POS + hb * Vector3(0.6, 1.7, 1.6) + Vector3(0, h(HUT_POS.x, HUT_POS.z), 0), HUT_POS + hb * Vector3(-0.5, 0.6, -1.6) + Vector3(0, h(HUT_POS.x, HUT_POS.z), 0), 3.0, 80.0)
 
 ## Bestandsaufnahme Gebäude (Nutzer 18.12.): jedes Gebäude einzeln auf ebener Fläche, Ritter als Maßstab,
 ## Außenbild + Innenbild (begehbare Häuser), Zahlen (Teile, Dreiecke, Maße) ins Log. Ändert nichts am Spiel.
