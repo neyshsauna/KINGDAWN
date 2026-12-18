@@ -87,6 +87,7 @@ func setup(w) -> void:
 	st.border_color = UT.GOLD; st.border_width_left = 3
 	st.content_margin_left = 14; st.content_margin_right = 14; st.content_margin_top = 8; st.content_margin_bottom = 10
 	card.add_theme_stylebox_override("panel", st); cl.add_child(card)
+	card.gui_input.connect(func(e: InputEvent): if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed: _open_t = 8.0)
 	qbox = VBoxContainer.new(); qbox.add_theme_constant_override("separation", 2); card.add_child(qbox)
 	qbox.add_child(_head(UT, "_goal", "Ziel"))
 	lbl = Label.new(); lbl.add_theme_font_size_override("font_size", 17); lbl.add_theme_color_override("font_color", UT.TEXT)
@@ -143,14 +144,19 @@ func _process(dt: float) -> void:
 	if mark: _update_mark(dt)
 	if card:
 		card.visible = not world.ui.open and not (world.map and world.map.visible)
-		var ins: Vector4 = world.safe_ins(); card.position = Vector2((card.get_viewport_rect().size.x - card.size.x) * 0.5, 34 + ins.y)   # oben Mitte wie die Tutorial-Karte in 1.43
+		# Nutzer 18.12.: Karte mitten im Blick nervt → nach 8 s klein (eine Zeile) links unter der Karte; Antippen öffnet sie wieder
+		_open_t -= dt
+		var small := _open_t <= 0.0
+		if small != _small: _set_small(small)
+		var ins: Vector4 = world.safe_ins(); var vsz: Vector2 = card.get_viewport_rect().size
+		card.position = Vector2(16 + ins.x, vsz.y * 0.36) if small else Vector2((vsz.x - card.size.x) * 0.5, 34 + ins.y)
 	_t += dt
 	if _t < 1.0: return
 	_t = 0.0
 	card.get_parent().visible = world.ui.visible and not world.ui.open
 	if world.story and world.story.lbl and world.story.lbl.has_meta("head"):
 		var empty: bool = world.story.lbl.text == ""
-		world.story.lbl.visible = not empty; world.story.lbl.get_meta("head").visible = not empty
+		world.story.lbl.visible = not empty and not _small; world.story.lbl.get_meta("head").visible = not empty and not _small
 	while idx < G.size() and G[idx][1].call():
 		var rew: int = G[idx][2]
 		world.surv.add("coin", rew)
@@ -160,5 +166,19 @@ func _process(dt: float) -> void:
 		_tgt_t = 0.0
 	_show()
 
+var _open_t := 8.0
+var _small := false
+func _set_small(v: bool) -> void:
+	_small = v
+	for i in qbox.get_child_count():
+		var c := qbox.get_child(i)
+		if i > 1: (c as CanvasItem).visible = not v and not (c is Label and (c as Label).text == "")
+	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF if v else TextServer.AUTOWRAP_WORD_SMART
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if v else TextServer.OVERRUN_NO_TRIMMING
+	lbl.custom_minimum_size.x = 250.0 if v else 470.0; lbl.add_theme_font_size_override("font_size", 14 if v else 17)
+	card.reset_size()
+
 func _show() -> void:
+	var old := lbl.text
 	lbl.text = world.keys(G[idx][0]) if idx < G.size() else "Alle Ziele erreicht – du bist König!"
+	if lbl.text != old and old != "": _open_t = 8.0
