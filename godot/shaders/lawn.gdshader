@@ -27,7 +27,8 @@ uniform float comic = 0.0;
 uniform float desat = 0.0;
 global uniform float look2;
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
-global uniform float gbri;   // Web+Comic: Halme entsättigen wie der Boden   // Comic-Look wie 1.43: gleiche helle Palette wie terrain.gdshader (detail<0.5)   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
+global uniform float gbri;
+global uniform vec3 gtint;   // Web+Comic: Halme entsättigen wie der Boden   // Comic-Look wie 1.43: gleiche helle Palette wie terrain.gdshader (detail<0.5)   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
 uniform vec4 no_grass = vec4(0.0, 0.0, 0.0, 0.0);   // Rechteck ohne Gras (Hütte): Mitte x,z + halbe Größe
 uniform float no_grass_rot = 0.0;
 varying float th;
@@ -55,6 +56,8 @@ void vertex(){
 	float rk = smoothstep(0.2, 0.36, slope + n2 * 0.06);
 	float sd = smoothstep(1.4, 0.4, y - water_h) * (1.0 - rk);
 	float dt = smoothstep(0.66, 0.74, n) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p));
+	float bq = textureLod(patch_noise, p * 0.043 + vec2(0.17, 0.53), 0.0).r;   // v2: Erdflecken wie terrain.gdshader
+	dt = max(dt, look2 * comic * smoothstep(0.70, 0.78, bq) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p)) * 0.9);
 	float gr = clamp(1.0 - rk - sd - dt, 0.0, 1.0);
 	float inside = step(abs(p.x), size * 0.5 - 1.0) * step(abs(p.y), size * 0.5 - 1.0);
 	// Dichte: Bodenart × Ausdünnen mit Entfernung × Ringgrenzen
@@ -70,7 +73,7 @@ void vertex(){
 	float meadow = smoothstep(0.45, 0.68, n3);
 	float tall = mix(0.55, 2.2, meadow) * mix(0.8, 1.2, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
-	tall *= mix(1.0, 0.6, comic);   // Comic: kurzer Rasen, ruhiger Boden wie in den Vorlagen
+	tall *= mix(1.0, 0.6, comic) * mix(1.0, mix(0.75, 1.4, smoothstep(0.55, 0.8, n3)), look2 * comic);   // v2: trockene Stellen hohes Gras, sonst kurz   // Comic: kurzer Rasen, ruhiger Boden wie in den Vorlagen
 	tall *= alive * (1.0 - season_snow * 0.75);
 	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
 	float ang = r1 * 6.2831;
@@ -90,7 +93,7 @@ void vertex(){
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	vec3 cc = mix(vec3(0.40, 0.55, 0.22), vec3(0.56, 0.66, 0.28), smoothstep(0.25, 0.8, n2));
 	cc = mix(cc, vec3(0.62, 0.72, 0.48), smoothstep(0.6, 0.85, n3) * 0.35);
-	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.47, 0.17), vec3(0.47, 0.56, 0.24), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.6, 0.56, 0.3), smoothstep(0.6, 0.85, n3) * 0.4); }   // v2: wie Gelände
+	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.47, 0.17), vec3(0.47, 0.56, 0.24), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.60, 0.54, 0.30), smoothstep(0.55, 0.8, n3) * 0.6); cc = mix(cc, vec3(0.40, 0.39, 0.21), smoothstep(0.6, 0.7, bq) * 0.55); }   // v2: wie Gelände
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, vec3(0.78, 0.81, 0.86), season_snow * 0.8);
@@ -108,7 +111,7 @@ void fragment(){
 	vec3 c = mix(root, tip, smoothstep(0.05, 1.0, th));
 	c = mix(c, c * 1.18 + vec3(0.03, 0.035, 0.02), gust * th * 0.8);
 	c = mix(vec3(dot(c, vec3(0.333))), c, 1.0 - desat * (1.0 - look2));
-	c = mix(vec3(dot(c, vec3(0.333))), c, gsat) * gbri;
+	c = mix(vec3(dot(c, vec3(0.333))), c, gsat) * gbri * gtint;
 	ALBEDO = pow(c * lift, vec3(2.2));
 	AO = mix(0.55, 1.0, th); AO_LIGHT_AFFECT = 0.15;
 	ROUGHNESS = 0.82; SPECULAR = 0.3;

@@ -37,6 +37,7 @@ global uniform float season_snow;
 global uniform float look2;   // Grafik v2 (18.12.): natürliche Rustic-Medieval-Palette
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
 global uniform float gbri;
+global uniform vec3 gtint;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
@@ -73,6 +74,17 @@ void fragment(){
 		cg=mix(cg,vec3(0.62,0.72,0.48),smoothstep(0.6,0.85,n3)*0.35);
 		cg=mix(cg,vec3(0.72,0.55,0.22)*mix(0.9,1.1,n2),season_autumn*0.55);
 		cd=vec3(0.62,0.48,0.32); cs=vec3(0.93,0.84,0.62); cr=mix(vec3(0.55,0.54,0.52),vec3(0.64,0.62,0.58),n2);
+	}
+	if(look2>0.5&&detail<0.5){   // v2-Boden: kahle Erdflecken, trockene Stellen, Übergangszone, feine Körnung (gleiche Formel in lawn.gdshader)
+		float bq=texture(patch_noise,wp.xz*0.043+vec2(0.17,0.53)).r;
+		float fz=texture(patch_noise,wp.xz*0.23+vec2(0.41,0.08)).r;
+		float bp=smoothstep(0.70,0.78,bq)*(1.0-rk)*(1.0-sd)*smoothstep(16.0,24.0,length(wp.xz));
+		cg=mix(cg,vec3(0.60,0.54,0.30),smoothstep(0.55,0.8,n3)*0.6);   // trockene Wiese
+		cg=mix(cg,vec3(0.40,0.39,0.21),smoothstep(0.6,0.7,bq)*0.55);   // ausgetretener Rand um Erdstellen
+		cg*=mix(0.88,1.08,fz);
+		cd=mix(vec3(0.44,0.35,0.24),vec3(0.56,0.45,0.31),fz)*mix(0.9,1.05,n2);
+		cd=mix(cd,vec3(0.62,0.60,0.55),smoothstep(0.82,0.9,texture(patch_noise,wp.xz*0.9).r)*0.6);   // Kiesel
+		dt=max(dt,bp*0.9); gr=clamp(1.0-rk-sd-dt,0.0,1.0);
 	}
 	vec3 base=cg*gr+cd*dt+cr*rk+cs*sd;
 	vec3 pnm=vec3(0.5,0.5,1.0);
@@ -116,7 +128,7 @@ void fragment(){
 	if(paint>0.5){ float sl=dot(texture(pp_d,uv*0.7).rgb,vec3(0.33)); snc=mix(vec3(0.62,0.68,0.80),vec3(0.80,0.83,0.88),smoothstep(0.3,0.65,sl)*0.6+n2*0.4); }   // Schnee mit gemalten Verwehungen, bläuliche Schattenstriche
 #endif
 	base=mix(base,snc,snow);
-	base=mix(vec3(dot(base,vec3(0.333))),base,gsat)*gbri;
+	base=mix(vec3(dot(base,vec3(0.333))),base,gsat)*gbri*gtint;
 	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear
 	vec3 nm;
 #ifdef PAINT

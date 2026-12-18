@@ -14,6 +14,7 @@ global uniform float season_snow;
 global uniform float look2;
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
 global uniform float gbri;
+global uniform vec3 gtint;   // Web: leichte Wärme gegen den Grünstich des einfachen Renderers
 varying float ly;
 varying float tv;      // Zufallswert je Pflanze (Herbstfarbe gold oder rot)
 varying vec3 wnrm;
@@ -33,6 +34,11 @@ void fragment(){
 	vec4 c=texture(tex,UV);
 	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,mix(1.05,0.8,look2));
 	a=mix(a,a*vec3(0.86,0.96,0.9),look2*step(a.b*1.6,a.g));   // v2: Gelbgrün → Grün (nur grünliche Flächen, Blüten bleiben)
+	if(look2>0.5){   // v2: jede Pflanze eigener Grünton (bläulich-, moos-, olivgrün) und eigene Helligkeit
+		float t2=fract(tv*7.31);
+		vec3 hv=mix(mix(vec3(0.9,1.0,1.04),vec3(1.0,0.97,0.86),smoothstep(0.0,0.5,t2)),vec3(1.06,0.95,0.78),smoothstep(0.5,1.0,t2));
+		a=mix(a,a*hv*mix(0.86,1.06,tv),step(a.b*1.6,a.g));
+	}
 	a*=mix(0.74,1.08,smoothstep(1.0,7.0,ly)*lift+(1.0-lift)*0.6);
 	// Herbst: Laub gold bis rot · Winter: Schnee obenauf, Rest grau-grün
 	float al=dot(a,vec3(0.3,0.59,0.11));
@@ -49,7 +55,7 @@ void fragment(){
 		alpha=mix(alpha,alpha*step(0.6,r)*twig,hd);
 		a=mix(a,mix(vec3(0.17,0.14,0.12),vec3(0.70,0.73,0.78),up*up*0.3),hd);
 	}
-	a=mix(vec3(dot(a,vec3(0.333))),a,gsat)*gbri;
+	a=mix(vec3(dot(a,vec3(0.333))),a,mix(1.0,gsat,0.3))*mix(1.0,gbri,0.3)*gtint;   // schwächer als Boden wie Boden: Laub/Fels sonst blass
 	ALBEDO=a*vec3(1.0,0.98,0.9); ALPHA=alpha; ALPHA_SCISSOR_THRESHOLD=0.45;
 	ROUGHNESS=0.85; SPECULAR=0.2;
 }

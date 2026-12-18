@@ -30,6 +30,7 @@ const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith
 const PLAYER := [["Elf_Archer", "Elfe", 0.9, ""], ["Dwarf_Warrior", "Zwerg", 1.0, ""], ["Paladin", "Paladin", 0.95, ""], ["Knight_01", "Ritter", 0.9, ""],
 	["Wizard", "Zauberer", 0.8, ""], ["Hunter", "Jäger", 0.95, ""], ["Blacksmith", "Schmied", 1.0, ""], ["Queen", "Bürgerin", 1.12, "Crown|Cape"], ["Necromancer", "Nekromant", 0.9, ""]]
 
+static var LOOK2 := OS.get_environment("LOOK") == "2"   # Grafik v2 (Testumgebung)
 static var _tex_cache := {}
 
 ## Optionen aus einem Character-Dictionary (role/male/hair_color/pk/...) in Web-Optionen übersetzen
@@ -74,6 +75,9 @@ func build(o: Dictionary) -> void:
 		var mat := src.duplicate() as StandardMaterial3D
 		mat.albedo_texture = tex
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		if LOOK2:   # v2: helle Rüstung/Stoff nicht ausbrennen (weich statt Toon-Stufe), leichter Randschein trennt die Figur vom Hintergrund
+			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY; mat.albedo_color = Color(0.84, 0.83, 0.8)
+			mat.rim_enabled = true; mat.rim = 0.35; mat.rim_tint = 0.6
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Zusatzknochen wie beim UAL-Skelett (T-Pose, gleiche Achsen) → Werkzeug-/Waffen-Offsets passen weiter

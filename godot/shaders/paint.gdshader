@@ -2,6 +2,7 @@
 shader_type spatial;
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
 global uniform float gbri;
+global uniform vec3 gtint;   // Web: leichte Wärme gegen den Grünstich des einfachen Renderers
 #include "res://shaders/paint.gdshaderinc"
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D nmap : hint_normal, filter_linear_mipmap_anisotropic;
@@ -33,7 +34,7 @@ void fragment(){
 	c = mix(c, vec3(dot(c, vec3(0.333)))*vec3(0.95,0.85,0.75), season_snow*wbark*0.75);
 	float sn = season_snow * smoothstep(0.35, 0.7, wn.y + (vn(wp*2.3)-0.5)*0.3);
 	c = mix(c, vec3(0.62,0.66,0.72), sn);   // linear: sonst blendet Schnee auf Steinen
-	ALBEDO = mix(vec3(dot(c, vec3(0.333))), c, gsat) * gbri;
+	ALBEDO = mix(vec3(dot(c, vec3(0.333))), c, mix(1.0, gsat, 0.3)) * mix(1.0, gbri, 0.3) * gtint;
 	if (has_n) { NORMAL_MAP = texture(nmap, uv).rgb; NORMAL_MAP_DEPTH = 0.8; }
 	ROUGHNESS = 0.9; SPECULAR = 0.25;
 }

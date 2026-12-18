@@ -61,6 +61,10 @@ gsat={
 "type": "float",
 "value": 1.0
 }
+gtint={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
 gbri={
 "type": "float",
 "value": 1.0

@@ -491,7 +491,7 @@ func _build_env() -> void:
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.06
 		env.adjustment_saturation = 1.2; env.adjustment_contrast = 1.05; env.adjustment_brightness = 1.0
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPhone: Farbregler wirken dort nicht → in den Materialien
-			env.tonemap_exposure = 1.25; RenderingServer.global_shader_parameter_set("gsat", 0.74); RenderingServer.global_shader_parameter_set("gbri", 1.16)
+			env.tonemap_exposure = 1.25; RenderingServer.global_shader_parameter_set("gsat", 0.62); RenderingServer.global_shader_parameter_set("gbri", 1.3); RenderingServer.global_shader_parameter_set("gtint", Vector3(1.05, 0.98, 0.9))
 		env.fog_depth_begin = 30.0; env.fog_depth_end = 280.0; env.fog_density = 0.5; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.35; env.fog_sun_scatter = 0.25
 		env.glow_intensity = 0.45; env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
@@ -1250,8 +1250,16 @@ func _scatter() -> void:
 		if rng.randf() < 0.01: kind = "DeadTree_%d" % rng.randi_range(1, 5)
 		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
 	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
+	if look2:   # v2: natürliche Gruppen mit freien Flächen dazwischen, an Waldrändern dichter
+		for i in int(700 * af):
+			var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * SIZE * 0.44
+			var x := cos(a) * r; var z := sin(a) * r
+			if Vector2(x, z).length() < 9.0 or Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 7.0: continue
+			var fo := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
+			if fo < -0.2 and rng.randf() < 0.6: continue   # offene Wiesen bleiben frei
+			_veg_patch(rng, x, z, fo, func(k: String, t: Transform3D) -> void: add.call(N % k, t))
 	var under := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Plant_7", "Plant_1_Big", "Plant_7_Big", "Flower_3_Group", "Flower_4_Group", "Flower_3_Single", "Flower_4_Single", "Clover_1", "Clover_2", "Mushroom_Common", "Mushroom_Laetiporus", "Grass_Wispy_Tall", "Grass_Common_Tall"]
-	for i in int(5000 * af):
+	for i in (0 if look2 else int(5000 * af)):
 		var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * SIZE * 0.44
 		var x := cos(a) * r; var z := sin(a) * r
 		if Vector2(x, z).length() < 7.0 or not _grassy(x, z): continue
@@ -1307,6 +1315,38 @@ func _scatter() -> void:
 							res_grid[gk].append(res_at[t.origin])
 						res[res_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
 	_tree_bodies()
+
+## v2-Vegetation: eine natürliche Pflanzengruppe um (x,z). Art nach Umgebung (fo = Waldrauschen), Größen und Formen gemischt,
+## Abstand nach Gauß (dicht in der Mitte, ausfransend), große Stauden klein und selten. put(kind, Transform3D)
+func _veg_patch(rng: RandomNumberGenerator, x: float, z: float, fo: float, put: Callable) -> int:
+	var kinds: Array   # [Art, Anteil, Größe min, Größe max]
+	var w := rng.randf()
+	if fo > 0.05 and w < 0.55:   # Waldrand / Schatten: Farne, Pilze, Busch
+		kinds = [["Fern_1", 6, 0.55, 1.1], ["Bush_Common", 1, 0.6, 1.0], ["Mushroom_Common", 1, 0.6, 1.0], ["Mushroom_Laetiporus", 1, 0.6, 0.9], ["Plant_7", 2, 0.5, 0.85]]
+	elif w < 0.3:   # Buschgruppe mit Kraut am Rand
+		kinds = [["Bush_Common", 3, 0.55, 1.05], ["Bush_Common_Flowers", 1, 0.55, 0.9], ["Fern_1", 2, 0.5, 0.9], ["Grass_Wispy_Tall", 2, 0.6, 1.0], ["Plant_1", 1, 0.45, 0.8]]
+	elif w < 0.55:   # Blumeninsel: wenige Blüten in Klee und Gras
+		kinds = [["Clover_1", 3, 0.6, 1.0], ["Clover_2", 3, 0.6, 1.0], ["Flower_3_Single", 2, 0.55, 0.9], ["Flower_4_Single", 2, 0.55, 0.9], ["Flower_3_Group", 1, 0.5, 0.8], ["Grass_Common_Tall", 2, 0.5, 0.9]]
+	elif w < 0.8:   # hohes Gras
+		kinds = [["Grass_Wispy_Tall", 4, 0.55, 1.1], ["Grass_Common_Tall", 4, 0.5, 1.0], ["Plant_1", 1, 0.45, 0.75], ["Clover_2", 1, 0.6, 0.9]]
+	else:   # Stauden: normal groß, die großen Arten klein und einzeln
+		kinds = [["Plant_1", 3, 0.5, 0.85], ["Plant_7", 3, 0.5, 0.85], ["Plant_1_Big", 1, 0.32, 0.5], ["Plant_7_Big", 1, 0.32, 0.5], ["Fern_1", 2, 0.5, 0.9]]
+	var tot := 0
+	for k in kinds: tot += int(k[1])
+	var n := rng.randi_range(4, 11); var rad := rng.randf_range(1.4, 3.4)
+	var cnt := 0
+	for i in n:
+		var pick := rng.randi() % tot; var e: Array = kinds[0]
+		for k in kinds:
+			pick -= int(k[1])
+			if pick < 0: e = k; break
+		var d := minf(absf(rng.randfn(0.0, 0.55)), 1.6) * rad; var a := rng.randf() * TAU
+		var px := x + cos(a) * d; var pz := z + sin(a) * d
+		if not _grassy(px, pz): continue
+		var sc := rng.randf_range(float(e[2]), float(e[3])) * (1.0 - d / rad * 0.25)   # am Rand kleiner
+		put.call(String(e[0]), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.85, 1.15), sc)), Vector3(px, h(px, pz) - 0.05, pz)))
+		cnt += 1
+	return cnt
 
 # ---------- Rasen (GPU, wandert mit der Kamera) ----------
 var lawns := []  # [MultiMeshInstance3D, ShaderMaterial, snap]
@@ -3044,6 +3084,7 @@ func _perftest(path: String) -> void:
 		for i in 20:
 			await get_tree().process_frame
 			pt += Performance.get_monitor(Performance.TIME_PROCESS); ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS); n += 1
+		print("PERF %s: Bilder/s %d (Software-Grafik) · Knoten Pflanzen %d" % [sp[0], Engine.get_frames_per_second(), veg.size()])
 		print("PERF %s: Zeichenaufrufe %d · Objekte %d · Dreiecke %.2f Mio · Skript %.2f ms · Physik %.2f ms · Knoten %d" % [sp[0],
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, pt / n * 1000.0, ph / n * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
@@ -3963,14 +4004,26 @@ func _testlichtung(path: String) -> void:
 	for e in [["CommonTree_1", Vector3(-13, 0, -8), 1.0], ["CommonTree_3", Vector3(-19, 0, 0), 1.1], ["TwistedTree_2", Vector3(-10, 0, 10), 1.0],
 			["Pine_2", Vector3(11, 0, -2), 1.0], ["Pine_4", Vector3(16, 0, 6), 1.15], ["Pine_1", Vector3(7, 0, -19), 1.0], ["CommonTree_4", Vector3(-4, 0, -20), 1.0]]:
 		put.call(e[0], e[1], e[2], randf() * TAU)
-	for e in [["Bush_Common", Vector3(-5, 0, -6)], ["Bush_Common_Flowers", Vector3(5, 0, -5)], ["Fern_1", Vector3(-9, 0, 2)], ["Fern_1", Vector3(8, 0, 3)],
+	for e in ([] if look2 else [["Bush_Common", Vector3(-5, 0, -6)], ["Bush_Common_Flowers", Vector3(5, 0, -5)], ["Fern_1", Vector3(-9, 0, 2)], ["Fern_1", Vector3(8, 0, 3)],
 			["Plant_1", Vector3(-3, 0, 9)], ["Plant_7_Big", Vector3(4, 0, 9)], ["Plant_1_Big", Vector3(-12, 0, 5)], ["Flower_3_Group", Vector3(2, 0, 4)],
 			["Flower_4_Group", Vector3(-6, 0, 3)], ["Flower_3_Single", Vector3(6, 0, 1)], ["Clover_1", Vector3(-2, 0, 6)], ["Clover_2", Vector3(3, 0, 7)],
-			["Grass_Wispy_Tall", Vector3(-8, 0, 7)], ["Grass_Common_Tall", Vector3(9, 0, 8)], ["Mushroom_Common", Vector3(-11, 0, -4)],
+			["Grass_Wispy_Tall", Vector3(-8, 0, 7)], ["Grass_Common_Tall", Vector3(9, 0, 8)], ["Mushroom_Common", Vector3(-11, 0, -4)]]) + [
 			["Rock_Medium_1", Vector3(12, 0, 11)], ["Rock_Medium_2", Vector3(-15, 0, 9)], ["Rock_Medium_3", Vector3(6, 0, -12)],
 			["Pebble_Round_2", Vector3(-1, 0, 3)], ["Pebble_Square_3", Vector3(1, 0, 10)], ["Pebble_Round_4", Vector3(-4, 0, 12)]]:
 		put.call(e[0], e[1], 1.0, randf() * TAU)
-	player.look["pk"] = "Knight_01"; player._build_model(player.look)   # Ritter wie beim Nutzer
+	if look2:   # v2: Pflanzengruppen wie in der Welt (_veg_patch), fester Zufall → Vorher/Nachher vergleichbar
+		var rng := RandomNumberGenerator.new(); rng.seed = 7
+		var nveg := 0
+		var vput := func(k: String, t: Transform3D) -> void:
+			for part in Models.parts(N % k):
+				var mi := MeshInstance3D.new(); mi.mesh = part[0]; add_child(mi); mi.global_transform = t * (part[1] as Transform3D)
+		for c in [Vector2(-6, -5), Vector2(6, -6), Vector2(-10, 3), Vector2(9, 4), Vector2(-4, 10), Vector2(5, 10), Vector2(-15, -6), Vector2(14, -10), Vector2(-17, 11), Vector2(1, 15)]:
+			nveg += _veg_patch(rng, B.x + c.x, B.z + c.y, 0.1 if c.x < -12 or c.y < -5 else -0.1, vput)
+		print("TESTLICHTUNG Pflanzen ", nveg)
+	player.look["pk"] = "Knight_01"; player._build_model(player.look)   # Ritter wie beim Nutzer (Spielerfigur)
+	for f in [["Knight_02", Vector3(3.2, 0, 1.0), -0.5], ["Army_Knight_Red", Vector3(5.0, 0, -1.5), -0.9]]:   # weitere Ritter zum Vergleich
+		var kc := PkChar.new(); add_child(kc); kc.build({"pk": f[0], "sc": 1.0, "hide": ""})
+		var kp: Vector3 = B + f[1]; kp.y = h(kp.x, kp.z); kc.global_position = kp; kc.rotation.y = f[2]
 	var pp: Vector3 = B + Vector3(-2.5, 0, 5.0); pp.y = h(pp.x, pp.z) + 0.1
 	for t in [0.3, 0.5, 0.7]:
 		tod = t; _apply_tod()
@@ -3978,6 +4031,10 @@ func _testlichtung(path: String) -> void:
 		await get_tree().create_timer(2.0).timeout
 		await _shot(path + "_spieler_%d.png" % int(t * 100))
 		await _ka(path + "_uebersicht_%d.png" % int(t * 100), B + Vector3(11, 7.5, 19), B + Vector3(-1, 1.5, -4), 22.0, 55.0)
+		if t != 0.3:   # Nahaufnahmen: Figuren, Pflanzen, Boden
+			player.model_yaw = PI - 0.4; await _ka(path + "_figuren_%d.png" % int(t * 100), B + Vector3(-1.5, 1.6, 10.5), B + Vector3(1.0, 1.0, 3.0), 8.0, 50.0)
+			await _ka(path + "_pflanzen_%d.png" % int(t * 100), B + Vector3(-1, 1.8, 15), B + Vector3(-5, 0.3, 6), 10.0, 55.0)
+			await _ka(path + "_boden_%d.png" % int(t * 100), B + Vector3(10, 4.0, 22), B + Vector3(14, 0, 12), 11.0, 55.0)
 	get_tree().quit()
 
 ## Test: kann die Figur nach dem Start laufen? (Nutzer 18.12.: „kann nicht laufen, nur umschauen“)
