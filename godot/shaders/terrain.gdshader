@@ -70,7 +70,7 @@ void fragment(){
 	vec3 cs=vec3(0.86,0.74,0.50)*clamp(ld,0.7,1.25);
 	if(detail<0.5){   // Comic-Palette: helles, sattes Grün wie 1.43, warme Erde
 		cg=mix(vec3(0.40,0.55,0.22),vec3(0.56,0.66,0.28),smoothstep(0.25,0.8,n2));   // gemessen an 1.43: Gras ≈ (124,170,98)
-		if(look2>0.5) cg=mix(vec3(0.33,0.47,0.17),vec3(0.47,0.56,0.24),smoothstep(0.25,0.8,n2));   // v2: Oliv bis Moosgrün
+		if(look2>0.5) cg=mix(vec3(0.33,0.50,0.18),vec3(0.50,0.61,0.25),smoothstep(0.25,0.8,n2));   // v2: Oliv bis Moosgrün
 		cg=mix(cg,vec3(0.62,0.72,0.48),smoothstep(0.6,0.85,n3)*0.35);
 		cg=mix(cg,vec3(0.72,0.55,0.22)*mix(0.9,1.1,n2),season_autumn*0.55);
 		cd=vec3(0.62,0.48,0.32); cs=vec3(0.93,0.84,0.62); cr=mix(vec3(0.55,0.54,0.52),vec3(0.64,0.62,0.58),n2);
@@ -79,8 +79,8 @@ void fragment(){
 		float bq=texture(patch_noise,wp.xz*0.043+vec2(0.17,0.53)).r;
 		float fz=texture(patch_noise,wp.xz*0.23+vec2(0.41,0.08)).r;
 		float bp=smoothstep(0.70,0.78,bq)*(1.0-rk)*(1.0-sd)*smoothstep(16.0,24.0,length(wp.xz));
-		cg=mix(cg,vec3(0.60,0.54,0.30),smoothstep(0.55,0.8,n3)*0.6);   // trockene Wiese
-		cg=mix(cg,vec3(0.40,0.39,0.21),smoothstep(0.6,0.7,bq)*0.55);   // ausgetretener Rand um Erdstellen
+		cg=mix(cg,vec3(0.62,0.58,0.32),smoothstep(0.55,0.8,n3)*0.45);   // trockene Wiese
+		cg=mix(cg,vec3(0.42,0.42,0.22),smoothstep(0.6,0.7,bq)*0.45);   // ausgetretener Rand um Erdstellen
 		cg*=mix(0.88,1.08,fz);
 		cd=mix(vec3(0.44,0.35,0.24),vec3(0.56,0.45,0.31),fz)*mix(0.9,1.05,n2);
 		cd=mix(cd,vec3(0.62,0.60,0.55),smoothstep(0.82,0.9,texture(patch_noise,wp.xz*0.9).r)*0.6);   // Kiesel

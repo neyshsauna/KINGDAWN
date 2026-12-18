@@ -93,7 +93,7 @@ void vertex(){
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	vec3 cc = mix(vec3(0.40, 0.55, 0.22), vec3(0.56, 0.66, 0.28), smoothstep(0.25, 0.8, n2));
 	cc = mix(cc, vec3(0.62, 0.72, 0.48), smoothstep(0.6, 0.85, n3) * 0.35);
-	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.47, 0.17), vec3(0.47, 0.56, 0.24), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.60, 0.54, 0.30), smoothstep(0.55, 0.8, n3) * 0.6); cc = mix(cc, vec3(0.40, 0.39, 0.21), smoothstep(0.6, 0.7, bq) * 0.55); }   // v2: wie Gelände
+	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.50, 0.18), vec3(0.50, 0.61, 0.25), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.62, 0.58, 0.32), smoothstep(0.55, 0.8, n3) * 0.45); cc = mix(cc, vec3(0.42, 0.42, 0.22), smoothstep(0.6, 0.7, bq) * 0.45); }   // v2: wie Gelände
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, vec3(0.78, 0.81, 0.86), season_snow * 0.8);

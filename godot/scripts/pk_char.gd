@@ -76,7 +76,7 @@ func build(o: Dictionary) -> void:
 		mat.albedo_texture = tex
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON; mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		if LOOK2:   # v2: helle Rüstung/Stoff nicht ausbrennen (weich statt Toon-Stufe), leichter Randschein trennt die Figur vom Hintergrund
-			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY; mat.albedo_color = Color(0.84, 0.83, 0.8)
+			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY; mat.albedo_color = Color(0.84, 0.83, 0.8) * (0.86 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)   # Web: einfacher Renderer zeigt helle Rüstung greller
 			mat.rim_enabled = true; mat.rim = 0.35; mat.rim_tint = 0.6
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON

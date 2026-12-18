@@ -32,7 +32,7 @@ void vertex(){
 void fragment(){
 	CLOUD_FRAG
 	vec4 c=texture(tex,UV);
-	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,mix(1.05,0.8,look2));
+	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,mix(1.05,0.88,look2));
 	a=mix(a,a*vec3(0.86,0.96,0.9),look2*step(a.b*1.6,a.g));   // v2: Gelbgrün → Grün (nur grünliche Flächen, Blüten bleiben)
 	if(look2>0.5){   // v2: jede Pflanze eigener Grünton (bläulich-, moos-, olivgrün) und eigene Helligkeit
 		float t2=fract(tv*7.31);

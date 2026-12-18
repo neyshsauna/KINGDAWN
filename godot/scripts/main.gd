@@ -488,10 +488,10 @@ func _build_env() -> void:
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.adjustment_saturation = 0.9; env.tonemap_exposure = 1.3   # Web: gleiche Palette wirkt dort greller und dunkler
 	if look2:   # v2: AgX hält helle Flächen (Rüstung, Putz) und Sonne im Zaum, natürliche Sättigung; PC und Web gleiche Grundwerte
 		RenderingServer.global_shader_parameter_set("look2", 1.0)
-		env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.06
-		env.adjustment_saturation = 1.2; env.adjustment_contrast = 1.05; env.adjustment_brightness = 1.0
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.14   # Feinabstimmung 18.12.: Mitten freundlicher
+		env.adjustment_saturation = 1.26; env.adjustment_contrast = 1.05; env.adjustment_brightness = 1.0
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPhone: Farbregler wirken dort nicht → in den Materialien
-			env.tonemap_exposure = 1.25; RenderingServer.global_shader_parameter_set("gsat", 0.62); RenderingServer.global_shader_parameter_set("gbri", 1.3); RenderingServer.global_shader_parameter_set("gtint", Vector3(1.05, 0.98, 0.9))
+			env.tonemap_exposure = 1.32; RenderingServer.global_shader_parameter_set("gsat", 0.58); RenderingServer.global_shader_parameter_set("gbri", 1.3); RenderingServer.global_shader_parameter_set("gtint", Vector3(1.05, 0.98, 0.9))
 		env.fog_depth_begin = 30.0; env.fog_depth_end = 280.0; env.fog_density = 0.5; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.35; env.fog_sun_scatter = 0.25
 		env.glow_intensity = 0.45; env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
@@ -591,9 +591,9 @@ func _apply_tod() -> void:
 		env.ambient_light_energy *= 1.45; sun.shadow_opacity *= 0.7
 	if look2:   # v2: warmes Sonnenlicht, kühle aber nicht schwarze Schatten, warmer Dunst – ohne die Web-Aufheller (×1,45 usw.)
 		sun.light_color = Color(1.0, 0.88, 0.72).lerp(Color(1.0, 0.64, 0.38), warm); sun.light_energy = 2.2 * d
-		env.ambient_light_color = Color(0.22, 0.27, 0.45).lerp(Color(0.56, 0.62, 0.78), d); env.ambient_light_energy = 0.55 + 0.4 * d
-		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_energy *= 1.2   # Web: ohne SSAO/GI etwas mehr Grundlicht (früher ×1,45 = zu flach)
-		sun.shadow_opacity = 0.92
+		env.ambient_light_color = Color(0.22, 0.27, 0.45).lerp(Color(0.56, 0.62, 0.78), d); env.ambient_light_energy = 0.66 + 0.5 * d
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_energy *= 1.35   # Web: ohne SSAO/GI etwas mehr Grundlicht (früher ×1,45 = zu flach)
+		sun.shadow_opacity = 0.82; sun.shadow_blur = 2.0   # weichere, hellere Schatten
 		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.8, 0.8, 0.76).lerp(Color(0.98, 0.76, 0.52), warm), d)
 	if events: events.apply(env)
 
@@ -1251,7 +1251,7 @@ func _scatter() -> void:
 		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
 	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
 	if look2:   # v2: natürliche Gruppen mit freien Flächen dazwischen, an Waldrändern dichter
-		for i in int(700 * af):
+		for i in int(820 * af):
 			var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * SIZE * 0.44
 			var x := cos(a) * r; var z := sin(a) * r
 			if Vector2(x, z).length() < 9.0 or Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 7.0: continue
@@ -1321,12 +1321,13 @@ func _scatter() -> void:
 func _veg_patch(rng: RandomNumberGenerator, x: float, z: float, fo: float, put: Callable) -> int:
 	var kinds: Array   # [Art, Anteil, Größe min, Größe max]
 	var w := rng.randf()
+	if fo < -0.15: w = rng.randf_range(0.3, 0.8)   # offene Wiese: Blumeninseln und hohes Gras statt Büsche/Stauden
 	if fo > 0.05 and w < 0.55:   # Waldrand / Schatten: Farne, Pilze, Busch
 		kinds = [["Fern_1", 6, 0.55, 1.1], ["Bush_Common", 1, 0.6, 1.0], ["Mushroom_Common", 1, 0.6, 1.0], ["Mushroom_Laetiporus", 1, 0.6, 0.9], ["Plant_7", 2, 0.5, 0.85]]
 	elif w < 0.3:   # Buschgruppe mit Kraut am Rand
 		kinds = [["Bush_Common", 3, 0.55, 1.05], ["Bush_Common_Flowers", 1, 0.55, 0.9], ["Fern_1", 2, 0.5, 0.9], ["Grass_Wispy_Tall", 2, 0.6, 1.0], ["Plant_1", 1, 0.45, 0.8]]
 	elif w < 0.55:   # Blumeninsel: wenige Blüten in Klee und Gras
-		kinds = [["Clover_1", 3, 0.6, 1.0], ["Clover_2", 3, 0.6, 1.0], ["Flower_3_Single", 2, 0.55, 0.9], ["Flower_4_Single", 2, 0.55, 0.9], ["Flower_3_Group", 1, 0.5, 0.8], ["Grass_Common_Tall", 2, 0.5, 0.9]]
+		kinds = [["Clover_1", 3, 0.6, 1.0], ["Clover_2", 3, 0.6, 1.0], ["Flower_3_Single", 3, 0.55, 0.9], ["Flower_4_Single", 3, 0.55, 0.9], ["Flower_3_Group", 2, 0.5, 0.8], ["Flower_4_Group", 1, 0.5, 0.8], ["Grass_Common_Tall", 2, 0.5, 0.9]]
 	elif w < 0.8:   # hohes Gras
 		kinds = [["Grass_Wispy_Tall", 4, 0.55, 1.1], ["Grass_Common_Tall", 4, 0.5, 1.0], ["Plant_1", 1, 0.45, 0.75], ["Clover_2", 1, 0.6, 0.9]]
 	else:   # Stauden: normal groß, die großen Arten klein und einzeln
@@ -4017,8 +4018,8 @@ func _testlichtung(path: String) -> void:
 		var vput := func(k: String, t: Transform3D) -> void:
 			for part in Models.parts(N % k):
 				var mi := MeshInstance3D.new(); mi.mesh = part[0]; add_child(mi); mi.global_transform = t * (part[1] as Transform3D)
-		for c in [Vector2(-6, -5), Vector2(6, -6), Vector2(-10, 3), Vector2(9, 4), Vector2(-4, 10), Vector2(5, 10), Vector2(-15, -6), Vector2(14, -10), Vector2(-17, 11), Vector2(1, 15)]:
-			nveg += _veg_patch(rng, B.x + c.x, B.z + c.y, 0.1 if c.x < -12 or c.y < -5 else -0.1, vput)
+		for c in [Vector2(-6, -5), Vector2(6, -6), Vector2(-10, 3), Vector2(9, 4), Vector2(-4, 10), Vector2(5, 10), Vector2(-15, -6), Vector2(14, -10), Vector2(-17, 11), Vector2(1, 15), Vector2(1.5, 7), Vector2(11, 14), Vector2(-9, 16), Vector2(15, 1)]:
+			nveg += _veg_patch(rng, B.x + c.x, B.z + c.y, 0.1 if c.x < -12 or c.y < -5 else (-0.3 if c.length() < 9.0 or c.y > 12.0 else -0.1), vput)
 		print("TESTLICHTUNG Pflanzen ", nveg)
 	player.look["pk"] = "Knight_01"; player._build_model(player.look)   # Ritter wie beim Nutzer (Spielerfigur)
 	for f in [["Knight_02", Vector3(3.2, 0, 1.0), -0.5], ["Army_Knight_Red", Vector3(5.0, 0, -1.5), -0.9]]:   # weitere Ritter zum Vergleich
