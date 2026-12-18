@@ -19,7 +19,12 @@ def shim(pre,n,sz):
 const of=window.fetch.bind(window);
 window.fetch=function(u,i){const s=String((u&&u.url)||u).split("?")[0];
 for(const k in P){if(s.endsWith(k)){const [p,n,sz,t]=P[k];
-const st=new ReadableStream({async start(c){try{for(let j=0;j<n;j++){const r=await of(p+String(j).padStart(2,"0")+".wasm");if(!r.ok)throw new Error(k+" Teil "+j+": "+r.status);const rd=r.body.getReader();for(;;){const x=await rd.read();if(x.done)break;c.enqueue(x.value);}}c.close();}catch(e){c.error(e);}}});
+/* Wächter: kommen 20 s keine Daten (Handy-Netz hängt), Teil neu laden und schon Empfangenes überspringen – bis zu 5 Versuche */
+const part=async(c,u,k,j)=>{let got=0;for(let a=0;a<5;a++){const ac=new AbortController();let tm;const kick=()=>{clearTimeout(tm);tm=setTimeout(()=>ac.abort(),20000);};
+try{kick();const r=await of(u,{signal:ac.signal,cache:a?"reload":"default"});if(!r.ok)throw new Error(k+" Teil "+j+": "+r.status);const rd=r.body.getReader();let skip=got;
+for(;;){const x=await rd.read();kick();if(x.done)break;let v=x.value;if(skip>0){if(v.length<=skip){skip-=v.length;continue;}v=v.subarray(skip);skip=0;}got+=v.length;c.enqueue(v);}clearTimeout(tm);return;}
+catch(e){clearTimeout(tm);if(a==4)throw e;await new Promise(z=>setTimeout(z,1500));}}};
+const st=new ReadableStream({async start(c){try{for(let j=0;j<n;j++){await part(c,p+String(j).padStart(2,"0")+".wasm",k,j);}c.close();}catch(e){c.error(e);}}});
 return Promise.resolve(new Response(st,{status:200,headers:{"Content-Type":t,"Content-Length":String(sz)}}));}}
 return of(u,i);};}
 </script>
