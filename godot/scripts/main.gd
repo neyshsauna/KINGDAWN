@@ -248,6 +248,7 @@ func _ready() -> void:
 		if s.begins_with("--lookbild="): _lookbild(s.substr(11)); return
 		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
 		if s.begins_with("--lauftest="): _lauftest(s.substr(11)); return
+		if s.begins_with("--testlichtung="): _testlichtung(s.substr(15)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
@@ -485,6 +486,14 @@ func _build_env() -> void:
 		env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.12; env.adjustment_brightness = 1.0
 		env.glow_intensity = 0.8; env.glow_bloom = 0.06; env.glow_hdr_threshold = 1.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT   # Leuchten um Sonne/Lichter
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.adjustment_saturation = 0.9; env.tonemap_exposure = 1.3   # Web: gleiche Palette wirkt dort greller und dunkler
+	if look2:   # v2: AgX hält helle Flächen (Rüstung, Putz) und Sonne im Zaum, natürliche Sättigung; PC und Web gleiche Grundwerte
+		RenderingServer.global_shader_parameter_set("look2", 1.0)
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.06
+		env.adjustment_saturation = 1.2; env.adjustment_contrast = 1.05; env.adjustment_brightness = 1.0
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPhone: Farbregler wirken dort nicht → in den Materialien
+			env.tonemap_exposure = 1.25; RenderingServer.global_shader_parameter_set("gsat", 0.74); RenderingServer.global_shader_parameter_set("gbri", 1.16)
+		env.fog_depth_begin = 30.0; env.fog_depth_end = 280.0; env.fog_density = 0.5; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.35; env.fog_sun_scatter = 0.25
+		env.glow_intensity = 0.45; env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -580,6 +589,12 @@ func _apply_tod() -> void:
 	if weather: weather.apply(sun, env)
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPad: ohne SSAO/GI wirkten Schatten und Wiese fast schwarz
 		env.ambient_light_energy *= 1.45; sun.shadow_opacity *= 0.7
+	if look2:   # v2: warmes Sonnenlicht, kühle aber nicht schwarze Schatten, warmer Dunst – ohne die Web-Aufheller (×1,45 usw.)
+		sun.light_color = Color(1.0, 0.88, 0.72).lerp(Color(1.0, 0.64, 0.38), warm); sun.light_energy = 2.2 * d
+		env.ambient_light_color = Color(0.22, 0.27, 0.45).lerp(Color(0.56, 0.62, 0.78), d); env.ambient_light_energy = 0.55 + 0.4 * d
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_energy *= 1.2   # Web: ohne SSAO/GI etwas mehr Grundlicht (früher ×1,45 = zu flach)
+		sun.shadow_opacity = 0.92
+		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.8, 0.8, 0.76).lerp(Color(0.98, 0.76, 0.52), warm), d)
 	if events: events.apply(env)
 
 # ---------- Horizont: Berge + Waldkante in der Ferne (Vorlagebilder 16.12.: kein leerer grauer Rand) ----------
@@ -1522,6 +1537,7 @@ func _notification(what: int) -> void:
 
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
+var look2 := OS.get_environment("LOOK") == "2"   # Grafik v2 (Rustic Medieval, 18.12.) – erst Testlichtung, nach Freigabe Standard
 var comic := OS.get_environment("STYLE") != "soft"   # Comic-Look wie Version 1.43 (Standard seit 3.33); STYLE=soft = alter weicher Look
 var paint_ground := OS.get_environment("GROUND") != "photo"   # gemalter Boden ist Standard; GROUND=photo = alter Fotoboden
 func _menu_blur(dt: float) -> void:
@@ -3927,6 +3943,41 @@ func _figurbild(path: String) -> void:
 		var c := PkChar.new(); add_child(c); c.build({"pk": names[i], "sc": 1.0, "hide": ""})
 		var q: Vector3 = base + Vector3((i - 1.0) * 1.3, 0, 0); q.y = h(q.x, q.z); c.global_position = q
 	await _ka(path + "_ritter.png", base + Vector3(0, 1.8, 3.6), base + Vector3(0, 0.8, 0), 3.6, 45.0)
+	get_tree().quit()
+
+## Testlichtung für die Grafik-Überarbeitung (Nutzer 18.12.): Gras + Pflanzen, verschiedene Bäume, Felsen, Erdweg,
+## mittelalterliches Haus, Spielerfigur. Bilder: Übersicht + Spielersicht, morgens / mittags / abends.
+func _testlichtung(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
+	clear_area(B, 26.0); apply_pad([B.x, B.z, 24.0, B.y, 10.0])
+	build.add(55, B + Vector3(0, 0, -9), 0.0)   # Wohnhaus, Front zur Kamera
+	var way := [B + Vector3(-16, 0, 14), B + Vector3(-7, 0, 6), B + Vector3(-1, 0, -2), B + Vector3(0, 0, -5.5), B + Vector3(9, 0, -12), B + Vector3(18, 0, -16)]
+	roads._paint(way); roads.mask_tex.update(roads.mask)
+	var N := "res://assets/nature/%s.gltf"
+	var put := func(kind: String, off: Vector3, sc: float, rot: float) -> void:
+		var q: Vector3 = B + off; q.y = h(q.x, q.z) - 0.05
+		var t := Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * sc), q)
+		for part in Models.parts(N % kind):
+			var mi := MeshInstance3D.new(); mi.mesh = part[0]; add_child(mi); mi.global_transform = t * (part[1] as Transform3D)
+	for e in [["CommonTree_1", Vector3(-13, 0, -8), 1.0], ["CommonTree_3", Vector3(-19, 0, 0), 1.1], ["TwistedTree_2", Vector3(-10, 0, 10), 1.0],
+			["Pine_2", Vector3(11, 0, -2), 1.0], ["Pine_4", Vector3(16, 0, 6), 1.15], ["Pine_1", Vector3(7, 0, -19), 1.0], ["CommonTree_4", Vector3(-4, 0, -20), 1.0]]:
+		put.call(e[0], e[1], e[2], randf() * TAU)
+	for e in [["Bush_Common", Vector3(-5, 0, -6)], ["Bush_Common_Flowers", Vector3(5, 0, -5)], ["Fern_1", Vector3(-9, 0, 2)], ["Fern_1", Vector3(8, 0, 3)],
+			["Plant_1", Vector3(-3, 0, 9)], ["Plant_7_Big", Vector3(4, 0, 9)], ["Plant_1_Big", Vector3(-12, 0, 5)], ["Flower_3_Group", Vector3(2, 0, 4)],
+			["Flower_4_Group", Vector3(-6, 0, 3)], ["Flower_3_Single", Vector3(6, 0, 1)], ["Clover_1", Vector3(-2, 0, 6)], ["Clover_2", Vector3(3, 0, 7)],
+			["Grass_Wispy_Tall", Vector3(-8, 0, 7)], ["Grass_Common_Tall", Vector3(9, 0, 8)], ["Mushroom_Common", Vector3(-11, 0, -4)],
+			["Rock_Medium_1", Vector3(12, 0, 11)], ["Rock_Medium_2", Vector3(-15, 0, 9)], ["Rock_Medium_3", Vector3(6, 0, -12)],
+			["Pebble_Round_2", Vector3(-1, 0, 3)], ["Pebble_Square_3", Vector3(1, 0, 10)], ["Pebble_Round_4", Vector3(-4, 0, 12)]]:
+		put.call(e[0], e[1], 1.0, randf() * TAU)
+	player.look["pk"] = "Knight_01"; player._build_model(player.look)   # Ritter wie beim Nutzer
+	var pp: Vector3 = B + Vector3(-2.5, 0, 5.0); pp.y = h(pp.x, pp.z) + 0.1
+	for t in [0.3, 0.5, 0.7]:
+		tod = t; _apply_tod()
+		player.global_position = pp; player.velocity = Vector3.ZERO; player.yaw = 0.15; player.model_yaw = 0.15; player.pitch = -0.12
+		await get_tree().create_timer(2.0).timeout
+		await _shot(path + "_spieler_%d.png" % int(t * 100))
+		await _ka(path + "_uebersicht_%d.png" % int(t * 100), B + Vector3(11, 7.5, 19), B + Vector3(-1, 1.5, -4), 22.0, 55.0)
 	get_tree().quit()
 
 ## Test: kann die Figur nach dem Start laufen? (Nutzer 18.12.: „kann nicht laufen, nur umschauen“)

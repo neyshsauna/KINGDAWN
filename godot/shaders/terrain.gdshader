@@ -34,6 +34,9 @@ uniform sampler2D pr_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_e
 #endif
 global uniform float season_autumn;
 global uniform float season_snow;
+global uniform float look2;   // Grafik v2 (18.12.): natürliche Rustic-Medieval-Palette
+global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
+global uniform float gbri;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
@@ -66,6 +69,7 @@ void fragment(){
 	vec3 cs=vec3(0.86,0.74,0.50)*clamp(ld,0.7,1.25);
 	if(detail<0.5){   // Comic-Palette: helles, sattes Grün wie 1.43, warme Erde
 		cg=mix(vec3(0.40,0.55,0.22),vec3(0.56,0.66,0.28),smoothstep(0.25,0.8,n2));   // gemessen an 1.43: Gras ≈ (124,170,98)
+		if(look2>0.5) cg=mix(vec3(0.33,0.47,0.17),vec3(0.47,0.56,0.24),smoothstep(0.25,0.8,n2));   // v2: Oliv bis Moosgrün
 		cg=mix(cg,vec3(0.62,0.72,0.48),smoothstep(0.6,0.85,n3)*0.35);
 		cg=mix(cg,vec3(0.72,0.55,0.22)*mix(0.9,1.1,n2),season_autumn*0.55);
 		cd=vec3(0.62,0.48,0.32); cs=vec3(0.93,0.84,0.62); cr=mix(vec3(0.55,0.54,0.52),vec3(0.64,0.62,0.58),n2);
@@ -95,8 +99,8 @@ void fragment(){
 	}
 #endif
 #ifdef LITE
-	base=mix(base,base*vec3(1.3,1.42,1.15),gr*step(0.5,detail));   // nur alter Look; Comic-Palette ist schon hell
-	if(detail<0.5) base=mix(vec3(dot(base,vec3(0.333))),base,0.7)*1.28;   // Comic im Web: einfacher Renderer zeigt die Palette greller/dunkler → an 1.43 angleichen   // Web/iPad: Rasen ist dünner, Boden scheint durch → Grasboden heller, nicht fleckig dunkel
+	base=mix(base,base*vec3(1.3,1.42,1.15),gr*step(0.5,detail)*(1.0-look2));   // nur alter Look; Comic-Palette ist schon hell
+	if(detail<0.5&&look2<0.5) base=mix(vec3(dot(base,vec3(0.333))),base,0.7)*1.28;   // Comic im Web: einfacher Renderer zeigt die Palette greller/dunkler → an 1.43 angleichen   // Web/iPad: Rasen ist dünner, Boden scheint durch → Grasboden heller, nicht fleckig dunkel
 #endif
 	// Straße: festgetretene Erde mit hellerer Fahrspur und Rand, Steinchen aus der Erdtextur
 	float road=texture(road_mask,(wp.xz+world_size*0.5)/world_size).r*(1.0-rk*0.7);
@@ -112,6 +116,7 @@ void fragment(){
 	if(paint>0.5){ float sl=dot(texture(pp_d,uv*0.7).rgb,vec3(0.33)); snc=mix(vec3(0.62,0.68,0.80),vec3(0.80,0.83,0.88),smoothstep(0.3,0.65,sl)*0.6+n2*0.4); }   // Schnee mit gemalten Verwehungen, bläuliche Schattenstriche
 #endif
 	base=mix(base,snc,snow);
+	base=mix(vec3(dot(base,vec3(0.333))),base,gsat)*gbri;
 	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear
 	vec3 nm;
 #ifdef PAINT

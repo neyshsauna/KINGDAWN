@@ -53,6 +53,18 @@ cloud_amt={
 "type": "float",
 "value": 0.0
 }
+look2={
+"type": "float",
+"value": 0.0
+}
+gsat={
+"type": "float",
+"value": 1.0
+}
+gbri={
+"type": "float",
+"value": 1.0
+}
 
 [gui]
 

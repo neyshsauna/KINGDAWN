@@ -24,7 +24,10 @@ global uniform float season_snow;
 uniform float wind = 1.0;
 uniform float lift = 1.0;
 uniform float comic = 0.0;
-uniform float desat = 0.0;   // Web+Comic: Halme entsättigen wie der Boden   // Comic-Look wie 1.43: gleiche helle Palette wie terrain.gdshader (detail<0.5)   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
+uniform float desat = 0.0;
+global uniform float look2;
+global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
+global uniform float gbri;   // Web+Comic: Halme entsättigen wie der Boden   // Comic-Look wie 1.43: gleiche helle Palette wie terrain.gdshader (detail<0.5)   // Web/iPad: Halme heller (ohne GI/SSAO zu dunkel)
 uniform vec4 no_grass = vec4(0.0, 0.0, 0.0, 0.0);   // Rechteck ohne Gras (Hütte): Mitte x,z + halbe Größe
 uniform float no_grass_rot = 0.0;
 varying float th;
@@ -87,6 +90,7 @@ void vertex(){
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	vec3 cc = mix(vec3(0.40, 0.55, 0.22), vec3(0.56, 0.66, 0.28), smoothstep(0.25, 0.8, n2));
 	cc = mix(cc, vec3(0.62, 0.72, 0.48), smoothstep(0.6, 0.85, n3) * 0.35);
+	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.47, 0.17), vec3(0.47, 0.56, 0.24), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.6, 0.56, 0.3), smoothstep(0.6, 0.85, n3) * 0.4); }   // v2: wie Gelände
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, vec3(0.78, 0.81, 0.86), season_snow * 0.8);
@@ -103,7 +107,8 @@ void fragment(){
 	vec3 tip = gcol * 1.16 + vec3(0.035, 0.03, 0.0) * (1.0 - comic);
 	vec3 c = mix(root, tip, smoothstep(0.05, 1.0, th));
 	c = mix(c, c * 1.18 + vec3(0.03, 0.035, 0.02), gust * th * 0.8);
-	c = mix(vec3(dot(c, vec3(0.333))), c, 1.0 - desat);
+	c = mix(vec3(dot(c, vec3(0.333))), c, 1.0 - desat * (1.0 - look2));
+	c = mix(vec3(dot(c, vec3(0.333))), c, gsat) * gbri;
 	ALBEDO = pow(c * lift, vec3(2.2));
 	AO = mix(0.55, 1.0, th); AO_LIGHT_AFFECT = 0.15;
 	ROUGHNESS = 0.82; SPECULAR = 0.3;
