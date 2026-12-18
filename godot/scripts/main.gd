@@ -249,6 +249,7 @@ func _ready() -> void:
 		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
 		if s.begins_with("--lauftest="): _lauftest(s.substr(11)); return
 		if s.begins_with("--testlichtung="): _testlichtung(s.substr(15)); return
+		if s.begins_with("--startwahlbild="): _startwahlbild(s.substr(16)); return
 		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
@@ -4040,6 +4041,16 @@ func _testlichtung(path: String) -> void:
 			await _ka(path + "_boden_%d.png" % int(t * 100), B + Vector3(10, 4.0, 22), B + Vector3(14, 0, 12), 11.0, 55.0)
 	get_tree().quit()
 
+## Bilder der Standortwahl (Nutzer 18.12.: „Sachen im Hintergrund klötzig“)
+func _startwahlbild(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	startwahl.open("neu", func(_p): pass)
+	for k in 3:
+		await get_tree().create_timer(7.0).timeout
+		await _shot(path + "_%d.png" % k)
+		startwahl.step(1)
+	get_tree().quit()
+
 ## Testgebäude Wohnhaus vorher/nachher (HAUS=2 = verbesserte Fassung): außen, Seite, innen zwei Blickrichtungen, Ritter als Maßstab
 func _haustest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
@@ -4174,6 +4185,12 @@ func _lauftest(_path: String) -> void:
 		var q0: Vector3 = player.global_position
 		await get_tree().create_timer(3.0).timeout
 		var q1: Vector3 = player.global_position
+		var y0: float = player.yaw
+		var lt := InputEventScreenTouch.new(); lt.index = 1; lt.position = Vector2(vs.x * 0.75, vs.y * 0.4); lt.pressed = true; touch._input(lt)
+		for k in 10:
+			var ld := InputEventScreenDrag.new(); ld.index = 1; ld.relative = Vector2(5, 0) if k % 2 == 0 else Vector2(0.3, 0.2); touch._input(ld)
+		await get_tree().create_timer(0.5).timeout
+		print("LAUF Umsehen: 5 Schritte à 5 px + 5 Zitter-Schritte à 0,4 px → Drehung %.4f (erwartet %.4f)" % [y0 - player.yaw, 25.0 * touch.LOOK * float(opt("sens"))])
 		print("LAUF touch vs ", vs, " stick_id ", touch.stick_id, " stick_v ", touch.stick_v, " Weg ", snappedf(Vector2(q1.x - q0.x, q1.z - q0.z).length(), 0.01), " m  move_f ", Input.get_action_strength("move_f"))
 	get_tree().quit()
 

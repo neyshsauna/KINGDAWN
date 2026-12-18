@@ -21,7 +21,7 @@ var cv: Control
 var font: Font
 
 const R := 95.0          # Stick-Radius
-const LOOK := 0.0055     # Umsehen: Bogenmaß pro Pixel
+const LOOK := 0.0046     # Umsehen: Bogenmaß pro Pixel
 
 func setup(w) -> void:
 	world = w
@@ -107,10 +107,10 @@ func _input(e: InputEvent) -> void:
 			if d.length() > R * 1.6: stick_o = e.position - d.normalized() * R * 1.6   # Stick wandert mit
 			stick_v = (d / R).limit_length(1.0)
 		elif e.index == look_id and world.player:
-			var p = world.player
-			var lk: float = LOOK * float(world.opt("sens"))
-			p.yaw -= e.relative.x * lk
-			p.pitch = clampf(p.pitch - e.relative.y * lk * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)
+			# iPhone (Nutzer 18.12.: „flackert wie Stickdrift“): Fingerzittern unter 0,8 px ignorieren,
+			# Bewegung sammeln und in _process weich nachziehen statt jeden Roh-Schritt sofort anzuwenden
+			var r: Vector2 = e.relative
+			if r.length() >= 0.8: look_acc += r
 
 func _press(k: String) -> void:
 	var p = world.player
@@ -141,7 +141,15 @@ func _press(k: String) -> void:
 		"demolish":
 			if world.target.get("k", "") == "piece": world.build.demolish(world.target["i"])
 
+var look_acc := Vector2.ZERO
 func _process(_dt: float) -> void:
+	if look_acc != Vector2.ZERO and world.player:
+		var take: Vector2 = look_acc * (1.0 - exp(-28.0 * _dt))   # ≈ 35 ms Nachlauf: glatt, aber nicht schwammig
+		if look_acc.length() < 0.05: take = look_acc
+		look_acc -= take
+		var p = world.player; var lk: float = LOOK * float(world.opt("sens"))
+		p.yaw -= take.x * lk
+		p.pitch = clampf(p.pitch - take.y * lk * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)
 	if not on: return
 	# Stick als Bewegungs-Eingabe weitergeben (Tastatur bleibt nutzbar)
 	var active: bool = stick_id >= 0 and not world.ui.open
