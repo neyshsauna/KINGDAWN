@@ -153,7 +153,7 @@ func _process(_dt: float) -> void:
 		look_acc -= take
 		var p = world.player; var lk: float = LOOK * float(world.opt("sens"))
 		p.yaw -= take.x * lk
-		p.pitch = clampf(p.pitch - take.y * lk * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)
+		p.pitch = clampf(p.pitch - take.y * lk * 0.6 * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)   # hoch/runter ruhiger als links/rechts (üblich auf Handys)
 	if not on: return
 	# Stick als Bewegungs-Eingabe weitergeben (Tastatur bleibt nutzbar)
 	var active: bool = stick_id >= 0 and not world.ui.open
