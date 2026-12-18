@@ -21,7 +21,7 @@ var cv: Control
 var font: Font
 
 const R := 95.0          # Stick-Radius
-const LOOK := 0.0046     # Umsehen: Bogenmaß pro Pixel
+const LOOK_W := 5.1      # Umsehen: Bogenmaß je Bildschirmbreite (HTML 1.43: 0,006 je CSS-Pixel × ~850 px)
 
 func setup(w) -> void:
 	world = w
@@ -96,7 +96,7 @@ func _input(e: InputEvent) -> void:
 				stick_id = e.index; stick_o = e.position; stick_v = Vector2.ZERO
 				if look_id == e.index: look_id = -1
 			else:
-				look_id = e.index; look_acc = Vector2.ZERO
+				look_id = e.index; look_last = e.position
 				if stick_id == e.index: stick_id = -1; stick_v = Vector2.ZERO
 		else:
 			if _held.has(e.index):
@@ -111,10 +111,13 @@ func _input(e: InputEvent) -> void:
 			if d.length() > R * 1.6: stick_o = e.position - d.normalized() * R * 1.6   # Stick wandert mit
 			stick_v = (d / R).limit_length(1.0)
 		elif e.index == look_id and world.player:
-			# iPhone (Nutzer 18.12.: „flackert wie Stickdrift“): Fingerzittern unter 0,8 px ignorieren,
-			# Bewegung sammeln und in _process weich nachziehen statt jeden Roh-Schritt sofort anzuwenden
-			var r: Vector2 = e.relative
-			if r.length() >= 0.8: look_acc += r
+			# wie die HTML-Version 1.43: Differenz zur eigenen letzten Fingerposition, nicht e.relative –
+			# das sprang auf dem iPhone nach Fingerwechseln (rechnete gegen einen alten Finger) → 360°-Drehungen
+			var d: Vector2 = e.position - look_last; look_last = e.position
+			if d.length() > _vs().x * 0.2: return   # unmöglicher Sprung in einem Schritt: verwerfen
+			var p = world.player; var lk: float = LOOK_W / _vs().x * float(world.opt("sens"))
+			p.yaw -= d.x * lk
+			p.pitch = clampf(p.pitch - d.y * lk * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)
 
 func _press(k: String) -> void:
 	var p = world.player
@@ -145,15 +148,8 @@ func _press(k: String) -> void:
 		"demolish":
 			if world.target.get("k", "") == "piece": world.build.demolish(world.target["i"])
 
-var look_acc := Vector2.ZERO
+var look_last := Vector2.ZERO
 func _process(_dt: float) -> void:
-	if look_acc != Vector2.ZERO and world.player:
-		var take: Vector2 = look_acc * (1.0 - exp(-28.0 * _dt))   # ≈ 35 ms Nachlauf: glatt, aber nicht schwammig
-		if look_acc.length() < 0.05: take = look_acc
-		look_acc -= take
-		var p = world.player; var lk: float = LOOK * float(world.opt("sens"))
-		p.yaw -= take.x * lk
-		p.pitch = clampf(p.pitch - take.y * lk * 0.6 * (-1.0 if world.opt("invert") else 1.0), -1.35, 1.2)   # hoch/runter ruhiger als links/rechts (üblich auf Handys)
 	if not on: return
 	# Stick als Bewegungs-Eingabe weitergeben (Tastatur bleibt nutzbar)
 	var active: bool = stick_id >= 0 and not world.ui.open

@@ -4187,10 +4187,16 @@ func _lauftest(_path: String) -> void:
 		var q1: Vector3 = player.global_position
 		var y0: float = player.yaw
 		var lt := InputEventScreenTouch.new(); lt.index = 1; lt.position = Vector2(vs.x * 0.75, vs.y * 0.4); lt.pressed = true; touch._input(lt)
+		var lp: Vector2 = lt.position
 		for k in 10:
-			var ld := InputEventScreenDrag.new(); ld.index = 1; ld.relative = Vector2(5, 0) if k % 2 == 0 else Vector2(0.3, 0.2); touch._input(ld)
+			var st: Vector2 = Vector2(5, 0) if k % 2 == 0 else Vector2(0, 0)
+			lp += st; var ld := InputEventScreenDrag.new(); ld.index = 1; ld.position = lp; ld.relative = st; touch._input(ld)
 		await get_tree().create_timer(0.5).timeout
-		print("LAUF Umsehen: 5 Schritte à 5 px + 5 Zitter-Schritte à 0,4 px → Drehung %.4f (erwartet %.4f)" % [y0 - player.yaw, 25.0 * touch.LOOK * float(opt("sens"))])
+		print("LAUF Umsehen: Drehung %.4f (erwartet %.4f)" % [y0 - player.yaw, 25.0 * touch.LOOK_W / vs.x * float(opt("sens"))])
+		var lt2 := InputEventScreenTouch.new(); lt2.index = 3; lt2.position = Vector2(vs.x * 0.9, vs.y * 0.2); lt2.pressed = true; touch._input(lt2)
+		var y1: float = player.yaw
+		var ld2 := InputEventScreenDrag.new(); ld2.index = 3; ld2.position = lt2.position + Vector2(2, 0); ld2.relative = Vector2(-800, 0); touch._input(ld2)
+		print("LAUF Fingerwechsel: falsches relative -800 px ignoriert, Drehung %.4f (soll klein)" % (y1 - player.yaw))
 		# hängender Stick: Finger 0 links gedrückt, Loslassen geht verloren, neuer Finger 5 links → muss Stick sein, nicht Kamera
 		var pt0: float = player.pitch
 		var ta := InputEventScreenTouch.new(); ta.index = 5; ta.position = Vector2(vs.x * 0.2, vs.y * 0.7); ta.pressed = true; touch._input(ta)
