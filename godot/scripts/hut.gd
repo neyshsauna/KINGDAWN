@@ -16,7 +16,7 @@ func build() -> void:
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
 	stone.normal_enabled = true; stone.normal_texture = load("res://assets/village/T_RockTrim_Normal.png")
 	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.5, 0.5, 0.5); stone.roughness = 0.9
-	bm.material = stone; base.mesh = bm; base.position = Vector3(0, -0.62, 0); add_child(base)
+	bm.material = stone; base.mesh = bm; base.position = Vector3(0, -0.665, 0); add_child(base)
 	# Boden
 	for x in [-1, 1]:
 		for z in [-1, 1]:

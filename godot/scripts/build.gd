@@ -232,6 +232,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 			top = maxf(top, world.h(pos.x + q.x, pos.z + q.z))
 		n.position.y = top + 0.08
 		world.clear_veg_rect(pos, rot, PD[id]["w"] * 0.5 + 0.2, PD[id]["d"] * 0.5 + 0.2)
+		world.no_grass(pos, Vector2(PD[id]["w"] * 0.5 + 0.3, PD[id]["d"] * 0.5 + 0.3), rot)   # sonst wächst Gras durch den Hausboden. shortcut: bleibt nach Abriss grasfrei, bei Bedarf Maske zurücksetzen
 		var dc := Vector3(-PD[id]["w"] * 0.5 + 1.3, 0, PD[id]["d"] * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		n.add_ramp(n.position.y - world.h(pos.x + dc.x, pos.z + dc.z))
 	elif not (id in Pieces.NO_COL):

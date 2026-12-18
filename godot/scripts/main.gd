@@ -1581,7 +1581,7 @@ func _notification(what: int) -> void:
 
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
-var look2 := OS.get_environment("LOOK") == "2"   # Grafik v2 (Rustic Medieval, 18.12.) – erst Testlichtung, nach Freigabe Standard
+var look2 := OS.get_environment("LOOK") != "1"   # Grafik v2 (Rustic Medieval) – Standard seit 3.39 (Freigabe 18.12.), LOOK=1 = alter Look
 var comic := OS.get_environment("STYLE") != "soft"   # Comic-Look wie Version 1.43 (Standard seit 3.33); STYLE=soft = alter weicher Look
 var paint_ground := OS.get_environment("GROUND") != "photo"   # gemalter Boden ist Standard; GROUND=photo = alter Fotoboden
 func _menu_blur(dt: float) -> void:

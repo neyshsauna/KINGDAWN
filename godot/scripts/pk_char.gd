@@ -30,7 +30,7 @@ const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith
 const PLAYER := [["Elf_Archer", "Elfe", 0.9, ""], ["Dwarf_Warrior", "Zwerg", 1.0, ""], ["Paladin", "Paladin", 0.95, ""], ["Knight_01", "Ritter", 0.9, ""],
 	["Wizard", "Zauberer", 0.8, ""], ["Hunter", "Jäger", 0.95, ""], ["Blacksmith", "Schmied", 1.0, ""], ["Queen", "Bürgerin", 1.12, "Crown|Cape"], ["Necromancer", "Nekromant", 0.9, ""]]
 
-static var LOOK2 := OS.get_environment("LOOK") == "2"   # Grafik v2 (Testumgebung)
+static var LOOK2 := OS.get_environment("LOOK") != "1"   # Grafik v2, Standard seit 3.39
 static var _tex_cache := {}
 
 ## Optionen aus einem Character-Dictionary (role/male/hair_color/pk/...) in Web-Optionen übersetzen

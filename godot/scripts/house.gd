@@ -44,7 +44,7 @@ func build(kind: String) -> void:
 	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.5, 0.5, 0.5); stone.roughness = 0.9
 	var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w + 0.5, 2.3, d + 0.5)
 	bm.material = stone; base.mesh = bm; base.position = Vector3(0, -1.12, 0); add_child(base)
-	if V2 and kind == "wohnen" and w == 4 and d == 6 and floors == 0: base.position.y = -1.165   # v2: Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
+	base.position.y = -1.165   # Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
 	var floor_k := "Floor_WoodDark" if style == "plaster" else "Floor_UnevenBrick"
 	for ix in w / 2:
 		for iz in d / 2:
