@@ -132,6 +132,7 @@ static func keep(w: float, H: float, col: Color) -> Node3D:
 ## Ringmauer um c (Vieleck mit `sides` Ecken, Radius R). gates = Kanten-Indizes mit Tor.
 ## style "stone": Steinmauer + Rundtürme + Torhäuser; "pal": Palisade mit Holztoren.
 ## Liefert die Tor-Mitten (Weltkoordinaten), damit Straßen/Wege dort ankommen.
+static var probe: Array = []
 static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: String, gates: Array, col: Color, H := 6.0, a0 := 0.0, skip := Callable()) -> Array:
 	var gp := []
 	walk = []
@@ -177,6 +178,7 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 					var m := p0 + dir * ((s0 + s1) * 0.5)
 					if world.h(m.x, m.z) < world.WATER_H + 0.3: continue
 					if skip.is_valid() and skip.call(m): continue
+					if OS.get_environment("WALLPROBE") == "1": probe.append(Vector3(m.x, world.h(m.x, m.z), m.z))   # Test: Bauhöhe merken
 					var seg: Node3D = Pieces.palisade(); seg.scale.x = (s1 - s0) / 4.0
 					seg.position = Vector3(m.x, world.h(m.x, m.z) - 0.15, m.z) - root.position; seg.rotation.y = rot
 					root.add_child(seg)

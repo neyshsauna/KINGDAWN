@@ -246,6 +246,7 @@ func _ready() -> void:
 		if s.begins_with("--gebaeudebilder="): _gebaeudebilder(s.substr(17)); return
 		if s.begins_with("--spielstart="): _spielstart(s.substr(13)); return
 		if s.begins_with("--lookbild="): _lookbild(s.substr(11)); return
+		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
 		if s.begins_with("--modtest="): _modtest(s.substr(10)); return
@@ -508,9 +509,11 @@ func set_quality(q: int) -> void:
 	var vp := get_viewport()
 	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 and fp else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = [0.67, 0.75, 0.88, 1.0][quality] if not comic or OS.has_feature("mobile") else 1.0
+	# Handy/Browser (auch iPhone-Safari, das sich nicht als „mobile“ meldet): Retina-Bildschirm nie in voller Auflösung rechnen
+	var small := OS.has_feature("mobile") or OS.has_feature("web")
+	vp.scaling_3d_scale = ([0.55, 0.62, 0.7, 0.78] if small else [0.67, 0.75, 0.88, 1.0])[quality] if not comic or small else 1.0
 	res_max = vp.scaling_3d_scale
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][quality]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED if small else Viewport.MSAA_2X][quality]
 	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	env.ssao_enabled = quality >= 1 and fp   # auch im Comic: Kontaktschatten an Häusern/Bäumen wie in den Vorlagen
 	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM][quality], true, 0.5, 2, 50, 300)
@@ -521,6 +524,10 @@ func set_quality(q: int) -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW][quality])
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][quality]
 	sun.directional_shadow_max_distance = [40.0, 60.0, 80.0, 110.0][quality]
+	if small:   # Handy/Browser: höchstens 2 Schattenstufen, kleinere Schattenkarte
+		RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 2048][quality], true)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = [40.0, 55.0, 70.0, 80.0][quality]
 	# Rasen: auf „Niedrig“ grober Nah-Ring (Handy), sonst fein; Fern-Ring ab Mittel
 	var tier := 0 if quality == 0 else 1
 	if tier != _lawn_tier and _lawn_tier != -1: _build_lawn(tier)
@@ -530,7 +537,7 @@ func set_quality(q: int) -> void:
 		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin0", [8.0, 14.0, 18.0, 22.0][quality])
 	if cam: cam.far = [350.0, 450.0, 600.0, 600.0][quality]
 	var vm: float = [0.6, 0.8, 1.0, 1.3][quality]
-	var tree_r: float = [85.0, 130.0, 190.0, 0.0][quality]
+	var tree_r: float = ([85.0, 120.0, 160.0, 200.0] if small else [85.0, 130.0, 190.0, 0.0])[quality]   # Handy: Bäume nie ohne Sichtgrenze
 	for v in veg:
 		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm
 		else:
@@ -538,7 +545,7 @@ func set_quality(q: int) -> void:
 			(v[0] as GeometryInstance3D).visibility_range_end_margin = 12.0
 	if realm: realm.set_view([120.0, 160.0, 210.0, 260.0][quality])
 	if not terrain_tiles.is_empty(): _terrain_ranges()
-	if water_mesh: water_mesh.subdivide_width = [48, 96, 160, 160][quality]; water_mesh.subdivide_depth = water_mesh.subdivide_width
+	if water_mesh: water_mesh.subdivide_width = ([48, 64, 96, 96] if small else [48, 96, 160, 160])[quality]; water_mesh.subdivide_depth = water_mesh.subdivide_width
 	# Nebel verdeckt das Sichtende (wie in großen Open-World-Spielen)
 	env.fog_depth_begin = [18.0, 22.0, 26.0, 26.0][quality]
 	fog_end_base = [120.0, 175.0, 260.0, 320.0][quality]; env.fog_depth_end = fog_end_base
@@ -1314,12 +1321,12 @@ var _drs_good := 0
 func _dyn_res(dt: float) -> void:
 	var vp := get_viewport()
 	var g := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
-	if g <= 0.0: return
+	if g <= 0.0: g = dt * 1000.0   # Browser liefert keine GPU-Zeit → Bildzeit nehmen (sonst passte sich die Auflösung im Web nie an)
 	_drs_gpu += g; _drs_n += 1; _drs_t += dt
 	if _drs_t < 2.0: return
 	var avg := _drs_gpu / _drs_n
 	_drs_t = 0.0; _drs_gpu = 0.0; _drs_n = 0
-	var budget := 1000.0 / (30.0 if OS.has_feature("mobile") else 60.0)
+	var budget := 1000.0 / (30.0 if OS.has_feature("mobile") or OS.has_feature("web") else 60.0)
 	if avg > budget * 0.92 and vp.scaling_3d_scale > 0.56:
 		vp.scaling_3d_scale = maxf(0.55, vp.scaling_3d_scale - 0.06); _drs_good = 0
 	elif avg < budget * 0.6 and vp.scaling_3d_scale < res_max:
@@ -1806,6 +1813,12 @@ func toast_place() -> void:
 	pcn.position = Vector2((vs.x - pcn.size.x) * 0.5, (vs.y - pcn.size.y - 10.0) if ui and ui.open else vs.y * 0.17)   # offenes Menü: ganz unten (über der Werkzeugleiste, nicht über Knöpfen)
 	(pcn.get_parent() as CanvasLayer).layer = 5 if ui and ui.open else 0   # offen: über dem Menü; sonst unter Bannern/Todesbild wie früher
 
+## Text mit Tastenhinweis: am Touchgerät „Tab“ durch ☰ ersetzen (dort gibt es keine Tab-Taste)
+func keys(t: String) -> String:
+	var s := tr(t)
+	if touch and touch.on: s = s.replace("Tab → ", "☰ → ").replace("(Tab", "(☰")
+	return s
+
 func toast(t: String) -> void:
 	var UT = load("res://scripts/ui_theme.gd")
 	if toast_lbl == null:
@@ -1822,7 +1835,7 @@ func toast(t: String) -> void:
 	if msg_log.is_empty() or msg_log[-1][1] != tt:
 		msg_log.append([tr("Tag %d · %02d:%02d") % [creatures.day if creatures else 1, int(tod * 24.0), int(fmod(tod * 1440.0, 60.0))], tt])
 		if msg_log.size() > 40: msg_log.pop_front()
-	toast_lbl.text = t; pcn.modulate.a = 0.0
+	toast_lbl.text = keys(t); pcn.modulate.a = 0.0
 	var vs := get_viewport().get_visible_rect().size
 	toast_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF; toast_lbl.custom_minimum_size.x = 0.0
 	pcn.size = Vector2.ZERO
@@ -3912,6 +3925,26 @@ func _figurbild(path: String) -> void:
 		var c := PkChar.new(); add_child(c); c.build({"pk": names[i], "sc": 1.0, "hide": ""})
 		var q: Vector3 = base + Vector3((i - 1.0) * 1.3, 0, 0); q.y = h(q.x, q.z); c.global_position = q
 	await _ka(path + "_ritter.png", base + Vector3(0, 1.8, 3.6), base + Vector3(0, 0.8, 0), 3.6, 45.0)
+	get_tree().quit()
+
+## Test: stehen alle Palisaden noch auf dem Boden? (Bauhöhe vs. Gelände nach dem Start)
+func _zauntest(_path: String) -> void:
+	for k in 20:
+		await get_tree().create_timer(1.0).timeout
+	var Cs = load("res://scripts/castle.gd")
+	var worst := 0.0; var wp := Vector3.ZERO
+	for q in Cs.probe:
+		var dd: float = q.y - h(q.x, q.z)
+		if absf(dd) > absf(worst): worst = dd; wp = q
+	print("ZAUN seed ", world_seed, " Stücke ", Cs.probe.size(), " größte Abweichung ", snappedf(worst, 0.01), " m bei ", wp, " pads ", pads.size())
+	if _path != "x" and lake2:   # Bilder: Spieler am Ufer schaut zur Insel (Palisade der Nordmänner), Grafik „Hoch“
+		set_quality(2)
+		var q := Vector3(ISLE.x, 0, ISLE.y); var dirv := (Vector3(0, 0, 0) - q); dirv.y = 0; dirv = dirv.normalized()
+		for dist in [90.0, 180.0]:
+			var p: Vector3 = q + dirv * float(dist); p.y = h(p.x, p.z) + 1.0
+			player.global_position = p; player.yaw = atan2(dirv.x, dirv.z)
+			await get_tree().create_timer(4.0).timeout
+			await _shot(_path + "_%d.png" % int(dist))
 	get_tree().quit()
 
 ## Bilder für den Look: Spielerblick + Dorf von oben, morgens / mittags / abends

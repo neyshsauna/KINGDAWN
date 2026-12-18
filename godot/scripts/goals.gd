@@ -161,4 +161,4 @@ func _process(dt: float) -> void:
 	_show()
 
 func _show() -> void:
-	lbl.text = G[idx][0] if idx < G.size() else "Alle Ziele erreicht – du bist König!"
+	lbl.text = world.keys(G[idx][0]) if idx < G.size() else "Alle Ziele erreicht – du bist König!"
