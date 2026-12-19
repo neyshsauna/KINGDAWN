@@ -281,16 +281,23 @@ static func well() -> Node3D:
 
 ## Mühle: Steinturm, Holzkappe, Flügel (Name „Fluegel“, dreht sich)
 static func mill() -> Node3D:
-	var n := Node3D.new()
-	n.add_child(_cyl(1.4, 4.6, "stone", Vector3(0, 2.3, 0), Vector3.ZERO, 12, 1.1))
-	n.add_child(_cyl(1.25, 1.4, "plank", Vector3(0, 5.3, 0), Vector3.ZERO, 12, 0.0))
-	var door := _box(Vector3(0.9, 1.8, 0.1), "plank", Vector3(0, 0.9, 1.3)); n.add_child(door)
+	var n := Node3D.new()   # Turmwindmühle: verjüngter Mauerturm, Ziegelhaube, Gitterflügel mit Segeltuch
+	n.add_child(_cast(_cyl(1.5, 7.0, "stone", Vector3(0, 1.5, 0), Vector3.ZERO, 16, 1.12), "wall"))
+	n.add_child(_cyl(1.55, 0.5, "stone", Vector3(0, 0.2, 0), Vector3.ZERO, 16))
+	n.add_child(_cyl(1.22, 0.25, "plank", Vector3(0, 5.05, 0), Vector3.ZERO, 16))
+	n.add_child(_cast(_cyl(1.38, 1.7, "stone", Vector3(0, 6.0, 0), Vector3.ZERO, 16, 0.0), "roof"))
+	n.add_child(_cast(_box(Vector3(1.05, 2.05, 0.3), "stone", Vector3(0, 1.02, 1.3)), "dark"))
+	n.add_child(_box(Vector3(0.9, 1.9, 0.1), "plank", Vector3(0, 0.95, 1.46)))
+	for wv in [[2.8, 0.9], [3.9, -2.2], [2.4, 2.6]]:   # kleine Fenster
+		n.add_child(_cast(_box(Vector3(0.35, 0.55, 0.1), "stone", Vector3(sin(wv[1]) * 1.3, wv[0], cos(wv[1]) * 1.3), Vector3(0, wv[1], 0)), "dark"))
 	var f := Node3D.new(); f.name = "Fluegel"; f.position = Vector3(0, 4.9, 1.45); n.add_child(f)
 	f.add_child(_cyl(0.18, 0.4, "woodcut", Vector3.ZERO, Vector3(PI / 2, 0, 0)))
 	for k in 4:
 		var arm := Node3D.new(); arm.rotation.z = k * PI / 2; f.add_child(arm)
-		arm.add_child(_box(Vector3(0.12, 3.2, 0.08), "plank", Vector3(0, 1.7, 0.1)))
-		arm.add_child(_box(Vector3(0.75, 2.4, 0.03), "plank", Vector3(0.42, 2.0, 0.12)))
+		arm.add_child(_box(Vector3(0.12, 3.4, 0.1), "plank", Vector3(0, 1.8, 0.1)))
+		for x in [0.2, 0.85]: arm.add_child(_box(Vector3(0.05, 2.6, 0.05), "plank", Vector3(x, 2.15, 0.12)))
+		for i in 7: arm.add_child(_box(Vector3(0.75, 0.045, 0.045), "plank", Vector3(0.52, 0.95 + i * 0.4, 0.12)))
+		arm.add_child(_box(Vector3(0.62, 1.8, 0.015), "c:d9cfb4", Vector3(0.52, 2.5, 0.15)))   # Segeltuch (nur oben, wie gerefft)
 	return n
 
 ## Gehege 8×8: Holzzaun mit Tor vorne
@@ -323,18 +330,27 @@ static func jetty() -> Node3D:
 			n.add_child(_cyl(0.09, 2.6, "bark", Vector3(x, -0.85, z)))
 	return n
 
-## Wachturm: vier Stämme, Plattform mit Brüstung, Dach
+## Wachturm: vier Stämme mit Kreuzstreben, Plattform mit Brüstung, Ziegeldach, Leiter, Wimpel
 static func tower() -> Node3D:
 	var n := Node3D.new()
 	for x in [-1.1, 1.1]:
 		for z in [-1.1, 1.1]:
 			n.add_child(_cyl(0.16, 6.2, "bark", Vector3(x, 3.1, z)))
-	n.add_child(_box(Vector3(2.9, 0.15, 2.9), "plank", Vector3(0, 4.6, 0)))
+	for s in 4:   # Kreuzstreben an allen vier Seiten
+		var r := s * PI / 2
+		for d in [-1.0, 1.0]:
+			n.add_child(_box(Vector3(0.1, 4.3, 0.1), "woodcut", Vector3(0, 2.4, 1.12).rotated(Vector3.UP, r), Vector3(0, r, d * 0.52)))
+	n.add_child(_box(Vector3(3.1, 0.18, 3.1), "plank", Vector3(0, 4.6, 0)))
 	for s in 4:
 		var r := s * PI / 2
-		n.add_child(_box(Vector3(2.9, 0.9, 0.08), "plank", Vector3(0, 5.1, 1.42).rotated(Vector3.UP, r), Vector3(0, r, 0)))
-	n.add_child(_cyl(2.2, 1.4, "plank", Vector3(0, 6.9, 0), Vector3.ZERO, 4, 0.0))
+		n.add_child(_box(Vector3(2.9, 0.55, 0.07), "plank", Vector3(0, 4.97, 1.42).rotated(Vector3.UP, r), Vector3(0, r, 0)))
+		n.add_child(_box(Vector3(3.0, 0.1, 0.12), "woodcut", Vector3(0, 5.55, 1.42).rotated(Vector3.UP, r), Vector3(0, r, 0)))
+	n.add_child(_cast(_cyl(2.35, 1.5, "plank", Vector3(0, 7.05, 0), Vector3(0, PI / 4, 0), 4, 0.0), "roof"))
+	n.add_child(_box(Vector3(3.2, 0.12, 3.2), "woodcut", Vector3(0, 6.28, 0)))
 	for i in 9: n.add_child(_box(Vector3(0.12, 0.08, 0.5), "plank", Vector3(1.25, 0.5 + i * 0.5, 0), Vector3(0, 0, 0)))
+	for z in [-0.27, 0.27]: n.add_child(_box(Vector3(0.07, 4.7, 0.07), "woodcut", Vector3(1.25, 2.35, z)))
+	n.add_child(_cyl(0.04, 1.6, "bark", Vector3(0, 8.4, 0)))
+	n.add_child(_box(Vector3(0.7, 0.42, 0.02), "c:9b2a22", Vector3(0.37, 8.95, 0)))   # Wimpel
 	return n
 
 ## Fackel/Laterne auf Pfahl (mit Licht)
@@ -381,28 +397,39 @@ static func carpet() -> Node3D:
 	return n
 
 ## Burgmauer 4 m mit Zinnen und Wehrgang-Kante
+static func _cast(mi: MeshInstance3D, key: String) -> MeshInstance3D:
+	mi.material_override = load("res://scripts/castle.gd").mat(key); return mi   # Burg-Materialien wie bei den Reichsburgen
+
 static func castle_wall() -> Node3D:
-	var n := Node3D.new()
-	n.add_child(_box(Vector3(4.0, 4.0, 1.2), "stone", Vector3(0, 2.0, 0)))
-	for i in 4: n.add_child(_box(Vector3(0.55, 0.6, 0.3), "stone", Vector3(-1.5 + i * 1.0, 4.3, 0.45)))
+	var n := Node3D.new()   # 4 m hoch, Fundament reicht 2 m in den Hang; Zinnen außen (+Z), oben begehbar
+	n.add_child(_cast(_box(Vector3(4.0, 6.0, 1.2), "stone", Vector3(0, 1.0, 0)), "wall"))
+	n.add_child(_box(Vector3(4.02, 0.55, 1.4), "stone", Vector3(0, 0.22, 0)))          # Sockel
+	n.add_child(_box(Vector3(4.04, 0.22, 0.2), "stone", Vector3(0, 3.82, 0.62)))       # Gesims außen
+	for i in 4: n.add_child(_cast(_box(Vector3(0.62, 0.8, 0.42), "stone", Vector3(-1.5 + i * 1.0, 4.4, 0.39)), "wall"))
+	for x in [-1.0, 1.0]: n.add_child(_cast(_box(Vector3(0.16, 0.9, 0.06), "stone", Vector3(x, 2.5, 0.61)), "dark"))   # Schießscharten
 	return n
 
 static func castle_gate() -> Node3D:
 	var n := Node3D.new()
-	for x in [-1.55, 1.55]: n.add_child(_box(Vector3(0.9, 4.6, 1.4), "stone", Vector3(x, 2.3, 0)))
-	n.add_child(_box(Vector3(4.0, 1.2, 1.4), "stone", Vector3(0, 4.0, 0)))
+	for x in [-1.55, 1.55]:
+		n.add_child(_cast(_box(Vector3(0.9, 6.6, 1.4), "stone", Vector3(x, 1.3, 0)), "wall"))
+		n.add_child(_box(Vector3(1.0, 0.55, 1.55), "stone", Vector3(x, 0.22, 0)))
+	n.add_child(_cast(_box(Vector3(4.0, 1.2, 1.4), "stone", Vector3(0, 4.0, 0)), "wall"))
+	n.add_child(_box(Vector3(2.3, 0.25, 1.5), "stone", Vector3(0, 3.42, 0)))           # Sturzbalken aus Stein
+	n.add_child(_box(Vector3(4.04, 0.22, 0.2), "stone", Vector3(0, 4.5, 0.72)))
+	for i in 4: n.add_child(_cast(_box(Vector3(0.62, 0.8, 0.42), "stone", Vector3(-1.5 + i * 1.0, 5.0, 0.49)), "wall"))
 	var g := Node3D.new(); g.name = "Tor"; n.add_child(g)
 	for side in [-1, 1]:
 		var leaf := Node3D.new(); leaf.name = "L" if side < 0 else "R"; leaf.position = Vector3(1.1 * side, 0, 0); g.add_child(leaf)
 		leaf.add_child(_box(Vector3(1.08, 3.3, 0.14), "plank", Vector3(-side * 0.55, 1.65, 0)))
+		for y in [0.6, 1.65, 2.7]: leaf.add_child(_box(Vector3(1.0, 0.1, 0.18), "iron", Vector3(-side * 0.55, y, 0)))
 	return n
 
 static func castle_tower() -> Node3D:
-	var n := Node3D.new()
-	n.add_child(_cyl(2.0, 9.0, "stone", Vector3(0, 4.5, 0), Vector3.ZERO, 12))
-	for i in 10:
-		var a := TAU * i / 10.0
-		n.add_child(_box(Vector3(0.6, 0.7, 0.4), "stone", Vector3(cos(a) * 1.85, 9.35, sin(a) * 1.85), Vector3(0, -a, 0)))
+	var n: Node3D = load("res://scripts/castle.gd").tower(2.0, 9.0, false)   # wie die Türme der Reichsburgen, oben flach und begehbar
+	n.add_child(_cyl(2.18, 0.6, "stone", Vector3(0, 0.25, 0), Vector3.ZERO, 16))
+	n.add_child(_cast(_box(Vector3(1.0, 2.0, 0.2), "stone", Vector3(0, 1.0, 1.96)), "dark"))
+	n.add_child(_box(Vector3(0.9, 1.9, 0.1), "plank", Vector3(0, 0.95, 2.04)))
 	return n
 
 static func castle_stairs() -> Node3D:
@@ -412,11 +439,11 @@ static func castle_stairs() -> Node3D:
 
 ## Werke der Industriezeit: Ziegelhaus, je nach Werk eigene Ausstattung (8 Fabrik, 46 Sägewerk, 47 Ziegelei, 48 Stahlwerk, 50 Pumpenhaus)
 static func works(kind: String) -> Node3D:
-	var n: Node3D = House.make(4, 4, "brick", "werkstatt")
+	var n: Node3D = House.make(4, 4, "fabrik", "werkstatt")
 	_props(n, {"8": "fabrik", "46": "saege", "47": "ziegel", "48": "stahl", "50": "pumpe"}.get(kind, ""))
 	if kind == "50": return n   # Pumpenhaus raucht nicht
-	var tall: float = 6.0 if kind == "48" else 3.0
-	var ch := _cyl(0.35 if kind != "48" else 0.5, tall, "stone", Vector3(1.4, 3.1 + tall * 0.5, -1.2)); n.add_child(ch)
+	var tall: float = 8.0 if kind == "48" else 5.5   # Fabrikschlot überragt die Halle deutlich
+	var ch := _cast(_cyl(0.42 if kind != "48" else 0.55, tall, "stone", Vector3(1.4, 3.1 + tall * 0.5, -1.2), Vector3.ZERO, 12, 0.3 if kind != "48" else 0.4), "wall"); n.add_child(ch)
 	var sm := CPUParticles3D.new(); sm.amount = 14; sm.lifetime = 4.0; sm.local_coords = false
 	var q := QuadMesh.new(); q.size = Vector2(0.7, 0.7); q.material = _mat("smoke"); sm.mesh = q
 	sm.direction = Vector3.UP; sm.spread = 8; sm.gravity = Vector3(0.2, 0.4, 0); sm.initial_velocity_min = 0.5; sm.initial_velocity_max = 0.8
@@ -492,16 +519,35 @@ static func beehive() -> Node3D:
 	b.initial_velocity_min = 0.2; b.initial_velocity_max = 0.5; b.spread = 180; b.position = Vector3(0, 1.0, 0.4); n.add_child(b)
 	return n
 
+static func _metal(col: Color, met := 0.7, rough := 0.4) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.albedo_color = col; m.metallic = met; m.roughness = rough; return m
+
+static func _mi(mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = mat; mi.position = pos; mi.rotation = rot; return mi
+
+## Generator: Betonsockel, Dynamo mit Kühlrippen und Kupferspulen, Schwungrad, Schaltkasten mit Lämpchen, Kabel
 static func generator() -> Node3D:
 	var n := Node3D.new()
-	n.add_child(_box(Vector3(1.6, 0.4, 1.6), "stone", Vector3(0, 0.2, 0)))
-	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.25, 0.3, 0.35); m.metallic = 0.7; m.roughness = 0.4
-	var c := CylinderMesh.new(); c.top_radius = 0.55; c.bottom_radius = 0.55; c.height = 1.2; c.material = m
-	var mi := MeshInstance3D.new(); mi.mesh = c; mi.position = Vector3(0, 1.0, 0); mi.rotation.z = PI / 2; n.add_child(mi)
-	var cu := StandardMaterial3D.new(); cu.albedo_color = Color(0.75, 0.42, 0.2); cu.metallic = 0.9
-	var k := TorusMesh.new(); k.inner_radius = 0.45; k.outer_radius = 0.6; k.material = cu
-	for x in [-0.4, 0.0, 0.4]:
-		var t := MeshInstance3D.new(); t.mesh = k; t.position = Vector3(x, 1.0, 0); t.rotation.z = PI / 2; n.add_child(t)
+	var steel := _metal(Color(0.2, 0.32, 0.26), 0.55, 0.45); var dark := _metal(Color(0.12, 0.12, 0.13), 0.7, 0.4)
+	var cu := _metal(Color(0.78, 0.45, 0.22), 0.9, 0.3); var conc := _metal(Color(0.55, 0.54, 0.5), 0.0, 0.95)
+	var bx := func(sz: Vector3) -> BoxMesh: var b := BoxMesh.new(); b.size = sz; return b
+	var cy := func(r: float, hh: float, seg := 20) -> CylinderMesh: var c := CylinderMesh.new(); c.top_radius = r; c.bottom_radius = r; c.height = hh; c.radial_segments = seg; return c
+	n.add_child(_mi(bx.call(Vector3(1.6, 0.3, 1.5)), conc, Vector3(0, 0.15, 0)))
+	for z in [-0.45, 0.45]: n.add_child(_mi(bx.call(Vector3(1.3, 0.12, 0.14)), dark, Vector3(0, 0.36, z)))          # Grundrahmen
+	n.add_child(_mi(cy.call(0.5, 1.0), steel, Vector3(-0.1, 0.92, 0), Vector3(0, 0, PI / 2)))                     # Gehäuse
+	for i in 7: n.add_child(_mi(cy.call(0.56, 0.04), dark, Vector3(-0.52 + i * 0.14, 0.92, 0), Vector3(0, 0, PI / 2)))   # Kühlrippen
+	for z in [-0.42, 0.42]: n.add_child(_mi(bx.call(Vector3(0.9, 0.5, 0.12)), dark, Vector3(-0.1, 0.62, z)))       # Füße
+	n.add_child(_mi(cy.call(0.09, 0.5), dark, Vector3(0.6, 0.92, 0), Vector3(0, 0, PI / 2)))                     # Welle
+	n.add_child(_mi(cy.call(0.42, 0.12, 24), dark, Vector3(0.72, 0.92, 0), Vector3(0, 0, PI / 2)))               # Schwungrad
+	var k := TorusMesh.new(); k.inner_radius = 0.5; k.outer_radius = 0.6
+	for x in [-0.62, 0.42]: n.add_child(_mi(k, cu, Vector3(x, 0.92, 0), Vector3(0, 0, PI / 2)))                # Kupferwicklung an den Enden
+	n.add_child(_mi(bx.call(Vector3(0.36, 0.55, 0.2)), steel, Vector3(-0.55, 0.72, 0.62)))                       # Schaltkasten
+	var led := StandardMaterial3D.new(); led.emission_enabled = true; led.emission = Color(0.3, 1.0, 0.4); led.emission_energy_multiplier = 3.0
+	var sp := SphereMesh.new(); sp.radius = 0.035; sp.height = 0.07
+	n.add_child(_mi(sp, led, Vector3(-0.62, 0.86, 0.73)))
+	var gauge := _metal(Color(0.92, 0.9, 0.82), 0.0, 0.6)
+	n.add_child(_mi(cy.call(0.07, 0.03), gauge, Vector3(-0.48, 0.7, 0.73), Vector3(PI / 2, 0, 0)))
+	n.add_child(_mi(cy.call(0.035, 1.0, 8), dark, Vector3(-0.55, 0.42, 0.72), Vector3(PI / 2, 0, 0)))              # Kabel
 	return n
 
 static func lamp() -> Node3D:
@@ -524,20 +570,52 @@ static func cannon() -> Node3D:
 	for x in [-0.5, 0.5]: n.add_child(_cyl(0.45, 0.12, "plank", Vector3(x, 0.45, 0), Vector3(0, 0, PI / 2), 12))
 	return n
 
+## Radarstation: Gittermast mit Plattform und drehender Schüssel / Solarzellen: aufgeständertes Feld mit Zellraster
 static func dish_tower(solar: bool) -> Node3D:
 	var n := Node3D.new()
-	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.7, 0.72, 0.75); m.metallic = 0.6; m.roughness = 0.4
+	var steel := _metal(Color(0.7, 0.72, 0.75), 0.6, 0.4); var conc := _metal(Color(0.55, 0.54, 0.5), 0.0, 0.95)
+	var bx := func(sz: Vector3) -> BoxMesh: var b := BoxMesh.new(); b.size = sz; return b
 	if solar:
-		var pm := StandardMaterial3D.new(); pm.albedo_color = Color(0.08, 0.12, 0.3); pm.metallic = 0.5; pm.roughness = 0.15
+		var cell := StandardMaterial3D.new(); cell.albedo_color = Color(0.06, 0.1, 0.24); cell.metallic = 0.4; cell.roughness = 0.12
+		var grid := _metal(Color(0.75, 0.77, 0.8), 0.8, 0.35)
 		for i in 3:
-			var b := BoxMesh.new(); b.size = Vector3(1.1, 0.05, 1.6); b.material = pm
-			var mi := MeshInstance3D.new(); mi.mesh = b; mi.position = Vector3(-1.2 + i * 1.2, 0.9, 0); mi.rotation.x = -0.5; n.add_child(mi)
-			n.add_child(_box(Vector3(0.08, 0.9, 0.08), "plank", Vector3(-1.2 + i * 1.2, 0.45, 0)))
+			var x := -1.2 + i * 1.2
+			var pnl := Node3D.new(); pnl.position = Vector3(x, 0.95, 0); pnl.rotation.x = 0.5; n.add_child(pnl)
+			pnl.add_child(_mi(bx.call(Vector3(1.12, 0.05, 1.62)), grid, Vector3.ZERO))
+			pnl.add_child(_mi(bx.call(Vector3(1.04, 0.03, 1.54)), cell, Vector3(0, 0.03, 0)))
+			for gx in 3: pnl.add_child(_mi(bx.call(Vector3(0.012, 0.035, 1.54)), grid, Vector3(-0.26 + gx * 0.26, 0.035, 0)))
+			for gz in 5: pnl.add_child(_mi(bx.call(Vector3(1.04, 0.035, 0.012)), grid, Vector3(0, 0.035, -0.52 + gz * 0.26)))
+			for z in [-0.55, 0.45]:
+				var hh: float = 0.95 - z * 0.5
+				n.add_child(_mi(bx.call(Vector3(0.06, hh, 0.06)), grid, Vector3(x, hh * 0.5, z * 0.88)))
+			n.add_child(_mi(bx.call(Vector3(0.3, 0.12, 1.3)), conc, Vector3(x, 0.06, -0.05)))
+		var box := _metal(Color(0.85, 0.85, 0.82), 0.2, 0.6)
+		n.add_child(_mi(bx.call(Vector3(0.35, 0.45, 0.18)), box, Vector3(1.75, 0.5, 0.6)))   # Wechselrichter
 		return n
-	var c := CylinderMesh.new(); c.top_radius = 0.15; c.bottom_radius = 0.6; c.height = 5.5; c.material = m
-	var mi := MeshInstance3D.new(); mi.mesh = c; mi.position.y = 2.75; n.add_child(mi)
-	var d := SphereMesh.new(); d.radius = 1.2; d.height = 0.8; d.is_hemisphere = true; d.material = m
-	var dm := MeshInstance3D.new(); dm.name = "Schuessel"; dm.mesh = d; dm.position.y = 5.8; dm.rotation.x = -1.2; n.add_child(dm)
+	n.add_child(_mi(bx.call(Vector3(2.4, 0.3, 2.4)), conc, Vector3(0, 0.15, 0)))
+	var H := 5.2
+	for cx in [-1.0, 1.0]:   # vier schräge Eckstiele
+		for cz in [-1.0, 1.0]:
+			var lg := _mi(bx.call(Vector3(0.1, H + 0.1, 0.1)), steel, Vector3(cx * 0.65, H * 0.5 + 0.3, cz * 0.65))
+			lg.rotation = Vector3(cz * 0.07, 0, -cx * 0.07); n.add_child(lg)
+	for i in 5:   # Querstreben und Diagonalen an allen Seiten
+		var y := 0.6 + i * 1.0; var half := 1.0 - (y / H) * 0.36
+		for s in 4:
+			var r := s * PI / 2
+			n.add_child(_mi(bx.call(Vector3(half * 2.0, 0.05, 0.05)), steel, Vector3(0, y, half).rotated(Vector3.UP, r), Vector3(0, r, 0)))
+			if i < 4: n.add_child(_mi(bx.call(Vector3(0.04, 1.35, 0.04)), steel, Vector3(0, y + 0.5, half - 0.03).rotated(Vector3.UP, r), Vector3(0, r, 0.8 if (i + s) % 2 == 0 else -0.8)))
+	n.add_child(_mi(bx.call(Vector3(1.5, 0.1, 1.5)), steel, Vector3(0, H + 0.35, 0)))
+	var head := Node3D.new(); head.name = "Schuessel"; head.position.y = H + 0.4; n.add_child(head)
+	var cy := CylinderMesh.new(); cy.top_radius = 0.18; cy.bottom_radius = 0.25; cy.height = 0.6
+	head.add_child(_mi(cy, steel, Vector3(0, 0.3, 0)))
+	var d := SphereMesh.new(); d.radius = 1.2; d.height = 0.7; d.is_hemisphere = true
+	var dish := _metal(Color(0.86, 0.87, 0.88), 0.3, 0.35); dish.cull_mode = BaseMaterial3D.CULL_DISABLED
+	head.add_child(_mi(d, dish, Vector3(0, 1.0, 0.15), Vector3(-1.2, 0, 0)))
+	var ar := CylinderMesh.new(); ar.top_radius = 0.02; ar.bottom_radius = 0.03; ar.height = 1.0
+	head.add_child(_mi(ar, steel, Vector3(0, 1.25, 0.55), Vector3(-0.37, 0, 0)))
+	var red := StandardMaterial3D.new(); red.emission_enabled = true; red.emission = Color(1, 0.1, 0.05); red.emission_energy_multiplier = 3.0
+	var sp := SphereMesh.new(); sp.radius = 0.07; sp.height = 0.14
+	n.add_child(_mi(sp, red, Vector3(0.7, H + 0.5, 0.7)))   # Warnlicht
 	return n
 
 static func efence() -> Node3D:

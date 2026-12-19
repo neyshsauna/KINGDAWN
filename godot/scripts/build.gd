@@ -138,6 +138,9 @@ func _process(dt: float) -> void:
 		if int(p["id"]) == 21:
 			var f: Node3D = p["node"].get_node_or_null("Fluegel")
 			if f: f.rotation.z += dt * 0.6
+		elif int(p["id"]) == 52:
+			var sd: Node3D = p["node"].get_node_or_null("Schuessel")
+			if sd: sd.rotation.y += dt * 0.5
 		elif int(p["id"]) == 8:
 			var g: Node3D = p["node"].get_node_or_null("Zahnrad")
 			if g: g.rotation.x += dt * 0.8

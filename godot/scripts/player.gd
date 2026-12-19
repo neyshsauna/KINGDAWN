@@ -40,6 +40,7 @@ var look: Dictionary
 var role_i := 0
 
 func setup(c: Camera3D, lk: Dictionary) -> void:
+	collision_mask |= 2   # Möbel (Ebene 2): Spieler stößt an, Kamera-Kugel prüft nur Ebene 1
 	_cam_ball.radius = 0.22
 	cam = c
 	floor_max_angle = deg_to_rad(50.0)   # Haustreppen in 4-m-Häusern sind 44° steil

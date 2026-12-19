@@ -80,19 +80,22 @@ func build(kind: String) -> void:
 		if lv > 0: _upper_floor(y0, floor_k)
 	var top := (floors + 1) * WALL_H
 	var roof := "Roof_RoundTiles_%dx%d" % [w, d]
-	if ResourceLoader.exists(V % roof): _put(roof, Vector3(0, top, 0), 0)
+	if style == "fabrik": _shed_roof(top, stone)   # Werke der Industriezeit: Flachdach mit Sheds statt Ziegeldach
+	elif ResourceLoader.exists(V % roof): _put(roof, Vector3(0, top, 0), 0)
 	else:   # lange Halle: mehrere quadratische Dachstücke hintereinander
 		for i in d / w: _put("Roof_RoundTiles_%dx%d" % [w, w], Vector3(0, top, -d / 2.0 + w * (i + 0.5)), 0)
-	var gable := "Roof_Front_Brick%d" % w
-	_put(gable, Vector3(0, top, d / 2.0), 0)
-	_put(gable, Vector3(0, top, -d / 2.0), 180)
-	_put("Prop_Chimney", Vector3(w / 2.0 - 0.9, top - 0.4, -d / 2.0 + 0.9), 0)
+	if style != "fabrik":
+		var gable := "Roof_Front_Brick%d" % w
+		_put(gable, Vector3(0, top, d / 2.0), 0)
+		_put(gable, Vector3(0, top, -d / 2.0), 180)
+		_put("Prop_Chimney", Vector3(w / 2.0 - 0.9, top - 0.4, -d / 2.0 + 0.9), 0)
 	var door := _put("Door_1_Flat", Vector3(-w / 2.0 + 0.36, 0, d / 2.0), -100)
 	door.scale = Vector3(1.14, 1, 1)
 	_collision()
 	add_to_group("dach"); set_meta("half", Vector3(w / 2.0, (floors + 1) * WALL_H + 1.5, d / 2.0))
 	_interior(kind)
 	load("res://scripts/merge.gd").merge(self)
+	if style == "fabrik": _redbrick()
 
 ## Obergeschoss: Bodenplatten mit Treppenloch (rechte Wand, hinten), Holzbalken an der Fuge, Treppe vom Geschoss darunter
 const STAIR_W := 1.0
@@ -115,6 +118,13 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 	for k in n:
 		var st := MeshInstance3D.new(); var sm := BoxMesh.new(); sm.size = Vector3(STAIR_W, 0.14, run / n + 0.04); sm.material = plank; st.mesh = sm
 		st.position = Vector3(sx, y0 - WALL_H + (k + 1) * WALL_H / n - 0.07, z0 + run - (k + 0.5) * run / n); add_child(st)
+		var ri := MeshInstance3D.new(); var rmh := BoxMesh.new(); rmh.size = Vector3(STAIR_W, WALL_H / n, 0.04); rmh.material = plank; ri.mesh = rmh   # Setzstufe: keine Lücken
+		ri.position = Vector3(sx, y0 - WALL_H + (k + 0.5) * WALL_H / n, z0 + run - k * run / n - 0.02); add_child(ri)
+	var hyp0 := sqrt(run * run + WALL_H * WALL_H)
+	for ox in [-STAIR_W * 0.5 - 0.04, STAIR_W * 0.5 + 0.04]:   # Wangen links/rechts tragen die Stufen
+		var wg := MeshInstance3D.new(); var wb := BoxMesh.new(); wb.size = Vector3(0.08, 0.32, hyp0); wb.material = plank; wg.mesh = wb
+		var wa := Vector3(sx + ox, y0 - WALL_H, z0 + run); var wz := Vector3(sx + ox, y0, z0)
+		wg.transform = Transform3D(Basis(), (wa + wz) * 0.5 - Vector3(0, 0.12, 0)).looking_at(wz - Vector3(0, 0.12, 0), Vector3.UP); add_child(wg)
 	var rs := CollisionShape3D.new(); var rb := BoxShape3D.new(); rb.size = Vector3(STAIR_W, 0.2, sqrt(run * run + WALL_H * WALL_H)); rs.shape = rb
 	var a := Vector3(sx, y0 - WALL_H, z0 + run); var b := Vector3(sx, y0, z0)
 	rs.transform = Transform3D(Basis(), (a + b) * 0.5 - Vector3(0, 0.1, 0)).looking_at(b - Vector3(0, 0.1, 0), Vector3.UP)
@@ -126,10 +136,10 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 	# Betten oben (Schlafplätze) – nicht im Eigenheim: dort wohnt nur der Spieler, oben sind Stellplätze
 	if eigen_build: return
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-	bed.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, -d / 2.0 + 1.3); add_child(bed)
+	bed.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, -d / 2.0 + 1.3); add_child(bed); solid(bed); solid(bed)
 	if w >= 6 or d >= 6:
 		var b2: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-		b2.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, d / 2.0 - 1.4); add_child(b2)
+		b2.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, d / 2.0 - 1.4); add_child(b2); solid(b2)
 
 ## Steinrampe vor der Tür, wenn der Boden tiefer liegt (drop = Höhenunterschied in m)
 func add_ramp(drop: float) -> void:
@@ -153,11 +163,33 @@ func _put(n: String, p: Vector3, ry: float) -> Node3D:
 	add_child(s)
 	return s
 
+const SOLID := ["Table_Large", "Table_Small", "Bookcase_2", "Cabinet", "Workbench", "Chest_Wood", "Barrel", "Barrel_Apples", "Nightstand_Shelf", "Bench", "Dummy"]
 func _prop(n: String, p: Vector3, ry := 0.0) -> Node3D:
 	var s: Node3D = (load(P % n) as PackedScene).instantiate()
 	s.position = p; s.rotation_degrees.y = ry
 	add_child(s)
+	if n in SOLID: solid(s)
 	return s
+
+## Möbel-Kollision: Kiste um das Möbelstück, eigene Ebene 2 (Spieler stößt an, die Kamera nicht)
+func solid(s: Node3D) -> void:
+	var bb := AABB(); var first := true
+	for mi in s.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null: continue
+		var b := _rel(m3, s) * m3.mesh.get_aabb()
+		bb = b if first else bb.merge(b); first = false
+	if first or bb.size.y < 0.25: return
+	var sb := StaticBody3D.new(); sb.collision_layer = 2; sb.collision_mask = 0
+	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = bb.size * Vector3(0.9, 1.0, 0.9); cs.shape = bx; cs.position = bb.get_center()
+	sb.add_child(cs); s.add_child(sb)
+
+static func _rel(n: Node3D, root: Node3D) -> Transform3D:
+	var t := Transform3D(); var c: Node = n
+	while c != null and c != root:
+		if c is Node3D: t = (c as Node3D).transform * t
+		c = c.get_parent()
+	return t
 
 ## Wände als Boxen (0,4 m dick), vorne Türöffnung im linken Feld (Mitte −w/2+1, ±0,64, 2,2 m hoch)
 func _collision() -> void:
@@ -221,7 +253,7 @@ func _interior(kind: String) -> void:
 			_prop("Table_Large", Vector3(0.4, 0, 0.2), 90); _prop("Chair_1", Vector3(-0.4, 0, 0.2), 90); _prop("Chest_Wood", Vector3(-hw + 0.2, 0, -hd + 0.2))
 			if floors == 0:   # mit Obergeschoss stehen die Betten oben, hier ist die Treppe
 				var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-				bed.position = Vector3(hw - 0.2, 0, -hd + 0.6); add_child(bed)
+				bed.position = Vector3(hw - 0.2, 0, -hd + 0.6); add_child(bed); solid(bed); solid(bed)
 
 
 ## Wohnlich statt leer: Deckenbalken, Teppich, Wandlaterne, Regal mit Kram (alle Hausarten außer Thronsaal)
@@ -349,7 +381,7 @@ func _wohnen_v2() -> void:
 	fire.shadow_enabled = false; fire.position = Vector3(W2 - 0.8, 0.9, -D2 + 1.1); add_child(fire)   # ein Licht je Haus, ohne Schatten (günstig)
 	fire.distance_fade_enabled = true; fire.distance_fade_begin = 22.0; fire.distance_fade_length = 6.0   # nur nahe Häuser leuchten (Leistung)
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed)
+	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed); solid(bed); solid(bed)
 	_prop("Nightstand_Shelf", Vector3(-W2 + 1.65, F, -D2 + 0.4), 0); _prop("Candle_1", Vector3(-W2 + 1.65, F + 0.62, -D2 + 0.4))
 	var tc: Vector3   # Tischmitte
 	if small:   # Hütte: Tisch quer, zwei Stühle
@@ -440,7 +472,7 @@ func _eigen() -> void:
 	var lv := eigen_lv; var F := 0.02; var W2 := w / 2.0; var D2 := d / 2.0
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png"); stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.8, 0.8, 0.8); stone.roughness = 0.95
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed); set_meta("bed", bed.position + Vector3(0.9, 0, 0.4))
+	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed); solid(bed); set_meta("bed", bed.position + Vector3(0.9, 0, 0.4))
 	_prop("Chest_Wood", Vector3(-W2 + 0.8, F, -D2 + 2.65))
 	var hearth := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(1.0, 0.34, 0.85); hb.material = stone   # Herd vorne rechts (hinten rechts steht die Treppe)
 	hearth.mesh = hb; hearth.position = Vector3(W2 - 0.7, F + 0.17, D2 - 0.9); add_child(hearth); _prop("Pot_1", Vector3(W2 - 0.7, F + 0.34, D2 - 0.9), 20)
@@ -515,3 +547,34 @@ func _eigen() -> void:
 		for side in [[Vector3(0, 0, -0.5), Vector3(1.7, 0.01, 0.05)], [Vector3(0, 0, 0.5), Vector3(1.7, 0.01, 0.05)], [Vector3(-0.85, 0, 0), Vector3(0.05, 0.01, 1.0)], [Vector3(0.85, 0, 0), Vector3(0.05, 0.01, 1.0)]]:
 			var m := MeshInstance3D.new(); var bx := BoxMesh.new(); bx.size = side[1]; bx.material = gold; m.mesh = bx; m.position = side[0]
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; fr.add_child(m)
+
+## Sheddach: Betonplatte mit Brüstung, Glasbänder schräg nach vorn, Blechrücken (typische Fabrikhalle)
+func _shed_roof(top: float, stone: Material) -> void:
+	var tin := StandardMaterial3D.new(); tin.albedo_color = Color(0.42, 0.45, 0.47); tin.metallic = 0.6; tin.roughness = 0.5
+	var glass := StandardMaterial3D.new(); glass.albedo_color = Color(0.45, 0.6, 0.66); glass.metallic = 0.3; glass.roughness = 0.08
+	var add_box := func(sz: Vector3, m: Material, pos: Vector3, rx := 0.0) -> void:
+		var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = sz; b.material = m; mi.mesh = b; mi.position = pos; mi.rotation.x = rx; add_child(mi)
+	add_box.call(Vector3(w + 0.3, 0.3, d + 0.3), stone, Vector3(0, top + 0.12, 0))
+	for sd in [[Vector3(w + 0.3, 0.55, 0.22), Vector3(0, top + 0.55, d / 2.0 + 0.04)], [Vector3(w + 0.3, 0.55, 0.22), Vector3(0, top + 0.55, -d / 2.0 - 0.04)],
+			[Vector3(0.22, 0.55, d + 0.3), Vector3(w / 2.0 + 0.04, top + 0.55, 0)], [Vector3(0.22, 0.55, d + 0.3), Vector3(-w / 2.0 - 0.04, top + 0.55, 0)]]:
+		add_box.call(sd[0], stone, sd[1])
+	var n := maxi(1, int(d / 2))
+	for i in n:   # je Shed: senkrechte Blechwand hinten, Glas schräg nach vorn abfallend
+		var z0 := -d / 2.0 + 0.3 + i * (d - 0.6) / n; var L := (d - 0.6) / n
+		add_box.call(Vector3(w - 0.5, 1.0, 0.08), tin, Vector3(0, top + 0.77, z0 + 0.04))
+		var hyp := sqrt(L * L + 0.9 * 0.9)
+		add_box.call(Vector3(w - 0.5, 0.06, hyp), glass, Vector3(0, top + 0.72, z0 + L * 0.5), -atan2(-0.9, L))
+		for x in [-(w - 0.5) / 2.0, 0.0, (w - 0.5) / 2.0]: add_box.call(Vector3(0.07, 0.08, hyp), tin, Vector3(x, top + 0.76, z0 + L * 0.5), -atan2(-0.9, L))
+
+## Fabrik: Mauerwerk rotbraun einfärben (Industrie-Backstein statt Bruchstein)
+static var _red_cache := {}
+func _redbrick() -> void:
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null: continue
+		for i in m3.mesh.get_surface_count():
+			var sm := m3.get_active_material(i) as StandardMaterial3D
+			if sm == null or sm.albedo_texture == null or not ("UnevenBrick" in sm.albedo_texture.resource_path): continue
+			if not _red_cache.has(sm):
+				var r := sm.duplicate() as StandardMaterial3D; r.albedo_color = Color(0.86, 0.5, 0.4); _red_cache[sm] = r
+			m3.set_surface_override_material(i, _red_cache[sm])
