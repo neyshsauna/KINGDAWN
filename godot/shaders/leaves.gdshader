@@ -10,6 +10,7 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform float winter_hide = 0.0;   // Blumen: schrumpfen bei Schnee weg
 uniform float autumn_ok = 1.0;   // Nadelbäume: 0 (bleiben grün)
 global uniform float season_autumn;
+global uniform float season_spring;
 global uniform float season_snow;
 global uniform float look2;
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
@@ -50,6 +51,16 @@ void fragment(){
 	float up=clamp(abs(wnrm.y)*1.1+0.15,0.0,1.0);
 	a=mix(a,mix(vec3(al)*0.9,a,0.4),season_snow*mix(0.5,0.2,look2));
 	a=mix(a,vec3(0.8,0.83,0.88)/max(gbri,1.0),season_snow*mix(up*0.65,smoothstep(0.7,0.95,up)*0.8,look2));   // v2: Schnee nur oben auf den Zweigen, darunter grün
+	if(autumn_ok>0.5&&season_spring>0.01){   // Frühling: Blütentupfer (rosa bis weiß) auf gut der Hälfte der Laubpflanzen, oben dichter
+		vec2 bq=UV*6.5; float br=fract(sin(dot(floor(bq),vec2(41.3,17.1))+tv*13.0)*43758.5453);
+		vec2 fo=fract(bq)-0.5; float ang=atan(fo.y,fo.x); float rr=length(fo)/(0.3+0.1*cos(ang*5.0));   // fünfblättrige Blüte
+		float bd=1.0-smoothstep(0.75,1.0,rr);
+		float bl=step(mix(0.7,0.4,up),br)*bd*step(0.42,fract(tv*3.7));
+		vec3 bc=mix(vec3(0.95,0.5,0.68),vec3(1.0,0.86,0.9),fract(br*7.0));
+		bc=mix(bc,vec3(1.0,0.85,0.35),1.0-smoothstep(0.0,0.3,rr));   // gelbe Mitte
+		bc/=max(gbri,1.0);
+		a=mix(a,bc,season_spring*bl*0.92);
+	}
 	float alpha=c.a;
 	if(winter_hide>1.5){   // Laubbaum im Winter: nur dünne, verschneite Zweige bleiben (Blattkarte als Zweigmuster ausdünnen)
 		float hd=smoothstep(0.05,0.45,season_snow);

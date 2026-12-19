@@ -112,6 +112,11 @@ void fragment(){
 		pnm=ng*gr+NT(pd_n,ua)*(dt+sd)+trn*rk;
 	}
 #endif
+	// Herbst: Laub am Boden – Flecken aus kleinen Blättern in Rost, Rot und Gold
+	float lf1=texture(patch_noise,wp.xz*1.7).r; float lf2=texture(patch_noise,wp.xz*0.11+vec2(0.3,0.9)).r;
+	float leaf=smoothstep(0.58,0.66,lf1)*smoothstep(0.3,0.6,lf2)*gr;
+	vec3 lc=mix(mix(vec3(0.55,0.2,0.07),vec3(0.72,0.4,0.1),fract(lf1*13.0)),vec3(0.78,0.6,0.16),step(0.7,fract(lf1*29.0)));
+	base=mix(base,lc,leaf*season_autumn*0.85);
 #ifdef LITE
 	base=mix(base,base*vec3(1.3,1.42,1.15),gr*step(0.5,detail)*(1.0-look2));   // nur alter Look; Comic-Palette ist schon hell
 	if(detail<0.5&&look2<0.5) base=mix(vec3(dot(base,vec3(0.333))),base,0.7)*1.28;   // Comic im Web: einfacher Renderer zeigt die Palette greller/dunkler → an 1.43 angleichen   // Web/iPad: Rasen ist dünner, Boden scheint durch → Grasboden heller, nicht fleckig dunkel

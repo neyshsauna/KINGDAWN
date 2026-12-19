@@ -4096,6 +4096,11 @@ func _jahreszeitenbild(path: String) -> void:
 		seasons.forced = si; seasons._last = -1
 		await get_tree().create_timer(4.0).timeout
 		await _shot(path + "_%d.png" % si)
+		var fx = get_node("WinterFX")
+		print("JZ %d: Schmetterlinge sichtbar %d · Laub/Blüten fallen %s" % [si, fx._bfly.filter(func(b): return b.visible).size(), fx._fall.emitting])
+		if si in [0, 1, 2] and OS.get_environment("JZ_NAH") == "1":
+			var pp: Vector3 = player.global_position
+			await _ka(path + "_%d_nah.png" % si, pp + Vector3(3.0, 1.6, 4.5), pp + Vector3(0, 0.8, -2.0), 5.0, 60.0)
 	player.global_position = B + Vector3(-4, 0.3, 14); player.velocity = Vector3.ZERO
 	await get_tree().create_timer(0.5).timeout
 	Input.action_press("move_f"); await get_tree().create_timer(2.5).timeout; Input.action_release("move_f")
@@ -4133,12 +4138,14 @@ func _haustest(path: String) -> void:
 	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
 	clear_area(B, 26.0); apply_pad([B.x, B.z, 24.0, B.y, 10.0])
 	player.global_position = B + Vector3(0, 0, 40); player.visible = false
+	if OS.get_environment("SEASON") != "": seasons.forced = int(OS.get_environment("SEASON")); seasons._last = -1; await get_tree().create_timer(4.0).timeout
 	var v2 := OS.get_environment("HAUS") == "2"
 	if v2: no_grass(B, Vector2(2.5, 3.5))   # Fix-Vorschlag: gebaute Häuser ohne Gras innen (wie Dorfhäuser)
 	var knight := PkChar.new(); add_child(knight); knight.build({"pk": "Knight_01", "sc": 1.0, "hide": ""})
 	for v in ([0, 1, 2] if v2 else [0]):
 		House.v2_variant = v
 		var n: Node3D = load("res://scripts/pieces.gd").make(55); add_child(n); n.global_position = B
+		if seasons.snow > 0.01: House.snow_roofs(get_tree(), true)   # Test: Dach-Schnee/Eiszapfen sofort, nicht erst nach 20 s
 		var tri := 0; var parts := 0
 		for mi in n.find_children("*", "MeshInstance3D", true, false):
 			if (mi as MeshInstance3D).mesh: tri += (mi as MeshInstance3D).mesh.get_faces().size() / 3; parts += 1

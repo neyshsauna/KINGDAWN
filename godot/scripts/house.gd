@@ -30,6 +30,41 @@ static func snow_roofs(tree: SceneTree, on: bool) -> void:
 			if g is GPUParticles3D or g is CPUParticles3D: continue
 			(g as GeometryInstance3D).material_overlay = _snow if on else null
 			if on: (g as GeometryInstance3D).set_instance_shader_parameter("min_h", top)
+		var ic: Node = (hn as Node).get_node_or_null("Eiszapfen")
+		if on and ic == null and "w" in hn:
+			var icn := _icicles(hn)
+			if icn: (hn as Node).add_child(icn)
+		elif not on and ic: ic.queue_free()
+
+## Eiszapfen an beiden Traufen (Dach fällt zu den Langseiten ±X ab): eine MultiMesh je Haus, nur aus der Nähe
+static var _ice_mesh: CylinderMesh
+static func _icicles(hn) -> MultiMeshInstance3D:
+	if _ice_mesh == null:
+		_ice_mesh = CylinderMesh.new(); _ice_mesh.top_radius = 0.045; _ice_mesh.bottom_radius = 0.0; _ice_mesh.height = 1.0; _ice_mesh.radial_segments = 5; _ice_mesh.rings = 1
+		var m := StandardMaterial3D.new(); m.albedo_color = Color(0.86, 0.93, 1.0, 0.93); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.08; m.metallic_specular = 0.9; m.rim_enabled = true; m.rim = 0.4; _ice_mesh.material = m
+	# Traufe aus dem echten Dach ablesen: Ziegel-Mesh, äußerste Kante unten (Flachdach/ohne Ziegel: keine Eiszapfen)
+	var rb := AABB(); var found := false
+	for mi in (hn as Node).find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null: continue
+		for i in m3.mesh.get_surface_count():
+			var sm := m3.get_active_material(i) as StandardMaterial3D
+			if sm and sm.albedo_texture and "RoundTiles" in sm.albedo_texture.resource_path:
+				var bb := _rel(m3, hn) * m3.mesh.get_aabb(); rb = bb if not found else rb.merge(bb); found = true
+	if not found: return null
+	var hw: float = maxf(absf(rb.position.x), absf(rb.end.x)) - 0.08; var hd: float = minf(absf(rb.position.z), absf(rb.end.z)) - 0.1; var y: float = rb.position.y + 0.05
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _ice_mesh
+	var per := int(hd * 2.0 / 0.22); mm.instance_count = per * 2
+	var rng := RandomNumberGenerator.new(); rng.seed = int(hn.w * 31 + hn.d * 7 + hn.floors)
+	for sd in 2:
+		for i in per:
+			var L := rng.randf_range(0.12, 0.55) * (0.4 if rng.randf() < 0.3 else 1.0)
+			var t := Transform3D(Basis().scaled(Vector3(1, L, 1)), Vector3((hw if sd == 0 else -hw), y - L * 0.5, -hd + (i + rng.randf_range(0.2, 0.8)) * 0.22))
+			mm.set_instance_transform(sd * per + i, t)
+	var mi := MultiMeshInstance3D.new(); mi.name = "Eiszapfen"; mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.visibility_range_end = 45.0
+	return mi
 
 static func make(w_: int, d_: int, style_: String, kind := "", fl := 0) -> Node3D:
 	var h := Node3D.new()

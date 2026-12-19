@@ -45,6 +45,10 @@ season_summer={
 "type": "float",
 "value": 0.0
 }
+season_spring={
+"type": "float",
+"value": 0.0
+}
 season_snow={
 "type": "float",
 "value": 0.0
