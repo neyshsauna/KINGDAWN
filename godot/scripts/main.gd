@@ -139,6 +139,7 @@ func _ready() -> void:
 	rewards = load("res://scripts/rewards.gd").new(); rewards.name = "Rewards"; add_child(rewards); rewards.setup(self)
 	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
+	admin = load("res://scripts/admin.gd").new(); admin.name = "Admin"; add_child(admin); admin.world = self
 	skills = load("res://scripts/skills.gd").new(); skills.name = "Skills"; add_child(skills); skills.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
@@ -249,6 +250,7 @@ func _ready() -> void:
 		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
 		if s.begins_with("--lauftest="): _lauftest(s.substr(11)); return
 		if s.begins_with("--testlichtung="): _testlichtung(s.substr(15)); return
+		if s.begins_with("--admintest="): _admintest(s.substr(12)); return
 		if s.begins_with("--jahreszeitenbild="): _jahreszeitenbild(s.substr(19)); return
 		if s.begins_with("--startwahlbild="): _startwahlbild(s.substr(16)); return
 		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
@@ -524,7 +526,7 @@ func set_quality(q: int) -> void:
 	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 and fp else Viewport.SCALING_3D_MODE_BILINEAR
 	# Handy/Browser (auch iPhone-Safari, das sich nicht als „mobile“ meldet): Retina-Bildschirm nie in voller Auflösung rechnen
-	var small := OS.has_feature("mobile") or OS.has_feature("web")
+	var small := OS.has_feature("mobile") or OS.has_feature("web") or OS.get_environment("WEBSIM") == "1"   # WEBSIM: Handy-Einstellungen im Test
 	vp.scaling_3d_scale = ([0.55, 0.62, 0.7, 0.78] if small else [0.67, 0.75, 0.88, 1.0])[quality] if not comic or small else 1.0
 	res_max = vp.scaling_3d_scale
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED if small else Viewport.MSAA_2X][quality]
@@ -540,8 +542,16 @@ func set_quality(q: int) -> void:
 	sun.directional_shadow_max_distance = [40.0, 60.0, 80.0, 110.0][quality]
 	if small:   # Handy/Browser: höchstens 2 Schattenstufen, kleinere Schattenkarte
 		RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 2048][quality], true)
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = [40.0, 55.0, 70.0, 80.0][quality]
+		# Leistung 19.12.: jede Schattenstufe zeichnet alle Schattenwerfer noch einmal → bis „Hoch“ nur eine Stufe, kürzer
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality <= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = [35.0, 45.0, 55.0, 80.0][quality]
+	if realm:   # Kleinteile in Dörfern/Burgen (Fässer, Kisten, Laternen …) auf Handy/Browser nur bis 50 m zeichnen
+		# shortcut: gilt für beim Start vorhandene Teile; später gewachsene Häuser erst beim nächsten Qualitätswechsel
+		for m in realm.find_children("*", "GeometryInstance3D", true, false):
+			if (m as VisualInstance3D).get_aabb().size.length() < 1.5:
+				(m as GeometryInstance3D).visibility_range_end = 50.0 if small else 0.0; (m as GeometryInstance3D).visibility_range_end_margin = 5.0
+	for v in veg:   # Büsche/Stauden (mittlere Pflanzen) werfen auf Handy/Browser keinen Schatten; Bäume schon
+		if float(v[1]) > 0.0 and not bool(v[2]): (v[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Rasen: auf „Niedrig“ grober Nah-Ring (Handy), sonst fein; Fern-Ring ab Mittel
 	var tier := 0 if quality == 0 else 1
 	if tier != _lawn_tier and _lawn_tier != -1: _build_lawn(tier)
@@ -869,6 +879,7 @@ var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
 var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
+var admin                # admin.gd (Admin-Modus zum Testen, F10 / Menü → Admin)
 var realm                # realm.gd (Dörfer, Festungen, Titel, Handel, Belagerung)
 var map                  # map.gd
 var sound                # sound.gd
@@ -1566,6 +1577,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_F1, KEY_F2, KEY_F3, KEY_F4]:
 		set_quality([KEY_F1, KEY_F2, KEY_F3, KEY_F4].find(e.keycode))
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F9: perf_on = not perf_on
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10 and admin: admin.open()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M: map.toggle()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F10:
 		surv.save_game(); get_tree().quit()
@@ -2237,6 +2249,7 @@ func damage_player(dmg: float, from) -> void:
 			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
 	if from and is_instance_valid(from) and from.has_meta("duel") and surv.hp - dmg * f < 15.0:
 		return events.duel_end(false)   # Turnier: kurz vor dem Ende ausgeschieden, niemand stirbt
+	if surv.god: return   # Admin: Gott-Modus
 	surv.hp -= dmg * f
 	combat_t = 5.0
 	ui.hurt()
@@ -3105,6 +3118,15 @@ func _perftest(path: String) -> void:
 		await get_tree().create_timer(0.5).timeout
 		var b := await _rstat()
 		print("PERF Basis: %d Aufrufe, %.2f Mio Dreiecke" % [b[0], b[1]])
+		var pm: Array = player.find_children("*", "MeshInstance3D", true, false); var ps := 0
+		for m in pm: ps += (m as MeshInstance3D).mesh.get_surface_count() if (m as MeshInstance3D).mesh else 0
+		var rm: Array = realm.find_children("*", "MeshInstance3D", true, false); var rs := 0; var rsm := 0
+		for m in rm:
+			var sc: int = (m as MeshInstance3D).mesh.get_surface_count() if (m as MeshInstance3D).mesh else 0
+			rs += sc
+			if (m as MeshInstance3D).get_aabb().size.length() < 1.5: rsm += sc
+		print("PERF Reich-Teile: %d Meshes, %d Flächen, davon %d Flächen an Kleinteilen (<1,5 m)" % [rm.size(), rs, rsm])
+		print("PERF Spielerfigur: %d Meshes, %d Flächen (Materialien), Schatten-Modus %d, Qualität %d" % [pm.size(), ps, sun.directional_shadow_mode, quality])
 		var groups := {"Vegetation": veg.map(func(v): return v[0]), "Rasen": lawns.map(func(l): return l[0]), "Tiere/Gegner": [creatures], "Menschen": [settlers],
 			"Reich": [realm], "Bauteile": [build], "Starthütte": [hut], "Spieler": [player]}
 		for g in groups:
@@ -4045,6 +4067,20 @@ func _testlichtung(path: String) -> void:
 			player.model_yaw = PI - 0.4; await _ka(path + "_figuren_%d.png" % int(t * 100), B + Vector3(-1.5, 1.6, 10.5), B + Vector3(1.0, 1.0, 3.0), 8.0, 50.0)
 			await _ka(path + "_pflanzen_%d.png" % int(t * 100), B + Vector3(-1, 1.8, 15), B + Vector3(-5, 0.3, 6), 10.0, 55.0)
 			await _ka(path + "_boden_%d.png" % int(t * 100), B + Vector3(10, 4.0, 22), B + Vector3(14, 0, 12), 11.0, 55.0)
+	get_tree().quit()
+
+## Admin-Modus: Fenster zeigen und alle Schummel-Aktionen einmal auslösen
+func _admintest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	admin.open(); await get_tree().create_timer(1.0).timeout; await _shot(path + "_fenster.png")
+	var n0 := 0
+	for t in ["Gott", "Alle W", "+50", "Alles", "Winter"]:   # Gott baut das Fenster neu → Knöpfe jedes Mal frisch suchen
+		for b in ui.find_children("*", "Button", true, false):
+			if is_instance_valid(b) and (b as Button).text.begins_with(t): (b as Button).pressed.emit(); n0 += 1; break
+		await get_tree().process_frame
+	await get_tree().create_timer(2.0).timeout
+	var hp0: float = surv.hp; damage_player(30.0, null)
+	print("ADMIN %d Knöpfe · Gott=%s · Schaden ignoriert=%s · Werkzeuge %d · Holz %d · Forschung %d/%d · Jahreszeit %d" % [n0, surv.god, surv.hp == hp0, surv.tools.size(), surv.count("wood"), research.done.size(), research.TECH.size(), seasons.forced])
 	get_tree().quit()
 
 ## Alle vier Jahreszeiten mittags an der Testlichtungs-Stelle (Nutzer 19.12.)

@@ -80,6 +80,7 @@ var tools := {"hand": 0} # Werkzeuge/Waffen: Schlüssel → Haltbarkeit (0 = unb
 var hotbar: Array = ["hand", "", "", "", "", "", "", "", ""]
 var sel := 0
 var hp := 100.0
+var god := false   # Admin: kein Schaden, kein Hunger/Durst
 var hun := 100.0
 var thr := 100.0
 var sta := 100.0
@@ -119,6 +120,7 @@ func _tick10() -> void:
 		_over_said = true
 		_msg(tr("Du bist überladen (%d / %d kg) und wirst langsamer. Lagere Sachen in einer Truhe oder im Lager ein.") % [int(load_kg()), int(cap())])
 	elif not overloaded(): _over_said = false
+	if god: hun = 100.0; thr = 100.0; sta = 100.0; hp = max_hp(); return
 	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0) * [0.7, 1.0, 1.25][dif()])
 	if hun < 40.0:
 		for k in ["berry", "mush", "carrot", "ration", "cfish", "cmeat", "bpot", "bread"]:   # Milch nicht: Zutat für Omelett/Kuchen

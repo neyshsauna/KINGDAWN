@@ -44,7 +44,7 @@ var hub := false   # ☰-Raster offen
 const HUB := [["gfx", "_gfx", "Grafik"], ["cam", "_cam", "Ansicht"], ["t3", "_settle", "Siedlung"], ["t5", "_realm", "Reich"],
 	["t1", "_craft", "Herstellen"], ["t2", "_build", "Bauen"], ["map", "_map", "Karte"], ["t0", "_inv", "Inventar"],
 	["ach", "_trophy", "Erfolge"], ["t4", "_research", "Forschung"], ["log", "_scroll", "Meldungen"], ["opt", "_music", "Optionen"],
-	["save", "_chest", "Speichern"], ["pause", "_crown", "Hauptmenü"]]
+	["save", "_chest", "Speichern"], ["pause", "_crown", "Hauptmenü"], ["admin", "_research", "Admin"]]
 func _layout() -> void:
 	btns.clear()
 	var vs := _vs()
@@ -132,6 +132,7 @@ func _press(k: String) -> void:
 		"log": world.title.show_pause(); world.title.show_log()
 		"opt": world.title.show_pause(); world.title.show_options("pause")
 		"save": world.surv.save_game(); world.toast("Gespeichert.")
+		"admin": world.admin.open()
 		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])
 		"t0", "t1", "t2", "t3", "t4", "t5":
 			world.build.cancel(); world.ui.tab = int(k.substr(1))
