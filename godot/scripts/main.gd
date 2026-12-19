@@ -255,6 +255,7 @@ func _ready() -> void:
 		if s.begins_with("--jahreszeitenbild="): _jahreszeitenbild(s.substr(19)); return
 		if s.begins_with("--startwahlbild="): _startwahlbild(s.substr(16)); return
 		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
+		if s.begins_with("--eigentest="): _eigentest(s.substr(12)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
@@ -1085,6 +1086,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 61: events.museum_menu(p)
 			elif int(p["id"]) == 20: farm.use(p)
 			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
+			elif int(p["id"]) == 67: build.eigen_menu(p)
 			elif p["id"] in [2, 5, 16, 21, 30]: ui.toggle()
 			elif int(p["id"]) == 26: build.honey_take(p)
 			elif int(p["id"]) == 9: realm.trade_open({"nm": "Marktstand", "villager": ""})
@@ -5852,4 +5854,44 @@ func _tour(path: String) -> void:
 	ui.tab = 2; ui._fill_panel(); await shot.call("ui_bauen")
 	ui.toggle()
 	map.toggle(); await shot.call("ui_karte"); map.toggle()
+	get_tree().quit()
+
+## Eigenheim: alle 8 Stufen über das echte Bausystem, Stellplätze füllen, Abriss prüfen
+func _eigentest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; _apply_tod()
+	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
+	clear_area(B, 26.0); apply_pad([B.x, B.z, 24.0, B.y, 10.0])
+	player.global_position = B + Vector3(0, 0, 40); player.visible = false
+	for t in research.TECH: if not research.has(String(t[3])): research.done.append(String(t[3]))
+	for e in research.ERAS: for n in e[1]: if not research.has(String(n)): research.done.append(String(n))
+	print("EIGEN Zeitalter frei: ", research.era_unlocked())
+	var p: Dictionary = build.add(67, B, 0.0, {"lv": 1})
+	print("EIGEN zweites erlaubt? ", build._check(67, B + Vector3(30, 0, 0)))
+	print("EIGEN beds_of=", build.beds_of(p))
+	var ids := [5, 16, 14, 42, 45, 7]
+	for lv in range(1, 9):
+		if lv > 1: build.eigen_upgrade(p)
+		var n: Node3D = p["node"]
+		var nsl: int = n.get_meta("slots", []).size()
+		var k := 0
+		while build.eigen_install(p, ids[k % ids.size()]): k += 1
+		n = p["node"]
+		var ok := 0
+		for sl in p["store"]["slots"]: if build._eigen_station(p, sl) >= 0: ok += 1
+		var e: Array = House.EIGEN[lv - 1]
+		print("EIGEN Stufe %d %s: Plaetze %d, Stationen gefunden %d/%d, Lichter %d" % [lv, e[4], nsl, ok, p["store"]["slots"].size(), n.find_children("*", "Light3D", true, false).size()])
+		var big := float(maxi(e[0], e[1]))
+		if not (str(lv) in OS.get_environment("EH_LV")) and OS.get_environment("EH_LV") != "": continue
+		await _ka(path + "_s%d_aussen.png" % lv, B + Vector3(big * 1.1 + 5, 4.0 + e[3] * 3.0, big * 1.1 + 8), B + Vector3(0, 2.5 + e[3] * 2.0, 0), 12.0, 55.0)
+		for fl in e[3] + 1:   # Grundriss je Geschoss: Kamera von oben, alles darüber weggeschnitten (near-Clip)
+			var c := Camera3D.new(); add_child(c); c.fov = 50.0; c.far = 200.0
+			var hgt := big * 1.25 + 1.5
+			c.global_position = n.global_position + Vector3(0.01, 3.12 * fl + 2.7 + hgt, 0.3); c.look_at(n.global_position + Vector3(0, 3.12 * fl, 0))
+			c.near = hgt; c.current = true
+			await get_tree().create_timer(0.9).timeout
+			get_viewport().get_texture().get_image().save_png(path + "_s%d_g%d.png" % [lv, fl]); c.queue_free()
+	var cnt: int = build.placed.size()
+	build.demolish(build.placed.find(p))
+	print("EIGEN Abriss: vorher %d Teile, nachher %d" % [cnt, build.placed.size()])
 	get_tree().quit()

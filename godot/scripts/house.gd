@@ -35,6 +35,7 @@ static func make(w_: int, d_: int, style_: String, kind := "", fl := 0) -> Node3
 	var h := Node3D.new()
 	h.set_script(load("res://scripts/house.gd"))
 	h.w = w_; h.d = d_; h.style = style_; h.floors = fl
+	eigen_build = kind == "eigen"
 	h.build(kind)
 	return h
 
@@ -122,7 +123,8 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 	var rail := MeshInstance3D.new(); var rm := BoxMesh.new(); rm.size = Vector3(0.08, 0.9, run - 0.6); rm.material = plank; rail.mesh = rm
 	rail.position = Vector3(sx - STAIR_W * 0.5 - 0.05, y0 + 0.45, z0 + (run + 0.6) * 0.5); add_child(rail)
 	var rc := CollisionShape3D.new(); var rcb := BoxShape3D.new(); rcb.size = rm.size; rc.shape = rcb; rc.position = rail.position; sb.add_child(rc)
-	# Betten oben (Schlafplätze)
+	# Betten oben (Schlafplätze) – nicht im Eigenheim: dort wohnt nur der Spieler, oben sind Stellplätze
+	if eigen_build: return
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
 	bed.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, -d / 2.0 + 1.3); add_child(bed)
 	if w >= 6 or d >= 6:
@@ -177,10 +179,14 @@ func _collision() -> void:
 ## Gebäude v2 (Test, Nutzer 18.12.): nur mit HAUS=2 und nur Wohnhaus 4×6 ohne Obergeschoss. Variante 0–2 (Bauer, Handwerker, Gelehrter).
 static var V2 := OS.get_environment("HAUS") != "1"   # Standard seit 3.48; HAUS=1 = alte Einrichtung
 static var v2_variant := -1
+static var eigen_build := false
+static var eigen_lv := 1          # Eigenheim: Stufe (1–8), vor make() setzen
+static var eigen_used: Array = []  # Eigenheim: belegte Stellplätze [x, z, rot, id] (lokal)
 static var _v2_n := 0
 
 func _interior(kind: String) -> void:
 	var hw := w / 2.0 - 0.6; var hd := d / 2.0 - 0.6
+	if kind == "eigen": return _eigen()
 	if V2 and kind == "wohnen" and floors == 0: return _wohnen_v2()
 	if kind == "thronsaal": return _throne_room(hw, hd)
 	if kind == "museum": return _museum(hw, hd)
@@ -382,3 +388,130 @@ func _wohnen_v2() -> void:
 		var lg := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.11; cm.bottom_radius = 0.12; cm.height = 1.1; cm.radial_segments = 7; cm.material = bark
 		lg.mesh = cm; lg.position = Vector3(W2 + 0.2 + (i % 3) * 0.23 + (int(i / 3) % 2) * 0.11, 0.12 + int(i / 3) * 0.2, -D2 + 1.4)
 		lg.rotation_degrees = Vector3(90, 0, 0); add_child(lg)   # liegen längs der Wand
+
+## ---------- Eigenheim (nur für den Spieler, Siedler schlafen hier nicht) ----------
+## Stufe = Zeitalter. Eingerichtet (Bett, Truhe, Herd, ab Stufe 2 Tisch), dazu Stellplätze für Werkbank, Ofen, Truhe, Regal …
+const EIGEN := [   # [Breite, Tiefe, Stil, Obergeschosse, Name, Kosten zum Ausbauen AUF diese Stufe, Stellplätze]
+	[4, 4, "plaster", 0, "Hütte", {"wood": 15, "fiber": 6}, 1],
+	[4, 6, "plaster", 0, "Holzhaus", {"wood": 30, "stone": 12}, 2],
+	[6, 6, "plaster", 0, "Fachwerkhaus", {"wood": 45, "stone": 25, "ibar": 4}, 3],
+	[6, 6, "brick", 1, "Steinhaus", {"stone": 70, "wood": 30, "ibar": 8}, 4],
+	[6, 12, "brick", 1, "Herrenhaus", {"stone": 90, "glass": 8, "cloth": 6, "gold": 3}, 7],
+	[6, 12, "brick", 2, "Stadthaus", {"brick": 60, "plank": 30, "steel": 6}, 8],
+	[6, 12, "brick", 2, "Villa mit Strom", {"brick": 30, "steel": 12, "glass": 12}, 9],
+	[6, 12, "brick", 2, "Modernes Haus", {"steel": 20, "glass": 20, "plank": 20}, 10],
+]
+
+## Stellplätze (lokal, 1,7 × 1,0 m): an den Wänden entlang, frei von Bett, Truhe, Herd, Tisch, Tür und Treppe; belegte bleiben
+static func eigen_slots(lv: int, used: Array) -> Array:
+	var e: Array = EIGEN[lv - 1]; var W2 := float(e[0]) / 2.0; var D2 := float(e[1]) / 2.0; var fl := int(e[3])
+	var obs := [Rect2(-W2, -D2, 1.45, 2.45), Rect2(-W2 + 0.2, -D2 + 2.25, 1.2, 0.85), Rect2(W2 - 1.3, D2 - 1.45, 1.3, 1.45), Rect2(-W2 + 0.3, D2 - 1.7, 1.8, 1.7)]
+	if lv >= 3: obs.append(Rect2(0.3 - 1.4, D2 - 3.4, 2.8, 2.4))
+	if lv >= 3: obs.append(Rect2(-W2 + 1.35, -D2, 0.65, 0.75))
+	if fl > 0: obs.append(Rect2(W2 - 1.35, -D2, 1.35, 5.0))
+	if lv >= 5: obs.append(Rect2(-W2, D2 - 4.75, 0.7, 1.1))
+	if lv >= 8: obs.append(Rect2(-W2, D2 - 6.55, 0.75, 1.1))
+	var out := []
+	var rect := func(x: float, z: float, r: float) -> Rect2:
+		return Rect2(x - 0.85, z - 0.5, 1.7, 1.0) if absf(r) < 1.0 else Rect2(x - 0.5, z - 0.85, 1.0, 1.7)
+	var up := [Rect2(W2 - 1.35, -D2, 1.35, 4.7), Rect2(W2 - 2.6, -D2, 1.3, 1.7), Rect2(-W2, D2 - 1.9, 0.75, 1.4), Rect2(W2 - 2.7, D2 - 2.5, 2.7, 2.5)]   # Obergeschoss: Treppenloch, Austritt, Regal, Sitzecke
+	for u in used:
+		var k := int(u[4]) if u.size() > 4 else 0
+		out.append([float(u[0]), float(u[1]), float(u[2]), k]); (obs if k == 0 else up).append(rect.call(float(u[0]), float(u[1]), float(u[2])).grow(0.08))
+	var walls := [[0.0, -D2 + 0.62, 1, 0.0], [-W2 + 0.62, 0.0, 0, 90.0], [W2 - 0.62, 0.0, 0, -90.0]]   # Rückwand, links, rechts
+	var jobs := []
+	for k in fl + 1:
+		for wl in walls: jobs.append([wl, k])
+	for jb in jobs:
+		var wl: Array = jb[0]; var k: int = jb[1]
+		if k > 0 and obs != up: obs = up
+		var t := -maxf(W2, D2)
+		while t <= maxf(W2, D2) and out.size() < int(e[6]):
+			var x: float = t if wl[2] == 1 else wl[0]; var z: float = wl[1] if wl[2] == 1 else t
+			var rc: Rect2 = rect.call(x, z, wl[3])
+			var ok := rc.position.x >= -W2 + 0.1 and rc.end.x <= W2 - 0.1 and rc.position.y >= -D2 + 0.1 and rc.end.y <= D2 - 0.1
+			for o in obs: if ok and (o as Rect2).intersects(rc): ok = false
+			if ok:
+				out.append([x, z, wl[3], k]); obs.append(rc.grow(0.08)); t += 1.8
+			else: t += 0.1
+	return out
+
+func _eigen() -> void:
+	var lv := eigen_lv; var F := 0.02; var W2 := w / 2.0; var D2 := d / 2.0
+	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png"); stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.8, 0.8, 0.8); stone.roughness = 0.95
+	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
+	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed); set_meta("bed", bed.position + Vector3(0.9, 0, 0.4))
+	_prop("Chest_Wood", Vector3(-W2 + 0.8, F, -D2 + 2.65))
+	var hearth := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(1.0, 0.34, 0.85); hb.material = stone   # Herd vorne rechts (hinten rechts steht die Treppe)
+	hearth.mesh = hb; hearth.position = Vector3(W2 - 0.7, F + 0.17, D2 - 0.9); add_child(hearth); _prop("Pot_1", Vector3(W2 - 0.7, F + 0.34, D2 - 0.9), 20)
+	var fire := OmniLight3D.new(); fire.light_color = Color(1.0, 0.6, 0.3) if lv < 7 else Color(1.0, 0.9, 0.75); fire.light_energy = 1.4; fire.omni_range = 6.0 + w * 0.3
+	fire.shadow_enabled = false; fire.position = Vector3(W2 - 1.0, 1.0 if lv < 7 else WALL_H - 0.4, D2 - 1.4 if lv < 7 else 0.0); add_child(fire)
+	fire.distance_fade_enabled = true; fire.distance_fade_begin = 22.0; fire.distance_fade_length = 6.0
+	_prop("Lantern_Wall", Vector3(W2 - 1.75, 1.95, D2 - 0.22), 180)
+	if lv >= 3:   # Esstisch (im 4-m-Haus ist dafür kein Platz neben den Stellplätzen)
+		var tc := Vector3(0.3, F, D2 - 2.2); _prop("Table_Large", tc, 0)
+		_prop("Chair_1", tc + Vector3(-0.5, 0, 0.75), 180); _prop("Chair_1", tc + Vector3(0.5, 0, -0.75), 0)
+		_prop("Mug", tc + Vector3(0.2, 0.81, 0.1)); _prop("CandleStick", tc + Vector3(-0.3, 0.81, 0))
+	if lv >= 3: _prop("Nightstand_Shelf", Vector3(-W2 + 1.65, F, -D2 + 0.4), 0); _prop("Candle_1", Vector3(-W2 + 1.65, F + 0.62, -D2 + 0.4))
+	if lv >= 4: _prop("Chandelier", Vector3(0.3, WALL_H - 0.15, D2 - 2.2))
+	if lv >= 5:   # Herrenhaus: Wohnbereich vorne, Trophäen
+		_prop("Shield_Wooden", Vector3(-W2 + 0.22, 1.8, D2 - 2.0), 90); _prop("Sword_Bronze", Vector3(-W2 + 0.22, 1.7, D2 - 3.0), 90)
+		_prop("Bookcase_2", Vector3(-W2 + 0.4, F, D2 - 4.2), 90)
+	var rug := MeshInstance3D.new(); var rm := BoxMesh.new(); rm.size = Vector3(1.6 if w > 4 else 1.2, 0.02, 1.3)
+	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.44, 0.2, 0.14) if lv < 5 else Color(0.22, 0.26, 0.4); rmat.roughness = 1.0; rm.material = rmat
+	rug.mesh = rm; rug.position = Vector3(-0.3, F + 0.015, 0.2 if d <= 6 else 0.0); add_child(rug)
+	if lv >= 7:   # Strom: Deckenlampen (Glühbirne + kaltweißes Licht)
+		var bm := StandardMaterial3D.new(); bm.emission_enabled = true; bm.emission = Color(1.0, 0.92, 0.75); bm.emission_energy_multiplier = 3.0; bm.albedo_color = Color(1, 0.95, 0.85)
+		for zz in ([-2.5, 2.5] if d > 6 else [0.0]):
+			var b := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.09; sm.height = 0.18; sm.material = bm; b.mesh = sm
+			b.position = Vector3(-0.4, WALL_H - 0.35, zz); add_child(b)
+	if lv >= 8:   # Elektronik: Radio und Fernseher (schlichte Formen, Bildschirm leuchtet)
+		var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.12, 0.11, 0.1); dark.roughness = 0.5
+		var scr := StandardMaterial3D.new(); scr.emission_enabled = true; scr.emission = Color(0.35, 0.55, 0.75); scr.emission_energy_multiplier = 1.5; scr.albedo_color = Color(0.1, 0.15, 0.2)
+		for it in [[Vector3(0.9, 0.55, 0.42), Vector3(-W2 + 0.45, F + 0.28, D2 - 6.0), dark], [Vector3(0.8, 0.5, 0.06), Vector3(-W2 + 0.45, F + 0.86, D2 - 6.0), scr], [Vector3(0.45, 0.28, 0.2), Vector3(0.3, F + 0.95, D2 - 2.4), dark]]:
+			var bx := MeshInstance3D.new(); var bb := BoxMesh.new(); bb.size = it[0]; bb.material = it[2]; bx.mesh = bb; bx.position = it[1]; add_child(bx)
+			if it[2] == scr: bx.rotation_degrees.y = 90
+	for k in range(1, floors + 1):   # Obergeschosse: Arbeitszimmer mit Regal, Sitzecke, Teppich, Wandlampe
+		var y := k * WALL_H + 0.08
+		_prop("Bookcase_2", Vector3(-W2 + 0.4, y, D2 - 1.2), 90)
+		var sc := Vector3(W2 - 1.4, y, D2 - 1.3); _prop("Table_Large", sc, 90); _prop("Chair_1", sc + Vector3(-0.9, 0, 0), 90); _prop("CandleStick", sc + Vector3(0, 0.81, 0))
+		_prop("Lantern_Wall", Vector3(0.0, y + 1.9, D2 - 0.22), 180)
+		var ur := MeshInstance3D.new(); var um := BoxMesh.new(); um.size = Vector3(1.8, 0.02, 2.4); um.material = rmat; ur.mesh = um; ur.position = Vector3(-0.6, y + 0.05, 0.6 if d > 6 else 0.4); add_child(ur)
+	# außen: jede Stufe sieht man von draußen
+	_prop("Bench", Vector3(W2 - 1.0, 0, D2 + 0.55), 0)
+	if lv >= 2: _prop("Barrel", Vector3(W2 - 0.15, 0, D2 + 0.5), 25)
+	if lv >= 4: _prop("Lantern_Wall", Vector3(-W2 + 2.1, 2.3, D2 + 0.22), 0)
+	if lv >= 5: _prop("Barrel_Apples", Vector3(W2 + 0.5, 0, D2 - 1.0))
+	var pole := StandardMaterial3D.new(); pole.albedo_color = Color(0.3, 0.22, 0.15); pole.roughness = 0.9
+	var met := StandardMaterial3D.new(); met.albedo_color = Color(0.35, 0.36, 0.38); met.metallic = 0.6; met.roughness = 0.45
+	if lv >= 6:   # Stadthaus: Gartenzaun vorne
+		for i in 7:
+			var fp := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.09, 0.9, 0.09); fb.material = pole; fp.mesh = fb
+			fp.position = Vector3(W2 - 0.2 - i * 0.55, 0.45, D2 + 1.6); add_child(fp)
+		var rl := MeshInstance3D.new(); var rb := BoxMesh.new(); rb.size = Vector3(3.5, 0.08, 0.05); rb.material = pole; rl.mesh = rb; rl.position = Vector3(W2 - 1.85, 0.7, D2 + 1.6); add_child(rl)
+	if lv >= 7:   # Strom: Holzmast mit Leitung zur Hauswand, Laterne mit Glühbirne
+		var top := (floors + 1) * WALL_H
+		var mp := MeshInstance3D.new(); var mc := CylinderMesh.new(); mc.top_radius = 0.1; mc.bottom_radius = 0.13; mc.height = top + 1.2; mc.material = pole; mp.mesh = mc
+		mp.position = Vector3(W2 + 2.2, (top + 1.2) * 0.5, D2 - 1.0); add_child(mp)
+		var ca := MeshInstance3D.new(); var cb := BoxMesh.new(); cb.size = Vector3(0.1, 0.1, 1.1); cb.material = pole; ca.mesh = cb; ca.position = Vector3(W2 + 2.2, top + 1.0, D2 - 1.0); add_child(ca)
+		var wire := MeshInstance3D.new(); var wm := CylinderMesh.new(); wm.top_radius = 0.015; wm.bottom_radius = 0.015; wm.height = 2.25; wm.material = met; wire.mesh = wm
+		wire.position = Vector3(W2 + 1.1, top + 0.5, D2 - 1.0); wire.rotation_degrees.z = 64; add_child(wire)
+		var bulb := StandardMaterial3D.new(); bulb.emission_enabled = true; bulb.emission = Color(1.0, 0.9, 0.7); bulb.emission_energy_multiplier = 4.0
+		var lp := MeshInstance3D.new(); var lc := CylinderMesh.new(); lc.top_radius = 0.05; lc.bottom_radius = 0.07; lc.height = 2.6; lc.material = met; lp.mesh = lc
+		lp.position = Vector3(-W2 - 0.6, 1.3, D2 + 1.2); add_child(lp)
+		var lb := MeshInstance3D.new(); var ls := SphereMesh.new(); ls.radius = 0.14; ls.height = 0.28; ls.material = bulb; lb.mesh = ls; lb.position = Vector3(-W2 - 0.6, 2.7, D2 + 1.2); add_child(lb)
+	if lv >= 8:   # Elektronik: Antenne auf dem Dachfirst
+		var ant := Node3D.new(); ant.position = Vector3(W2 + 0.18, (floors + 1) * WALL_H - 1.2, -D2 + 1.0); add_child(ant)   # an der Seitenwand, ragt über die Traufe
+		for it in [[Vector3(0.05, 4.2, 0.05), Vector3(0, 2.1, 0)], [Vector3(0.03, 0.03, 1.2), Vector3(0, 3.7, 0)], [Vector3(0.03, 0.03, 0.9), Vector3(0, 3.95, 0)], [Vector3(0.03, 0.03, 1.5), Vector3(0, 3.45, 0)]]:
+			var am := MeshInstance3D.new(); var ab := BoxMesh.new(); ab.size = it[0]; ab.material = met; am.mesh = ab; am.position = it[1]; ant.add_child(am)
+	# Stellplätze: goldener Rahmen am Boden für jeden freien Platz
+	var gold := StandardMaterial3D.new(); gold.albedo_color = Color(0.95, 0.75, 0.3, 0.75); gold.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var slots := eigen_slots(lv, eigen_used)
+	set_meta("slots", slots)
+	for i in range(eigen_used.size(), slots.size()):
+		var sl: Array = slots[i]
+		var fr := Node3D.new(); fr.position = Vector3(sl[0], F + 0.025 + int(sl[3]) * WALL_H + (0.08 if int(sl[3]) > 0 else 0.0), sl[1]); fr.rotation_degrees.y = sl[2]; add_child(fr)
+		for side in [[Vector3(0, 0, -0.5), Vector3(1.7, 0.01, 0.05)], [Vector3(0, 0, 0.5), Vector3(1.7, 0.01, 0.05)], [Vector3(-0.85, 0, 0), Vector3(0.05, 0.01, 1.0)], [Vector3(0.85, 0, 0), Vector3(0.05, 0.01, 1.0)]]:
+			var m := MeshInstance3D.new(); var bx := BoxMesh.new(); bx.size = side[1]; bx.material = gold; m.mesh = bx; m.position = side[0]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; fr.add_child(m)

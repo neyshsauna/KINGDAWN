@@ -550,7 +550,7 @@ static func efence() -> Node3D:
 	return n
 
 ## Bauteile mit eigener Kollision (begehbare Häuser) oder ohne (Felder, Teppich)
-const OWN_COL := [19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 61, 8, 46, 47, 48, 50]
+const OWN_COL := [67, 19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 61, 8, 46, 47, 48, 50]
 const NO_COL := [0, 3, 23, 43, 29, 58, 59, 60, 62, 63, 64, 65, 66]
 
 static func _smoky(n: Node3D, at: Vector3, k: float) -> Node3D:

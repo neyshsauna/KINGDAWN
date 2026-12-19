@@ -7,7 +7,7 @@ const Pieces := preload("res://scripts/pieces.gd")
 const CATS := [
 	["Grundlagen", [2, 5, 14, 16, 18, 13, 17, 22]],
 	["Bauernhof", [3, 20, 21, 26]],
-	["Gebäude", [54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
+	["Gebäude", [67, 54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
 	["Verteidigung", [27, 28, 29, 4, 65, 66]],
 	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57, 61]],
 	["Burg", [10, 11, 12, 15]],
@@ -29,6 +29,7 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "schießt auf Feinde bis 26 m (Forschung Bogenschützen: 36 m, schneller), solange du einen Siedler als Wache hast",
 	35: "Hof halten, Titel erlangen", 61: "Fundstücke ausstellen: Ruhm, Münzen, zufriedene Siedler – und jedes Stück erzählt etwas aus der Geschichte", 58: "rollt zum Burgtor und rammt es – mit einer Mannschaft (ab 2 Soldaten) oder wenn du dabei bist (≤ 9 m)",
 	65: "direkt an dein Tor bauen: wirft Steine und heißes Wasser auf alles, was vor dem Tor steht – auch auf einen Rammbock",
+	67: "dein eigenes Haus mit Bett (Aufwachpunkt) und Stellplätzen für Werkbank, Ofen, Truhe … – E öffnet: Ausbau über 8 Zeitalter",
 	66: "1,3 m tiefe Grube (Spaten nötig): Angreifer werden langsamer, ein Rammbock kommt nicht hinüber",
 	62: "rollt mit einer Mannschaft (ab 3) an die Mauer, lässt die Brücke herab – dein Trupp stürmt den Wehrgang",
 	63: "Gegengewicht-Schleuder: wirft alle 12 s schwere Steine aufs Tor (−40), Reichweite 115 m, braucht Mannschaft oder dich",
@@ -77,6 +78,7 @@ func _ready() -> void:
 	PD.append({"id": 64, "nm": "Feldkanone", "c": {"ibar": 14, "wood": 20}, "w": 1.8, "h": 2, "d": 3.2})
 	PD.append({"id": 65, "nm": "Pechnase", "c": {"wood": 20, "stone": 15, "ibar": 2}, "w": 2.6, "h": 4, "d": 1.6})
 	PD.append({"id": 66, "nm": "Graben", "c": {"wood": 4}, "w": 4.0, "h": 0, "d": 2.7})
+	PD.append({"id": 67, "nm": "Eigenheim", "c": {"wood": 15, "fiber": 6}, "w": 4.6, "h": 4, "d": 4.6})
 	for i in PD.size(): assert(int(PD[i]["id"]) == i, "Bauteil-Liste: Index muss der Nummer entsprechen")
 	# Maße an die Kit-Häuser anpassen
 	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6
@@ -163,6 +165,7 @@ func _cost_txt(c: Dictionary) -> String:
 func _check(id: int, pos: Vector3) -> String:
 	if id == 65 and _gate_near(pos, 3.5).is_empty(): return "nur direkt an einem Tor"
 	if id == 66 and not world.surv.owns("spade"): return "dafür brauchst du einen Spaten"
+	if id == 67 and placed.any(func(q): return int(q["id"]) == 67): return "du hast schon ein Eigenheim"
 	if id in [58, 59, 60, 62, 63, 64] and world.siegeworks:
 		var sw: String = world.siegeworks.check(id, pos)
 		if sw != "": return sw
@@ -224,19 +227,22 @@ func try_place() -> void:
 
 func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictionary:
 	var n := Pieces.make(id) if not (id in [54, 55, 56] and (store.has("fl") or store.has("st"))) else _house_node(id, store)
+	if id == 67: n.free(); n = _eigen_node(store)
 	if id == 18 and store.get("roll", 0): n.free(); n = Pieces.bedroll()   # Schlafrolle im Wrack-Lager
 	n.position = pos; n.rotation.y = rot; add_child(n)
 	if not (id in Pieces.OWN_COL): load("res://scripts/merge.gd").merge(n)
 	if id in Pieces.OWN_COL:
 		# Häuser: Boden auf die höchste Ecke heben, Fundament reicht in den Hang
 		var top := pos.y
+		var fw: float = PD[id]["w"]; var fd: float = PD[id]["d"]
+		if id == 67: var e: Array = EIGEN_H.EIGEN[int(store.get("lv", 1)) - 1]; fw = e[0] + 0.6; fd = e[1] + 0.6
 		for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-			var q := Vector3(o.x * PD[id]["w"] * 0.45, 0, o.y * PD[id]["d"] * 0.45).rotated(Vector3.UP, rot)
+			var q := Vector3(o.x * fw * 0.45, 0, o.y * fd * 0.45).rotated(Vector3.UP, rot)
 			top = maxf(top, world.h(pos.x + q.x, pos.z + q.z))
 		n.position.y = top + 0.08
-		world.clear_veg_rect(pos, rot, PD[id]["w"] * 0.5 + 0.2, PD[id]["d"] * 0.5 + 0.2)
-		world.no_grass(pos, Vector2(PD[id]["w"] * 0.5 + 0.3, PD[id]["d"] * 0.5 + 0.3), rot)   # sonst wächst Gras durch den Hausboden (beim Abriss wieder frei)
-		var dc := Vector3(-PD[id]["w"] * 0.5 + 1.3, 0, PD[id]["d"] * 0.5 + 1.0).rotated(Vector3.UP, rot)
+		world.clear_veg_rect(pos, rot, fw * 0.5 + 0.2, fd * 0.5 + 0.2)
+		world.no_grass(pos, Vector2(fw * 0.5 + 0.3, fd * 0.5 + 0.3), rot)   # sonst wächst Gras durch den Hausboden (beim Abriss wieder frei)
+		var dc := Vector3(-fw * 0.5 + 1.3, 0, fd * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		n.add_ramp(n.position.y - world.h(pos.x + dc.x, pos.z + dc.z))
 	elif not (id in Pieces.NO_COL):
 		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new()
@@ -383,7 +389,13 @@ func demolish(i: int) -> void:
 	for k in p["store"].get("fo", {}): world.surv.add(k, int(p["store"]["fo"][k]), false)
 	var c := cost(p["id"])
 	for k in c: world.surv.add(k, int(c[k]) / 2, false)
-	if p.get("grass_off", false): world.no_grass(p["pos"], Vector2(PD[p["id"]]["w"] * 0.5 + 0.3, PD[p["id"]]["d"] * 0.5 + 0.3), float(p["rot"]), Color.WHITE)   # Gras wächst nach
+	if int(p["id"]) == 67:   # Stationen im Eigenheim mit abreißen
+		for sl in p["store"].get("slots", []):
+			var j := _eigen_station(p, sl)
+			if j >= 0: demolish(j); i = placed.find(p)
+	var gw: float = PD[p["id"]]["w"]; var gd: float = PD[p["id"]]["d"]
+	if int(p["id"]) == 67: var e: Array = EIGEN_H.EIGEN[int(p["store"].get("lv", 1)) - 1]; gw = e[0] + 0.6; gd = e[1] + 0.6
+	if p.get("grass_off", false): world.no_grass(p["pos"], Vector2(gw * 0.5 + 0.3, gd * 0.5 + 0.3), float(p["rot"]), Color.WHITE)   # Gras wächst nach
 	(p["node"] as Node3D).queue_free(); placed.remove_at(i)
 	world.toast("%s abgerissen – die Hälfte des Materials zurück." % pname(p["id"]))
 	world.surv.changed.emit()
@@ -715,3 +727,83 @@ func _shop_deco(p: Dictionary) -> void:
 		var red := MeshInstance3D.new(); var rs := SphereMesh.new(); rs.radius = 0.09; rs.height = 0.18; red.mesh = rs
 		var rm := StandardMaterial3D.new(); rm.albedo_color = Color(1, 0.1, 0.1); rm.emission_enabled = true; rm.emission = Color(1, 0.1, 0.05); rm.emission_energy_multiplier = 2.5
 		red.material_override = rm; red.position = fm + Vector3(0, 3.25, 0); z.add_child(red)
+
+# ---------- Eigenheim: nur für den Spieler, eine Stufe pro Zeitalter ----------
+const EIGEN_H := preload("res://scripts/house.gd")
+const EIGEN_ST := [5, 16, 14, 42, 45, 7]   # Werkbank, Schmelzofen, Truhe, Regal, Fass, Lampe
+func _eigen_node(st: Dictionary) -> Node3D:
+	var lv := clampi(int(st.get("lv", 1)), 1, 8); var e: Array = EIGEN_H.EIGEN[lv - 1]
+	EIGEN_H.eigen_lv = lv; EIGEN_H.eigen_used = st.get("slots", [])
+	var n: Node3D = EIGEN_H.make(e[0], e[1], e[2], "eigen", e[3])
+	load("res://scripts/castle.gd").smoke(n, Vector3(e[0] * 0.5 - 0.7, 4.6 + e[3] * 3.12, e[1] * 0.5 - 0.9), 0.3)
+	return n
+
+func eigen_of_player() -> Dictionary:
+	for q in placed: if int(q["id"]) == 67: return q
+	return {}
+
+func _eigen_world(p: Dictionary, sl: Array) -> Vector3:
+	var n: Node3D = p["node"]
+	var k := int(sl[4]) if sl.size() > 4 else 0   # Geschoss
+	return n.global_transform * Vector3(float(sl[0]), 0.02 + k * EIGEN_H.WALL_H + (0.08 if k > 0 else 0.0), float(sl[1]))
+
+func _eigen_station(p: Dictionary, sl: Array) -> int:
+	if sl.size() < 4: return -1
+	var wp := _eigen_world(p, sl)
+	for j in placed.size():
+		if int(placed[j]["id"]) == int(sl[3]) and Vector2(placed[j]["pos"].x - wp.x, placed[j]["pos"].z - wp.z).length() < 0.3: return j
+	return -1
+
+## Prüft, ob die größere Stufe Platz hat (andere Gebäude im Weg?)
+func _eigen_room(p: Dictionary, lv: int) -> bool:
+	var e: Array = EIGEN_H.EIGEN[lv - 1]; var r := Vector2(e[0], e[1]).length() * 0.5
+	for q in placed:
+		if q == p or int(q["id"]) in EIGEN_ST: continue
+		var loc: Vector3 = (q["pos"] - p["pos"]).rotated(Vector3.UP, -float(p["rot"]))
+		if absf(loc.x) < e[0] * 0.5 + 0.8 and absf(loc.z) < e[1] * 0.5 + 0.8: return false
+	return true
+
+func eigen_menu(p: Dictionary) -> void:
+	var ui = world.ui; var st: Dictionary = p["store"]
+	var lv := int(st.get("lv", 1)); var e: Array = EIGEN_H.EIGEN[lv - 1]
+	var body: VBoxContainer = ui.window("Eigenheim · %s (Stufe %d/8)" % [e[4], lv], "_house", 760.0, "Dein eigenes Haus – Siedler wohnen hier nicht")
+	var bm: Vector3 = (p["node"] as Node3D).get_meta("bed", Vector3.ZERO)
+	body.add_child(ui.card_row("_house", "Schlafen", "Im eigenen Bett – hier wachst du künftig auf", {}, "Schlafen", true, func():
+		ui.close_window(); world.sleep_in_bed({"pos": (p["node"] as Node3D).global_transform * bm, "rot": float(p["rot"])})))
+	var slots: Array = (p["node"] as Node3D).get_meta("slots", [])
+	var used: Array = st.get("slots", [])
+	if used.size() < slots.size():
+		var sl: Array = slots[used.size()]
+		for sid in EIGEN_ST:
+			if used.any(func(u): return int(u[3]) == sid) and sid != 14: continue
+			var c := cost(sid)
+			body.add_child(ui.card_row("_build", "%s aufstellen" % pname(sid), "Stellplatz %d von %d%s" % [used.size() + 1, slots.size(), " · Obergeschoss" if int(sl[3]) > 0 else ""], c, "Aufstellen", world.surv.has_cost(c), func():
+				world.surv.pay(c); world.surv.changed.emit(); eigen_install(p, sid)
+				ui.close_window(); world.toast("%s steht im Eigenheim." % pname(sid))))
+	else:
+		body.add_child(ui.lbl("Alle %d Stellplätze sind belegt – mehr Platz gibt die nächste Stufe." % slots.size(), 16, ui.UT.TEXT_DIM))
+	if lv < 8:
+		var ne: Array = EIGEN_H.EIGEN[lv]; var c: Dictionary = ne[5]
+		var eras: int = world.research.era_unlocked() if world.research else 0
+		var room := _eigen_room(p, lv + 1)
+		var why := "%d×%d m · %d Stellplätze%s" % [ne[0], ne[1], ne[6], " · Obergeschoss" if ne[3] > int(e[3]) else ""]
+		if eras < lv: why = "Braucht das Zeitalter %s (Forschung)" % world.research.ERA_PLAIN[lv]
+		elif not room: why = "Zu wenig Platz – ein Gebäude steht im Weg"
+		body.add_child(ui.card_row("_house", "Ausbauen zum %s" % ne[4], why, c, "Ausbauen", eras >= lv and room and world.surv.has_cost(c), func():
+			world.surv.pay(c); world.surv.changed.emit(); eigen_upgrade(p); ui.close_window()
+			world.ui.banner("Eigenheim ausgebaut", "%s – Stufe %d" % [ne[4], lv + 1], "_house")))
+	else:
+		body.add_child(ui.lbl("Höchste Stufe erreicht.", 16, ui.UT.TEXT_DIM))
+
+## Station auf den nächsten freien Stellplatz (ohne Kosten – die zahlt das Menü)
+func eigen_install(p: Dictionary, sid: int) -> bool:
+	var slots: Array = (p["node"] as Node3D).get_meta("slots", []); var used: Array = p["store"].get("slots", [])
+	if used.size() >= slots.size(): return false
+	var sl: Array = slots[used.size()]
+	var ns := [sl[0], sl[1], sl[2], sid, sl[3]]; used.append(ns); p["store"]["slots"] = used
+	add(sid, _eigen_world(p, ns), float(p["rot"]) + deg_to_rad(float(sl[2])), {}, 0)
+	_rebuild_house(p)   # goldener Rahmen des Platzes verschwindet
+	return true
+
+func eigen_upgrade(p: Dictionary) -> void:
+	p["store"]["lv"] = int(p["store"].get("lv", 1)) + 1; _rebuild_house(p)
