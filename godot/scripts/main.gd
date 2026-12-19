@@ -249,6 +249,7 @@ func _ready() -> void:
 		if s.begins_with("--zauntest="): _zauntest(s.substr(11)); return
 		if s.begins_with("--lauftest="): _lauftest(s.substr(11)); return
 		if s.begins_with("--testlichtung="): _testlichtung(s.substr(15)); return
+		if s.begins_with("--jahreszeitenbild="): _jahreszeitenbild(s.substr(19)); return
 		if s.begins_with("--startwahlbild="): _startwahlbild(s.substr(16)); return
 		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
@@ -4039,6 +4040,18 @@ func _testlichtung(path: String) -> void:
 			player.model_yaw = PI - 0.4; await _ka(path + "_figuren_%d.png" % int(t * 100), B + Vector3(-1.5, 1.6, 10.5), B + Vector3(1.0, 1.0, 3.0), 8.0, 50.0)
 			await _ka(path + "_pflanzen_%d.png" % int(t * 100), B + Vector3(-1, 1.8, 15), B + Vector3(-5, 0.3, 6), 10.0, 55.0)
 			await _ka(path + "_boden_%d.png" % int(t * 100), B + Vector3(10, 4.0, 22), B + Vector3(14, 0, 12), 11.0, 55.0)
+	get_tree().quit()
+
+## Alle vier Jahreszeiten mittags an der Testlichtungs-Stelle (Nutzer 19.12.)
+func _jahreszeitenbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.5; _apply_tod()
+	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
+	player.global_position = B + Vector3(-4, 0.3, 14); player.yaw = 0.3
+	for si in 4:
+		seasons.forced = si; seasons._last = -1
+		await get_tree().create_timer(4.0).timeout
+		await _shot(path + "_%d.png" % si)
 	get_tree().quit()
 
 ## Bilder der Standortwahl (Nutzer 18.12.: „Sachen im Hintergrund klötzig“)

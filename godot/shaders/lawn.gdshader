@@ -96,7 +96,7 @@ void vertex(){
 	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.50, 0.18), vec3(0.50, 0.61, 0.25), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.62, 0.58, 0.32), smoothstep(0.55, 0.8, n3) * 0.45); cc = mix(cc, vec3(0.42, 0.42, 0.22), smoothstep(0.6, 0.7, bq) * 0.45); }   // v2: wie Gelände
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
-	cg = mix(cg, vec3(0.78, 0.81, 0.86), season_snow * 0.8);
+	cg = mix(cg, vec3(0.78, 0.81, 0.86) * mix(1.0, 0.9, look2) / max(gbri, 1.0), season_snow * 0.8);
 	gcol = cg * mix(0.9, 1.1, r2);
 	// Windwellen, die als hellerer Schimmer über die Wiese laufen
 	gust = smoothstep(0.55, 1.0, sin(TIME * 0.9 - p.x * 0.09 - p.y * 0.05 + n * 4.0) * 0.5 + 0.5);

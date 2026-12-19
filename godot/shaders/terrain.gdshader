@@ -127,6 +127,7 @@ void fragment(){
 #ifdef PAINT
 	if(paint>0.5){ float sl=dot(texture(pp_d,uv*0.7).rgb,vec3(0.33)); snc=mix(vec3(0.62,0.68,0.80),vec3(0.80,0.83,0.88),smoothstep(0.3,0.65,sl)*0.6+n2*0.4); }   // Schnee mit gemalten Verwehungen, bläuliche Schattenstriche
 #endif
+	snc*=mix(1.0,0.9,look2)/max(gbri,1.0);   // Schnee: Web-Aufhellung nicht mitnehmen, sonst reines Weiß (19.12.)
 	base=mix(base,snc,snow);
 	base=mix(vec3(dot(base,vec3(0.333))),base,gsat)*gbri*gtint;
 	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear
