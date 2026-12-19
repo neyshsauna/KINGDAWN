@@ -1512,7 +1512,7 @@ func _gmask_tex() -> ImageTexture:
 		_gmask = Image.create(int(SIZE), int(SIZE), false, Image.FORMAT_L8); _gmask.fill(Color.WHITE)
 		_gmask_t = ImageTexture.create_from_image(_gmask)
 	return _gmask_t
-func no_grass(c: Vector3, half: Vector2, rot := 0.0) -> void:
+func no_grass(c: Vector3, half: Vector2, rot := 0.0, col := Color.BLACK) -> void:   # col WHITE = Gras wächst wieder (Abriss)
 	_gmask_tex()
 	var r := int(ceil(half.length())) + 1; var b := Basis(Vector3.UP, -rot)
 	for j in range(-r, r + 1):
@@ -1520,7 +1520,7 @@ func no_grass(c: Vector3, half: Vector2, rot := 0.0) -> void:
 			var q := b * Vector3(i, 0, j)
 			if absf(q.x) > half.x or absf(q.z) > half.y: continue
 			var px := int(c.x + i + SIZE * 0.5); var pz := int(c.z + j + SIZE * 0.5)
-			if px >= 0 and pz >= 0 and px < int(SIZE) and pz < int(SIZE): _gmask.set_pixel(px, pz, Color.BLACK)
+			if px >= 0 and pz >= 0 and px < int(SIZE) and pz < int(SIZE): _gmask.set_pixel(px, pz, col)
 	_gmask_t.update(_gmask)
 
 func _lawn_follow() -> void:
@@ -4194,13 +4194,14 @@ func _gebaeudeinventar(path: String) -> void:
 	clear_area(B, 30.0); apply_pad([B.x, B.z, 28.0, B.y, 10.0])
 	player.global_position = B + Vector3(0, 0, 40); player.visible = false
 	var P = load("res://scripts/pieces.gd")
-	var inside := [19, 24, 30, 31, 54, 55, 56, 57, 61]
+	var inside := [19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 61]
 	var ids := [19, 24, 30, 31, 32, 33, 54, 55, 56, 57, 61, 4, 9, 20, 21, 22, 26, 27, 28, 34, 10, 11, 12, 15, 65, 8, 46, 47, 48, 50, 6, 52, 53]
 	var extra := {"55_2og": func(): return House.make(4, 6, "plaster", "wohnen", 2), "56_stein_1og": func(): return House.make(6, 6, "brick", "wohnen", 1),
 		"langhaus": func(): return load("res://scripts/norse.gd").longhouse(12.0, 6.0, true)}
 	var knight := PkChar.new(); add_child(knight); knight.build({"pk": "Knight_01", "sc": 1.0, "hide": ""})
 	var kb := _aabb(knight); print("INV Ritter Höhe %.2f m" % kb.size.y)
 	var all: Array = ids.duplicate(); all.append_array(extra.keys()); all = all.slice(int(OS.get_environment("INV_FROM")))   # Teilläufe (Zeitlimit)
+	if OS.get_environment("INV_IDS") != "": all = all.filter(func(x): return str(x) in OS.get_environment("INV_IDS").split(","))
 	if OS.get_environment("INV_IN") == "1": all = all.filter(func(x): return x in inside or (extra.has(x) and x != "langhaus"))
 	for id in all:
 		var n: Node3D = extra[id].call() if extra.has(id) else P.make(id)

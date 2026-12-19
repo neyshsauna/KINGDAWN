@@ -30,6 +30,9 @@ void vertex(){
 	if(winter_hide>0.5&&winter_hide<1.5) VERTEX*=1.0-smoothstep(0.02,0.3,season_snow);   // Blumen weg; Laubbäume (2) siehe fragment
 }
 void fragment(){
+	// Kamera steckt im Busch/Blätterdach: nahe Blätter weich ausdünnen statt die Sicht zu verdecken (Nutzer 18.12.)
+	float camd = length(VERTEX);
+	if (camd < 1.6){ float bay = mod(floor(FRAGCOORD.x) + 2.0 * floor(FRAGCOORD.y), 4.0) / 4.0 + 0.125; if (smoothstep(0.5, 1.6, camd) < bay) discard; }
 	CLOUD_FRAG
 	vec4 c=texture(tex,UV);
 	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,mix(1.05,0.88,look2));

@@ -577,7 +577,7 @@ static func make(id: int) -> Node3D:
 		28: return palisade_gate()
 		29: return spikes()
 		30: return _props(_smoky(House.make(4, 4, "brick", "schmiede"), Vector3(1.3, 5.2, -1.2), 1.0), "schmiede")   # Esse: Rauch + Funken
-		31, 32, 33: return _props(_smoky(House.make(4, 4, "plaster", "werkstatt"), Vector3(1.0, 4.8, -1.0), 0.5), ["weberei", "gerberei", "schneiderei"][id - 31])
+		31, 32, 33: return _props(_smoky(House.make(4, 4, "plaster", ["weberei", "gerberei", "schneiderei"][id - 31]), Vector3(1.0, 4.8, -1.0), 0.5), ["weberei", "gerberei", "schneiderei"][id - 31])
 		26: return beehive()
 		35: return throne()
 		34: return jetty()

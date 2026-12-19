@@ -176,6 +176,9 @@ func _check(id: int, pos: Vector3) -> String:
 		return ""
 	var r: float = maxf(PD[id]["w"], PD[id]["d"]) * 0.5
 	if world.h(pos.x, pos.z) < world.WATER_H + 0.15: return "im Wasser"
+	for o in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:   # auch die Ecken an Land (vorher nur die Mitte → Häuser bis ins Wasser)
+		var q := Vector3(o.x * PD[id]["w"] * 0.5, 0, o.y * PD[id]["d"] * 0.5).rotated(Vector3.UP, world.player.yaw + ghost_rot)
+		if world.h(pos.x + q.x, pos.z + q.z) < world.WATER_H + 0.05: return "zu nah am Wasser"
 	var hs := []
 	for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]: hs.append(world.h(pos.x + o.x, pos.z + o.y))
 	var lim := 1.6 if (id in Pieces.OWN_COL or id in [58, 60, 62, 63, 64]) else (0.8 if id in [3, 20, 21, 22, 27, 28, 4] else 0.55)
@@ -232,7 +235,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 			top = maxf(top, world.h(pos.x + q.x, pos.z + q.z))
 		n.position.y = top + 0.08
 		world.clear_veg_rect(pos, rot, PD[id]["w"] * 0.5 + 0.2, PD[id]["d"] * 0.5 + 0.2)
-		world.no_grass(pos, Vector2(PD[id]["w"] * 0.5 + 0.3, PD[id]["d"] * 0.5 + 0.3), rot)   # sonst wächst Gras durch den Hausboden. shortcut: bleibt nach Abriss grasfrei, bei Bedarf Maske zurücksetzen
+		world.no_grass(pos, Vector2(PD[id]["w"] * 0.5 + 0.3, PD[id]["d"] * 0.5 + 0.3), rot)   # sonst wächst Gras durch den Hausboden (beim Abriss wieder frei)
 		var dc := Vector3(-PD[id]["w"] * 0.5 + 1.3, 0, PD[id]["d"] * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		n.add_ramp(n.position.y - world.h(pos.x + dc.x, pos.z + dc.z))
 	elif not (id in Pieces.NO_COL):
@@ -253,7 +256,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 		if id == 28: body.name = "TorKoerper"
 	if id == 34: n.position.y = world.WATER_H + 0.25
 	if id == 57 and world.realm: world.realm.call_deferred("arms_banners")
-	var p := {"id": id, "pos": pos, "rot": rot, "node": n, "store": store, "start": start}
+	var p := {"id": id, "pos": pos, "rot": rot, "node": n, "store": store, "start": start, "grass_off": id in Pieces.OWN_COL}
 	placed.append(p)
 	if id == 3: _field_show(p)
 	if id in [28, 11] and store.get("open", 0): _gate_set(p, true, true)
@@ -380,6 +383,7 @@ func demolish(i: int) -> void:
 	for k in p["store"].get("fo", {}): world.surv.add(k, int(p["store"]["fo"][k]), false)
 	var c := cost(p["id"])
 	for k in c: world.surv.add(k, int(c[k]) / 2, false)
+	if p.get("grass_off", false): world.no_grass(p["pos"], Vector2(PD[p["id"]]["w"] * 0.5 + 0.3, PD[p["id"]]["d"] * 0.5 + 0.3), float(p["rot"]), Color.WHITE)   # Gras wächst nach
 	(p["node"] as Node3D).queue_free(); placed.remove_at(i)
 	world.toast("%s abgerissen – die Hälfte des Materials zurück." % pname(p["id"]))
 	world.surv.changed.emit()
