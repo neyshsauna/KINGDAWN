@@ -10,10 +10,12 @@ uniform bool has_tex = false;
 uniform bool has_n = false;
 uniform vec4 col : source_color = vec4(1.0);
 uniform float moss = 0.0;
+uniform float bark = 0.0;    // alle Baumrinden (neuer Look: braun statt lachsrosa)
 uniform float wbark = 0.0;   // Laubbaum-Rinde: im Winter kalt graubraun statt orange
 uniform float sat = 1.15;
 uniform bool tri = false;          // Welt-Projektion statt UV (Bretter/Gras auf großen Grundformen, 2 m je Kachel)
 global uniform float season_snow;
+global uniform float look2;
 varying vec3 wp; varying vec3 wn;
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; wn=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz); }
 float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
@@ -34,6 +36,7 @@ void fragment(){
 	c = mix(c, vec3(dot(c, vec3(0.333)))*vec3(0.95,0.85,0.75), season_snow*wbark*0.75);
 	float sn = season_snow * smoothstep(0.35, 0.7, wn.y + (vn(wp*2.3)-0.5)*0.3);
 	c = mix(c, vec3(0.62,0.66,0.72), sn);   // linear: sonst blendet Schnee auf Steinen
+	c = mix(c, vec3(dot(c, vec3(0.333))) * vec3(1.25, 0.95, 0.68) * 0.85, bark * 0.6 * look2);   // lachsrosa Rinde → natürliches Braun
 	ALBEDO = mix(vec3(dot(c, vec3(0.333))), c, mix(1.0, gsat, 0.3)) * mix(1.0, gbri, 0.3) * gtint;
 	if (has_n) { NORMAL_MAP = texture(nmap, uv).rgb; NORMAL_MAP_DEPTH = 0.8; }
 	ROUGHNESS = 0.9; SPECULAR = 0.25;

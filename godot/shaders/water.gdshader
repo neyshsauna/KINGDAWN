@@ -2,6 +2,7 @@
 // sanfte Wellen, Himmel spiegelt sich (Fresnel über Specular), leuchtende Wellenkämme, gezeichnete Schaumlinien am Ufer.
 shader_type spatial;
 render_mode cull_disabled, depth_draw_always;
+global uniform float season_snow;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear_mipmap;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D wave_noise : repeat_enable;
@@ -55,4 +56,7 @@ void fragment(){
 	EMISSION *= mix(0.06, 1.0, day);
 	ALBEDO *= mix(0.35, 1.0, day);
 	ROUGHNESS = mix(0.07, 0.6, foam); SPECULAR = mix(0.35, 0.1, foam);
+	float ice = smoothstep(0.5, 1.0, season_snow);   // Winter: zugefrorene Seen (nur Optik)
+	ALBEDO = mix(ALBEDO, vec3(0.6, 0.72, 0.8) * (0.88 + 0.2 * n1.r) * mix(0.35, 1.0, day), ice);
+	EMISSION *= 1.0 - ice * 0.85; ROUGHNESS = mix(ROUGHNESS, 0.3, ice); SPECULAR = mix(SPECULAR, 0.4, ice);
 }

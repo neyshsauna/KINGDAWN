@@ -41,6 +41,7 @@ static func parts(path: String) -> Array:
 					if bm.normal_enabled and bm.normal_texture: pm.set_shader_parameter("nmap", bm.normal_texture); pm.set_shader_parameter("has_n", true)
 					var rocky := n.contains("rock") or n.contains("stone") or n.contains("pebble") or path.contains("Rock")
 					pm.set_shader_parameter("moss", 0.85 if rocky and not path.contains("Pebble") else 0.0)
+					pm.set_shader_parameter("bark", 1.0 if n.contains("bark") else 0.0)
 					pm.set_shader_parameter("wbark", 1.0 if n.contains("bark") and (path.contains("CommonTree") or path.contains("TwistedTree")) else 0.0)
 					mesh.surface_set_material(s, pm)
 		out.append([mesh, _global(m, root)])

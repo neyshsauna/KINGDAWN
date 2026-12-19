@@ -34,6 +34,7 @@ uniform sampler2D pr_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_e
 #endif
 global uniform float season_autumn;
 global uniform float season_snow;
+global uniform float season_summer;
 global uniform float look2;   // Grafik v2 (18.12.): natürliche Rustic-Medieval-Palette
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
 global uniform float gbri;
@@ -84,6 +85,7 @@ void fragment(){
 		cg*=mix(0.88,1.08,fz);
 		cd=mix(vec3(0.44,0.35,0.24),vec3(0.56,0.45,0.31),fz)*mix(0.9,1.05,n2);
 		cd=mix(cd,vec3(0.62,0.60,0.55),smoothstep(0.82,0.9,texture(patch_noise,wp.xz*0.9).r)*0.6);   // Kiesel
+		cg=mix(cg,cg*vec3(1.1,1.0,0.75),season_summer*0.55);   // Sommer: wärmeres, trockeneres Gras
 		dt=max(dt,bp*0.9); gr=clamp(1.0-rk-sd-dt,0.0,1.0);
 	}
 	vec3 base=cg*gr+cd*dt+cr*rk+cs*sd;

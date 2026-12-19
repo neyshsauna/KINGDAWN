@@ -599,6 +599,11 @@ func _apply_tod() -> void:
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility": env.ambient_light_energy *= 1.35   # Web: ohne SSAO/GI etwas mehr Grundlicht (früher ×1,45 = zu flach)
 		sun.shadow_opacity = 0.82; sun.shadow_blur = 2.0   # weichere, hellere Schatten
 		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.8, 0.8, 0.76).lerp(Color(0.98, 0.76, 0.52), warm), d)
+		if seasons:   # Winter: kühles klares Licht, bläulicher Schatten, heller Dunst · Sommer: etwas wärmer
+			var sw: float = seasons.snow; var su: float = seasons.summer
+			sun.light_color = sun.light_color.lerp(Color(0.94, 0.96, 1.0), sw * 0.6).lerp(Color(1.0, 0.82, 0.6), su * 0.25)
+			env.ambient_light_color = env.ambient_light_color.lerp(Color(0.6, 0.68, 0.86), sw * 0.5 * d)
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.84, 0.88, 0.95) * d, sw * 0.6)
 	if events: events.apply(env)
 
 # ---------- Horizont: Berge + Waldkante in der Ferne (Vorlagebilder 16.12.: kein leerer grauer Rand) ----------

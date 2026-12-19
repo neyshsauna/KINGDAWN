@@ -9,6 +9,7 @@ const DAYS := 3
 var world
 var autumn := 0.0
 var snow := 0.0
+var summer := 0.0   # Sommer: wärmeres Licht, trockeneres Gras (season_summer)
 var _last := -1
 var flakes: CPUParticles3D
 var cold := false
@@ -51,11 +52,12 @@ func _process(dt: float) -> void:
 	var ta := 1.0 if s == 2 else 0.0
 	var tsn := 1.0 if s == 3 else 0.0
 	var k := clampf(dt * 0.05, 0.0, 1.0) if _last >= 0 else 1.0
-	autumn = lerpf(autumn, ta, k); snow = lerpf(snow, tsn, k)
+	autumn = lerpf(autumn, ta, k); snow = lerpf(snow, tsn, k); summer = lerpf(summer, 1.0 if s == 1 else 0.0, k)
 	if absf(autumn - ta) < 0.002: autumn = ta
 	if absf(snow - tsn) < 0.002: snow = tsn
 	RenderingServer.global_shader_parameter_set("season_autumn", autumn)
 	RenderingServer.global_shader_parameter_set("season_snow", snow)
+	RenderingServer.global_shader_parameter_set("season_summer", summer)
 	if s != _last:
 		if _last >= 0: _announce(s)
 		_last = s
