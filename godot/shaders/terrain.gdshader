@@ -124,12 +124,18 @@ void fragment(){
 	if(paint>0.5) rc=texture(pp_d,uv).rgb*mix(1.0,1.18,smoothstep(0.6,1.0,road));
 #endif
 	base=mix(base,rc,smoothstep(0.05,0.45,road));
-	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(0.1,0.6,wp.y-water_h)*mix(0.85,1.0,n2);
+	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(mix(0.1,-0.25,look2),mix(0.6,0.15,look2),wp.y-water_h)*mix(0.85,1.0,n2);   // v2: auch Uferstreifen verschneit
+	base=mix(base,base*vec3(1.05,0.9,0.62)*0.85,season_snow*look2*gr);   // Winterruhe: Gras unter dem Schnee strohbraun statt grün
+	float thin=smoothstep(0.6,0.78,texture(patch_noise,wp.xz*0.031+vec2(0.6,0.2)).r);   // Winter v2: dünne Stellen (Erde/Stroh schaut raus), Wege ausgetreten
+	snow*=mix(1.0,mix(1.0,0.4,thin)*(1.0-road*0.5),look2);
 	vec3 snc=vec3(0.84,0.87,0.92)*mix(0.93,1.0,lg*0.5);
 #ifdef PAINT
 	if(paint>0.5){ float sl=dot(texture(pp_d,uv*0.7).rgb,vec3(0.33)); snc=mix(vec3(0.62,0.68,0.80),vec3(0.80,0.83,0.88),smoothstep(0.3,0.65,sl)*0.6+n2*0.4); }   // Schnee mit gemalten Verwehungen, bläuliche Schattenstriche
 #endif
 	snc*=mix(1.0,0.9,look2)/max(gbri,1.0);   // Schnee: Web-Aufhellung nicht mitnehmen, sonst reines Weiß (19.12.)
+	snc=mix(snc,vec3(0.5,0.46,0.42)/max(gbri,1.0),road*0.55*look2);   // Matsch auf Wegen
+	snc+=vec3(0.07)*step(0.93,texture(patch_noise,wp.xz*1.9).r)*look2;   // Glitzern
+	snc*=mix(1.0,mix(0.9,1.04,texture(patch_noise,wp.xz*0.09).r),look2);   // Verwehungen: leichte Helligkeitswellen
 	base=mix(base,snc,snow);
 	base=mix(vec3(dot(base,vec3(0.333))),base,gsat)*gbri*gtint;
 	ALBEDO=pow(max(base,vec3(0.0)),vec3(2.2));   // Palette in sRGB → linear

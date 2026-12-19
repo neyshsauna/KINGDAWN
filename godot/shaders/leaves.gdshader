@@ -45,8 +45,8 @@ void fragment(){
 	vec3 aut=mix(vec3(al*2.2,al*1.25,al*0.25),vec3(al*2.4,al*0.62,al*0.18),tv);
 	a=mix(a,min(aut,vec3(0.8,0.62,0.4)),season_autumn*autumn_ok*0.85);   // helle Blüten nicht überstrahlen
 	float up=clamp(abs(wnrm.y)*1.1+0.15,0.0,1.0);
-	a=mix(a,mix(vec3(al)*0.9,a,0.4),season_snow*0.5);
-	a=mix(a,vec3(0.8,0.83,0.88),season_snow*up*0.65);
+	a=mix(a,mix(vec3(al)*0.9,a,0.4),season_snow*mix(0.5,0.2,look2));
+	a=mix(a,vec3(0.8,0.83,0.88)/max(gbri,1.0),season_snow*mix(up*0.65,smoothstep(0.7,0.95,up)*0.8,look2));   // v2: Schnee nur oben auf den Zweigen, darunter grün
 	float alpha=c.a;
 	if(winter_hide>1.5){   // Laubbaum im Winter: nur dünne, verschneite Zweige bleiben (Blattkarte als Zweigmuster ausdünnen)
 		float hd=smoothstep(0.05,0.45,season_snow);

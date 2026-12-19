@@ -75,7 +75,8 @@ void vertex(){
 	float tall = mix(0.55, 2.2, meadow) * mix(0.8, 1.2, r4);
 	tall *= mix(0.35, 1.0, smoothstep(0.15, 0.7, gr));
 	tall *= mix(1.0, 0.6, comic) * mix(1.0, mix(0.75, 1.4, smoothstep(0.55, 0.8, n3)), look2 * comic);   // v2: trockene Stellen hohes Gras, sonst kurz   // Comic: kurzer Rasen, ruhiger Boden wie in den Vorlagen
-	tall *= alive * (1.0 - season_snow * 0.75);
+	float thin = smoothstep(0.6, 0.78, textureLod(patch_noise, p * 0.031 + vec2(0.6, 0.2), 0.0).r);   // wie terrain: dort ragen Strohbüschel aus dem Schnee
+	tall *= alive * (1.0 - season_snow * mix(0.75, mix(0.92, 0.4, thin), look2));
 	th = clamp(VERTEX.y / 0.3, 0.0, 1.0);
 	float ang = r1 * 6.2831;
 	mat2 R = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang)));
@@ -97,7 +98,7 @@ void vertex(){
 	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.50, 0.18), vec3(0.50, 0.61, 0.25), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.62, 0.58, 0.32), smoothstep(0.55, 0.8, n3) * 0.45); cc = mix(cc, vec3(0.42, 0.42, 0.22), smoothstep(0.6, 0.7, bq) * 0.45); cc = mix(cc, cc * vec3(1.1, 1.0, 0.75), season_summer * 0.55); }   // v2: wie Gelände
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
-	cg = mix(cg, vec3(0.78, 0.81, 0.86) * mix(1.0, 0.9, look2) / max(gbri, 1.0), season_snow * 0.8);
+	cg = mix(cg, mix(vec3(0.78, 0.81, 0.86), vec3(0.6, 0.53, 0.36), look2) / max(gbri, 1.0), season_snow * 0.8);   // v2: trockenes Stroh statt weißer Halme
 	gcol = cg * mix(0.9, 1.1, r2);
 	// Windwellen, die als hellerer Schimmer über die Wiese laufen
 	gust = smoothstep(0.55, 1.0, sin(TIME * 0.9 - p.x * 0.09 - p.y * 0.05 + n * 4.0) * 0.5 + 0.5);

@@ -4057,6 +4057,17 @@ func _jahreszeitenbild(path: String) -> void:
 		seasons.forced = si; seasons._last = -1
 		await get_tree().create_timer(4.0).timeout
 		await _shot(path + "_%d.png" % si)
+	# Eis-Test (Winter aktiv): Spieler über tiefes Wasser setzen, 2 s laufen
+	var lake := Vector3.INF
+	for k in 4000:
+		var q := Vector3(randf_range(-150, 150), 0, randf_range(-150, 150))
+		if h(q.x, q.z) < WATER_H - 1.6: lake = q; break
+	if lake != Vector3.INF:
+		player.global_position = Vector3(lake.x, WATER_H + 0.5, lake.z); player.velocity = Vector3.ZERO
+		await get_tree().create_timer(1.0).timeout
+		Input.action_press("move_f"); await get_tree().create_timer(2.0).timeout; Input.action_release("move_f")
+		print("EIS Winter: y über Wasser %.2f, schwimmt %s, Weg %.1f m" % [player.global_position.y - WATER_H, player.swimming, Vector2(player.global_position.x - lake.x, player.global_position.z - lake.z).length()])
+		await _shot(path + "_eis.png")
 	get_tree().quit()
 
 ## Bilder der Standortwahl (Nutzer 18.12.: „Sachen im Hintergrund klötzig“)

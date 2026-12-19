@@ -579,17 +579,24 @@ func _physics_process(dt: float) -> void:
 	# Schwimmen: im tiefen Wasser treibt man oben, langsamer, kostet Ausdauer
 	var wy: float = w.WATER_H
 	swimming = w.h(global_position.x, global_position.z) < wy - 1.15 and (w.caves == null or w.caves.current < 0)
+	# Winter: Seen zugefroren → man läuft (und rutscht) auf dem Eis statt zu schwimmen
+	var on_ice: bool = w.seasons != null and w.seasons.snow > 0.85 and w.h(global_position.x, global_position.z) < wy - 0.05 and (w.caves == null or w.caves.current < 0)
+	if on_ice: swimming = false
 	if swimming:
 		spd = minf(spd, 2.6)
 		if sv: sv.sta = clampf(sv.sta - 4.0 * dt, 0.0, 100.0)
-	velocity.x = move_toward(velocity.x, dir.x * spd, 30.0 * dt)
-	velocity.z = move_toward(velocity.z, dir.z * spd, 30.0 * dt)
+	var acc := 7.0 if on_ice else 30.0   # Eis: glatt
+	velocity.x = move_toward(velocity.x, dir.x * spd, acc * dt)
+	velocity.z = move_toward(velocity.z, dir.z * spd, acc * dt)
 	# Schwimm-Animation liegt waagrecht auf Höhe des Ursprungs → Ursprung knapp unter der Oberfläche
 	if swimming and global_position.y < wy - 0.6:
 		velocity.y = minf(maxf(velocity.y, 0.0) + 8.0 * dt, 2.5)
 		air_t = 0.0
 	elif swimming and global_position.y <= wy - 0.4:
 		velocity.y = 0.0; air_t = 0.0
+	elif on_ice and global_position.y <= wy + 0.05:
+		global_position.y = maxf(global_position.y, wy); velocity.y = maxf(velocity.y, 0.0); air_t = 0.0
+		if Input.is_key_pressed(KEY_SPACE) or (tc != null and tc.jump) or (w.pad != null and w.pad.jump): velocity.y = 5.2
 	elif is_on_floor():
 		air_t = 0.0
 		if Input.is_key_pressed(KEY_SPACE) or (tc != null and tc.jump) or (w.pad != null and w.pad.jump): velocity.y = 5.2
