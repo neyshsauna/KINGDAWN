@@ -9,12 +9,13 @@ uniform sampler2D wave_noise : repeat_enable;
 uniform vec3 shallow : source_color = vec3(0.22, 0.66, 0.62);
 uniform vec3 deep : source_color = vec3(0.03, 0.24, 0.33);
 uniform float day = 1.0;
+uniform float ice_r = 147.0;   // nur Seen im Inneren frieren, das Meer am Weltrand nicht
 varying vec3 wp;
 varying float crest;
 void vertex(){
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float w = sin(wp.x * 0.32 + TIME * 1.1) * 0.5 + sin(wp.z * 0.45 - TIME * 0.85 + wp.x * 0.1) * 0.35 + sin((wp.x + wp.z) * 0.9 + TIME * 1.9) * 0.15;
-	w *= 1.0 - smoothstep(0.5, 1.0, season_snow);   // gefroren: keine Wellen
+	w *= 1.0 - smoothstep(0.5, 1.0, season_snow) * (1.0 - smoothstep(ice_r - 6.0, ice_r, length(wp.xz)));   // gefroren: keine Wellen
 	VERTEX.y += w * 0.06;
 	crest = w * 0.5 + 0.5;
 }
@@ -68,7 +69,7 @@ void fragment(){
 	ROUGHNESS = mix(0.07, 0.6, foam); SPECULAR = mix(0.35, 0.1, foam);
 	// Winter: zugefrorene Seen – klares Eis (flach türkis, tief dunkelblau, Grund schimmert durch), Risse in zwei Größen,
 	// eingeschlossene Luftblasen, Reif- und Schneeflecken (am Ufer mehr), glatt und glänzend, auf Reif matt
-	float ice = smoothstep(0.5, 1.0, season_snow);
+	float ice = smoothstep(0.5, 1.0, season_snow) * (1.0 - smoothstep(ice_r - 6.0, ice_r, length(wp.xz)));
 	if (ice > 0.001){
 		vec2 p = wp.xz;
 		vec2 pw = p + (texture(wave_noise, p * 0.02).rg - 0.5) * 6.0;   // Zellen verzerren: Risse krumm statt Wabenmuster

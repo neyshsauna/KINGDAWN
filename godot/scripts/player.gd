@@ -580,7 +580,7 @@ func _physics_process(dt: float) -> void:
 	var wy: float = w.WATER_H
 	swimming = w.h(global_position.x, global_position.z) < wy - 1.15 and (w.caves == null or w.caves.current < 0)
 	# Winter: Seen zugefroren → man läuft (und rutscht) auf dem Eis statt zu schwimmen
-	var on_ice: bool = w.seasons != null and w.seasons.snow > 0.85 and w.h(global_position.x, global_position.z) < wy - 0.05 and (w.caves == null or w.caves.current < 0)
+	var on_ice: bool = w.seasons != null and w.seasons.snow > 0.85 and Vector2(global_position.x, global_position.z).length() < w.SIZE * 0.46 - 6.0 and w.h(global_position.x, global_position.z) < wy - 0.05 and (w.caves == null or w.caves.current < 0)
 	if on_ice: swimming = false
 	if swimming:
 		spd = minf(spd, 2.6)

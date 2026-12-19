@@ -175,7 +175,7 @@ func _collision() -> void:
 		var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = b[1]; cs.shape = bs; cs.position = b[0]; sb.add_child(cs)
 
 ## Gebäude v2 (Test, Nutzer 18.12.): nur mit HAUS=2 und nur Wohnhaus 4×6 ohne Obergeschoss. Variante 0–2 (Bauer, Handwerker, Gelehrter).
-static var V2 := OS.get_environment("HAUS") == "2"
+static var V2 := OS.get_environment("HAUS") != "1"   # Standard seit 3.48; HAUS=1 = alte Einrichtung
 static var v2_variant := -1
 static var _v2_n := 0
 
@@ -325,9 +325,10 @@ func _wohnen_v2() -> void:
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png"); stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.8, 0.8, 0.8); stone.roughness = 0.95
 	var hearth := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(1.0, 0.34, 0.85); hb.material = stone
 	hearth.mesh = hb; hearth.position = Vector3(1.3, F + 0.17, -2.3); add_child(hearth)
-	_prop("Cauldron", Vector3(1.3, F + 0.34, -2.3), 20)
+	_prop("Pot_1", Vector3(1.3, F + 0.34, -2.3), 20)   # Kessel verdoppelte die Dreiecke des Hauses
 	var fire := OmniLight3D.new(); fire.light_color = Color(1.0, 0.6, 0.3); fire.light_energy = 1.4; fire.omni_range = 5.5; fire.omni_attenuation = 1.4
 	fire.shadow_enabled = false; fire.position = Vector3(1.2, 0.9, -1.9); add_child(fire)   # ein Licht je Haus, ohne Schatten (günstig)
+	fire.distance_fade_enabled = true; fire.distance_fade_begin = 22.0; fire.distance_fade_length = 6.0   # nur nahe Häuser leuchten (Leistung)
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
 	bed.position = Vector3(-1.2, F, -1.7); add_child(bed)
 	_prop("Nightstand_Shelf", Vector3(-0.35, F, -2.6), 0); _prop("Candle_1", Vector3(-0.35, F + 0.62, -2.6))

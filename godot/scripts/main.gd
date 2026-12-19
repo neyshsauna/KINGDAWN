@@ -140,6 +140,7 @@ func _ready() -> void:
 	defense = load("res://scripts/defense.gd").new(); defense.name = "Defense"; add_child(defense); defense.setup(self)
 	research = load("res://scripts/research.gd").new(); research.name = "Research"; add_child(research); research.setup(self)
 	admin = load("res://scripts/admin.gd").new(); admin.name = "Admin"; add_child(admin); admin.world = self
+	var wfx = load("res://scripts/winterfx.gd").new(); wfx.name = "WinterFX"; add_child(wfx); wfx.setup(self)
 	skills = load("res://scripts/skills.gd").new(); skills.name = "Skills"; add_child(skills); skills.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
@@ -807,7 +808,7 @@ func _build_water() -> void:
 	var mi := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(SIZE, SIZE); pm.subdivide_width = 160; pm.subdivide_depth = 160
 	water_mesh = pm
 	mi.mesh = pm; mi.position.y = WATER_H
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader")
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/water.gdshader"); m.set_shader_parameter("ice_r", SIZE * 0.46)
 	m.set_shader_parameter("wave_noise", _noise_tex(0.02, 3, true)); mi.material_override = m; water_mat = m
 	add_child(mi)
 
@@ -4093,6 +4094,12 @@ func _jahreszeitenbild(path: String) -> void:
 		seasons.forced = si; seasons._last = -1
 		await get_tree().create_timer(4.0).timeout
 		await _shot(path + "_%d.png" % si)
+	player.global_position = B + Vector3(-4, 0.3, 14); player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.5).timeout
+	Input.action_press("move_f"); await get_tree().create_timer(2.5).timeout; Input.action_release("move_f")
+	await get_tree().create_timer(0.4).timeout
+	await _ka(path + "_spuren.png", player.global_position + Vector3(2.5, 2.0, 3.0), player.global_position + Vector3(0, 0.4, 2.5), 4.0, 55.0)
+	if OS.get_environment("NOEIS") == "1": get_tree().quit(); return
 	# Eis-Test (Winter aktiv): Spieler über tiefes Wasser setzen, 2 s laufen
 	var lake := Vector3.INF
 	for k in 4000:
