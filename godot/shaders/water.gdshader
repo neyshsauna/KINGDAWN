@@ -14,6 +14,7 @@ varying float crest;
 void vertex(){
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float w = sin(wp.x * 0.32 + TIME * 1.1) * 0.5 + sin(wp.z * 0.45 - TIME * 0.85 + wp.x * 0.1) * 0.35 + sin((wp.x + wp.z) * 0.9 + TIME * 1.9) * 0.15;
+	w *= 1.0 - smoothstep(0.5, 1.0, season_snow);   // gefroren: keine Wellen
 	VERTEX.y += w * 0.06;
 	crest = w * 0.5 + 0.5;
 }
@@ -25,6 +26,15 @@ float thick_at(vec2 suv, vec3 vtx, float d, mat4 ip){
 #endif
 	vec4 up = ip * vec4(suv * 2.0 - 1.0, nz, 1.0); up.xyz /= up.w;
 	return vtx.z - up.z;
+}
+vec2 hash2(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+float crack(vec2 p){   // Abstand zur nächsten Zellkante (F2-F1) → feine Risslinien im Eis
+	vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){
+		vec2 g = vec2(float(x), float(y)); vec2 r = g + hash2(i + g) - f; float d = dot(r, r);
+		if (d < d1){ d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+	}
+	return sqrt(d2) - sqrt(d1);
 }
 void fragment(){
 	vec2 a = wp.xz * 0.05 + vec2(TIME * 0.012, TIME * 0.008), b = wp.xz * 0.11 - vec2(TIME * 0.01, -TIME * 0.016);
@@ -56,7 +66,27 @@ void fragment(){
 	EMISSION *= mix(0.06, 1.0, day);
 	ALBEDO *= mix(0.35, 1.0, day);
 	ROUGHNESS = mix(0.07, 0.6, foam); SPECULAR = mix(0.35, 0.1, foam);
-	float ice = smoothstep(0.5, 1.0, season_snow);   // Winter: zugefrorene Seen (nur Optik)
-	ALBEDO = mix(ALBEDO, vec3(0.6, 0.72, 0.8) * (0.88 + 0.2 * n1.r) * mix(0.35, 1.0, day), ice);
-	EMISSION *= 1.0 - ice * 0.85; ROUGHNESS = mix(ROUGHNESS, 0.3, ice); SPECULAR = mix(SPECULAR, 0.4, ice);
+	// Winter: zugefrorene Seen – klares Eis (flach türkis, tief dunkelblau, Grund schimmert durch), Risse in zwei Größen,
+	// eingeschlossene Luftblasen, Reif- und Schneeflecken (am Ufer mehr), glatt und glänzend, auf Reif matt
+	float ice = smoothstep(0.5, 1.0, season_snow);
+	if (ice > 0.001){
+		vec2 p = wp.xz;
+		vec2 pw = p + (texture(wave_noise, p * 0.02).rg - 0.5) * 6.0;   // Zellen verzerren: Risse krumm statt Wabenmuster
+		float lines = (1.0 - smoothstep(0.0, 0.022, crack(pw * 0.15))) * 0.85 + (1.0 - smoothstep(0.0, 0.014, crack(pw * 0.55 + 7.3))) * 0.35;
+		lines *= smoothstep(0.15, 0.55, texture(wave_noise, p * 0.025).g);   // Risse nur stellenweise
+		float frost = smoothstep(0.6, 0.85, texture(wave_noise, p * 0.017 + 0.3).r * 0.75 + fz * 0.55 + texture(wave_noise, p * 0.09).b * 0.2);
+		float tdeep = 1.0 - exp(-th * 0.32);
+		vec3 icec = mix(vec3(0.56, 0.72, 0.76), vec3(0.14, 0.29, 0.4), tdeep);
+		icec = mix(icec, bottom * vec3(0.7, 0.88, 0.95), exp(-th * 0.8) * 0.5);
+		vec2 bc = floor(p * 2.4); vec2 bo = hash2(bc + 5.0);
+		float bub = step(0.8, bo.x) * (1.0 - smoothstep(0.025, 0.06, length(fract(p * 2.4) - 0.2 - bo * 0.6)));
+		vec3 col = mix(icec, vec3(0.82, 0.89, 0.94), clamp(lines, 0.0, 1.0) * 0.8);
+		col = mix(col, vec3(0.8, 0.86, 0.92), bub * 0.55);
+		col = mix(col, vec3(0.86, 0.89, 0.94) * (0.94 + 0.08 * n2.r), frost * 0.75);
+		ALBEDO = mix(ALBEDO, col * mix(0.35, 1.0, day), ice);
+		EMISSION *= 1.0 - ice;
+		ROUGHNESS = mix(ROUGHNESS, mix(0.05, 0.75, max(frost, lines * 0.5)), ice);
+		SPECULAR = mix(SPECULAR, 0.5, ice);
+		NORMAL_MAP = mix(nm, normalize(vec3(0.5, 0.5, 1.0) + (n1 - 0.5) * 0.15 * frost), ice);
+	}
 }

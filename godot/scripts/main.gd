@@ -972,7 +972,7 @@ func target_text(tg: Dictionary) -> String:
 		"cave_chest": return "E  Schatztruhe öffnen"
 		"vein": return caves.vein_text(tg["i"])
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
-		"water": return "E  Trinken"
+		"water": return "E  Eis aufbrechen · Trinken" if seasons and seasons.snow > 0.85 else "E  Trinken"
 		"creature":
 			var c = tg["c"]
 			if c.kind == "hund":
@@ -4068,6 +4068,7 @@ func _jahreszeitenbild(path: String) -> void:
 		Input.action_press("move_f"); await get_tree().create_timer(2.0).timeout; Input.action_release("move_f")
 		print("EIS Winter: y über Wasser %.2f, schwimmt %s, Weg %.1f m" % [player.global_position.y - WATER_H, player.swimming, Vector2(player.global_position.x - lake.x, player.global_position.z - lake.z).length()])
 		await _shot(path + "_eis.png")
+		await _ka(path + "_eisnah.png", player.global_position + Vector3(3, 2.2, 4), player.global_position + Vector3(-2, 0, -4), 6.0, 60.0)
 	get_tree().quit()
 
 ## Bilder der Standortwahl (Nutzer 18.12.: „Sachen im Hintergrund klötzig“)
