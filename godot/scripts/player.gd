@@ -656,6 +656,7 @@ func _animate(dt: float, dir: Vector3) -> void:
 ## wenn Bild- und Physiktakt nicht genau zusammenpassen (iPhone/Browser). Nur wenn niemand sonst die Kamera bewegt hat.
 var _cam_last := Transform3D()
 var _was_on_ice := false
+
 func _process(_dt: float) -> void:
 	if not first_person: pitch = clampf(pitch, -1.1, 0.45)   # sonst rutscht die Kamera unter die Figur (Video 18.12.)
 	if cam == null or not cam.current or not cam.global_transform.is_equal_approx(_cam_last): return

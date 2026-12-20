@@ -26,9 +26,9 @@ static func parts(path: String) -> Array:
 						sm.set_shader_parameter("tint", Color(0.42, 0.62, 0.24))
 					sm.set_shader_parameter("tex", tx)
 					sm.set_shader_parameter("sway", 0.05 if n.contains("lea") else 0.12)
-					var bloom := n.contains("flower") or n.contains("petal") or path.contains("Plant_7")   # helle Blüten leuchten sonst im Gegenlicht
+					var bloom := n.contains("flower") or n.contains("petal") or (path.contains("Plant_7") and not n.contains("lea"))   # helle Blüten leuchten sonst im Gegenlicht
 					sm.set_shader_parameter("transl", 0.2 if bloom else 0.55)
-					if bloom: sm.set_shader_parameter("rim", 0.06); sm.set_shader_parameter("tint", Color(0.78, 0.76, 0.74))
+					if bloom: sm.set_shader_parameter("rim", 0.06); sm.set_shader_parameter("tint", Color(0.9, 0.86, 0.8) if path.contains("Plant_7") else Color(0.78, 0.76, 0.74))   # Stauden-Gelb kräftiger
 					sm.set_shader_parameter("lift", 1.0 if n.contains("lea") else 0.0)
 					var bare := n.contains("lea") and (path.contains("CommonTree") or path.contains("TwistedTree"))   # Laubbäume kahl, Nadelbäume bleiben
 					sm.set_shader_parameter("winter_hide", 2.0 if bare else (1.0 if bloom or path.contains("Flower_") else 0.0))   # im Winter keine Blüten, kein Laub

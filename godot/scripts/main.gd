@@ -262,6 +262,7 @@ func _ready() -> void:
 		if s.begins_with("--kronetest="): _kronetest(s.substr(12)); return
 		if s.begins_with("--mauertest"): _mauertest(); return
 		if s.begins_with("--eisbruch"): _eisbruch(); return
+		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
 		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
@@ -6129,3 +6130,29 @@ func _variantentest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	await _ka(path + ".png", B + Vector3(0, 6.0, 20.0), B + Vector3(0, 2.0, 0), 20.0, 60.0)
 	get_tree().quit()
+
+## Tierspuren im Schnee: nächstes Tier beobachten
+func _spurentest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; _apply_tod(); seasons.forced = 3; seasons._last = -1
+	var best = null; var bd := 1e9
+	for c in creatures.list:
+		var d: float = c.global_position.distance_to(player.global_position)
+		if d < bd and c.global_position.y > WATER_H: bd = d; best = c
+	player.global_position = best.global_position + Vector3(4, 0.5, 4)
+	await get_tree().create_timer(8.0).timeout
+	var fx = get_node("WinterFX")
+	print("SPUREN Tier %s, Abdrücke sichtbar %d" % [best.kind, Array(fx._paws["age"]).filter(func(a): return a < 40.0).size()])
+	player.velocity = Vector3.ZERO
+	Input.action_press("move_f"); await get_tree().create_timer(2.5).timeout; Input.action_release("move_f")
+	await get_tree().create_timer(0.3).timeout
+	var bi: int = (int(fx._boots["i"]) - 1 + fx.N) % fx.N
+	var bp: Vector3 = (fx._boots["mm"] as MultiMesh).get_instance_transform(bi).origin
+	print("SPUREN Stiefel gesetzt bis Index %d, letzter bei %s (Spieler %s)" % [bi, bp, player.global_position])
+	player.visible = false
+	await _ka(path + "_stiefel.png", bp + Vector3(1.4, 2.0, 1.8), bp, 3.0, 55.0)
+	var li: int = (int(fx._paws["i"]) - 1 + fx.NP) % fx.NP   # zuletzt gesetzter Abdruck
+	var cp: Vector3 = (fx._paws["mm"] as MultiMesh).get_instance_transform(li).origin
+	await _ka(path + ".png", cp + Vector3(1.6, 2.2, 2.0), cp, 3.0, 55.0)
+	get_tree().quit()
+

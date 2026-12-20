@@ -3,10 +3,10 @@ extends Node3D
 ## fallendes Laub im Herbst, Blütenblätter im Frühling, Schmetterlinge an Sommertagen.
 
 var world   # main.gd
-const N := 48            # Spuren im Umlauf (Ring-Puffer, keine neuen Knoten zur Laufzeit)
-var _prints: Array[MeshInstance3D] = []
-var _age := PackedFloat32Array()
-var _i := 0
+const N := 64            # Stiefelabdrücke im Umlauf (Ring-Puffer in einer MultiMesh = 1 Zeichenaufruf)
+const NP := 240          # Pfotenabdrücke der Tiere
+var _boots := {}         # {"mm": MultiMesh, "age": PackedFloat32Array, "i": int}
+var _paws := {}
 var _last := Vector3.INF
 var _left := false
 var _breath: CPUParticles3D
@@ -24,11 +24,9 @@ func setup(w) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.albedo_color = Color(0.4, 0.45, 0.56, 0.6)
 	mat.albedo_texture = _print_tex()   # weicher Stiefelabdruck (Ballen + Ferse) statt Rechteck
 	mat.roughness = 1.0; mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
 	var q := QuadMesh.new(); q.size = Vector2(0.15, 0.27); q.orientation = PlaneMesh.FACE_Y; q.material = mat
-	for k in N:
-		var m := MeshInstance3D.new(); m.mesh = q; m.visible = false
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); _prints.append(m)
-	_age.resize(N)
+	_boots = _pool(q, N)
 	_breath = CPUParticles3D.new(); _breath.emitting = false; _breath.one_shot = true; _breath.amount = 6; _breath.lifetime = 1.4
 	_breath.explosiveness = 0.6; _breath.direction = Vector3(0, 0.3, -1); _breath.spread = 18.0
 	_breath.initial_velocity_min = 0.25; _breath.initial_velocity_max = 0.45; _breath.gravity = Vector3(0, 0.12, 0)
@@ -52,6 +50,10 @@ func setup(w) -> void:
 	lm.albedo_texture = _leaf_tex(); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	lq.material = lm; _fall.mesh = lq
 	add_child(_fall)
+	var pq := QuadMesh.new(); pq.size = Vector2(0.13, 0.13); pq.orientation = PlaneMesh.FACE_Y
+	var pm := StandardMaterial3D.new(); pm.albedo_texture = _paw_tex(); pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(0.42, 0.48, 0.6); pm.roughness = 1.0; pm.vertex_color_use_as_albedo = true; pq.material = pm
+	_paws = _pool(pq, NP)
 	_ff = CPUParticles3D.new(); _ff.amount = 90; _ff.lifetime = 5.0; _ff.preprocess = 5.0; _ff.emitting = false
 	_ff.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; _ff.emission_box_extents = Vector3(9, 0.8, 9)
 	_ff.direction = Vector3(0, 1, 0); _ff.spread = 180.0; _ff.gravity = Vector3.ZERO
@@ -86,12 +88,8 @@ func _process(dt: float) -> void:
 	if p == null or world.seasons == null: return
 	var snow: float = world.seasons.snow
 	_season_fx(dt, p)
-	for k in N:   # verblassen
-		if _prints[k].visible:
-			_age[k] += dt
-			var a := clampf(1.0 - (_age[k] - 25.0) / 15.0, 0.0, 1.0) * snow
-			if a <= 0.01: _prints[k].visible = false
-			else: _prints[k].transparency = 1.0 - a
+	_pool_tick(_boots, dt, snow)
+	_animal_tracks(dt, p, snow)
 	if snow < 0.6 or p.swimming or not p.is_on_floor(): _last = Vector3.INF; return
 	var pos: Vector3 = p.global_position
 	if _last == Vector3.INF: _last = pos
@@ -99,9 +97,7 @@ func _process(dt: float) -> void:
 	if mv.length() >= 0.62:
 		var dir := mv.normalized(); var side := Vector2(-dir.y, dir.x) * (0.11 if _left else -0.11); _left = not _left
 		var q := Vector3(pos.x + side.x, 0, pos.z + side.y); q.y = world.h(q.x, q.z) + 0.03
-		var m := _prints[_i]; m.visible = true; m.transparency = 0.0; _age[_i] = 0.0
-		m.global_transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), q)
-		_i = (_i + 1) % N; _last = pos
+		_pool_put(_boots, Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), q)); _last = pos
 	_bt -= dt
 	if _bt <= 0.0:   # Atemwölkchen alle ~2,8 s vor dem Gesicht
 		_bt = 2.8
@@ -257,3 +253,58 @@ func _glow_tex() -> ImageTexture:   # weicher Leuchtpunkt
 			var a := clampf(1.0 - r, 0.0, 1.0); a = a * a
 			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
+
+## Tierspuren: jedes Tier in 30 m Umkreis hinterlässt im Schnee Pfotenabdrücke (paarweise versetzt), die nach ~40 s verblassen
+func _animal_tracks(dt: float, p, snow: float) -> void:
+	_pool_tick(_paws, dt, snow)
+	if snow < 0.6 or world.creatures == null: return
+	var pp: Vector3 = p.global_position
+	for c in world.creatures.list:
+		if not is_instance_valid(c) or not c.visible: continue
+		var cp: Vector3 = c.global_position
+		if cp.distance_squared_to(pp) > 900.0 or cp.y < world.WATER_H: continue
+		var lt: Vector3 = c.get_meta("_tr", cp)
+		var mv := Vector2(cp.x - lt.x, cp.z - lt.z)
+		if not c.has_meta("_tr"): c.set_meta("_tr", cp); continue
+		if mv.length() >= 0.45:
+			var dir := mv.normalized(); var sd := Vector2(-dir.y, dir.x)
+			for side in [-1.0, 1.0]:   # linke und rechte Pfote
+				var q := Vector3(cp.x + sd.x * side * 0.09 + dir.x * side * 0.12, 0, cp.z + sd.y * side * 0.09 + dir.y * side * 0.12)
+				q.y = world.h(q.x, q.z) + 0.025
+				_pool_put(_paws, Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), q))
+			c.set_meta("_tr", cp)
+
+func _paw_tex() -> ImageTexture:   # Ballen + vier Zehen
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var blobs := [[Vector2(16, 20), 6.5], [Vector2(9, 10), 3.2], [Vector2(14, 7), 3.2], [Vector2(19, 7), 3.2], [Vector2(24, 10), 3.2]]
+	for y in 32:
+		for x in 32:
+			var a := 0.0
+			for b in blobs: a = maxf(a, clampf(1.0 - Vector2(x, y).distance_to(b[0]) / float(b[1]), 0.0, 1.0))
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(a * 2.2, 0.0, 0.8)))
+	return ImageTexture.create_from_image(img)
+
+## Abdruck-Puffer: eine MultiMesh (Welt-Koordinaten), Alpha je Abdruck über die Instanzfarbe, verblasst nach 25–40 s
+func _pool(mesh: Mesh, n: int) -> Dictionary:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = mesh; mm.instance_count = n
+	var hide := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -1000, 0))
+	for k in n: mm.set_instance_transform(k, hide); mm.set_instance_color(k, Color(1, 1, 1, 0))
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true; mi.custom_aabb = AABB(Vector3(-4000, -100, -4000), Vector3(8000, 600, 8000)); add_child(mi)
+	var age := PackedFloat32Array(); age.resize(n); age.fill(999.0)
+	return {"mm": mm, "age": age, "i": 0, "n": n}
+
+func _pool_put(pl: Dictionary, xf: Transform3D) -> void:
+	var i: int = pl["i"]
+	(pl["mm"] as MultiMesh).set_instance_transform(i, xf); (pl["mm"] as MultiMesh).set_instance_color(i, Color(1, 1, 1, 1))
+	pl["age"][i] = 0.0; pl["i"] = (i + 1) % int(pl["n"])
+
+func _pool_tick(pl: Dictionary, dt: float, snow: float) -> void:
+	var mm: MultiMesh = pl["mm"]; var age: PackedFloat32Array = pl["age"]
+	for k in int(pl["n"]):
+		if age[k] > 60.0: continue
+		age[k] += dt
+		var a := clampf(1.0 - (age[k] - 25.0) / 15.0, 0.0, 1.0) * snow
+		mm.set_instance_color(k, Color(1, 1, 1, a))
+		if a <= 0.01: age[k] = 999.0; mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -1000, 0)))
+	pl["age"] = age
