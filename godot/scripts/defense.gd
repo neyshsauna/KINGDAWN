@@ -77,7 +77,7 @@ func _process(dt: float) -> void:
 						world.sound.play("zap", c.position + Vector3(0, 1, 0), -2.0)
 						world.fx_hit(c.position + Vector3(0, 1.0, 0), Color(0.55, 0.8, 1.0))
 			4:
-				if guards == 0: continue
+				continue   # Web towG: eine Wache steigt selbst hinauf und schießt (settler._post)
 				var top := pos + Vector3(0, 5.2, 0)
 				var ar: bool = world.research.has("arch")   # Forschung Bogenschützen: weiter und schneller
 				var c = _nearest(hostile, pos, 36.0 if ar else 26.0)
@@ -105,7 +105,7 @@ func _nearest(arr: Array, pos: Vector3, r: float) -> Variant:
 	return best
 
 ## Pfeil vom Wachturm: fliegt sichtbar zum Ziel und trifft
-func _arrow(from: Vector3, c, dmg: float) -> void:
+func _arrow(from: Vector3, c, dmg: float, by = null) -> void:
 	var a := MeshInstance3D.new()
 	var cm := CylinderMesh.new(); cm.top_radius = 0.012; cm.bottom_radius = 0.012; cm.height = 0.75
 	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.55, 0.4, 0.25); cm.material = m
@@ -115,5 +115,7 @@ func _arrow(from: Vector3, c, dmg: float) -> void:
 	world.sound.play("cloth", from, -6.0, 1.6)
 	var tw := create_tween(); tw.tween_property(a, "global_position", to, from.distance_to(to) / 35.0)
 	tw.tween_callback(func():
-		if is_instance_valid(c) and c.alive(): c.take_damage(dmg, a)
+		if is_instance_valid(c) and c.alive():
+			c.take_damage(dmg, a)
+			if not c.alive() and is_instance_valid(by): by.add_xp(4)   # Web wXP: Wache steigt im Rang
 		a.queue_free())

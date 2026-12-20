@@ -431,7 +431,7 @@ func _attack_step(dt: float) -> void:
 		var fp: Vector3 = foe.global_position
 		if Vector2(fp.x - position.x, fp.z - position.z).length() < float(spec.get("reach", 1.6)) + 0.7:
 			if foe == world.player: world.damage_player(float(spec.get("dmg", 5)), self)
-			elif foe.has_method("take_damage"): foe.take_damage(float(spec.get("dmg", 5)) * (float(spec.get("vs_horse", 1.0)) if foe.spec.get("horse", false) else 1.0), self)   # Speer gegen Reiter
+			elif foe.has_method("take_damage"): foe.take_damage(float(spec.get("dmg", 5)) * (float(spec.get("vs_horse", 1.0)) if "spec" in foe and foe.spec.get("horse", false) else 1.0), self)   # Speer gegen Reiter
 	if atk_t > float(spec.get("atk_len", 0.9)): atk_t = -1.0
 
 func _wander() -> void:

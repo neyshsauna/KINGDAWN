@@ -494,11 +494,13 @@ func _plan_ui(box: VBoxContainer) -> void:
 ## Siedler ansprechen (Web: Wachen-Menü / Aufgabe wählen / wegschicken)
 func settler_menu(s) -> void:
 	var ui = world.ui
-	var body: VBoxContainer = ui.window("%s · %s" % [s.nm, JOBS[s.job]], "_settle", 700.0, "Wachen kannst du einzeln führen, alle anderen bekommen eine Aufgabe")
+	var body: VBoxContainer = ui.window("%s · %s" % [s.nm, JOBS[s.job]] + (" · Rang %d %s" % [s.rank(), "★".repeat(s.rank() - 1)] if s.job == 5 else ""), "_settle", 700.0, "Wachen kannst du einzeln führen, alle anderen bekommen eine Aufgabe")
 	if s.job == 5:
 		for m in [[1, "Folge mir", "begleitet dich und kämpft an deiner Seite"], [2, "Hier halten", "bleibt an dieser Stelle und verteidigt sie"], [0, "Zurück auf Posten", "bewacht wieder die Siedlung"]]:
 			var mm: int = m[0]
-			ui_row(body, ("✔ " if s.gmode == mm else "") + m[1], m[2], func():
+			ui_row(body, ("✔ " if s.gmode == mm else "") + m[1], (m[2] + " – kostenlos, nimmt sie aber aus der Siedlung (Gefolge %d/%d)" % [world.realm.follow_n(), world.realm.army_cap()]) if mm == 1 else m[2], func():
+				if mm == 1 and s.gmode != 1 and world.realm.follow_n() >= world.realm.army_cap():
+					world.toast("Gefolge voll (%d). Mit mehr eroberten Burgen führst du mehr Truppen." % world.realm.army_cap()); return
 				s.gmode = mm; s.hold_pos = world.player.global_position
 				world.toast("%s: %s." % [s.nm, m[1]]); ui.close_window())
 	body.add_child(ui._section("Beruf ändern", "Jeder Beruf braucht sein Werkzeug im Lager"))
@@ -516,26 +518,31 @@ func settler_menu(s) -> void:
 func ui_row(body: VBoxContainer, title: String, sub: String, f: Callable) -> void:
 	body.add_child(world.ui.card_row("_settle", title, sub, {}, "Wählen", true, f))
 
+# ---------------- Wachen-Posten (Web towG/wlG): Wachturm im Umkreis 45 m, sonst Wehrgang der Steinmauer ----------------
+func _posts() -> Array:
+	var out := []
+	var b := base()
+	for p in world.build.placed:
+		if int(p["id"]) != 4: continue
+		var pos: Vector3 = p["pos"]
+		if pos.distance_to(b) > 45.0: continue
+		var ft := pos + Vector3(1.6, 0, 0); ft.y = world.h(ft.x, ft.z)
+		out.append({"k": "t%d_%d" % [int(pos.x), int(pos.z)], "top": pos + Vector3(0, 5.2, 0), "foot": ft, "out": Vector3.ZERO})
+	if world.realm:
+		for w in world.realm.ring_walk:
+			out.append({"k": "w%d_%d" % [int(w[0].x), int(w[0].z)], "top": w[0], "foot": w[2], "out": w[1]})
+	return out
 
-# ---------------- Wache ↔ Soldat (Web: Wachen begleiten dich; draußen kämpfen sie als Soldaten, defHQ holt sie zurück) ----------------
-## Reichsgebiet der Hauptsiedlung: Ringmauer + 6 m, sonst 45 m um die Mitte
-func realm_r() -> float:
-	var r: float = float(world.realm.ring.get("r", 0.0)) if world.realm else 0.0
-	return r + 6.0 if r > 0.0 else 45.0
+func free_post(s):
+	var taken := list.filter(func(q): return q != s and is_instance_valid(q) and q.post != null).map(func(q): return q.post["k"])
+	var best = null; var bd := 1e9
+	for p in _posts():
+		if p["k"] in taken: continue
+		var d: float = s.position.distance_to(p["foot"])
+		if String(p["k"]).begins_with("t"): d -= 1000.0   # Web: erst Türme, dann Mauer
+		if d < bd: bd = d; best = p
+	return best
 
-func to_soldier(s) -> void:
-	var u = world.realm._spawn_soldier(s.position, "verbuendeter")
-	u.spec = u.spec.duplicate(); u.spec["nm"] = s.nm
-	u.set_meta("settler", {"nm": s.nm, "male": s.male, "look": s.look})
-	list.erase(s); s.queue_free()
-	world.toast("%s verlässt das Reich und kämpft jetzt als Soldat in deinem Heer." % s.nm)
+func post_ok(p: Dictionary) -> bool:
+	return _posts().any(func(q): return q["k"] == p["k"])
 
-## Soldat (früher Wache) zurück in die Hauptsiedlung: wird wieder Siedler mit dem Beruf Wache
-func to_guard(u) -> bool:
-	if settlers().size() >= capacity(): world.toast("Kein Bett frei – baue erst mehr Unterkünfte."); return false
-	var d: Dictionary = u.get_meta("settler", {"nm": String(u.spec.get("nm", "Wache")), "male": true, "look": {}})
-	var s = spawn({"nm": d["nm"], "male": d.get("male", true), "rec": true, "look": d.get("look", {})}, u.position)
-	s.set_job(5)
-	world.realm.army.erase(u); world.creatures.remove(u)
-	world.toast("%s ist in deine Hauptsiedlung gezogen und dort ab jetzt Wache." % s.nm)
-	return true

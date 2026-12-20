@@ -14,6 +14,7 @@ var recruited := false
 var villager := ""         # Dorfbewohner (nicht anwerbbar) – Name des Dorfes
 var trader := false
 var hp := 60.0
+var hurt := 0.0
 var hun := 100.0
 var mood := 60.0
 var low_mood_ticks := 0
@@ -49,6 +50,7 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 	hun = float(d.get("hun", 100.0)); mood = float(d.get("mood", 60.0))
 	look = d.get("look", {})
 	tal = d.get("tal", {})
+	xp = int(d.get("xp", 0))
 	if tal.is_empty(): _roll_talents()
 	tk = String(d.get("tk", m.NEED.get(job, "")))   # alte Spielstände: passendes Werkzeug geschenkt
 	tl = float(d.get("tl", 1.0))
@@ -134,6 +136,7 @@ var hold_pos := Vector3.ZERO
 
 func set_job(j: int) -> void:
 	job = j; task = {}; carry = {}; state = "idle"; _tool_warned = false
+	_unperch()
 	if recruited: check_tool()
 	_build_model()
 
@@ -156,24 +159,30 @@ func tick(dt: float) -> void:
 		state = "flee"; t = 6.0; carry = carry
 	# Gefolge: Wachen begleiten den Spieler und kämpfen an seiner Seite
 	if job == 5 and gmode == 2:   # Wache hält ihren Platz (Web „Hier halten“)
+		_unperch()
 		var hf = world.creatures.nearest_hostile(hold_pos, 12.0)
 		if hf: _fight(hf, dt); _move(dt); return
 		if position.distance_to(hold_pos) > 1.5: _steer_to(hold_pos, RUN); state = "go"
 		else: speed = 0.0; state = "idle"
 		_move(dt); return
-	if job == 5 and ((world.diplomacy and world.diplomacy.follow and gmode == 0) or gmode == 1) and not world.player_dead:
-		if recruited and position.distance_to(mgr.base()) > mgr.realm_r(): mgr.to_soldier(self); return   # außerhalb des Reichs: wird Soldat (Web)
+	if hurt > 0.0:   # verletzt: heilt in der Siedlung, folgt so lange nicht (Web n.hurt)
+		hurt -= dt
+		if hurt <= 0.0: hp = 60.0; world.toast("%s ist wieder gesund." % nm)
+	if job == 5 and hurt <= 0.0 and ((world.diplomacy and world.diplomacy.follow and gmode == 0) or gmode == 1) and not world.player_dead:
+		_unperch()
 		var pp: Vector3 = world.player.global_position
-		var pf = world.creatures.nearest_hostile(pp, 16.0)
+		if world.realm and position.distance_to(pp) < 9.0: pp = world.realm.follower_slot(self)   # Web gFol: nah am Spieler den Platz im Gefolge einnehmen, sonst erst aufschließen
+		var pf = world.creatures.nearest_hostile(pp, 18.0)
 		if pf and absf(pf.position.y - position.y) < 20.0: _fight(pf, dt); _move(dt); return
 		var dd := Vector2(pp.x - position.x, pp.z - position.z).length()
 		if absf(pp.y - position.y) > 30.0 or dd > 60.0:
 			if not (world.boat and world.boat.on) and (world.caves == null or world.caves.current < 0):
 				position = Vector3(pp.x + randf_range(-2, 2), world.h(pp.x, pp.z), pp.z + randf_range(1, 3))
 			return
-		if dd > 3.5: _steer_to(pp, RUN if dd > 8.0 else WALK * 1.4); state = "go"
+		if dd > 1.0: _steer_to(pp, RUN if dd > 6.0 else WALK * 1.4); state = "go"
 		else: speed = 0.0; state = "idle"
 		_move(dt); return
+	if job == 5 and recruited and _post(dt): return   # Web towG/wlG: Wachturm oder Wehrgang besetzen
 	if job == 5 and foe:
 		_fight(foe, dt); _move(dt); return
 	# Nachts schlafen (Wachen halten Wache)
@@ -446,7 +455,9 @@ func _fight(foe, dt: float) -> void:
 		atk_cd = 1.5
 		model.cur = ""; model.play("Sword_Attack", 0.1, 1.2); anim = "Sword_Attack"
 		get_tree().create_timer(0.5).timeout.connect(func():
-			if is_instance_valid(foe) and foe.alive() and position.distance_to(foe.position) < 2.6: foe.take_damage(11.0, self))
+			if is_instance_valid(foe) and foe.alive() and position.distance_to(foe.position) < 2.6:
+				foe.take_damage(11.0 * rank_mul(), self)
+				if not foe.alive(): add_xp(4))
 
 # ---------- Lager ----------
 func _deliver(dt: float) -> void:
@@ -482,11 +493,12 @@ func _steer_dir(dir: Vector3, spd: float) -> void:
 	speed = 0.0
 
 func _move(dt: float) -> void:
+	if perch > -1e8 and speed > 0.0: _unperch()   # anderer Auftrag (Essen, Folgen …): erst vom Posten herunter
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
 	var np := position + v * dt
 	if speed > 0.0 and not world.walkable(np, position): np = position; t = minf(t, 0.3)
-	np = world.creatures.separate(self, np)
-	np.y = world.h(np.x, np.z)
+	np = world.creatures.separate(self, np) if perch < -1e8 else position
+	np.y = world.h(np.x, np.z) if perch < -1e8 else perch
 	position = np
 	model.rotation.y = yaw
 	if state == "work" or anim in ["TreeChopping", "Farm_Harvest", "Farm_PlantSeed", "Interact", "Spell_Simple_Shoot", "Sword_Attack"] and speed == 0.0:
@@ -506,9 +518,63 @@ func take_damage(dmg: float, from) -> void:
 		mgr.settler_died(self)
 	elif job != 5:
 		state = "flee"; t = 6.0
+	elif hp < 25.0 and hurt <= 0.0 and gmode != 2:   # Web gFol: verletzte Wache geht zurück in die Siedlung
+		hurt = 120.0; gmode = 0
+		world.toast("🤕 %s ist verletzt und geht zurück in die Siedlung." % nm)
 
 func alive() -> bool: return hp > 0.0
 
+# ---------- Wache: Rang (Web uLv/uMul/wXP) und Posten auf Turm/Mauer (Web towG/wlG) ----------
+const RANG_XP := [0, 15, 45, 100, 190, 330]
+var xp := 0
+var perch := -1e9          # Höhe des Postens (Turmplattform/Wehrgang), sonst Boden
+var post = null            # {"k", "top", "foot", "out"}
+var _post_t := 0.0
+var _shot_cd := 0.0
+func rank() -> int:
+	var l := 1
+	while l < 6 and xp >= RANG_XP[l]: l += 1
+	return l
+func rank_mul() -> float: return 1.0 + 0.15 * (rank() - 1)
+func add_xp(a: int) -> void:
+	var l0 := rank(); xp += a
+	if rank() > l0: world.toast("🎖 %s ist jetzt Rang %d (%s) – kämpft stärker." % [nm, rank(), "★".repeat(rank() - 1)])
+
+func _unperch() -> void:
+	if post == null: return
+	if perch > -1e8: position = post["foot"]; position.y = world.h(position.x, position.z)
+	post = null; perch = -1e9
+
+func _post(dt: float) -> bool:
+	if post == null:
+		_post_t -= dt
+		if _post_t > 0.0: return false
+		_post_t = 3.0
+		post = mgr.free_post(self)
+		if post == null: return false
+	if not mgr.post_ok(post): _unperch(); return false
+	if perch < -1e8:   # erst zum Fuß von Leiter/Treppe laufen, dann hinauf
+		var ft: Vector3 = post["foot"]
+		var tp: Vector3 = post["top"]
+		if Vector2(ft.x - position.x, ft.z - position.z).length() > 1.6 and Vector2(tp.x - position.x, tp.z - position.z).length() > 3.2:   # Turm ist ein Hindernis: am Sockel reicht
+			_steer_to(ft, RUN); state = "go"; _move(dt); return true
+		perch = post["top"].y
+		if world.player.global_position.distance_to(position) < 40.0: world.toast("🏹 %s besetzt %s und schießt von oben." % [nm, "den Wachturm" if String(post["k"]).begins_with("t") else "den Wehrgang"])
+	position = post["top"]; speed = 0.0; state = "idle"
+	_show_tool("bow")
+	var tw: bool = String(post["k"]).begins_with("t")
+	var ar: bool = world.research != null and world.research.has("arch")
+	var e = world.creatures.nearest_hostile(position, (36.0 if ar else 26.0) if tw else 32.0)
+	_shot_cd -= dt
+	if e:
+		yaw = atan2(e.position.x - position.x, e.position.z - position.z)
+		if _shot_cd <= 0.0:
+			_shot_cd = 2.6 * (0.7 if ar else 1.0)
+			world.defense._arrow(position + Vector3(0, 1.4, 0), e, 12.0 * rank_mul(), self)
+	elif post["out"] != Vector3.ZERO: yaw = atan2(post["out"].x, post["out"].z)
+	_move(dt)
+	return true
+
 func save() -> Dictionary:
-	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "tk": tk, "tl": tl, "dr": dr,
+	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "xp": xp, "tk": tk, "tl": tl, "dr": dr,
 		"pos": [position.x, position.z]}

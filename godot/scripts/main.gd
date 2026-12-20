@@ -6199,16 +6199,33 @@ func _wachentest() -> void:
 	s.gmode = 1; player.global_position += Vector3(-15, 0, 0)
 	await get_tree().create_timer(10.0).timeout
 	print("WACHE folgen: Abstand zum Spieler %.1f m" % Vector2(s.position.x - player.global_position.x, s.position.z - player.global_position.z).length())
+	s.gmode = 1
 	player.global_position = settlers.base() + Vector3(80, 0, 0); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
-	var nm: String = s.nm
 	await get_tree().create_timer(14.0).timeout
-	var sold: Array = realm.army.filter(func(u): return is_instance_valid(u) and u.has_meta("settler"))
-	print("WACHE außerhalb des Reichs: Siedler weg %s, Soldat %s" % [not settlers.list.has(s), sold.size() == 1])
-	if sold.size() == 1:
-		realm.set_army_mode(2); player.global_position = settlers.base() + Vector3(4, 0.5, 0)
-		sold[0].position = settlers.base() + Vector3(3, 0, 3)
-		await get_tree().create_timer(2.0).timeout
-		print("WACHE heimgeschickt: wieder Wache in der Siedlung %s" % settlers.list.any(func(q): return is_instance_valid(q) and q.nm == nm and q.job == 5))
+	print("WACHE folgt außerhalb, bleibt Siedler: %s, Abstand zum Gefolge-Platz %.1f m, Gefolge %d/%d" % [settlers.list.has(s) and s.job == 5, s.position.distance_to(realm.follower_slot(s)), realm.follow_n(), realm.army_cap()])
+	s.take_damage(40.0, null)
+	print("WACHE verletzt: folgt nicht mehr %s" % (s.hurt > 0.0 and s.gmode == 0))
+	s.set_job(0)   # Testwache aus dem Weg: sonst nimmt sie den Turm
+	# Wachturm: Wache läuft hin, steigt hinauf, schießt, steigt im Rang
+	var b0: Vector3 = settlers.base(); player.global_position = b0 + Vector3(0, 0.5, -6)
+	var tp := b0 + Vector3(10, 0, 0); tp.y = h(tp.x, tp.z)
+	build.add(4, tp, 0.0)
+	var g = settlers.list.filter(func(q): return is_instance_valid(q) and q.job == 5 and q != s)
+	g = g[0] if g.size() > 0 else null
+	if g == null:
+		g = settlers.spawn({"nm": "Turmwache", "male": true, "rec": true}, b0 + Vector3(2, 0, 2)); g.set_job(5)
+	g.gmode = 0; if diplomacy: diplomacy.follow = false
+	await get_tree().create_timer(12.0).timeout
+	print("WACHE Turm: oben %s (Höhe über Boden %.1f m)" % [g.perch > -1e8, g.position.y - h(g.position.x, g.position.z)])
+	g.xp = 13
+	for i in 3:
+		var w = creatures.spawn("wolf", tp + Vector3(14 + i, 0, 4)); w.hp = 3.0
+	await get_tree().create_timer(10.0).timeout
+	print("WACHE Turm: Rang %d (xp %d), schadenmal %.2f" % [g.rank(), g.xp, g.rank_mul()])
+	realm.ring = {"r": 26.0, "lv": 2, "c": [b0.x, b0.z]}; realm._ring_build()
+	var g2 = settlers.spawn({"nm": "Mauerwache", "male": true, "rec": true}, b0 + Vector3(-3, 0, 3)); g2.set_job(5)
+	await get_tree().create_timer(25.0).timeout
+	print("WACHE Mauer: %d Posten, auf dem Wehrgang %s (%.1f m hoch)" % [realm.ring_walk.size(), g2.perch > -1e8 and String(g2.post["k"]).begins_with("w"), g2.position.y - h(g2.position.x, g2.position.z)])
 	get_tree().quit()
 
 ## Gehege-Menü: kaufen, schlachten, verkaufen, herausführen, Hirte
