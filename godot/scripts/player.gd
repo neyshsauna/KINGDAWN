@@ -583,6 +583,10 @@ func _physics_process(dt: float) -> void:
 	# Winter: Seen zugefroren → man läuft (und rutscht) auf dem Eis statt zu schwimmen
 	var on_ice: bool = w.seasons != null and w.seasons.snow > 0.85 and Vector2(global_position.x, global_position.z).length() < w.SIZE * 0.46 - 6.0 and w.h(global_position.x, global_position.z) < wy - 0.05 and (w.caves == null or w.caves.current < 0)
 	if on_ice: swimming = false
+	elif _was_on_ice and swimming:   # Tauwetter: das Eis trägt nicht mehr
+		w.toast("Das Eis bricht – du fällst ins Wasser!")
+		if w.has_method("ice_break_fx"): w.ice_break_fx(global_position)
+	_was_on_ice = on_ice
 	if swimming:
 		spd = minf(spd, 2.6)
 		if sv: sv.sta = clampf(sv.sta - 4.0 * dt, 0.0, 100.0)
@@ -651,6 +655,7 @@ func _animate(dt: float, dir: Vector3) -> void:
 ## Umschauen in jedem gezeichneten Bild statt nur im Physik-Takt (60 Hz): sonst „hakt“ die Drehung,
 ## wenn Bild- und Physiktakt nicht genau zusammenpassen (iPhone/Browser). Nur wenn niemand sonst die Kamera bewegt hat.
 var _cam_last := Transform3D()
+var _was_on_ice := false
 func _process(_dt: float) -> void:
 	if not first_person: pitch = clampf(pitch, -1.1, 0.45)   # sonst rutscht die Kamera unter die Figur (Video 18.12.)
 	if cam == null or not cam.current or not cam.global_transform.is_equal_approx(_cam_last): return

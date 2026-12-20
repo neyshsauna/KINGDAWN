@@ -260,6 +260,9 @@ func _ready() -> void:
 		if s.begins_with("--falterbild="): _falterbild(s.substr(13)); return
 		if s.begins_with("--obsttest="): _obsttest(s.substr(11)); return
 		if s.begins_with("--kronetest="): _kronetest(s.substr(12)); return
+		if s.begins_with("--mauertest"): _mauertest(); return
+		if s.begins_with("--eisbruch"): _eisbruch(); return
+		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
@@ -1020,6 +1023,7 @@ func target_text(tg: Dictionary) -> String:
 			var t := ""
 			match int(p["id"]):
 				68, 69, 70: t = orchard.piece_prompt(p)
+				27: t = "E  Zur Steinmauer ausbauen (12 Stein)" if surv.equipped() == "ham" else "Palisade – mit dem Hammer zur Steinmauer ausbauen"
 				2: t = "E  Kochen am Lagerfeuer"
 				5: t = "E  Herstellen an der Werkbank"
 				16:
@@ -1091,6 +1095,7 @@ func interact(pl) -> void:
 				pass
 			elif int(p["id"]) == 3: toast(build.field_use(p))
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
+			elif int(p["id"]) == 27 and surv.equipped() == "ham": build.wall_upgrade(p)
 			elif int(p["id"]) == 28 and surv.equipped() == "ham" and not p["store"].get("fg", false): build.add_portcullis(p)
 			elif int(p["id"]) in [28, 11]: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
@@ -2387,11 +2392,14 @@ func sleep_in_bed(p: Dictionary) -> void:
 	ui.fade(1.2)
 	await get_tree().create_timer(1.2).timeout
 	tod = 0.27
-	surv.hun = maxf(surv.hun - 15.0, 0.0); surv.thr = maxf(surv.thr - 20.0, 0.0); surv.hp = minf(surv.hp + 40.0, surv.max_hp())
+	var own: bool = p.get("eigen", false)   # eigenes Bett: besser ausgeschlafen
+	surv.hun = maxf(surv.hun - (10.0 if own else 15.0), 0.0); surv.thr = maxf(surv.thr - (12.0 if own else 20.0), 0.0)
+	surv.hp = surv.max_hp() if own else minf(surv.hp + 40.0, surv.max_hp())
+	if own: surv.sta = 100.0
 	for c in creatures.list.duplicate():
 		if c.kind == "untoter": creatures.remove(c)
 	surv.changed.emit(); surv.save_game()
-	toast("Guten Morgen! Ein neuer Tag beginnt.")
+	toast("Gut ausgeschlafen im eigenen Bett – Leben und Ausdauer voll." if own else "Guten Morgen! Ein neuer Tag beginnt.")
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
@@ -4125,7 +4133,7 @@ func _admintest(path: String) -> void:
 ## Alle vier Jahreszeiten mittags an der Testlichtungs-Stelle (Nutzer 19.12.)
 func _jahreszeitenbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
-	tod = 0.5; _apply_tod()
+	tod = float(OS.get_environment("JZ_TOD")) if OS.get_environment("JZ_TOD") != "" else 0.5; _apply_tod()
 	var B: Vector3 = HUT_POS + Vector3(-55, 0, -45); B.y = h(B.x, B.z)
 	player.global_position = B + Vector3(-4, 0.3, 14); player.yaw = 0.3
 	for si in 4:
@@ -5950,6 +5958,13 @@ func _falterbild(path: String) -> void:
 	if OS.get_environment("FALTER") != "": bi = int(OS.get_environment("FALTER"))
 	var b: Node3D = fx._bfly[bi]
 	var c := Camera3D.new(); add_child(c); c.fov = 45.0; c.current = true
+	if OS.get_environment("FB_NACHT") == "1":   # Glühwürmchen
+		tod = 0.92; _apply_tod(); await get_tree().create_timer(4.0).timeout
+		var pp0: Vector3 = player.global_position
+		c.global_position = pp0 + Vector3(0, 1.8, 5.5); c.look_at(pp0 + Vector3(0, 0.8, 0))
+		await get_tree().create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_png(path + "_nacht.png")
+		print("FALTER Glühwürmchen an: ", fx._ff.emitting); get_tree().quit(); return
 	if OS.get_environment("FB_FLOWER") == "1":   # auf einer Blüte sitzenden Falter suchen und aus der Nähe zeigen
 		var tot := 0
 		for kk in flower_grid: tot += flower_grid[kk].size()
@@ -6057,4 +6072,60 @@ func _kronetest(path: String) -> void:
 		RenderingServer.global_shader_parameter_set("player_head", (o + Vector3(0, 1.4, 4.0)) if k == 1 else Vector3(0, -1000, 0))
 		await get_tree().create_timer(1.2).timeout
 		get_viewport().get_texture().get_image().save_png(path + "_%d.png" % k)
+	get_tree().quit()
+
+## Palisade → Steinmauer: ohne Forschung abgelehnt, mit Forschung und Stein ersetzt
+func _mauertest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var q: Vector3 = player.global_position + Vector3(6, 0, 0); q.y = h(q.x, q.z)
+	var p: Dictionary = build.add(27, q, 0.7, {})
+	build.wall_upgrade(p)
+	print("MAUER ohne Forschung: noch Palisade ", build.placed.has(p))
+	research.done.append(build.PIECE_NEED[10]); surv.add("stone", 20, false)
+	var st0: int = surv.count("stone"); var w0: int = surv.count("wood")
+	build.wall_upgrade(p)
+	var nw: Array = build.placed.filter(func(x): return int(x["id"]) == 10 and (x["pos"] as Vector3).distance_to(q) < 0.01)
+	print("MAUER ersetzt: Palisade weg %s, Mauer da %s, Drehung %.2f, Stein -%d, Holz +%d" % [not build.placed.has(p), nw.size() == 1, float(nw[0]["rot"]) if nw.size() else -1.0, st0 - surv.count("stone"), surv.count("wood") - w0])
+	get_tree().quit()
+
+## Eis bricht: Eisschollen-Splitter und Spritzer an der Einbruchstelle
+func ice_break_fx(at: Vector3) -> void:
+	var pr := CPUParticles3D.new(); add_child(pr); pr.global_position = Vector3(at.x, WATER_H + 0.05, at.z)
+	pr.one_shot = true; pr.amount = 40; pr.lifetime = 1.4; pr.explosiveness = 0.95
+	pr.direction = Vector3.UP; pr.spread = 70.0; pr.initial_velocity_min = 1.5; pr.initial_velocity_max = 3.5; pr.gravity = Vector3(0, -9.0, 0)
+	pr.angle_max = 360.0; pr.angular_velocity_min = -300.0; pr.angular_velocity_max = 300.0
+	var q := BoxMesh.new(); q.size = Vector3(0.14, 0.03, 0.1)
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(0.85, 0.93, 1.0, 0.85); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.roughness = 0.1
+	q.material = m; pr.mesh = q; pr.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(pr.queue_free)
+
+## Tauwetter: Spieler steht auf dem Eis, dann taut es → er bricht ein (Meldung + Splitter), schwimmt danach
+func _eisbruch() -> void:
+	await get_tree().create_timer(1.5).timeout
+	seasons.forced = 3; seasons._last = -1
+	await get_tree().create_timer(1.0).timeout
+	var lake := Vector3.INF
+	for k in 4000:
+		var q := Vector3(randf_range(-150, 150), 0, randf_range(-150, 150))
+		if h(q.x, q.z) < WATER_H - 1.6 and Vector2(q.x, q.z).length() < SIZE * 0.46 - 10.0: lake = q; break
+	player.global_position = Vector3(lake.x, WATER_H + 0.3, lake.z); player.velocity = Vector3.ZERO
+	await get_tree().create_timer(1.0).timeout
+	print("EISBRUCH Winter: schwimmt %s, auf Eis gemerkt %s" % [player.swimming, player._was_on_ice])
+	seasons.forced = 0; seasons.snow = 0.6   # Tauwetter
+	await get_tree().create_timer(1.5).timeout
+	var splitter := get_children().filter(func(c): return c is CPUParticles3D and c.one_shot).size()
+	print("EISBRUCH Tauwetter: schwimmt %s, Splitter-Effekt %d, y unter Wasser %.2f" % [player.swimming, splitter, WATER_H - player.global_position.y])
+	get_tree().quit()
+
+## Außen-Varianten: sechs gleiche Wohnhäuser nebeneinander
+func _variantentest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; _apply_tod(); player.visible = false
+	var B: Vector3 = player.global_position + Vector3(0, 0, -22); B.y = h(B.x, B.z)
+	clear_area(B, 22.0); apply_pad([B.x, B.z, 21.0, B.y, 8.0])
+	for k in 6:
+		var n: Node3D = load("res://scripts/pieces.gd").make(55); add_child(n)
+		n.global_position = B + Vector3(-15.0 + k * 6.0, 0, 0); n.rotation.y = PI
+	await get_tree().create_timer(1.5).timeout
+	await _ka(path + ".png", B + Vector3(0, 6.0, 20.0), B + Vector3(0, 2.0, 0), 20.0, 60.0)
 	get_tree().quit()

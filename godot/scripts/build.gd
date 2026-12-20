@@ -778,8 +778,8 @@ func eigen_menu(p: Dictionary) -> void:
 	var lv := int(st.get("lv", 1)); var e: Array = EIGEN_H.EIGEN[lv - 1]
 	var body: VBoxContainer = ui.window("Eigenheim · %s (Stufe %d/8)" % [e[4], lv], "_house", 760.0, "Dein eigenes Haus – Siedler wohnen hier nicht")
 	var bm: Vector3 = (p["node"] as Node3D).get_meta("bed", Vector3.ZERO)
-	body.add_child(ui.card_row("_house", "Schlafen", "Im eigenen Bett – hier wachst du künftig auf", {}, "Schlafen", true, func():
-		ui.close_window(); world.sleep_in_bed({"pos": (p["node"] as Node3D).global_transform * bm, "rot": float(p["rot"])})))
+	body.add_child(ui.card_row("_house", "Schlafen", "Im eigenen Bett: hier wachst du auf, Leben und Ausdauer voll; drinnen ist es warm", {}, "Schlafen", true, func():
+		ui.close_window(); world.sleep_in_bed({"pos": (p["node"] as Node3D).global_transform * bm, "rot": float(p["rot"]), "eigen": true})))
 	var slots: Array = (p["node"] as Node3D).get_meta("slots", [])
 	var used: Array = st.get("slots", [])
 	if used.size() < slots.size():
@@ -817,3 +817,15 @@ func eigen_install(p: Dictionary, sid: int) -> bool:
 
 func eigen_upgrade(p: Dictionary) -> void:
 	p["store"]["lv"] = int(p["store"].get("lv", 1)) + 1; _rebuild_house(p)
+
+## Palisade mit dem Hammer zur Steinmauer ausbauen (gleicher Platz, gleiche Richtung; Holz halb zurück)
+func wall_upgrade(p: Dictionary) -> void:
+	if world.research and not world.research.has(PIECE_NEED[10]): world.toast("Dafür brauchst du die Forschung Steinmetz."); return
+	var c := cost(10)
+	if not world.surv.has_cost(c): world.toast("Steinmauer braucht %s." % ", ".join(c.keys().map(func(k): return "%d %s" % [c[k], world.surv.NM.get(k, k)]))); return
+	world.surv.pay(c)
+	for k in cost(27): world.surv.add(k, int(cost(27)[k]) / 2, false)
+	var pos: Vector3 = p["pos"]; var rot: float = p["rot"]
+	(p["node"] as Node3D).queue_free(); placed.erase(p)
+	add(10, pos, rot, {})
+	world.surv.changed.emit(); world.toast("Palisade zur Steinmauer ausgebaut.")

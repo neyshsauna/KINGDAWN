@@ -443,7 +443,10 @@ static func works(kind: String) -> Node3D:
 	_props(n, {"8": "fabrik", "46": "saege", "47": "ziegel", "48": "stahl", "50": "pumpe"}.get(kind, ""))
 	if kind == "50": return n   # Pumpenhaus raucht nicht
 	var tall: float = 8.0 if kind == "48" else 5.5   # Fabrikschlot überragt die Halle deutlich
-	var ch := _cast(_cyl(0.42 if kind != "48" else 0.55, tall, "stone", Vector3(1.4, 3.1 + tall * 0.5, -1.2), Vector3.ZERO, 12, 0.3 if kind != "48" else 0.4), "wall"); n.add_child(ch)
+	var ch := _cyl(0.42 if kind != "48" else 0.55, tall, "stone", Vector3(1.4, 3.1 + tall * 0.5, -1.2), Vector3.ZERO, 12, 0.3 if kind != "48" else 0.4); n.add_child(ch)
+	var rb := StandardMaterial3D.new(); rb.albedo_texture = load("res://assets/village/T_UnevenBrick_BaseColor.png"); rb.albedo_color = Color(0.86, 0.5, 0.4)
+	rb.uv1_triplanar = true; rb.uv1_scale = Vector3(0.9, 0.9, 0.9); rb.roughness = 0.95; ch.material_override = rb   # Schlot aus rotem Backstein wie die Halle
+	var ring := _cyl(0.5 if kind != "48" else 0.62, 0.25, "iron", Vector3(1.4, 3.1 + tall - 0.4, -1.2), Vector3.ZERO, 12); n.add_child(ring)
 	var sm := CPUParticles3D.new(); sm.amount = 14; sm.lifetime = 4.0; sm.local_coords = false
 	var q := QuadMesh.new(); q.size = Vector2(0.7, 0.7); q.material = _mat("smoke"); sm.mesh = q
 	sm.direction = Vector3.UP; sm.spread = 8; sm.gravity = Vector3(0.2, 0.4, 0); sm.initial_velocity_min = 0.5; sm.initial_velocity_max = 0.8

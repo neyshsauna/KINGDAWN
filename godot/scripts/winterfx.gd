@@ -14,7 +14,8 @@ var _bt := 0.0
 var _fall: CPUParticles3D   # Laub (Herbst) bzw. Blütenblätter (Frühling) um die Kamera
 var _fall_s := -1
 var _bfly: Array[Node3D] = []
-var _bst: Array = []   # je Schmetterling: Ziel, Ruhezeit, Geschwindigkeit, Flügelphase
+var _bst: Array = []
+var _ff: CPUParticles3D   # Glühwürmchen in Sommernächten   # je Schmetterling: Ziel, Ruhezeit, Geschwindigkeit, Flügelphase
 var _bt2 := 0.0
 
 func setup(w) -> void:
@@ -51,6 +52,18 @@ func setup(w) -> void:
 	lm.albedo_texture = _leaf_tex(); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	lq.material = lm; _fall.mesh = lq
 	add_child(_fall)
+	_ff = CPUParticles3D.new(); _ff.amount = 90; _ff.lifetime = 5.0; _ff.preprocess = 5.0; _ff.emitting = false
+	_ff.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; _ff.emission_box_extents = Vector3(9, 0.8, 9)
+	_ff.direction = Vector3(0, 1, 0); _ff.spread = 180.0; _ff.gravity = Vector3.ZERO
+	_ff.initial_velocity_min = 0.05; _ff.initial_velocity_max = 0.25
+	var fg := Gradient.new(); fg.set_color(0, Color(0.8, 1.0, 0.3, 0.0)); fg.set_color(1, Color(0.8, 1.0, 0.3, 0.0))
+	fg.add_point(0.3, Color(0.85, 1.0, 0.35, 1.0)); fg.add_point(0.45, Color(0.85, 1.0, 0.35, 0.15)); fg.add_point(0.6, Color(0.85, 1.0, 0.35, 1.0))   # zweimal aufleuchten
+	_ff.color_ramp = fg
+	var fq := QuadMesh.new(); fq.size = Vector2(0.15, 0.15)
+	var fmat := StandardMaterial3D.new(); fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; fmat.vertex_color_use_as_albedo = true
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; fmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; fmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fmat.albedo_texture = _glow_tex(); fmat.albedo_color = Color(1.8, 1.8, 1.8); fq.material = fmat; _ff.mesh = fq
+	add_child(_ff)
 	var body_m := StandardMaterial3D.new(); body_m.albedo_color = Color(0.07, 0.05, 0.04); body_m.roughness = 1.0; body_m.metallic_specular = 0.1
 	var body := CapsuleMesh.new(); body.radius = 0.011; body.height = 0.1; body.radial_segments = 6; body.rings = 2; body.material = body_m
 	for k in 6:   # Schmetterlinge: Körper + zwei Flügel (Vorder- und Hinterflügel in einer Textur), je Art eigene Zeichnung
@@ -119,6 +132,9 @@ func _season_fx(dt: float, p) -> void:
 		_fall.color_initial_ramp = g
 		_fall.amount = 110 if want == 2 else 70
 	if cam and _fall.emitting: _fall.global_position = cam.global_position + Vector3(0, 5, 0) - cam.global_transform.basis.z * 6.0
+	var ff_on: bool = si == 1 and not world.is_day() and not p.swimming
+	if _ff.emitting != ff_on: _ff.emitting = ff_on
+	if ff_on: _ff.global_position = p.global_position + Vector3(0, 0.9, 0)
 	var fly: bool = si == 1 and world.is_day() and not p.swimming
 	_bt2 += dt
 	for k in _bfly.size():
@@ -231,4 +247,13 @@ func _wing_tex(kind: int) -> ImageTexture:
 			c = c.darkened(clampf(0.35 - u, 0.0, 0.35))   # Flügelansatz dunkler (Behaarung)
 			img.set_pixel(x, y, Color(c.r, c.g, c.b, 1.0))
 	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func _glow_tex() -> ImageTexture:   # weicher Leuchtpunkt
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var r := Vector2(x - 7.5, y - 7.5).length() / 7.5
+			var a := clampf(1.0 - r, 0.0, 1.0); a = a * a
+			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)

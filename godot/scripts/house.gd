@@ -105,7 +105,7 @@ func build(kind: String) -> void:
 				_put(part, c + along * off, ry)
 				if part.ends_with("Window_Wide_Flat"):
 					_put("Window_Wide_Flat1", c + along * off, ry)
-					_put("WindowShutters_Wide_Flat_Open", c + along * off, ry)
+					if style != "fabrik": _put("WindowShutters_Wide_Flat_Open", c + along * off, ry)   # Fabrik: Stahlfenster ohne Läden
 					var gq := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(1.02, 1.26); gq.mesh = qm
 					gq.material_override = glow(); gq.position = c + along * off + Basis(Vector3.UP, deg_to_rad(ry)) * Vector3(0, 1.73, -0.12)
 					gq.rotation_degrees.y = ry; gq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(gq)
@@ -139,7 +139,7 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 	var sx := w / 2.0 - 0.2 - STAIR_W * 0.5          # Treppe an der rechten Wand
 	var run := minf(WALL_H * 1.25, d - 0.75)          # Lauflänge (4-m-Haus: steiler)
 	var z0 := -d / 2.0 + 0.35                         # oberes Ende hinten
-	var plank := StandardMaterial3D.new(); plank.albedo_texture = load("res://assets/village/T_WoodTrim_BaseColor.png"); plank.uv1_triplanar = true; plank.uv1_scale = Vector3(0.8, 0.8, 0.8)
+	var plank := StandardMaterial3D.new(); plank.albedo_texture = load("res://assets/village/T_FloorPlanks_BaseColor.png"); plank.uv1_triplanar = true; plank.uv1_scale = Vector3(0.45, 0.9, 0.9)   # nur das Dielenband des Holz-Atlas (vorher hell gestreift)
 	# Boden: zwei Platten neben dem Treppenloch (Loch: x sx±0,5, z z0…z0+run)
 	var sb := StaticBody3D.new(); add_child(sb)
 	var parts := [[Vector3(-STAIR_W * 0.5 - 0.1, y0, 0), Vector3(w - STAIR_W - 0.4, 0.16, d - 0.2)], [Vector3(sx, y0, (z0 + run + d / 2.0) * 0.5), Vector3(STAIR_W, 0.16, maxf(0.2, d / 2.0 - z0 - run - 0.1))]]
@@ -610,9 +610,14 @@ func _redbrick() -> void:
 		if m3.mesh == null: continue
 		for i in m3.mesh.get_surface_count():
 			var sm := m3.get_active_material(i) as StandardMaterial3D
-			if sm == null or sm.albedo_texture == null or not ("UnevenBrick" in sm.albedo_texture.resource_path): continue
+			if sm == null or sm.albedo_texture == null: continue
+			var tp := sm.albedo_texture.resource_path
+			var tint := Color(0.86, 0.5, 0.4) if "UnevenBrick" in tp else (Color(0.42, 0.47, 0.46) if "WoodTrim" in tp else (Color(0.92, 0.9, 0.84) if "RockTrim" in tp else Color(0, 0, 0, 0)))
+			if tint.a == 0.0: continue   # Backstein rot, Holz → gestrichener Stahl (Türen, Rahmen), Ecksteine → Beton
 			if not _red_cache.has(sm):
-				var r := sm.duplicate() as StandardMaterial3D; r.albedo_color = Color(0.86, 0.5, 0.4); _red_cache[sm] = r
+				var r := sm.duplicate() as StandardMaterial3D; r.albedo_color = tint
+				if "WoodTrim" in tp: r.metallic = 0.35; r.roughness = 0.55
+				_red_cache[sm] = r
 			m3.set_surface_override_material(i, _red_cache[sm])
 
 ## Leistung: alles im Inneren (Möbel, Böden, Einrichtung) in einen eigenen Knoten, getrennt zusammengefasst
@@ -631,3 +636,36 @@ func _split_inside() -> void:
 	load("res://scripts/merge.gd").merge(inn)
 	for g in inn.find_children("*", "GeometryInstance3D", true, false):
 		(g as GeometryInstance3D).visibility_range_end = INSIDE_RANGE; (g as GeometryInstance3D).visibility_range_end_margin = 3.0
+
+## Außen-Varianten: gleiche Häuser sehen nicht mehr gleich aus – Putzfarbe, Dachziegel und Holz je Standort
+## leicht anders getönt (fest über die Position, also nach dem Laden gleich). Geteilte Materialien je Ton → Zusammenfassen bleibt.
+const PLASTER_T := [Color(1, 1, 1), Color(1.0, 0.9, 0.72), Color(0.95, 0.8, 0.6), Color(0.88, 0.9, 0.96), Color(1.0, 0.82, 0.78)]
+const ROOF_T := [Color(1, 1, 1), Color(0.86, 0.74, 0.68), Color(0.72, 0.72, 0.78), Color(1.06, 0.88, 0.72)]
+const WOOD_T := [Color(1, 1, 1), Color(0.78, 0.72, 0.68), Color(1.0, 0.92, 0.84)]
+static var _var_cache := {}
+var _varied := false
+func _ready() -> void:
+	if style != "fabrik" and not _varied: call_deferred("_vary")
+
+func _vary() -> void:
+	if _varied or not is_inside_tree(): return
+	_varied = true
+	var o := global_position
+	var hsh := absi(int(floor(o.x * 3.1)) * 73856093 ^ int(floor(o.z * 3.1)) * 19349663)
+	if hsh % 7 == 0: return   # ein Teil bleibt im Original-Look
+	var tints := {"Plaster": PLASTER_T[hsh % 5], "RoundTiles": ROOF_T[(hsh / 5) % 4], "WoodTrim": WOOD_T[(hsh / 20) % 3]}
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null: continue
+		for i in m3.mesh.get_surface_count():
+			var sm := m3.get_active_material(i) as StandardMaterial3D
+			if sm == null or sm.albedo_texture == null: continue
+			for key in tints:
+				if not (key in sm.albedo_texture.resource_path): continue
+				var t: Color = tints[key]
+				if t == Color(1, 1, 1): break
+				var ck := "%d_%s" % [sm.get_instance_id(), t.to_html()]
+				if not _var_cache.has(ck):
+					var nm := sm.duplicate() as StandardMaterial3D; nm.albedo_color = sm.albedo_color * t; _var_cache[ck] = nm
+				m3.set_surface_override_material(i, _var_cache[ck])
+				break

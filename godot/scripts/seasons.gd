@@ -79,6 +79,10 @@ func _near_fire() -> bool:
 	var pp: Vector3 = world.player.global_position
 	for p in world.build.placed:
 		if int(p["id"]) in [2, 16, 17] and (p["pos"] as Vector3).distance_to(pp) < 7.0: return true
+		if int(p["id"]) == 67:   # im Eigenheim ist es warm (Herd)
+			var e: Array = load("res://scripts/house.gd").EIGEN[int(p["store"].get("lv", 1)) - 1]
+			var loc: Vector3 = (pp - p["pos"]).rotated(Vector3.UP, -float(p["rot"]))
+			if absf(loc.x) < e[0] * 0.5 + 0.3 and absf(loc.z) < e[1] * 0.5 + 0.3: return true
 	if world.hut and pp.distance_to(world.HUT_POS) < 5.0: return true
 	return false
 
