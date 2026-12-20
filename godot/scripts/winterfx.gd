@@ -14,6 +14,7 @@ var _bt := 0.0
 var _fall: CPUParticles3D   # Laub (Herbst) bzw. Blütenblätter (Frühling) um die Kamera
 var _fall_s := -1
 var _bfly: Array[Node3D] = []
+var _bst: Array = []   # je Schmetterling: Ziel, Ruhezeit, Geschwindigkeit, Flügelphase
 var _bt2 := 0.0
 
 func setup(w) -> void:
@@ -50,17 +51,22 @@ func setup(w) -> void:
 	lm.albedo_texture = _leaf_tex(); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	lq.material = lm; _fall.mesh = lq
 	add_child(_fall)
-	var wm := StandardMaterial3D.new(); wm.cull_mode = BaseMaterial3D.CULL_DISABLED; wm.albedo_texture = _wing_tex(); wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	wm.vertex_color_use_as_albedo = false
-	for k in 6:   # Schmetterlinge: zwei Flügel, flattern über die Wiese nahe beim Spieler
+	var body_m := StandardMaterial3D.new(); body_m.albedo_color = Color(0.07, 0.05, 0.04); body_m.roughness = 1.0; body_m.metallic_specular = 0.1
+	var body := CapsuleMesh.new(); body.radius = 0.011; body.height = 0.1; body.radial_segments = 6; body.rings = 2; body.material = body_m
+	for k in 6:   # Schmetterlinge: Körper + zwei Flügel (Vorder- und Hinterflügel in einer Textur), je Art eigene Zeichnung
 		var b := Node3D.new(); b.visible = false; add_child(b)
-		var col: Color = [Color(1.0, 0.62, 0.15), Color(0.95, 0.95, 0.85), Color(0.45, 0.6, 1.0), Color(1.0, 0.85, 0.2), Color(0.9, 0.35, 0.25), Color(0.95, 0.95, 0.85)][k]
-		var m2 := wm.duplicate() as StandardMaterial3D; m2.albedo_color = col
+		var wm := StandardMaterial3D.new(); wm.cull_mode = BaseMaterial3D.CULL_DISABLED; wm.albedo_texture = _wing_tex(k)
+		wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; wm.alpha_scissor_threshold = 0.5
+		wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; wm.albedo_color = Color(0.9, 0.9, 0.88)   # beidseitig gleich hell (sonst Unterseite schwarz/blau gespiegelt)
+		wm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var bod := MeshInstance3D.new(); bod.mesh = body; bod.rotation.x = PI / 2; bod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.add_child(bod)
 		for sd in [-1.0, 1.0]:
-			var wq := MeshInstance3D.new(); var qq := QuadMesh.new(); qq.size = Vector2(0.14, 0.12); qq.center_offset = Vector3(sd * 0.07, 0, 0); qq.material = m2
 			var pv := Node3D.new(); pv.name = "W" + str(int(sd)); b.add_child(pv)   # Gelenk am Körper: dreht um die Längsachse = Flügelschlag
-			wq.mesh = qq; wq.rotation.x = -PI / 2; wq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pv.add_child(wq)
+			var wq := MeshInstance3D.new(); var qq := QuadMesh.new(); qq.size = Vector2(0.16, 0.17); qq.material = wm
+			wq.mesh = qq; wq.position = Vector3(sd * 0.085, 0, 0); wq.rotation.x = -PI / 2; wq.scale.x = sd   # links gespiegelt
+			wq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pv.add_child(wq)
 		b.set_meta("ph", k * 1.7); _bfly.append(b)
+		_bst.append({"tgt": Vector3.ZERO, "rest": 0.0, "vel": Vector3.ZERO, "flap": randf() * TAU, "new": true})
 
 func _process(dt: float) -> void:
 	var p = world.player
@@ -117,17 +123,49 @@ func _season_fx(dt: float, p) -> void:
 	_bt2 += dt
 	for k in _bfly.size():
 		var b := _bfly[k]
-		if not fly: b.visible = false; continue
-		var ph: float = b.get_meta("ph")
-		var c: Vector3 = p.global_position + Vector3(sin(_bt2 * 0.13 + ph) * 3.5 + sin(_bt2 * 0.41 + ph * 2.0) * 1.2, 0, cos(_bt2 * 0.11 + ph * 1.3) * 3.5 + cos(_bt2 * 0.37 + ph) * 1.2)
-		c.y = world.h(c.x, c.z) + 0.85 + 0.3 * sin(_bt2 * 1.3 + ph)   # über den Grashalmen
-		if c.y < world.WATER_H + 0.2: b.visible = false; continue
-		var prev := b.global_position
-		b.visible = true; b.global_position = c
-		var mv := c - prev
-		if mv.length() > 0.001: b.rotation.y = atan2(mv.x, mv.z)
-		var flap := sin(_bt2 * 24.0 + ph * 5.0) * 1.1
-		b.get_node("W-1").rotation.z = flap; b.get_node("W1").rotation.z = -flap
+		if not fly: b.visible = false; _bst[k]["new"] = true; continue
+		_butterfly(b, _bst[k], p, dt)
+
+## Flug wie echt: von Blume zu Blume (Ziele nahe beim Spieler), zittriger Kurs, ~9 Flügelschläge/s,
+## zwischendurch Gleiten und Rasten am Boden mit langsam geöffneten Flügeln.
+func _butterfly(b: Node3D, st: Dictionary, p, dt: float) -> void:
+	b.visible = true
+	var pp: Vector3 = p.global_position
+	if st["new"] or b.global_position.distance_to(pp) > 14.0:   # neu oder abgehängt: am Rand des Blickfelds neu auftauchen
+		var a := randf() * TAU; var r := randf_range(3.0, 7.0)
+		var q := pp + Vector3(cos(a) * r, 0, sin(a) * r); q.y = world.h(q.x, q.z) + randf_range(0.6, 1.4)
+		b.global_position = q; st["base"] = q; st["tgt"] = q; st["rest"] = 0.0; st["vel"] = Vector3.ZERO; st["new"] = false
+	var pos: Vector3 = st.get("base", b.global_position)   # Flugbahn ohne das Auf und Ab der Flügelschläge
+	var resting: bool = st["rest"] > 0.0
+	if resting:
+		st["rest"] -= dt
+		var open := 0.5 + 0.5 * sin(_bt2 * 1.6 + float(b.get_meta("ph")))   # langsames Öffnen/Schließen beim Sonnen
+		b.get_node("W-1").rotation.z = -1.35 + open * 1.25; b.get_node("W1").rotation.z = 1.35 - open * 1.25
+		return
+	var tgt: Vector3 = st["tgt"]
+	if pos.distance_to(tgt) < 0.35:   # angekommen: rasten (am Boden) oder gleich weiter
+		if pos.y - world.h(pos.x, pos.z) < 0.25 and randf() < 0.6: st["rest"] = randf_range(1.5, 4.0)
+		var a := randf() * TAU; var r := randf_range(1.5, 6.0)
+		tgt = pp + Vector3(cos(a) * r, 0, sin(a) * r)
+		tgt.y = world.h(tgt.x, tgt.z) + (0.12 if randf() < 0.5 else randf_range(0.7, 1.8))   # Landeplatz oder Flughöhe
+		if tgt.y < world.WATER_H + 0.3: tgt.y = world.WATER_H + 1.0
+		st["tgt"] = tgt
+	var ph: float = b.get_meta("ph")
+	var want := (tgt - pos).normalized() * 1.3
+	want += Vector3(sin(_bt2 * 3.1 + ph) * 0.9, sin(_bt2 * 4.7 + ph * 2.0) * 0.7, cos(_bt2 * 2.6 + ph) * 0.9)   # zittriger Falterkurs
+	var vel: Vector3 = st["vel"]; vel = vel.lerp(want, clampf(dt * 3.0, 0.0, 1.0)); st["vel"] = vel
+	var np := pos + vel * dt
+	np.y = maxf(np.y, world.h(np.x, np.z) + 0.1)
+	st["base"] = np
+	var hv := Vector2(vel.x, vel.z)
+	if hv.length() > 0.05: b.rotation.y = lerp_angle(b.rotation.y, atan2(vel.x, vel.z), clampf(dt * 6.0, 0.0, 1.0))
+	b.rotation.x = -0.25   # Körper leicht nach oben geneigt
+	var glide := sin(_bt2 * 0.7 + ph) > 0.88   # kurze Gleitphasen (~15 % der Zeit)
+	st["flap"] += dt * (TAU * 9.0 if not glide else 0.0)
+	var f: float = st["flap"]
+	var ang := 0.45 + 0.85 * sin(f) if not glide else 0.25   # Schlag von leicht unten (-0.4) bis fast senkrecht (1.3)
+	b.get_node("W-1").rotation.z = -ang; b.get_node("W1").rotation.z = ang
+	b.global_position = np + Vector3(0, 0.012 * sin(f + 1.2) if not glide else 0.0, 0)
 
 func _leaf_tex() -> ImageTexture:   # Blattform (spitz, Mittelrippe), weiß – Farbe kommt aus den Partikeln
 	var img := Image.create(32, 24, false, Image.FORMAT_RGBA8)
@@ -139,14 +177,48 @@ func _leaf_tex() -> ImageTexture:   # Blattform (spitz, Mittelrippe), weiß – 
 			img.set_pixel(x, y, Color(rib, rib, rib, a))
 	return ImageTexture.create_from_image(img)
 
-func _wing_tex() -> ImageTexture:   # Flügel: runde Form, dunkler Rand, heller Punkt
-	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-	for y in 32:
-		for x in 32:
-			var u := (x - 15.5) / 15.5; var v := (y - 15.5) / 15.5
-			var r := u * u + v * v * 1.3
-			var a := 1.0 if r < 0.95 else 0.0
-			var c := 1.0 if r < 0.6 else 0.25
-			if (u - 0.1) * (u - 0.1) + (v + 0.2) * (v + 0.2) < 0.05: c = 1.6
-			img.set_pixel(x, y, Color(c, c, c, a))
+## Flügeltextur je Art (rechter Flügel; u = vom Körper nach außen, v = vorn nach hinten): Vorder- und Hinterflügel, Adern, Zeichnung
+func _wing_tex(kind: int) -> ImageTexture:
+	const N := 64
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var base: Color = [Color(0.72, 0.18, 0.1), Color(0.98, 0.9, 0.25), Color(0.96, 0.95, 0.9), Color(0.45, 0.66, 0.98), Color(0.93, 0.48, 0.12), Color(0.1, 0.09, 0.09)][kind % 6]
+	for y in N:
+		for x in N:
+			var u := (x + 0.5) / N; var v := (y + 0.5) / N
+			# Vorderflügel: Dreieck mit runder Spitze nach vorn-außen; Hinterflügel: rundlicher Lappen hinten
+			var fw := Vector2((u - 0.05) / 0.95, (v - 0.05) / 0.6)
+			var inf := fw.x > 0.0 and fw.y > 0.0 and fw.y < 1.0 and fw.length() < 1.05 and fw.y < 0.2 + fw.x * 1.4
+			var hc := Vector2((u - 0.33) / 0.42, (v - 0.68) / 0.33)
+			var inh := hc.length() < 1.0 and u > 0.03
+			if not (inf or inh): img.set_pixel(x, y, Color(0, 0, 0, 0)); continue
+			var c := base
+			var edge := (fw.length() > 0.9 and inf and not inh) or (hc.length() > 0.86 and inh and not inf)
+			match kind % 6:
+				0:   # Tagpfauenauge: rotbraun, Augenflecken auf Vorder- und Hinterflügel
+					for eye in [[Vector2(0.72, 0.2), 0.14], [Vector2(0.42, 0.75), 0.13]]:
+						var d := Vector2(u, v).distance_to(eye[0]) / float(eye[1])
+						if d < 1.0: c = Color(0.08, 0.08, 0.1) if d < 0.35 else (Color(0.35, 0.5, 0.95) if d < 0.6 else (Color(0.95, 0.85, 0.5) if d < 0.85 else Color(0.25, 0.1, 0.08)))
+					if edge: c = Color(0.25, 0.15, 0.1)
+				1:   # Zitronenfalter: gelb, kleiner oranger Punkt
+					if Vector2(u, v).distance_to(Vector2(0.5, 0.35)) < 0.05: c = Color(0.95, 0.5, 0.1)
+				2:   # Kohlweißling: cremeweiß, schwarze Spitze, schwarzer Punkt
+					if inf and fw.length() > 0.75 and fw.y < 0.6: c = Color(0.12, 0.12, 0.12)
+					if Vector2(u, v).distance_to(Vector2(0.55, 0.38)) < 0.055: c = Color(0.12, 0.12, 0.12)
+				3:   # Bläuling: blau, weißer Saum
+					c = c.lerp(Color(0.25, 0.4, 0.85), clampf(1.0 - u, 0.0, 1.0) * 0.5)
+					if edge: c = Color(0.95, 0.95, 0.97)
+				4:   # Kleiner Fuchs: orange, schwarze Flecken, dunkler Rand mit blauen Tupfen
+					for sp in [Vector2(0.35, 0.18), Vector2(0.55, 0.12), Vector2(0.45, 0.35)]:
+						if Vector2(u, v).distance_to(sp) < 0.06: c = Color(0.1, 0.08, 0.06)
+					if edge: c = Color(0.35, 0.55, 0.95) if int((u + v) * 14.0) % 3 == 0 else Color(0.12, 0.1, 0.08)
+				5:   # Admiral: schwarz, rote Binde, weiße Flecken an der Spitze
+					if inf and absf(fw.x - fw.y * 0.4 - 0.45) < 0.09: c = Color(0.85, 0.2, 0.1)
+					if inh and hc.length() > 0.7 and hc.y > 0.0: c = Color(0.85, 0.2, 0.1)
+					for sp in [Vector2(0.8, 0.1), Vector2(0.9, 0.2), Vector2(0.68, 0.07)]:
+						if Vector2(u, v).distance_to(sp) < 0.045: c = Color(0.95, 0.95, 0.95)
+			var vein := absf(fposmod(atan2(v - 0.45, u) * 3.0, 1.0) - 0.5) < 0.04 and u > 0.12   # feine Adern
+			if vein: c = c.darkened(0.25)
+			c = c.darkened(clampf(0.35 - u, 0.0, 0.35))   # Flügelansatz dunkler (Behaarung)
+			img.set_pixel(x, y, Color(c.r, c.g, c.b, 1.0))
+	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)

@@ -59,7 +59,10 @@ void fragment(){
 		vec3 bc=mix(vec3(0.95,0.5,0.68),vec3(1.0,0.86,0.9),fract(br*7.0));
 		bc=mix(bc,vec3(1.0,0.85,0.35),1.0-smoothstep(0.0,0.3,rr));   // gelbe Mitte
 		bc/=max(gbri,1.0);
-		a=mix(a,bc,season_spring*bl*0.92);
+		float far=smoothstep(10.0,35.0,length(VERTEX));   // Ferne: Tupfer zu klein → Krone gleichmäßig rosa-weiß überhauchen
+		a=mix(a,bc,season_spring*bl*0.92*(1.0-far*0.7));
+		float cover=step(0.42,fract(tv*3.7))*mix(0.22,0.48,up);
+		a=mix(a,vec3(0.96,0.66,0.8)/max(gbri,1.0),season_spring*far*cover);
 	}
 	float alpha=c.a;
 	if(winter_hide>1.5){   // Laubbaum im Winter: nur dünne, verschneite Zweige bleiben (Blattkarte als Zweigmuster ausdünnen)

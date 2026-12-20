@@ -256,6 +256,7 @@ func _ready() -> void:
 		if s.begins_with("--startwahlbild="): _startwahlbild(s.substr(16)); return
 		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
 		if s.begins_with("--eigentest="): _eigentest(s.substr(12)); return
+		if s.begins_with("--falterbild="): _falterbild(s.substr(13)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
@@ -5901,4 +5902,36 @@ func _eigentest(path: String) -> void:
 	var cnt: int = build.placed.size()
 	build.demolish(build.placed.find(p))
 	print("EIGEN Abriss: vorher %d Teile, nachher %d" % [cnt, build.placed.size()])
+	get_tree().quit()
+
+## Schmetterlinge in Bewegung prüfen: Sommer, Mittag, Zeitlupe; Kamera folgt einem Falter, dazu eine Übersicht
+func _falterbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.5; _apply_tod(); seasons.forced = 1; seasons._last = -1
+	await get_tree().create_timer(6.0).timeout   # Falter suchen sich Ziele
+	var fx = get_node("WinterFX")
+	var bi := 0
+	for k in fx._bfly.size(): if fx._bst[k]["rest"] <= 0.0: bi = k; break   # einen fliegenden nehmen
+	if OS.get_environment("FALTER") != "": bi = int(OS.get_environment("FALTER"))
+	var b: Node3D = fx._bfly[bi]
+	var c := Camera3D.new(); add_child(c); c.fov = 45.0; c.current = true
+	var only_spring := OS.get_environment("FB_SPRING") == "1"
+	Engine.time_scale = 0.01   # Zeitlupe: zwischen zwei Bildern vergehen nur wenige ms Spielzeit
+	for i in (0 if only_spring else 24):
+		var bp := b.global_position
+		c.global_position = bp + Vector3(0.55, 0.35, 0.55); c.look_at(bp)
+		await get_tree().process_frame; await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(path + "_nah%02d.png" % i)
+		print("FALTER %d pos %s fluegel %.2f" % [i, bp, b.get_node("W1").rotation.z])
+	Engine.time_scale = 1.0
+	var pp: Vector3 = player.global_position
+	c.global_position = pp + Vector3(0, 2.2, 5.0); c.look_at(pp + Vector3(0, 0.6, 0))
+	for i in (0 if only_spring else 3):
+		await get_tree().create_timer(1.2).timeout
+		get_viewport().get_texture().get_image().save_png(path + "_weit%d.png" % i)
+	seasons.forced = 0; seasons._last = -1   # Frühling: Blüten nah und fern
+	await get_tree().create_timer(3.0).timeout
+	c.global_position = pp + Vector3(0, 9.0, 14.0); c.look_at(pp + Vector3(0, 2.0, -25.0)); c.fov = 60.0
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png(path + "_fruehling.png")
 	get_tree().quit()
