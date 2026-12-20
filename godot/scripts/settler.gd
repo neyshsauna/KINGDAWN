@@ -14,6 +14,7 @@ var recruited := false
 var villager := ""         # Dorfbewohner (nicht anwerbbar) – Name des Dorfes
 var trader := false
 var hp := 60.0
+var ga := false   # Wache trägt Rüstung aus dem Lager (Web n.ga: 9 statt 5 Treffer)
 var hurt := 0.0
 var hun := 100.0
 var mood := 60.0
@@ -50,6 +51,7 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 	hun = float(d.get("hun", 100.0)); mood = float(d.get("mood", 60.0))
 	look = d.get("look", {})
 	tal = d.get("tal", {})
+	ga = bool(d.get("ga", false)); hp = max_hp()
 	xp = int(d.get("xp", 0))
 	if tal.is_empty(): _roll_talents()
 	tk = String(d.get("tk", m.NEED.get(job, "")))   # alte Spielstände: passendes Werkzeug geschenkt
@@ -134,7 +136,10 @@ func _show_tool(k: String) -> void:
 var gmode := 0          # Wache: 0 auf Posten (bzw. Gefolge an), 1 folgt dir, 2 hält ihren Platz
 var hold_pos := Vector3.ZERO
 
+func max_hp() -> float: return 108.0 if ga else 60.0
+
 func set_job(j: int) -> void:
+	if ga and j != 5: ga = false; mgr.put("arm", 1); hp = minf(hp, max_hp())   # Rüstung zurück ins Lager
 	job = j; task = {}; carry = {}; state = "idle"; _tool_warned = false
 	_unperch()
 	if recruited: check_tool()
@@ -167,7 +172,7 @@ func tick(dt: float) -> void:
 		_move(dt); return
 	if hurt > 0.0:   # verletzt: heilt in der Siedlung, folgt so lange nicht (Web n.hurt)
 		hurt -= dt
-		if hurt <= 0.0: hp = 60.0; world.toast("%s ist wieder gesund." % nm)
+		if hurt <= 0.0: hp = max_hp(); world.toast("%s ist wieder gesund." % nm)
 	if job == 5 and hurt <= 0.0 and ((world.diplomacy and world.diplomacy.follow and gmode == 0) or gmode == 1) and not world.player_dead:
 		_unperch()
 		var pp: Vector3 = world.player.global_position
@@ -182,6 +187,9 @@ func tick(dt: float) -> void:
 		if dd > 1.0: _steer_to(pp, RUN if dd > 6.0 else WALK * 1.4); state = "go"
 		else: speed = 0.0; state = "idle"
 		_move(dt); return
+	if job == 5 and recruited and not ga and foe == null and mgr.take("arm", 1):   # Web guardGear: Rüstung aus dem Lager anlegen
+		ga = true; hp += 48.0
+		if world.player.global_position.distance_to(position) < 25.0: world.toast("🛡 %s hat sich aus dem Lager ausgerüstet." % nm)
 	if job == 5 and recruited and _post(dt): return   # Web towG/wlG: Wachturm oder Wehrgang besetzen
 	if job == 5 and foe:
 		_fight(foe, dt); _move(dt); return
@@ -576,5 +584,5 @@ func _post(dt: float) -> bool:
 	return true
 
 func save() -> Dictionary:
-	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "xp": xp, "tk": tk, "tl": tl, "dr": dr,
+	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "ga": ga, "xp": xp, "tk": tk, "tl": tl, "dr": dr,
 		"pos": [position.x, position.z]}

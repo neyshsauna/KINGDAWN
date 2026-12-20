@@ -512,7 +512,11 @@ func settler_menu(s) -> void:
 	ui_row(body, "Wegschicken", "%s verlässt deine Siedlung für immer" % s.nm, func():
 		ui.close_window()
 		var cb: VBoxContainer = ui.window("%s wegschicken?" % s.nm, "_demolish", 520.0, "")
-		ui_row(cb, "Ja, wegschicken", "", func(): ui.close_window(); world.toast("%s geht schweigend. Die Siedler murren." % s.nm); list.erase(s); s.queue_free())
+		ui_row(cb, "Ja, wegschicken", "Werkzeug und Ausrüstung bleiben im Lager. Wird wieder zum Wanderer und kann später neu angeworben werden.", func():
+			ui.close_window(); s.set_job(0)
+			if s.tk != "" and s.tl > 0.3: give_tool(s.tk)
+			s.tk = ""; s.tl = 0.0; s.gmode = 0; s.recruited = false; s.wander_home = s.position
+			world.toast("%s zieht wieder als Wanderer los." % s.nm))
 		ui_row(cb, "Nein", "", func(): ui.close_window()))
 
 func ui_row(body: VBoxContainer, title: String, sub: String, f: Callable) -> void:
@@ -545,4 +549,20 @@ func free_post(s):
 
 func post_ok(p: Dictionary) -> bool:
 	return _posts().any(func(q): return q["k"] == p["k"])
+
+## Wanderer ansprechen: erst seine Stärken sehen, dann anwerben (Web recPick/talLine)
+const TAL_NM := {"kraft": "Kraft", "natur": "Natur", "handwerk": "Handwerk", "versorgung": "Versorgung", "kampf": "Kampf"}
+func recruit_pick(s) -> void:
+	var ui = world.ui
+	var body: VBoxContainer = ui.window("%s – Stärken" % s.nm, "_settle", 600.0, "Jeder kann eine Sache richtig gut")
+	var best := ""
+	for k in TAL_NM:
+		var v := int(s.tal.get(k, 3))
+		if best == "" or v > int(s.tal.get(best, 0)): best = k
+		body.add_child(ui.lbl("%s  %s%s" % [TAL_NM[k], "★".repeat(v), "☆".repeat(5 - v)], 16))
+	var jobs: Array = s.TAL_OF.keys().filter(func(j): return s.TAL_OF[j] == best).map(func(j): return JOBS[j])
+	body.add_child(ui.lbl("💡 Am besten als: %s (%s)" % [TAL_NM[best], ", ".join(jobs.slice(0, 3))], 15))
+	var why := recruit_cost_ok()
+	ui_row(body, "Anwerben (3 Essen)" + (("  – " + why) if why != "" else ""), "Kommt in deine Siedlung, danach gibst du einen Beruf", func(): ui.close_window(); recruit(s))
+	ui_row(body, "Nicht jetzt", "", func(): ui.close_window())
 

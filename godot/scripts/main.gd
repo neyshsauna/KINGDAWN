@@ -265,6 +265,7 @@ func _ready() -> void:
 		if s.begins_with("--gehegetest"): _gehegetest(); return
 		if s.begins_with("--wachentest"): _wachentest(); return
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
+		if s.begins_with("--soldtest"): _soldtest(); return
 		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
 		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
 		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
@@ -954,6 +955,9 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if creatures:
 		var c = creatures.in_front(pos, fwd, 2.4)
 		if c: return {"k": "creature", "c": c}
+		if realm:
+			var so = realm.soldier_in_front(pos, fwd, 2.4)
+			if so: return {"k": "soldier", "c": so}
 		c = creatures.in_front(pos, fwd, 2.0, true)
 		if c: return {"k": "carcass", "c": c}
 	if settlers:
@@ -1013,6 +1017,7 @@ func target_text(tg: Dictionary) -> String:
 			if c.kind in LURE and surv.equipped() == "hand" and not c.has_meta("lured"): return "E  %s anlocken (1 Nahrung) – führe es ins Gehege" % c.spec.get("nm", c.kind)
 			if c.has_meta("lured"): return "%s folgt dir – führe es ins Gehege" % c.spec.get("nm", c.kind)
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
+		"soldier": return "E  %s: Befehle" % tg["c"].spec.get("nm", "Soldat")
 		"settler":
 			var s = tg["s"]
 			if s.villager == "_pet": return "E  Bittsteller anhören"
@@ -1130,12 +1135,13 @@ func interact(pl) -> void:
 				if tg["c"].has_meta("lured"): return
 				lure(tg["c"]); return
 			pl.start_attack()
+		"soldier": realm.sol_menu(tg["c"])
 		"settler":
 			if tg["s"].villager == "_fair": events.fair_talk(tg["s"])
 			elif tg["s"].villager == "_pet": realm.petition(tg["s"])
 			elif tg["s"].trader: realm.trade_open(tg["s"])
 			elif tg["s"].villager != "": realm.villager_talk(tg["s"])
-			elif not tg["s"].recruited: settlers.recruit(tg["s"])
+			elif not tg["s"].recruited: settlers.recruit_pick(tg["s"])
 			else: settlers.settler_menu(tg["s"])
 		"carcass":
 			pl.start_gather("carcass", -1)
@@ -6219,6 +6225,49 @@ func _bewohnertest() -> void:
 	await get_tree().process_frame
 	var b: Array = ui.find_children("*", "", true, false).filter(func(x): return x is Label and x.text.contains("umziehen"))
 	print("BEWOHNER Menü offen, Umzug-Knopf %s" % (b.size() > 0))
+	get_tree().quit()
+
+## Menüzeile anklicken: Label mit dem Titel suchen, im selben Eintrag den Knopf drücken
+func _click_row(title: String) -> bool:
+	for l in ui.find_children("*", "Label", true, false):
+		if not l.text.contains(title) or not l.is_visible_in_tree(): continue
+		var n: Node = l
+		for i in 6:
+			n = n.get_parent()
+			if n == null: break
+			var bs: Array = n.find_children("*", "Button", true, false)
+			if bs.size() > 0: bs[0].pressed.emit(); return true
+	return false
+
+## Wanderer-Stärken, Wachen-Rüstung, Wegschicken, Soldat versetzen / zur Wache machen
+func _soldtest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var w = settlers.spawn({"nm": "Wanderer Test", "male": true, "rec": false}, player.global_position + Vector3(2, 0, 2))
+	settlers.recruit_pick(w); await get_tree().process_frame
+	print("SOLD Stärken-Fenster: %s" % (ui.find_children("*", "Label", true, false).any(func(l): return l.text.contains("Am besten als"))))
+	surv.add("bread", 5, false); _click_row("Anwerben"); await get_tree().process_frame
+	print("SOLD angeworben: %s" % w.recruited)
+	settlers.put("arm", 1); w.set_job(5)
+	await get_tree().create_timer(2.0).timeout
+	print("SOLD Rüstung angelegt: %s, LP %d" % [w.ga, int(w.hp)])
+	settlers.settler_menu(w); await get_tree().process_frame
+	_click_row("Wegschicken"); await get_tree().process_frame; _click_row("Ja, wegschicken"); await get_tree().process_frame
+	print("SOLD weggeschickt: Wanderer %s, Rüstung im Lager %d" % [not w.recruited and settlers.list.has(w), int(settlers.stock().get("arm", 0))])
+	var fs: Array = []
+	for i in realm.places.size(): if realm.places[i]["t"] == "f" and fs.size() < 2: fs.append(i)
+	for i in fs: realm._conquer(realm.places[i])
+	var a: Dictionary = realm.places[fs[0]]; var b: Dictionary = realm.places[fs[1]]
+	surv.add("coin", 300, false); surv.add("wood", 30, false); surv.add("fiber", 20, false)
+	realm.hire_garr(a, "ar")
+	var u = realm.garr_alive()[0][0]
+	realm.sol_menu(u); await get_tree().process_frame
+	_click_row("Nach %s versetzen" % b["nm"]); await get_tree().process_frame
+	print("SOLD versetzt: %s Schützen %d → %s Schützen %d" % [a["nm"], realm.garr(a)["ar"], b["nm"], realm.garr(b)["ar"]])
+	var u2 = realm.garr_alive()[0][0]
+	var n0: int = settlers.settlers().size()
+	realm.sol_menu(u2); await get_tree().process_frame
+	_click_row("Wache in deiner Hauptsiedlung"); await get_tree().process_frame
+	print("SOLD zur Wache: Siedler %d → %d (Beruf Wache %s), Besatzung %d" % [n0, settlers.settlers().size(), settlers.settlers().any(func(q): return q.job == 5), realm.garr_alive().size()])
 	get_tree().quit()
 
 ## Wache: halten / folgen / Posten; Menü öffnen; wegschicken

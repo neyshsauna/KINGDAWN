@@ -1877,3 +1877,60 @@ func res_menu(npc, pl: Dictionary) -> void:
 		npc.recruited = true; npc.set_job(0); npc.wander_home = world.settlers.base()
 		world.toast("%s zieht in deine Hauptsiedlung." % npc.nm); ui.close_window())
 
+# ---------------- Soldaten einzeln führen (Web solPick: Folge mir / Hier halten / Zurück / versetzen / Wache in der Hauptsiedlung) ----------------
+func soldier_in_front(pos: Vector3, fwd: Vector3, reach: float):
+	var best = null; var bs := -1e9
+	for u in army_alive() + garr_alive().map(func(e): return e[0]):
+		var d := Vector3(u.position.x - pos.x, 0, u.position.z - pos.z)
+		if d.length() > reach or d.length() < 0.01: continue
+		var sc := d.normalized().dot(fwd) - d.length() * 0.1
+		if d.normalized().dot(fwd) > 0.5 and sc > bs: bs = sc; best = u
+	return best
+
+func _garr_entry(u) -> Array:
+	for e in garr_units: if e[0] == u: return e
+	return []
+
+func sol_menu(u) -> void:
+	var ui = world.ui
+	var ge := _garr_entry(u)
+	var home: Dictionary = places[int(ge[1])] if not ge.is_empty() else {}
+	var body: VBoxContainer = ui.window("%s%s" % [String(u.spec.get("nm", "Soldat")), (" aus " + home["nm"]) if not home.is_empty() else " · dein Heer"], "_swords", 640.0, "Befehle für diesen Kämpfer")
+	var s = world.settlers
+	if not ge.is_empty():   # Besatzung: mitnehmen ins Gefolge
+		s.ui_row(body, "Folge mir", "Gefolge %d/%d – verlässt die Besatzung" % [follow_n(), army_cap()], func():
+			if follow_n() >= army_cap(): world.toast("Gefolge voll (%d)." % army_cap()); return
+			_garr_out(ge); var nu = _spawn_soldier(u.position, "bogenschuetze" if ge[2] == "ar" else "verbuendeter"); nu.spec = nu.spec.duplicate(); nu.spec["nm"] = u.spec.get("nm", "Soldat")
+			world.creatures.remove(u); set_army_mode(0); world.toast("%s folgt dir." % nu.spec["nm"]); ui.close_window())
+	else:
+		for m in [[0, "Folge mir", "dein Heer folgt dir"], [1, "Hier halten", "dein Heer hält diese Stelle"], [2, "Heim", "dein Heer geht zurück zur Siedlung"]]:
+			var mm: int = m[0]
+			s.ui_row(body, ("✔ " if army_mode == mm else "") + m[1], m[2], func(): set_army_mode(mm); ui.close_window())
+	for i in places.size():
+		var q: Dictionary = places[i]
+		if not q["own"] or (not ge.is_empty() and int(ge[1]) == i): continue
+		var k: String = "ar" if u.kind == "bogenschuetze" else "gd"
+		var qi: int = i
+		s.ui_row(body, "Nach %s versetzen" % q["nm"], "Wird dort Wache (%d m)" % int(u.position.distance_to(q["pos"])), func():
+			if int(garr(q)[k]) >= garr_cap(q, k): world.toast("In %s ist kein Platz mehr für %s." % [q["nm"], GARR_NM[k]]); return
+			if ge.is_empty(): army.erase(u)
+			else: _garr_out(ge)
+			world.creatures.remove(u)
+			garr(q)[k] = int(garr(q)[k]) + 1; _garr_spawn(qi, k)
+			garr_units.back()[0].spec = garr_units.back()[0].spec.duplicate(); garr_units.back()[0].spec["nm"] = u.spec.get("nm", "Soldat")
+			world.toast("%s marschiert nach %s und bewacht es ab jetzt." % [u.spec.get("nm", "Der Soldat"), q["nm"]]); ui.close_window())
+	s.ui_row(body, "Wache in deiner Hauptsiedlung", "Wird Siedler mit der Arbeit „Wache“", func():
+		if s.settlers().size() >= s.capacity(): world.toast("Kein Bett frei – baue erst mehr Unterkünfte."); return
+		if ge.is_empty(): army.erase(u)
+		else: _garr_out(ge)
+		world.creatures.remove(u)
+		var nm: String = String(u.spec.get("nm", ""))
+		if nm == "" or nm.begins_with("Verbündeter") or nm.begins_with("Bogen") or nm.begins_with("Speer"): nm = (s.NAMES_M).pick_random()
+		var ns = s.spawn({"nm": nm, "male": true, "rec": true}, s.base() + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+		ns.set_job(5); ns.tal["kampf"] = maxi(int(ns.tal.get("kampf", 3)), 3)
+		world.toast("🏰 %s ist in deine Hauptsiedlung gezogen und dort ab jetzt Wache." % nm); ui.close_window())
+
+func _garr_out(e: Array) -> void:
+	var g := garr(places[int(e[1])]); g[e[2]] = maxi(0, int(g[e[2]]) - 1)
+	garr_units.erase(e)
+
