@@ -6,7 +6,7 @@ const Pieces := preload("res://scripts/pieces.gd")
 ## Baumenü-Kategorien (IDs wie im Original-PD; 54–56 = Wohnhäuser)
 const CATS := [
 	["Grundlagen", [2, 5, 14, 16, 18, 13, 17, 22]],
-	["Bauernhof", [3, 20, 21, 26]],
+	["Bauernhof", [3, 20, 21, 26, 68, 69, 70]],
 	["Gebäude", [67, 54, 55, 56, 19, 24, 30, 31, 32, 33, 9, 34]],
 	["Verteidigung", [27, 28, 29, 4, 65, 66]],
 	["Möbel & Hof", [40, 41, 42, 43, 44, 45, 35, 57, 61]],
@@ -29,6 +29,9 @@ const DESC := {2: "Kochen, Licht, Wärme", 5: "schaltet Werkbank-Rezepte frei", 
 	27: "Wehrzaun 4 m", 28: "Tor im Zaun (E öffnet)", 29: "verletzt Gegner", 4: "schießt auf Feinde bis 26 m (Forschung Bogenschützen: 36 m, schneller), solange du einen Siedler als Wache hast",
 	35: "Hof halten, Titel erlangen", 61: "Fundstücke ausstellen: Ruhm, Münzen, zufriedene Siedler – und jedes Stück erzählt etwas aus der Geschichte", 58: "rollt zum Burgtor und rammt es – mit einer Mannschaft (ab 2 Soldaten) oder wenn du dabei bist (≤ 9 m)",
 	65: "direkt an dein Tor bauen: wirft Steine und heißes Wasser auf alles, was vor dem Tor steht – auch auf einen Rammbock",
+	68: "pflanzt einen Apfelbaum: wächst in ~15 min heran, im Herbst reife Äpfel (E)",
+	69: "pflanzt einen Birnbaum: wächst in ~15 min heran, im Herbst reife Birnen (E)",
+	70: "pflanzt einen Kirschbaum: wächst in ~15 min heran, im Sommer reife Kirschen (E)",
 	67: "dein eigenes Haus mit Bett (Aufwachpunkt) und Stellplätzen für Werkbank, Ofen, Truhe … – E öffnet: Ausbau über 8 Zeitalter",
 	66: "1,3 m tiefe Grube (Spaten nötig): Angreifer werden langsamer, ein Rammbock kommt nicht hinüber",
 	62: "rollt mit einer Mannschaft (ab 3) an die Mauer, lässt die Brücke herab – dein Trupp stürmt den Wehrgang",
@@ -79,6 +82,9 @@ func _ready() -> void:
 	PD.append({"id": 65, "nm": "Pechnase", "c": {"wood": 20, "stone": 15, "ibar": 2}, "w": 2.6, "h": 4, "d": 1.6})
 	PD.append({"id": 66, "nm": "Graben", "c": {"wood": 4}, "w": 4.0, "h": 0, "d": 2.7})
 	PD.append({"id": 67, "nm": "Eigenheim", "c": {"wood": 15, "fiber": 6}, "w": 4.6, "h": 4, "d": 4.6})
+	PD.append({"id": 68, "nm": "Apfelbaum", "c": {"apple": 2, "wood": 1}, "w": 1.2, "h": 3, "d": 1.2})
+	PD.append({"id": 69, "nm": "Birnbaum", "c": {"pear": 2, "wood": 1}, "w": 1.2, "h": 3, "d": 1.2})
+	PD.append({"id": 70, "nm": "Kirschbaum", "c": {"cherry": 4, "wood": 1}, "w": 1.2, "h": 3, "d": 1.2})
 	for i in PD.size(): assert(int(PD[i]["id"]) == i, "Bauteil-Liste: Index muss der Nummer entsprechen")
 	# Maße an die Kit-Häuser anpassen
 	for id in [30, 31, 32, 33]: PD[id]["w"] = 4.6; PD[id]["d"] = 4.6
@@ -231,6 +237,7 @@ func try_place() -> void:
 func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictionary:
 	var n := Pieces.make(id) if not (id in [54, 55, 56] and (store.has("fl") or store.has("st"))) else _house_node(id, store)
 	if id == 67: n.free(); n = _eigen_node(store)
+	if id in [68, 69, 70]: n.free(); n = world.orchard.make_tree(id, store)
 	if id == 18 and store.get("roll", 0): n.free(); n = Pieces.bedroll()   # Schlafrolle im Wrack-Lager
 	n.position = pos; n.rotation.y = rot; add_child(n)
 	if not (id in Pieces.OWN_COL): load("res://scripts/merge.gd").merge(n)

@@ -131,6 +131,7 @@ func _ready() -> void:
 	creatures = load("res://scripts/creatures.gd").new(); creatures.name = "Creatures"; add_child(creatures); creatures.setup(self)
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	farm = load("res://scripts/farm.gd").new(); farm.name = "Farm"; add_child(farm); farm.setup(self)
+	orchard = load("res://scripts/orchard.gd").new(); orchard.name = "Obst"; add_child(orchard); orchard.setup(self)
 	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
 	boat = load("res://scripts/boat.gd").new(); boat.name = "Boat"; add_child(boat); boat.setup(self)
 	harbor = load("res://scripts/harbor.gd").new(); harbor.name = "Harbor"; add_child(harbor); harbor.setup(self)
@@ -257,6 +258,7 @@ func _ready() -> void:
 		if s.begins_with("--haustest="): _haustest(s.substr(11)); return
 		if s.begins_with("--eigentest="): _eigentest(s.substr(12)); return
 		if s.begins_with("--falterbild="): _falterbild(s.substr(13)); return
+		if s.begins_with("--obsttest="): _obsttest(s.substr(11)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
@@ -890,6 +892,7 @@ var title                # title.gd (Titel, Pause, Optionen)
 var player_look := {}
 var animlod              # animlod.gd (Animations-Detailstufen)
 var farm                 # farm.gd (Tierhaltung im Gehege)
+var orchard              # orchard.gd (Obstbäume: Äpfel, Birnen, Kirschen)
 var fishing              # fishing.gd (Angeln)
 var ride                 # ride.gd (Reiten)
 var seasons              # seasons.gd (Jahreszeiten)
@@ -953,6 +956,9 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 		var pg: int = story.page_near(pos)
 		if pg > 0: return {"k": "page", "n": pg}
 	if hut and pos.distance_to(hut.door_world()) < 2.3: return {"k": "door"}
+	if orchard:
+		var fi: int = orchard.in_front(pos, fwd)
+		if fi >= 0: return {"k": "fruit", "i": fi}
 	var ti := tree_in_front(pos, fwd)
 	if ti >= 0: return {"k": "tree", "i": ti}
 	var best := -1; var bd := 2.1
@@ -985,6 +991,7 @@ func target_text(tg: Dictionary) -> String:
 		"cave_exit": return "E  Höhle verlassen"
 		"cave_chest": return "E  Schatztruhe öffnen"
 		"vein": return caves.vein_text(tg["i"])
+		"fruit": return orchard.prompt(tg["i"])
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
 		"water": return "E  Eis aufbrechen · Trinken" if seasons and seasons.snow > 0.85 else "E  Trinken"
 		"creature":
@@ -1009,6 +1016,7 @@ func target_text(tg: Dictionary) -> String:
 			var p: Dictionary = build.placed[tg["i"]]
 			var t := ""
 			match int(p["id"]):
+				68, 69, 70: t = orchard.piece_prompt(p)
 				2: t = "E  Kochen am Lagerfeuer"
 				5: t = "E  Herstellen an der Werkbank"
 				16:
@@ -1088,10 +1096,12 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 20: farm.use(p)
 			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
 			elif int(p["id"]) == 67: build.eigen_menu(p)
+			elif int(p["id"]) in [68, 69, 70]: orchard.piece_harvest(p)
 			elif p["id"] in [2, 5, 16, 21, 30]: ui.toggle()
 			elif int(p["id"]) == 26: build.honey_take(p)
 			elif int(p["id"]) == 9: realm.trade_open({"nm": "Marktstand", "villager": ""})
 			else: piece_info(p)
+		"fruit": orchard.harvest(tg["i"])
 		"tree":
 			if not surv.auto_tool("axe"): return toast("Ohne Axt geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("tree", tg["i"], trees[tg["i"]]["t"])
@@ -1194,12 +1204,13 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else []}
+	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
+	if orchard: orchard.load_state(d.get("obst", []))
 	build.load_state(d.get("build", []))
 	research.load_state(d.get("rs", {}))
 	skills.load_state(d.get("sk", {}))
@@ -1228,6 +1239,7 @@ func load_state(d: Dictionary) -> void:
 		if not r["alive"]: _res_show(r, false)
 var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
 var tree_at := {}
+var flower_grid := {}   # 8-m-Zellen → Blütenköpfe (Weltposition)
 var wood := 0
 var veg := []   # [MultiMeshInstance3D, Grund-Sichtweite, klein]
 
@@ -1314,6 +1326,14 @@ func _scatter() -> void:
 			cells[key].append(t)
 		var is_tree: bool = path.contains("Tree_") or path.contains("Pine_")
 		var rkind := _res_kind(path)
+		if path.contains("Flower"):   # Blütenköpfe merken: Schmetterlinge landen darauf
+			var top := 0.0
+			for part in Models.parts(path): top = maxf(top, ((part[1] as Transform3D) * (part[0] as Mesh).get_aabb()).end.y)
+			for t in groups[path]:
+				var fp: Vector3 = t.origin + Vector3(0, top * t.basis.get_scale().y * 0.92, 0)
+				var fk := Vector2i(floori(fp.x / 8.0), floori(fp.z / 8.0))
+				if not flower_grid.has(fk): flower_grid[fk] = []
+				flower_grid[fk].append(fp)
 		for part in Models.parts(path):
 			for key in cells:
 				var xs := []
@@ -1339,6 +1359,17 @@ func _scatter() -> void:
 							res_grid[gk].append(res_at[t.origin])
 						res[res_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
 	_tree_bodies()
+
+## Zufällige Blüte im Umkreis r um p (für Schmetterlinge), sonst Vector3.INF
+func flower_near(p: Vector3, r: float) -> Vector3:
+	var c := Vector2i(floori(p.x / 8.0), floori(p.z / 8.0)); var n := int(ceil(r / 8.0)); var pick := Vector3.INF; var cnt := 0
+	for dx in range(-n, n + 1):
+		for dz in range(-n, n + 1):
+			for fp in flower_grid.get(c + Vector2i(dx, dz), []):
+				if (fp as Vector3).distance_to(p) < r and fp.y > WATER_H:
+					cnt += 1
+					if randi() % cnt == 0: pick = fp   # gleichverteilt ziehen ohne Liste
+	return pick
 
 ## v2-Vegetation: eine natürliche Pflanzengruppe um (x,z). Art nach Umgebung (fo = Waldrauschen), Größen und Formen gemischt,
 ## Abstand nach Gauß (dicht in der Mitte, ausfransend), große Stauden klein und selten. put(kind, Transform3D)
@@ -5915,6 +5946,29 @@ func _falterbild(path: String) -> void:
 	if OS.get_environment("FALTER") != "": bi = int(OS.get_environment("FALTER"))
 	var b: Node3D = fx._bfly[bi]
 	var c := Camera3D.new(); add_child(c); c.fov = 45.0; c.current = true
+	if OS.get_environment("FB_FLOWER") == "1":   # auf einer Blüte sitzenden Falter suchen und aus der Nähe zeigen
+		var tot := 0
+		for kk in flower_grid: tot += flower_grid[kk].size()
+		var fl0 := flower_near(player.global_position, 60.0)
+		print("FALTER Blueten gesamt %d, naechste Wiese %s" % [tot, fl0])
+		if fl0 != Vector3.INF: player.global_position = fl0 + Vector3(1.5, 0.5, 1.5); for k in fx._bst.size(): fx._bst[k]["new"] = true
+		for vi in player.find_children("*", "VisualInstance3D", true, false): (vi as VisualInstance3D).visible = false   # Figur verdeckt sonst die Nahaufnahme
+		await get_tree().create_timer(1.0).timeout
+		var shots := 0
+		for t in 80:
+			await get_tree().create_timer(0.4).timeout
+			for k in fx._bfly.size():
+				var bb: Node3D = fx._bfly[k]
+				var fl := flower_near(bb.global_position, 0.2)
+				if fx._bst[k]["rest"] > 0.5 and fl != Vector3.INF:
+					c.global_position = bb.global_position + Vector3(0.7, 0.35, 0.5); c.look_at(bb.global_position + Vector3(0, -0.08, 0))
+					await get_tree().process_frame; await get_tree().process_frame
+					get_viewport().get_texture().get_image().save_png(path + "_blume%d.png" % shots); shots += 1
+					print("FALTER sitzt auf Bluete ", k, " ", bb.global_position)
+					break
+			if shots >= 3: break
+		print("FALTER Blumen-Landungen fotografiert: ", shots)
+		get_tree().quit(); return
 	var only_spring := OS.get_environment("FB_SPRING") == "1"
 	Engine.time_scale = 0.01   # Zeitlupe: zwischen zwei Bildern vergehen nur wenige ms Spielzeit
 	for i in (0 if only_spring else 24):
@@ -5934,4 +5988,49 @@ func _falterbild(path: String) -> void:
 	c.global_position = pp + Vector3(0, 9.0, 14.0); c.look_at(pp + Vector3(0, 2.0, -25.0)); c.fov = 60.0
 	await get_tree().create_timer(1.5).timeout
 	get_viewport().get_texture().get_image().save_png(path + "_fruehling.png")
+	get_tree().quit()
+
+## Obstbäume: Anzahl je Art, nächsten Baum je Art in Sommer und Herbst zeigen, Pflücken prüfen
+func _obsttest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; _apply_tod()
+	var cnt := {}
+	for f in orchard.fruit: cnt[f["kind"]] = cnt.get(f["kind"], 0) + 1
+	print("OBST Bäume: ", cnt, " von ", trees.size())
+	for kind in ([] if OS.get_environment("OB_PIECE") == "1" else ["apple", "pear", "cherry"]):
+		var best := -1; var bd := 1e9
+		for i in orchard.fruit.size():
+			if orchard.fruit[i]["kind"] != kind: continue
+			var d: float = trees[orchard.fruit[i]["tree"]]["t"].origin.distance_to(player.global_position)
+			if d < bd: bd = d; best = i
+		if best < 0: continue
+		var o: Vector3 = trees[orchard.fruit[best]["tree"]]["t"].origin
+		player.global_position = o + Vector3(0, 0.5, 2.2); player.visible = false
+		for si in ([2] if OS.get_environment("OB_HERBST") == "1" else [1, 2]):
+			seasons.forced = si; seasons._last = -1
+			await get_tree().create_timer(3.0).timeout
+			await _ka(path + "_%s_%d.png" % [kind, si], o + Vector3(2.6, 1.7, 3.2), o + Vector3(0, 4.2, 0), 5.0, 60.0)
+		var tg := find_target(o + Vector3(0, 0, 1.6), Vector3(0, 0, -1))
+		var before: int = surv.count(kind)
+		if tg.get("k", "") == "fruit": orchard.harvest(tg["i"])
+		print("OBST %s: Ziel %s, Prompt '%s', gepflückt %d, danach pflückbar %s" % [kind, tg.get("k", "-"), orchard.prompt(best), surv.count(kind) - before, orchard.in_front(o + Vector3(0, 0, 1.6), Vector3(0, 0, -1)) >= 0])
+	# gepflanzte Obstbäume: Setzling, halb, ausgewachsen (Herbst), dann pflücken
+	var B: Vector3 = player.global_position + Vector3(0, 0, -8); B.y = h(B.x, B.z)
+	clear_area(B, 9.0)
+	seasons.forced = 2; seasons._last = -1
+	var ps := []
+	for k in 3:
+		var q: Vector3 = B + Vector3(-3.0 + k * 3.0, 0, 0); q.y = h(q.x, q.z)
+		ps.append(build.add(68 + k, q, 0.0, {}))
+	ps[0]["store"]["t0"] = clock; ps[1]["store"]["t0"] = clock - orchard.GROW * 0.5; ps[2]["store"]["t0"] = clock - orchard.GROW
+	for q in ps: orchard._grow(q)
+	await get_tree().create_timer(2.0).timeout
+	await _ka(path + "_gepflanzt.png", B + Vector3(0, 2.2, 8.5), B + Vector3(0, 1.6, 0), 8.0, 50.0)
+	for k in 3: print("OBST gepflanzt %d: %s" % [68 + k, orchard.piece_prompt(ps[k])])
+	ps[0]["store"]["t0"] = clock - orchard.GROW; ps[1]["store"]["t0"] = clock - orchard.GROW
+	for q in ps: orchard._grow(q)
+	for k in 2:
+		var c0: int = surv.count(["apple", "pear"][k]); orchard.piece_harvest(ps[k])
+		print("OBST gepflanzt %d gepflückt %d, danach: %s" % [68 + k, surv.count(["apple", "pear"][k]) - c0, orchard.piece_prompt(ps[k])])
+	await _ka(path + "_gepflanzt2.png", B + Vector3(0, 2.2, 8.5), B + Vector3(0, 1.6, 0), 8.0, 50.0)
 	get_tree().quit()

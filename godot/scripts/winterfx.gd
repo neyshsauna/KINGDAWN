@@ -143,19 +143,29 @@ func _butterfly(b: Node3D, st: Dictionary, p, dt: float) -> void:
 		b.get_node("W-1").rotation.z = -1.35 + open * 1.25; b.get_node("W1").rotation.z = 1.35 - open * 1.25
 		return
 	var tgt: Vector3 = st["tgt"]
-	if pos.distance_to(tgt) < 0.35:   # angekommen: rasten (am Boden) oder gleich weiter
-		if pos.y - world.h(pos.x, pos.z) < 0.25 and randf() < 0.6: st["rest"] = randf_range(1.5, 4.0)
-		var a := randf() * TAU; var r := randf_range(1.5, 6.0)
-		tgt = pp + Vector3(cos(a) * r, 0, sin(a) * r)
-		tgt.y = world.h(tgt.x, tgt.z) + (0.12 if randf() < 0.5 else randf_range(0.7, 1.8))   # Landeplatz oder Flughöhe
+	var near := 0.12 if st.get("flower", false) else 0.35
+	if pos.distance_to(tgt) < near:   # angekommen: auf der Blüte sitzen (oder kurz am Boden) – sonst weiter
+		if st.get("flower", false):
+			st["base"] = tgt; b.global_position = tgt; b.rotation.x = 0.0; st["rest"] = randf_range(2.5, 6.0)
+		elif pos.y - world.h(pos.x, pos.z) < 0.25 and randf() < 0.3: st["rest"] = randf_range(1.0, 2.5)
+		st["flower"] = false
+		var fl: Vector3 = world.flower_near(pp, 7.0) if randf() < 0.6 else Vector3.INF
+		if fl != Vector3.INF:
+			tgt = fl + Vector3(0, 0.02, 0); st["flower"] = true
+		else:
+			var a := randf() * TAU; var r := randf_range(1.5, 6.0)
+			tgt = pp + Vector3(cos(a) * r, 0, sin(a) * r)
+			tgt.y = world.h(tgt.x, tgt.z) + (0.12 if randf() < 0.3 else randf_range(0.7, 1.8))   # Landeplatz oder Flughöhe
 		if tgt.y < world.WATER_H + 0.3: tgt.y = world.WATER_H + 1.0
 		st["tgt"] = tgt
 	var ph: float = b.get_meta("ph")
-	var want := (tgt - pos).normalized() * 1.3
-	want += Vector3(sin(_bt2 * 3.1 + ph) * 0.9, sin(_bt2 * 4.7 + ph * 2.0) * 0.7, cos(_bt2 * 2.6 + ph) * 0.9)   # zittriger Falterkurs
+	var dist := pos.distance_to(tgt)
+	var calm := clampf(dist / 1.2, 0.15, 1.0)   # Landeanflug: langsamer und ruhiger
+	var want := (tgt - pos).normalized() * 1.3 * maxf(calm, 0.35)
+	want += Vector3(sin(_bt2 * 3.1 + ph) * 0.9, sin(_bt2 * 4.7 + ph * 2.0) * 0.7, cos(_bt2 * 2.6 + ph) * 0.9) * calm   # zittriger Falterkurs
 	var vel: Vector3 = st["vel"]; vel = vel.lerp(want, clampf(dt * 3.0, 0.0, 1.0)); st["vel"] = vel
 	var np := pos + vel * dt
-	np.y = maxf(np.y, world.h(np.x, np.z) + 0.1)
+	np.y = maxf(np.y, world.h(np.x, np.z) + (0.02 if st.get("flower", false) and dist < 0.5 else 0.1))
 	st["base"] = np
 	var hv := Vector2(vel.x, vel.z)
 	if hv.length() > 0.05: b.rotation.y = lerp_angle(b.rotation.y, atan2(vel.x, vel.z), clampf(dt * 6.0, 0.0, 1.0))

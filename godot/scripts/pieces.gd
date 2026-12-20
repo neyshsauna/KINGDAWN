@@ -689,4 +689,7 @@ static func make(id: int) -> Node3D:
 		62: return load("res://scripts/siege_models.gd").tower_model()
 		63: return load("res://scripts/siege_models.gd").trebuchet_model()
 		64: return load("res://scripts/siege_models.gd").cannon_model()
+		68, 69, 70:   # Obstbaum-Setzling (Vorschau beim Bauen)
+			var o = load("res://scripts/orchard.gd").new(); var t: Node3D = o.make_tree(id, {}); o.free()
+			(t.get_node("Baum") as Node3D).scale = Vector3.ONE * 0.18; return t
 	return box(1, 1, 1)

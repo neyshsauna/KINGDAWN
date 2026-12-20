@@ -26,7 +26,7 @@ const SAVE_VERSION := 1
 
 ## Namen (Deutsch) für Rohstoffe und Gegenstände
 const NM := {"wsk2": "Großer Wasserschlauch", "meal": "Eintopf", "scar": "Dampfwagen", 
-	"wood": "Holz", "stone": "Stein", "fiber": "Fasern", "berry": "Beeren", "mush": "Pilze", "meat": "Rohes Fleisch",
+	"wood": "Holz", "stone": "Stein", "fiber": "Fasern", "berry": "Beeren", "apple": "Äpfel", "pear": "Birnen", "cherry": "Kirschen", "mush": "Pilze", "meat": "Rohes Fleisch",
 	"cmeat": "Gegrilltes Fleisch", "fish": "Fisch", "cfish": "Bratfisch", "hide": "Fell", "ore": "Eisenerz", "coal": "Kohle",
 	"gold": "Golderz", "ibar": "Eisenbarren", "gbar": "Goldbarren", "obs": "Obsidian", "wool": "Wolle", "potato": "Rüben",
 	"bpot": "Gebratene Rüben", "carrot": "Karotten", "wheat": "Weizen", "flour": "Mehl", "bread": "Brot", "egg": "Eier",
@@ -43,7 +43,7 @@ const NM := {"wsk2": "Großer Wasserschlauch", "meal": "Eintopf", "scar": "Dampf
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }
 ## Tragkraft wie im Original (WT/WTT/CAP/capW/load/LDF): Rohstoffe je Stück, Werkzeuge je Teil, Grundlast 150 kg
-const WT := {"plank": 0.6, "brick": 0.8, "steel": 1.5, "fiber": 0.1, "berry": 0.1, "mush": 0.1, "meat": 0.5, "cmeat": 0.4, "bpot": 0.3,
+const WT := {"plank": 0.6, "brick": 0.8, "steel": 1.5, "fiber": 0.1, "berry": 0.1, "apple": 0.15, "pear": 0.15, "cherry": 0.05, "mush": 0.1, "meat": 0.5, "cmeat": 0.4, "bpot": 0.3,
 	"ration": 0.4, "milk": 0.5, "wool": 0.3, "egg": 0.1, "wheat": 0.3, "flour": 0.4, "bread": 0.3, "carrot": 0.2, "potato": 0.3, "pumpkin": 2.0,
 	"soup": 0.5, "roast": 0.6, "cake": 0.5, "omelet": 0.3, "honey": 0.3, "met": 0.5, "bone": 0.3, "wood": 1.0, "stone": 2.0, "ore": 2.5,
 	"coal": 1.0, "ibar": 2.0, "gold": 3.0, "gbar": 3.0, "obs": 2.0, "hide": 0.6, "seed_w": 0.05, "coin": 0.02, "fish": 0.5, "cfish": 0.4,
@@ -101,7 +101,7 @@ const DUR := {"axe": 60, "pick": 60, "ham": 80, "knife": 80, "spade": 60, "rod":
 
 func _ready() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_rezepte.json"))
-	recipes = d["CRR"]; EAT = d["EAT"]
+	recipes = d["CRR"]; EAT = d["EAT"]; EAT.merge({"apple": 14, "pear": 14, "cherry": 7})   # Obstbäume
 	recipes.append({"id": "sword3", "ic": "⚔", "nm": "Sternenklinge", "ds": "Aus Meteoriten-Erz geschmiedet: die stärkste Klinge", "c": {"star": 4, "ibar": 2, "gbar": 1}, "cat": "war", "wb": 1})
 	recipes.append({"id": "boat", "ic": "⛵", "nm": "Ruderboot", "ds": "Zum Rudern über den großen See (zur Nordmänner-Insel). Am Ufer: E = zu Wasser lassen", "c": {"wood": 20, "hide": 2}, "cat": "misc", "wb": 1})
 
@@ -123,7 +123,7 @@ func _tick10() -> void:
 	if god: hun = 100.0; thr = 100.0; sta = 100.0; hp = max_hp(); return
 	hun = maxf(0.0, hun - 1.6 * (1.4 if world and world.seasons and world.seasons.cold else 1.0) * [0.7, 1.0, 1.25][dif()])
 	if hun < 40.0:
-		for k in ["berry", "mush", "carrot", "ration", "cfish", "cmeat", "bpot", "bread"]:   # Milch nicht: Zutat für Omelett/Kuchen
+		for k in ["berry", "cherry", "apple", "pear", "mush", "carrot", "ration", "cfish", "cmeat", "bpot", "bread"]:   # Milch nicht: Zutat für Omelett/Kuchen
 			if int(inv.get(k, 0)) > 0:
 				eat(k, true); break
 	var summer: bool = world != null and world.seasons != null and world.seasons.index() == 1 and world.is_day()
