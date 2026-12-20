@@ -1024,7 +1024,7 @@ func target_text(tg: Dictionary) -> String:
 			var t := ""
 			match int(p["id"]):
 				68, 69, 70: t = orchard.piece_prompt(p)
-				27: t = "E  Zur Steinmauer ausbauen (12 Stein)" if surv.equipped() == "ham" else "Palisade – mit dem Hammer zur Steinmauer ausbauen"
+				27: t = "E  Palisade: ausbauen / abreißen" if surv.equipped() == "ham" else "Palisade – mit dem Hammer ausbauen"
 				2: t = "E  Kochen am Lagerfeuer"
 				5: t = "E  Herstellen an der Werkbank"
 				16:
@@ -1041,7 +1041,7 @@ func target_text(tg: Dictionary) -> String:
 				9: t = "E  Handeln am Marktstand"
 				30: t = "E  Schmiede: schmieden und reparieren"
 				11: t = "E  " + tr("Burgtor schließen" if int(p["store"].get("open", 0)) else "Burgtor öffnen")
-				28: t = ("E  Fallgatter einbauen (6 Eisenbarren, 4 Holz)" if surv.equipped() == "ham" and not p["store"].get("fg", false) else "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen"))
+				28: t = ("E  Palisadentor: ausbauen / Fallgatter / abreißen" if surv.equipped() == "ham" else "E  Tor " + ("schließen" if int(p["store"].get("open", 0)) else "öffnen"))
 				19: t = "E  Lagerhaus öffnen"
 				21: t = "E  Mühle: Mehl mahlen"
 				35, 57: t = "E  Hof halten (Titel: %s)" % realm.TTL[realm.rank]
@@ -1096,8 +1096,7 @@ func interact(pl) -> void:
 				pass
 			elif int(p["id"]) == 3: toast(build.field_use(p))
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
-			elif int(p["id"]) == 27 and surv.equipped() == "ham": build.wall_upgrade(p)
-			elif int(p["id"]) == 28 and surv.equipped() == "ham" and not p["store"].get("fg", false): build.add_portcullis(p)
+			elif int(p["id"]) in [27, 28] and surv.equipped() == "ham": build.pal_menu(p)
 			elif int(p["id"]) in [28, 11]: build.gate_toggle(p)
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) in [35, 57]: realm.court()
@@ -6080,13 +6079,13 @@ func _mauertest() -> void:
 	await get_tree().create_timer(1.5).timeout
 	var q: Vector3 = player.global_position + Vector3(6, 0, 0); q.y = h(q.x, q.z)
 	var p: Dictionary = build.add(27, q, 0.7, {})
-	build.wall_upgrade(p)
-	print("MAUER ohne Forschung: noch Palisade ", build.placed.has(p))
-	research.done.append(build.PIECE_NEED[10]); surv.add("stone", 20, false)
-	var st0: int = surv.count("stone"); var w0: int = surv.count("wood")
-	build.wall_upgrade(p)
-	var nw: Array = build.placed.filter(func(x): return int(x["id"]) == 10 and (x["pos"] as Vector3).distance_to(q) < 0.01)
-	print("MAUER ersetzt: Palisade weg %s, Mauer da %s, Drehung %.2f, Stein -%d, Holz +%d" % [not build.placed.has(p), nw.size() == 1, float(nw[0]["rot"]) if nw.size() else -1.0, st0 - surv.count("stone"), surv.count("wood") - w0])
+	var g: Dictionary = build.add(28, q + Vector3(4, 0, 0), 0.7, {})
+	print("MAUER Bedingung ohne Stufe/Forschung: ", build.pal_ok())
+	research.done.append(build.PIECE_NEED[10]); settlers.stage = 3
+	print("MAUER Bedingung Kleinstadt+Steinmetz: ", build.pal_ok())
+	build._pal_up(p); build._pal_up(g)
+	var nw: Array = build.placed.filter(func(x): return int(x["id"]) in [10, 11] and (x["pos"] as Vector3).distance_to(q) < 4.1)
+	print("MAUER ersetzt: Palisade/Tor weg %s, neu %s, Drehung %.2f" % [not build.placed.has(p) and not build.placed.has(g), nw.map(func(x): return int(x["id"])), float(nw[0]["rot"]) if nw.size() else -1.0])
 	get_tree().quit()
 
 ## Eis bricht: Eisschollen-Splitter und Spritzer an der Einbruchstelle

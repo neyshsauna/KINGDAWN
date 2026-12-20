@@ -818,14 +818,42 @@ func eigen_install(p: Dictionary, sid: int) -> bool:
 func eigen_upgrade(p: Dictionary) -> void:
 	p["store"]["lv"] = int(p["store"].get("lv", 1)) + 1; _rebuild_house(p)
 
-## Palisade mit dem Hammer zur Steinmauer ausbauen (gleicher Platz, gleiche Richtung; Holz halb zurück)
-func wall_upgrade(p: Dictionary) -> void:
-	if world.research and not world.research.has(PIECE_NEED[10]): world.toast("Dafür brauchst du die Forschung Steinmetz."); return
-	var c := cost(10)
-	if not world.surv.has_cost(c): world.toast("Steinmauer braucht %s." % ", ".join(c.keys().map(func(k): return "%d %s" % [c[k], world.surv.NM.get(k, k)]))); return
-	world.surv.pay(c)
-	for k in cost(27): world.surv.add(k, int(cost(27)[k]) / 2, false)
-	var pos: Vector3 = p["pos"]; var rot: float = p["rot"]
+## Palisaden-Menü (wie Web palMenu): Hammer + E auf Palisade/Palisadentor → einzeln oder alle zur Burgmauer/zum Burgtor ausbauen.
+## Bedingung wie im Web: Siedlungsstufe Kleinstadt + Forschung Steinmetzkunst. Kosten 12 Stein (Mauer) / 14 Stein (Tor).
+const PUP := {27: 10, 28: 11}
+func pal_ok() -> bool:
+	return world.settlers.stage >= 3 and (world.research == null or world.research.has(PIECE_NEED[10]))
+
+func _pal_cost(id: int) -> Dictionary: return {"stone": 12} if id == 27 else {"stone": 14}
+
+func _pal_up(p: Dictionary) -> void:
+	var pos: Vector3 = p["pos"]; var rot: float = p["rot"]; var st: Dictionary = p["store"].duplicate()
 	(p["node"] as Node3D).queue_free(); placed.erase(p)
-	add(10, pos, rot, {})
-	world.surv.changed.emit(); world.toast("Palisade zur Steinmauer ausgebaut.")
+	add(PUP[int(p["id"])], pos, rot, {"open": st.get("open", 0)} if int(p["id"]) == 28 else {})
+
+func pal_menu(p: Dictionary) -> void:
+	var ui = world.ui; var id := int(p["id"]); var ok := pal_ok()
+	var nm: String = pname(id); var to: String = pname(PUP[id])
+	var body: VBoxContainer = ui.window(nm, "_build", 680.0, "" if ok else "Steinmauern gibt es ab der Stufe Kleinstadt mit der Forschung Steinmetzkunst.")
+	var c := _pal_cost(id)
+	var why := "Steinmauer mit Wehrgang"
+	if not ok: why = "Ab Stufe Kleinstadt + Forschung Steinmetzkunst"
+	elif not world.surv.has_cost(c): why = "Zu wenig Stein"
+	body.add_child(ui.card_row("_build", "Zu %s ausbauen" % to, why, c, "Ausbauen", ok and world.surv.has_cost(c), func():
+		world.surv.pay(c); _pal_up(p); world.surv.changed.emit(); ui.close_window(); world.toast("%s steht!" % to)))
+	var all := placed.filter(func(q): return int(q["id"]) in PUP)
+	var ac := {"stone": 0}
+	for q in all: ac["stone"] += int(_pal_cost(int(q["id"]))["stone"])
+	var why2 := "die ganze Siedlung wird zur Burg"
+	if not ok: why2 = "Ab Stufe Kleinstadt + Forschung Steinmetzkunst"
+	elif not world.surv.has_cost(ac): why2 = "Zu wenig Stein"
+	body.add_child(ui.card_row("_build", "Alle Palisaden ausbauen (%d)" % all.size(), why2, ac, "Alle ausbauen", ok and world.surv.has_cost(ac), func():
+		world.surv.pay(ac)
+		for q in all: _pal_up(q)
+		world.surv.changed.emit(); ui.close_window(); world.toast("%d Palisaden sind jetzt Burgmauern! Deine Siedlung wird zur Burg." % all.size())))
+	if id == 28 and not p["store"].get("fg", false):
+		var fc := {"ibar": 6, "wood": 4}
+		body.add_child(ui.card_row("_build", "Fallgatter einbauen", "Eisengitter im Tor: hält Rammböcke länger auf", fc, "Einbauen", world.surv.has_cost(fc), func():
+			ui.close_window(); add_portcullis(p)))
+	body.add_child(ui.card_row("_demolish", "Abreißen", "50 % Material zurück", {}, "Abreißen", true, func():
+		ui.close_window(); demolish(placed.find(p))))
