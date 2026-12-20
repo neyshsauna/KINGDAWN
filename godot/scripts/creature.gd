@@ -244,7 +244,7 @@ func tick(dt: float, near: bool) -> void:
 ## Verbündeter Krieger: verteidigt die Siedlung
 func _ally() -> void:
 	if has_meta("army"): return _army()
-	var b: Vector3 = world.settlers.base()
+	var b: Vector3 = get_meta("home") if has_meta("home") else world.settlers.base()   # Besatzung: ihr Ort
 	var h = mgr.nearest_hostile(position, 25.0)
 	if h:
 		var hp: Vector3 = h.global_position
@@ -334,12 +334,17 @@ func _pet(dpl: float, pp: Vector3) -> void:
 		var tp := pp + Vector3(randf_range(-1.5, 1.5), 0, randf_range(1.0, 2.0))
 		position = Vector3(tp.x, world.caves.floor_y(cave) if cave >= 0 else world.h(tp.x, tp.z), tp.z)
 		return
-	var h = mgr.nearest_hostile(pp, 12.0)
+	var anc: Vector3 = get_meta("stay") if has_meta("stay") else pp   # Hund „Hier bleiben“: bewacht die Stelle
+	var h = mgr.nearest_hostile(anc, 12.0)
 	if h and not world.player_dead and absf(h.position.y - position.y) < 20.0:
 		var hp: Vector3 = h.global_position
 		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp)
 		return
 	foe = null
+	if has_meta("stay"):
+		if position.distance_to(anc) > 1.5: _steer_to(anc, float(spec.get("walk", 1.4)) * 1.8); state = "wander"
+		else: speed = 0.0; state = "idle"
+		return
 	if dpl > 3.2:
 		_steer_to(pp, float(spec.get("run", 6.0)) if dpl > 7.0 else float(spec.get("walk", 1.4)) * 1.8)
 		state = "wander"
@@ -347,6 +352,10 @@ func _pet(dpl: float, pp: Vector3) -> void:
 		speed = 0.0; state = "idle"
 
 func _passive(dpl: float, pp: Vector3) -> void:
+	if has_meta("lured"):   # angelockt (Web lure): folgt dem Spieler ins Gehege
+		if dpl > 2.5: _steer_to(pp, float(spec.get("walk", 1.4)) * 1.6); state = "wander"
+		else: speed = 0.0; state = "idle"
+		return
 	var fr: float = float(spec.get("flee_r", 12.0)) * (1.6 if world.player.velocity.length() > 5.0 else 1.0)
 	if dpl < fr and state != "flee":
 		state = "flee"; t_state = randf_range(5.0, 9.0)

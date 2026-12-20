@@ -96,6 +96,11 @@ func _tick(p: Dictionary, dt: float) -> void:
 	st["br"] = float(st.get("br", BREED)) - dt
 	if float(st["br"]) <= 0.0:
 		st["br"] = BREED
+		if st.get("hirt", false):   # Hirte (Web): von jeder Art bleiben 3, der Rest wird Fleisch fürs Lager
+			for kd in species(an):
+				while an.count(kd) > 3 and kd != "pferd":
+					an.erase(kd); world.settlers.put("meat", _meat(kd))
+			st["an"] = an; _sync(p, _key(p))
 		if an.size() < MAX_AN and int(st.get("feed", 0)) > 0:
 			for kd in species(an):
 				if an.count(kd) >= 2 and kd != "pferd":
@@ -241,3 +246,40 @@ func _animate(dt: float) -> void:
 			n.set_meta("off", off)
 			n.rotation.y = atan2(d.x, d.z) + float(p["rot"])
 			_place(n)
+
+
+# ---------------- Gehege-Menü (Web: Tier kaufen / verkaufen / herausführen / schlachten / Hirte) ----------------
+func _meat(kd: String) -> int: return {"huhn": 1, "pute": 2, "schaf": 3, "kuh": 5, "pferd": 4}.get(kd, 1)
+
+func menu(p: Dictionary) -> void:
+	var ui = world.ui; var st: Dictionary = p["store"]; var an: Array = st.get("an", [])
+	var body: VBoxContainer = ui.window("Gehege · %d/%d Tiere" % [an.size(), MAX_AN], "_farm", 720.0, text(p).replace("E  ", ""))
+	var row := func(t: String, d: String, c: Dictionary, ok: bool, f: Callable): body.add_child(ui.card_row("_farm", t, d, c, "Wählen", ok, f))
+	var act := action(p)
+	if act != "": row.call(text(p).split("  ·  ")[0].replace("E  ", ""), "", {}, true, func(): use(p); ui.close_window())
+	body.add_child(ui._section("Tier kaufen", "%d Münzen dabei" % world.surv.count("coin")))
+	for kd in KIND:
+		var pr: int = KIND[kd]["price"]
+		var ok: bool = an.size() < MAX_AN and (kd in an or species(an).size() < MAX_SP) and world.surv.count("coin") >= pr
+		row.call("%s – %d Münzen" % [KIND[kd]["nm"], pr], "kommt direkt ins Gehege", {"coin": pr}, ok, func():
+			world.surv.inv["coin"] -= pr; world.surv.changed.emit(); an.append(kd); st["an"] = an; _sync(p, _key(p))
+			world.toast("%s gekauft – es lebt jetzt im Gehege." % KIND[kd]["nm"]); ui.close_window(); menu(p))
+	if not an.is_empty():
+		body.add_child(ui._section("Deine Tiere", "verkaufen, herausführen oder schlachten"))
+		for kd in species(an):
+			var n: int = an.count(kd); var sp: int = int(KIND[kd]["price"] * 0.6)
+			var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 8); body.add_child(h)
+			h.add_child(ui.lbl("%s (%d×)" % [KIND[kd]["nm"], n], 16))
+			for a in [["Verkaufen (%d Münzen)" % sp, "sell"], ["Herausführen", "out"], ["Schlachten (%d Fleisch)" % _meat(kd), "kill"]]:
+				var b := Button.new(); b.text = a[0]; b.custom_minimum_size = Vector2(0, 44); var mode: String = a[1]
+				b.pressed.connect(func():
+					an.erase(kd); st["an"] = an
+					match mode:
+						"sell": world.surv.add("coin", sp)
+						"out": world.surv.add(item(kd), 1)
+						"kill": world.surv.add("meat", _meat(kd)); if kd in ["schaf", "kuh", "pferd"]: world.surv.add("hide", 1)
+					world.surv.changed.emit(); _sync(p, _key(p)); ui.close_window(); menu(p))
+				h.add_child(b)
+	var hb := bool(st.get("hirt", false))
+	row.call(("✔ " if hb else "") + "Hirte schlachtet Überzählige", "An: von jeder Art bleiben 3 Tiere, der Rest wird zu Fleisch fürs Lager", {}, true, func():
+		st["hirt"] = not hb; world.toast("Hirte: " + ("an" if not hb else "aus")); ui.close_window(); menu(p))

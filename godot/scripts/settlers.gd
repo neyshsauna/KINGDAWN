@@ -489,3 +489,29 @@ func _plan_ui(box: VBoxContainer) -> void:
 			h.add_child(b)
 	if cpl != "auto" and not can_pay_stock(COOK[cpl]):
 		box.add_child(ui.lbl(tr("Für %s fehlen Zutaten im Lager – die Köche warten.") % tr(String(world.surv.NM.get(cpl, cpl))), 14, UT.GOLD))
+
+
+## Siedler ansprechen (Web: Wachen-Menü / Aufgabe wählen / wegschicken)
+func settler_menu(s) -> void:
+	var ui = world.ui
+	var body: VBoxContainer = ui.window("%s · %s" % [s.nm, JOBS[s.job]], "_settle", 700.0, "Wachen kannst du einzeln führen, alle anderen bekommen eine Aufgabe")
+	if s.job == 5:
+		for m in [[1, "Folge mir", "begleitet dich und kämpft an deiner Seite"], [2, "Hier halten", "bleibt an dieser Stelle und verteidigt sie"], [0, "Zurück auf Posten", "bewacht wieder die Siedlung"]]:
+			var mm: int = m[0]
+			ui_row(body, ("✔ " if s.gmode == mm else "") + m[1], m[2], func():
+				s.gmode = mm; s.hold_pos = world.player.global_position
+				world.toast("%s: %s." % [s.nm, m[1]]); ui.close_window())
+	body.add_child(ui._section("Beruf ändern", "Jeder Beruf braucht sein Werkzeug im Lager"))
+	var fl := HFlowContainer.new(); fl.add_theme_constant_override("h_separation", 8); fl.add_theme_constant_override("v_separation", 6); body.add_child(fl)
+	for j in JOBS.size():
+		var b := Button.new(); b.text = JOBS[j]; b.toggle_mode = true; b.button_pressed = s.job == j; b.theme_type_variation = "TabButton"; b.custom_minimum_size = Vector2(150, 44)
+		var jj := j
+		b.pressed.connect(func(): s.set_job(jj); world.toast("%s arbeitet jetzt als %s." % [s.nm, JOBS[jj]]); ui.close_window()); fl.add_child(b)
+	ui_row(body, "Wegschicken", "%s verlässt deine Siedlung für immer" % s.nm, func():
+		ui.close_window()
+		var cb: VBoxContainer = ui.window("%s wegschicken?" % s.nm, "_demolish", 520.0, "")
+		ui_row(cb, "Ja, wegschicken", "", func(): ui.close_window(); world.toast("%s geht schweigend. Die Siedler murren." % s.nm); list.erase(s); s.queue_free())
+		ui_row(cb, "Nein", "", func(): ui.close_window()))
+
+func ui_row(body: VBoxContainer, title: String, sub: String, f: Callable) -> void:
+	body.add_child(world.ui.card_row("_settle", title, sub, {}, "Wählen", true, f))

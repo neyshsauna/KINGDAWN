@@ -677,6 +677,7 @@ func _effect(e: Dictionary) -> void:
 func _process(dt: float) -> void:
 	for f in mills: (f as Node3D).rotation.z += dt * 0.55
 	_wall_archers(dt)
+	_garr_tick(dt)
 	_gate_t -= dt
 	if _gate_t <= 0.0:
 		_gate_t = 0.5
@@ -749,7 +750,7 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army.map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"garr": places.map(func(p): return p.get("garr", {})), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army.map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
@@ -793,6 +794,10 @@ func load_state(d: Dictionary) -> void:
 		var m := StandardMaterial3D.new(); m.albedo_texture = arms_tex(); m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		for pl in places:
 			if pl["own"]: (pl["flag"].get_node("Tuch") as MeshInstance3D).material_override = m
+	var ga: Array = d.get("garr", [])
+	for i in mini(ga.size(), places.size()):
+		if typeof(ga[i]) == TYPE_DICTIONARY and not (ga[i] as Dictionary).is_empty(): places[i]["garr"] = ga[i]
+	_garr_restore()
 
 ## Mauerschützen: schießen Pfeile auf den Spieler, wenn die Burg feindlich ist und er näher als 36 m kommt
 func _wall_archers(dt: float) -> void:
@@ -1507,12 +1512,13 @@ func _army_tick(dt: float) -> void:
 	_sold_t -= dt
 	if _sold_t > 0.0: return
 	_sold_t = 60.0
-	var n := army_alive().size()
+	var n := army_alive().size() + garr_alive().size()   # Besatzungen kosten Sold wie das Heer (Web)
 	if n == 0: return
 	if world.surv.count("coin") >= n: world.surv.inv["coin"] -= n; world.surv.changed.emit()
 	else:
-		var u = army.pop_back(); world.creatures.remove(u)
-		world.toast("Kein Sold mehr – ein Soldat hat dein Heer verlassen.")
+		if army.is_empty() and not garr_units.is_empty(): _garr_lose(garr_units.back())
+		else: var u = army.pop_back(); world.creatures.remove(u)
+		world.toast("Kein Sold mehr – ein Soldat ist desertiert.")
 
 func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 	var ui = world.ui; var UT = ui.UT
@@ -1527,6 +1533,7 @@ func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 		rb.disabled = own_forts().is_empty() or army.size() >= army_cap() or not world.surv.has_cost(SQ_COST[si])
 		rb.pressed.connect(func(): recruit_soldier(si); refresh.call()); card.add_child(rb)
 	box.add_child(ui.lbl("Befehle im Kampf: F halten (PC) · L1 halten (Controller) · Trupp-Abzeichen antippen (Touch). Q wechselt den Trupp.", 13, UT.TEXT_DIM))
+	garr_ui(box, refresh)
 	var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 8); h.add_theme_constant_override("v_separation", 8); box.add_child(h)
 	for m in 3:
 		var b := Button.new(); b.text = tr(ARMY_MODES[m]); b.toggle_mode = true; b.button_pressed = army_mode == m; b.theme_type_variation = "TabButton"
@@ -1617,3 +1624,116 @@ func campaign_anchor() -> Vector3:
 	var pl: Dictionary = places[int(pcamp["ti"])]
 	if (pcamp["p"] as Vector3).distance_to(pl["pos"]) < 45.0 and not gate_closed(pl): return pl["pos"]
 	return pcamp["p"]
+
+
+# ---------------- Besatzung eigener Orte (Web hireG / hireA / hireK / wlSet) ----------------
+## Wachen, Bogenschützen und Ritter bleiben in ihrem Ort und verteidigen ihn. Bogenschützen können auf Mauern und Türme.
+## Grenzen wie im Web: Wachen/Schützen je Stufe×2, Ritter ab Stufe 3 (höchstens 2). Sold 1 Münze pro Kopf und Minute.
+const GARR_COST := {"gd": {"coin": 10, "ibar": 1}, "ar": {"coin": 30, "wood": 6, "fiber": 3}, "kn": {"coin": 60, "ibar": 4, "gbar": 1}}
+const GARR_NM := {"gd": "Wache", "ar": "Bogenschütze", "kn": "Ritter"}
+var garr_units := []   # [Einheit, Ortsindex, Art]
+
+func garr(pl: Dictionary) -> Dictionary:
+	if not pl.has("garr"): pl["garr"] = {"gd": 0, "ar": 0, "kn": 0, "wl": false}
+	return pl["garr"]
+
+func garr_lv(pl: Dictionary) -> int: return 3 if pl["t"] == "f" else clampi(int(pl.get("stage", 1)), 1, 3)
+
+func garr_cap(pl: Dictionary, k: String) -> int:
+	if k == "kn": return 2 if garr_lv(pl) >= 3 else 0
+	return garr_lv(pl) * 2
+
+func garr_alive() -> Array: return garr_units.filter(func(e): return is_instance_valid(e[0]) and e[0].alive())
+
+func hire_garr(pl: Dictionary, k: String) -> void:
+	var g := garr(pl)
+	if k == "kn" and garr_lv(pl) < 3: world.toast("Ritter gibt es erst ab Stufe 3 des Orts."); return
+	if int(g[k]) >= garr_cap(pl, k): world.toast("Mehr %s erst, wenn %s größer ist." % [GARR_NM[k] + ("" if k == "kn" else "n"), pl["nm"]]); return
+	var c: Dictionary = GARR_COST[k]
+	if not world.surv.has_cost(c): world.toast("Ein %s kostet %s." % [GARR_NM[k], _cost_txt(c)]); return
+	world.surv.pay(c); world.surv.changed.emit()
+	g[k] = int(g[k]) + 1
+	_garr_spawn(places.find(pl), k)
+	world.toast(["Eine Wache schützt jetzt %s.", "Ein Bogenschütze verstärkt %s. Er hält Abstand und schießt auf Angreifer.", "Ein Ritter schützt jetzt %s."][["gd", "ar", "kn"].find(k)] % pl["nm"])
+
+func _garr_spawn(i: int, k: String) -> void:
+	var pl: Dictionary = places[i]; var g := garr(pl)
+	var kind: String = {"gd": "verbuendeter", "ar": "bogenschuetze", "kn": "verbuendeter"}[k]
+	var a := randf() * TAU; var r := randf_range(4.0, 9.0)
+	var q: Vector3 = pl["pos"] + Vector3(cos(a) * r, 0, sin(a) * r); q.y = world.h(q.x, q.z)
+	var u = world.creatures.spawn(kind, q, {"herald": my_col()})
+	u.set_meta("home", pl["pos"]); u.set_meta("garr", k)
+	if k == "kn":   # Ritter: doppelt so zäh, etwas größer
+		u.spec = u.spec.duplicate(); u.spec["hp"] = float(u.spec.get("hp", 70)) * 2.0; u.hp = float(u.spec["hp"]); u.scale = Vector3.ONE * 1.08
+	if k == "ar" and bool(g.get("wl", false)): _garr_perch(u, pl)
+	garr_units.append([u, i, k])
+
+## Bogenschütze auf Mauer/Turm: Plätze der Burgmauer (apts) – sonst bleibt er am Boden
+func _garr_perch(u, pl: Dictionary) -> void:
+	var taken := garr_units.filter(func(e): return e[0] != u and is_instance_valid(e[0]) and e[0].perch > -1e8).map(func(e): return e[0].position)
+	for ap in pl.get("apts", []):
+		var top: Vector3 = ap[0]; var outw: Vector3 = ap[1]
+		if taken.any(func(t): return Vector2(t.x - top.x, t.z - top.z).length() < 1.0): continue
+		u.position = top - outw * 0.3; u.perch = top.y; u.yaw = atan2(outw.x, outw.z)
+		u.spec = u.spec.duplicate(); u.spec["ai"] = "none"; u.spec["flee_r"] = 0.0
+		return
+
+func wl_set(pl: Dictionary, on: bool) -> void:
+	garr(pl)["wl"] = on
+	var i := places.find(pl); var n := 0
+	for e in garr_alive():
+		if e[1] != i or e[2] != "ar": continue
+		world.creatures.remove(e[0]); n += 1
+	garr_units = garr_units.filter(func(e): return is_instance_valid(e[0]) and e[0].alive())
+	for k in n: _garr_spawn(i, "ar")
+	if on and pl.get("apts", []).is_empty(): world.toast("%s hat keine Mauer mit Wehrgang – die Bogenschützen bleiben unten." % pl["nm"])
+	else: world.toast("%d Bogenschützen besetzen Mauern und Türme von %s." % [n, pl["nm"]] if on else "Die Bogenschützen steigen von den Mauern.")
+
+func _garr_lose(e: Array) -> void:
+	var pl: Dictionary = places[e[1]]; var g := garr(pl)
+	g[e[2]] = maxi(0, int(g[e[2]]) - 1)
+	if is_instance_valid(e[0]): world.creatures.remove(e[0])
+	garr_units.erase(e)
+
+## Jede Sekunde: Gefallene abziehen, Schützen auf der Mauer schießen auf Angreifer (bis 34 m)
+var _garr_t := 0.0
+func _garr_tick(dt: float) -> void:
+	_garr_t -= dt
+	for e in garr_units.duplicate():
+		if not is_instance_valid(e[0]) or not e[0].alive():
+			var g := garr(places[e[1]]); g[e[2]] = maxi(0, int(g[e[2]]) - 1); garr_units.erase(e); continue
+		if not places[e[1]]["own"]: _garr_lose(e); continue   # Ort verloren: Besatzung weg
+		var a = e[0]
+		if a.perch < -1e8 or e[2] != "ar": continue
+		var tg = army_foe(a.position, 34.0)
+		if tg == null: continue
+		a.yaw = atan2(tg.position.x - a.position.x, tg.position.z - a.position.z); a.aim_t = 0.5
+		var cd: float = float(a.get_meta("cd", 0.0)) - dt
+		if cd <= 0.0: cd = randf_range(2.0, 3.0); world.defense._arrow(_bow_hand(a), tg, 7.0)
+		a.set_meta("cd", cd)
+
+func _garr_restore() -> void:   # nach dem Laden: Besatzungen neu aufstellen
+	for e in garr_units: if is_instance_valid(e[0]): world.creatures.remove(e[0])
+	garr_units.clear()
+	for i in places.size():
+		if not places[i]["own"] or not places[i].has("garr"): continue
+		var g: Dictionary = places[i]["garr"]
+		for k in ["gd", "ar", "kn"]:
+			for n in int(g.get(k, 0)): _garr_spawn(i, k)
+
+func garr_ui(box: VBoxContainer, refresh: Callable) -> void:
+	var ui = world.ui; var UT = ui.UT
+	var mine: Array = places.filter(func(q): return q["own"])
+	box.add_child(ui._section("Besatzung deiner Orte", "Bleiben im Ort und verteidigen ihn · Sold 1 Münze pro Kopf und Minute"))
+	if mine.is_empty(): box.add_child(ui.lbl("Erobere eine Burg oder ein Dorf – dort kannst du Wachen, Bogenschützen und Ritter stationieren.", 14, UT.TEXT_DIM)); return
+	for pl in mine:
+		var g := garr(pl)
+		box.add_child(ui.lbl("%s  ·  Stufe %d  ·  Wachen %d/%d · Schützen %d/%d · Ritter %d/%d" % [pl["nm"], garr_lv(pl), g["gd"], garr_cap(pl, "gd"), g["ar"], garr_cap(pl, "ar"), g["kn"], garr_cap(pl, "kn")], 15, UT.TEXT))
+		var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 8); h.add_theme_constant_override("v_separation", 6); box.add_child(h)
+		for k in ["gd", "ar", "kn"]:
+			var b: Button = UT.icon_button(tr("%s (%s)") % [GARR_NM[k], _cost_txt(GARR_COST[k])], ["_swords", "bow", "_crown"][["gd", "ar", "kn"].find(k)], false)
+			b.disabled = int(g[k]) >= garr_cap(pl, k) or not world.surv.has_cost(GARR_COST[k])
+			b.pressed.connect(func(): hire_garr(pl, k); refresh.call()); h.add_child(b)
+		var wb := Button.new(); wb.toggle_mode = true; wb.button_pressed = bool(g["wl"]); wb.theme_type_variation = "TabButton"
+		wb.text = tr("Schützen auf Mauern & Türme"); wb.custom_minimum_size = Vector2(0, 46); wb.disabled = int(g["ar"]) == 0
+		wb.pressed.connect(func(): wl_set(pl, not bool(g["wl"])); refresh.call()); h.add_child(wb)

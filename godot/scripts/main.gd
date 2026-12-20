@@ -262,6 +262,9 @@ func _ready() -> void:
 		if s.begins_with("--kronetest="): _kronetest(s.substr(12)); return
 		if s.begins_with("--mauertest"): _mauertest(); return
 		if s.begins_with("--eisbruch"): _eisbruch(); return
+		if s.begins_with("--gehegetest"): _gehegetest(); return
+		if s.begins_with("--wachentest"): _wachentest(); return
+		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
 		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
 		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
@@ -1004,8 +1007,10 @@ func target_text(tg: Dictionary) -> String:
 		"creature":
 			var c = tg["c"]
 			if c.kind == "hund":
-				if c.spec.get("ai", "") == "pet": return "Dein Hund"
+				if c.spec.get("ai", "") == "pet": return "E  Dein Hund: Befehle"
 				return "E  Mit einem Knochen zähmen" if surv.count("bone") > 0 else "Streunender Hund – mit einem Knochen könntest du ihn zähmen"
+			if c.kind in LURE and surv.equipped() == "hand" and not c.has_meta("lured"): return "E  %s anlocken (1 Nahrung) – führe es ins Gehege" % c.spec.get("nm", c.kind)
+			if c.has_meta("lured"): return "%s folgt dir – führe es ins Gehege" % c.spec.get("nm", c.kind)
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
 		"settler":
 			var s = tg["s"]
@@ -1101,7 +1106,7 @@ func interact(pl) -> void:
 			elif int(p["id"]) == 19: ui.open_chest(p)
 			elif int(p["id"]) in [35, 57]: realm.court()
 			elif int(p["id"]) == 61: events.museum_menu(p)
-			elif int(p["id"]) == 20: farm.use(p)
+			elif int(p["id"]) == 20: farm.menu(p)
 			elif int(p["id"]) in [54, 55, 56] and surv.equipped() == "ham": build.house_menu(p)
 			elif int(p["id"]) == 67: build.eigen_menu(p)
 			elif int(p["id"]) in [68, 69, 70]: orchard.piece_harvest(p)
@@ -1116,9 +1121,13 @@ func interact(pl) -> void:
 		"water": pl.start_gather("water", -1)
 		"creature":
 			if tg["c"].kind == "hund":
-				if tg["c"].spec.get("ai", "") != "pet" and surv.count("bone") > 0:
+				if tg["c"].spec.get("ai", "") == "pet": dog_menu(tg["c"]); return
+				if surv.count("bone") > 0:
 					surv.inv["bone"] -= 1; surv.changed.emit(); creatures.tame(tg["c"])
 				return
+			if tg["c"].kind in LURE and surv.equipped() == "hand":
+				if tg["c"].has_meta("lured"): return
+				lure(tg["c"]); return
 			pl.start_attack()
 		"settler":
 			if tg["s"].villager == "_fair": events.fair_talk(tg["s"])
@@ -1126,8 +1135,7 @@ func interact(pl) -> void:
 			elif tg["s"].trader: realm.trade_open(tg["s"])
 			elif tg["s"].villager != "": realm.villager_talk(tg["s"])
 			elif not tg["s"].recruited: settlers.recruit(tg["s"])
-			else:
-				ui.tab = 3; ui.toggle()
+			else: settlers.settler_menu(tg["s"])
 		"carcass":
 			pl.start_gather("carcass", -1)
 			tg["c"].gut(surv.owns("knife"))
@@ -1703,6 +1711,7 @@ func _moon_disc_update() -> void:
 	(moon_disc.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.32, 0.22, night) if bl else Color(0.92, 0.95, 1.0, night * 0.95)
 
 func _process(dt: float) -> void:
+	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
 	_moon_disc_update()
 	if horizon and cam: horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
@@ -6155,3 +6164,107 @@ func _spurentest(path: String) -> void:
 	await _ka(path + ".png", cp + Vector3(1.6, 2.2, 2.0), cp, 3.0, 55.0)
 	get_tree().quit()
 
+
+## Besatzung: Burg erobern (Test), Wachen/Schützen/Ritter anwerben, Schützen auf die Mauer, Speichern/Laden
+func _besatzungtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	tod = 0.45; _apply_tod()
+	var fi := -1
+	for i in realm.places.size(): if realm.places[i]["t"] == "f": fi = i; break
+	var pl: Dictionary = realm.places[fi]
+	realm._conquer(pl)
+	surv.add("coin", 500, false); surv.add("ibar", 20, false); surv.add("gbar", 3, false); surv.add("wood", 30, false); surv.add("fiber", 20, false)
+	for k in ["gd", "gd", "ar", "ar", "kn"]: realm.hire_garr(pl, k)
+	print("BESATZUNG nach Anwerben: ", realm.garr(pl), " Einheiten ", realm.garr_alive().size(), " Mauerplätze ", pl.get("apts", []).size())
+	realm.wl_set(pl, true)
+	var perched: int = realm.garr_alive().filter(func(e): return e[0].perch > -1e8).size()
+	print("BESATZUNG Schützen auf der Mauer: ", perched)
+	var sv: Dictionary = realm.save_state()
+	realm.load_state(sv)
+	print("BESATZUNG nach Laden: ", realm.garr(pl), " Einheiten ", realm.garr_alive().size(), " oben ", realm.garr_alive().filter(func(e): return e[0].perch > -1e8).size())
+	player.global_position = pl["pos"] + Vector3(0, 0.5, 30); player.visible = false
+	await get_tree().create_timer(2.0).timeout
+	await _ka(path + ".png", pl["pos"] + Vector3(0, 16, 34), pl["pos"] + Vector3(0, 4, 0), 30.0, 55.0)
+	get_tree().quit()
+
+## Wache: halten / folgen / Posten; Menü öffnen; wegschicken
+func _wachentest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var s = settlers.spawn({"nm": "Testwache", "male": true, "rec": true}, player.global_position + Vector3(3, 0, 3))
+	s.set_job(5)
+	var hp: Vector3 = player.global_position + Vector3(12, 0, 0); hp.y = h(hp.x, hp.z)
+	s.gmode = 2; s.hold_pos = hp
+	await get_tree().create_timer(8.0).timeout
+	print("WACHE halten: Abstand zum Platz %.1f m" % Vector2(s.position.x - hp.x, s.position.z - hp.z).length())
+	s.gmode = 1; player.global_position += Vector3(-15, 0, 0)
+	await get_tree().create_timer(10.0).timeout
+	print("WACHE folgen: Abstand zum Spieler %.1f m" % Vector2(s.position.x - player.global_position.x, s.position.z - player.global_position.z).length())
+	settlers.settler_menu(s)
+	print("WACHE Menü offen: ", ui.win != null if "win" in ui else "?")
+	get_tree().quit()
+
+## Gehege-Menü: kaufen, schlachten, verkaufen, herausführen, Hirte
+func _gehegetest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var q: Vector3 = player.global_position + Vector3(8, 0, 0); q.y = h(q.x, q.z)
+	var p: Dictionary = build.add(20, q, 0.0, {})
+	surv.add("coin", 200, false)
+	farm.menu(p)
+	var st: Dictionary = p["store"]
+	for k in 5: st["an"] = st.get("an", []) + ["schaf"]
+	var m0: int = surv.count("meat")
+	st["hirt"] = true; st["br"] = 0.0
+	await get_tree().create_timer(1.5).timeout
+	print("GEHEGE Hirte: Schafe %d (soll 3), Fleisch im Lager +%d" % [(st["an"] as Array).count("schaf"), int(settlers.stock().get("meat", 0))])
+	var c = creatures.spawn("wildschaf", player.global_position + Vector3(-3, 0, 0))
+	surv.add("berry", 2, false); lure(c)
+	print("GEHEGE angelockt: ", c.has_meta("lured"))
+	player.global_position = q + Vector3(0, 0.5, 0)
+	await get_tree().create_timer(8.0).timeout
+	print("GEHEGE Schaf im Gehege: ", (st["an"] as Array).count("schaf"), " Tier noch da: ", is_instance_valid(c) and creatures.list.has(c), " Abstand ", c.position.distance_to(q) if is_instance_valid(c) else -1.0, " state ", c.state if is_instance_valid(c) else "")
+	get_tree().quit()
+
+# ---------------- Tiere anlocken und Hundemenü (Web lure / dogMenu) ----------------
+const LURE := {"wildschaf": "schaf", "huhn": "huhn"}
+func _food_item() -> String:
+	for k in ["berry", "carrot", "wheat", "apple", "pear", "bread"]: if surv.count(k) > 0: return k
+	return ""
+
+func lure(c) -> void:
+	if not build.placed.any(func(q): return int(q["id"]) == 20): return toast("Baue erst ein Gehege, dann kannst du Tiere hineinführen.")
+	var f := _food_item()
+	if f == "": return toast("Du brauchst 1 Nahrung (Beeren, Karotte, Weizen …) zum Anlocken.")
+	surv.inv[f] -= 1; surv.changed.emit()
+	c.set_meta("lured", true); c.state = "idle"
+	toast("%s folgt dir! Führe es ins Gehege." % c.spec.get("nm", c.kind))
+
+## Angelockte Tiere, die im Gehege ankommen, werden Gehege-Tiere (jede Sekunde geprüft)
+var _lure_t := 0.0
+func _lure_tick(dt: float) -> void:
+	if creatures == null or build == null or farm == null: return
+	_lure_t -= dt
+	if _lure_t > 0.0: return
+	_lure_t = 1.0
+	for c in creatures.list.duplicate():
+		if not is_instance_valid(c) or not c.has_meta("lured") or not c.alive(): continue
+		for q in build.placed:
+			if int(q["id"]) != 20 or (q["pos"] as Vector3).distance_to(c.position) > 6.0: continue   # am Zaun angekommen reicht (Gehege 8×8 m)
+			var an: Array = q["store"].get("an", [])
+			var kd: String = LURE[c.kind]
+			if an.size() >= farm.MAX_AN or (not kd in an and farm.species(an).size() >= farm.MAX_SP): toast("Das Gehege ist voll."); break
+			an.append(kd); q["store"]["an"] = an; farm._sync(q, farm._key(q)); creatures.remove(c)
+			toast("%s lebt jetzt im Gehege." % farm.KIND[kd]["nm"]); break
+
+func dog_menu(d) -> void:
+	var body: VBoxContainer = ui.window(String(d.spec.get("nm", "Dein Hund")), "_farm", 600.0, "Leben %d / %d" % [int(d.hp), int(d.spec.get("hp", 40))])
+	var st: bool = d.has_meta("stay")
+	body.add_child(ui.card_row("_farm", ("" if st else "✔ ") + "Folgen", "begleitet dich und greift Feinde an", {}, "Wählen", true, func():
+		d.remove_meta("stay"); toast("Dein Hund folgt dir."); ui.close_window()))
+	body.add_child(ui.card_row("_farm", ("✔ " if st else "") + "Hier bleiben", "bewacht diese Stelle", {}, "Wählen", true, func():
+		d.set_meta("stay", d.position); toast("Dein Hund bleibt hier."); ui.close_window()))
+	var full: bool = d.hp >= float(d.spec.get("hp", 40)) - 0.1
+	var can: bool = surv.count("bone") > 0 or _food_item() != ""
+	body.add_child(ui.card_row("_farm", "Füttern", "Heilt ihn komplett (1 Knochen oder 1 Nahrung)" if not full else "Er ist schon gesund.", {}, "Füttern", can and not full, func():
+		if surv.count("bone") > 0: surv.inv["bone"] -= 1
+		else: surv.inv[_food_item()] -= 1
+		surv.changed.emit(); d.hp = float(d.spec.get("hp", 40)); toast("Dein Hund frisst zufrieden und ist wieder fit."); ui.close_window()))

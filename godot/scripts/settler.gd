@@ -129,6 +129,9 @@ func _show_tool(k: String) -> void:
 		load("res://scripts/weapons.gd").hold(_tool, "bsword" if k == "sword" else k)
 		ba.add_child(_tool)
 
+var gmode := 0          # Wache: 0 auf Posten (bzw. Gefolge an), 1 folgt dir, 2 hält ihren Platz
+var hold_pos := Vector3.ZERO
+
 func set_job(j: int) -> void:
 	job = j; task = {}; carry = {}; state = "idle"; _tool_warned = false
 	if recruited: check_tool()
@@ -152,7 +155,13 @@ func tick(dt: float) -> void:
 	if foe and job != 5 and state != "flee" and not asleep:
 		state = "flee"; t = 6.0; carry = carry
 	# Gefolge: Wachen begleiten den Spieler und kämpfen an seiner Seite
-	if job == 5 and world.diplomacy and world.diplomacy.follow and not world.player_dead:
+	if job == 5 and gmode == 2:   # Wache hält ihren Platz (Web „Hier halten“)
+		var hf = world.creatures.nearest_hostile(hold_pos, 12.0)
+		if hf: _fight(hf, dt); _move(dt); return
+		if position.distance_to(hold_pos) > 1.5: _steer_to(hold_pos, RUN); state = "go"
+		else: speed = 0.0; state = "idle"
+		_move(dt); return
+	if job == 5 and ((world.diplomacy and world.diplomacy.follow and gmode == 0) or gmode == 1) and not world.player_dead:
 		var pp: Vector3 = world.player.global_position
 		var pf = world.creatures.nearest_hostile(pp, 16.0)
 		if pf and absf(pf.position.y - position.y) < 20.0: _fight(pf, dt); _move(dt); return
