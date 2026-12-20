@@ -36,7 +36,7 @@ var _tool: Node3D
 var _tool_k := ""
 ## Talente 1–5 je Bereich (wie Web v1.93): Kraft (Holz/Stein), Natur (Felder/Jagd/Sammeln), Handwerk (Mühle), Versorgung (Kochen), Kampf (Wache)
 var tal := {}
-const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk", 9: "handwerk", 10: "handwerk", 11: "handwerk", 12: "handwerk", 13: "handwerk", 14: "natur"}
+const TAL_OF := {1: "kraft", 2: "kraft", 3: "natur", 4: "versorgung", 5: "kampf", 6: "natur", 7: "natur", 8: "handwerk", 9: "handwerk", 10: "handwerk", 11: "handwerk", 12: "handwerk", 13: "handwerk", 14: "natur", 15: "kraft", 16: "kampf"}
 func _roll_talents() -> void:
 	for k in ["kraft", "natur", "handwerk", "versorgung", "kampf"]: tal[k] = randi_range(1, 3)
 	tal[tal.keys().pick_random()] = randi_range(4, 5)   # jeder kann eine Sache richtig gut
@@ -140,6 +140,7 @@ func max_hp() -> float: return 108.0 if ga else 60.0
 
 func set_job(j: int) -> void:
 	if ga and j != 5: ga = false; mgr.put("arm", 1); hp = minf(hp, max_hp())   # Rüstung zurück ins Lager
+	cave_t = 0.0; visible = true
 	job = j; task = {}; carry = {}; state = "idle"; _tool_warned = false
 	_unperch()
 	if recruited: check_tool()
@@ -158,6 +159,12 @@ func tick(dt: float) -> void:
 			if vf and vf.position.distance_to(wander_home) < 40.0:
 				_show_tool("sword"); _fight(vf, dt); _move(dt); return
 		_wanderer(dt); _move(dt); return
+	if cave_t > 0.0:   # unten in der Höhle (Bergmann/Geleitschutz)
+		if job == 15: _job_miner(dt)
+		else:
+			cave_t -= dt
+			if cave_t <= 0.0: visible = true
+		return
 	# Gefahr: Nicht-Wachen fliehen zur Siedlungsmitte
 	var foe = world.creatures.nearest_hostile(position, 9.0 if job != 5 else 22.0)
 	if foe and job != 5 and state != "flee" and not asleep:
@@ -221,6 +228,8 @@ func tick(dt: float) -> void:
 		8: _job_mill(wdt)
 		9: _job_smith(wdt)
 		10, 11, 12, 13, 14: _job_shop(wdt)
+		15: _job_miner(dt)
+		16: _job_escort(dt)
 	_move(dt)
 
 var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
@@ -464,7 +473,7 @@ func _fight(foe, dt: float) -> void:
 		model.cur = ""; model.play("Sword_Attack", 0.1, 1.2); anim = "Sword_Attack"
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if is_instance_valid(foe) and foe.alive() and position.distance_to(foe.position) < 2.6:
-				foe.take_damage(11.0 * rank_mul(), self)
+				foe.take_damage(11.0 * rank_mul() * (world.realm.tr_d() if world.realm and job == 5 else 1.0), self)
 				if not foe.alive(): add_xp(4))
 
 # ---------- Lager ----------
@@ -520,6 +529,7 @@ func _move(dt: float) -> void:
 		_play("Walk", 0.2, speed / 1.5)
 
 func take_damage(dmg: float, from) -> void:
+	if job == 5 and world.realm: dmg /= world.realm.tr_h()
 	hp -= dmg
 	world.fx_hit(position + Vector3(0, 1.2, 0), Color(0.55, 0.05, 0.05))
 	if hp <= 0.0:
@@ -586,3 +596,74 @@ func _post(dt: float) -> bool:
 func save() -> Dictionary:
 	return {"nm": nm, "male": male, "job": job, "rec": recruited, "hun": hun, "mood": mood, "look": look, "tal": tal, "ga": ga, "xp": xp, "tk": tk, "tl": tl, "dr": dr,
 		"pos": [position.x, position.z]}
+
+# ---------- Bergmann + Geleitschutz (Web Job 9/13, cvRisk, escort) ----------
+## Bergmann geht in eine entdeckte Höhle, bleibt eine Weile unten und bringt Erz und Kohle ins Lager.
+## Unten drohen Steinschlag und Höhlenbären – ein Geleitschutz senkt das Risiko auf 30 % und wehrt Bären ab.
+var cave_t := 0.0     # > 0: unten in der Höhle
+var esc = null        # Bergmann: sein Geleitschutz
+var _cave_warn := false
+func _door():
+	if world.caves == null: return null
+	var best = null; var bd := 1e9
+	for cv in world.caves.caves:
+		if not cv.get("seen", false): continue
+		var d: float = (cv["door"] as Vector3).distance_to(position)
+		if d < bd: bd = d; best = cv["door"]
+	return best
+
+func _job_miner(dt: float) -> void:
+	if hurt > 0.0: _idle_near_base(); return   # verletzt: ruht sich aus
+	if cave_t > 0.0:
+		cave_t -= dt
+		if cave_t <= 0.0: _cave_out()
+		return
+	var d = _door()
+	if d == null:
+		if not _cave_warn: _cave_warn = true; world.toast("%s: „Ich kenne keine Höhle. Betritt erst selbst eine, dann gehe ich dort Erz holen.“" % nm)
+		_idle_near_base(); return
+	if not _arrive(d, 1.6): return
+	cave_t = 45.0; visible = false; speed = 0.0
+	if esc and is_instance_valid(esc) and esc.job == 16 and esc.position.distance_to(position) < 4.0: esc.cave_t = 45.0; esc.visible = false
+
+func _cave_out() -> void:
+	visible = true
+	var e = esc if esc and is_instance_valid(esc) and esc.job == 16 and esc.cave_t > 0.0 else null
+	if e: e.cave_t = 0.0; e.visible = true
+	var loot := {"ore": randi_range(2, 4), "coal": randi_range(1, 3)}
+	if randf() < 0.15: loot["gold"] = 1
+	if not has_tool(): for k in loot: loot[k] = maxi(1, int(loot[k]) / 2)
+	var rk: float = 0.12 * maxf(0.4, 1.0 - 0.08 * (rank() - 1)) * (0.3 if e else 1.0)
+	if randf() < rk:
+		var r := randf()
+		if r < 0.6:
+			for k in loot: loot[k] = int(loot[k]) / 2
+			hurt = 90.0; world.toast("🤕 Steinschlag! %s wurde in der Höhle verletzt, bringt weniger mit und muss sich ausruhen." % nm)
+		elif r < 0.95 or e:
+			if e: e.add_xp(4); world.toast("⚔ %s hat %s in der Höhle gegen einen Höhlenbären verteidigt!" % [e.nm, nm])
+			else: loot = {}; hurt = 150.0; world.toast("🐻 Ein Höhlenbär hat %s angegriffen – ohne Beute geflohen! Ein Geleitschutz schützt deine Bergleute." % nm)
+		else:
+			world.toast("💀 %s ist in der Höhle verschollen … Mit Geleitschutz wäre das nicht passiert." % nm)
+			mgr.settler_died(self); return
+	add_xp(1)
+	if not loot.is_empty(): carry = loot
+
+func _job_escort(dt: float) -> void:
+	if cave_t > 0.0: return   # unten beim Bergmann
+	var foe = world.creatures.nearest_hostile(position, 10.0)
+	if foe: _fight(foe, dt); return
+	var m = null
+	for q in mgr.list:
+		if is_instance_valid(q) and q.recruited and q.job == 15 and q.esc == self: m = q; break
+	if m == null:
+		for q in mgr.list:
+			if is_instance_valid(q) and q.recruited and q.job == 15 and not (q.esc and is_instance_valid(q.esc) and q.esc.job == 16): m = q; q.esc = self; break
+	if m == null: _idle_near_base(); return
+	if m.cave_t > 0.0:   # Bergmann ist schon unten: hinterher
+		var d = m._door()
+		if d and _arrive(d, 1.8): cave_t = m.cave_t; visible = false
+		return
+	var tp: Vector3 = m.position - Vector3(sin(m.yaw), 0, cos(m.yaw)) * 1.6
+	if position.distance_to(tp) > 1.2: _steer_to(tp, RUN if position.distance_to(tp) > 6.0 else WALK * 1.4); state = "go"
+	else: speed = 0.0; state = "idle"
+

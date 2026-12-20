@@ -42,6 +42,11 @@ func _next() -> void:
 	if k >= 2: world.creatures.spawn("berittener", at + Vector3(0, 0, 4), {"herald": col}).raid = true
 	world.toast(tr("Welle %d von %d: die Truppen von %s greifen an!") % [k, int(wave["of"]), pl["nm"]])
 	if k == 1 and world.diplomacy: world.diplomacy.siege_help()
+	if k == 1 and world.realm and int(world.realm.ed.get("wpf", 0)):   # Erlass Wehrpflicht (Web S.wpf)
+		for i in 2:
+			var b: Vector3 = base + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+			world.creatures.spawn("verbuendeter", Vector3(b.x, world.h(b.x, b.z), b.z)).set_meta("ttl", 180.0)
+		world.toast("🛡 Wehrpflicht: 2 Milizkämpfer verteidigen deine Siedlung.")
 
 func _ram(at: Vector3, base: Vector3, col: Color) -> void:
 	var r = world.creatures.spawn("f_ramm", at, {})

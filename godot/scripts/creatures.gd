@@ -341,6 +341,7 @@ func alarm(c) -> void:
 func died(c, by) -> void:
 	if world.story: world.story.on_death(c, by)
 	if c.fortress >= 0 and world.realm: world.realm.guard_died(c)
+	if is_instance_valid(by) and "spec" in by and by.spec.get("ai", "") == "pet": dog_xp(by, 5.0 if c.spec.get("role", "") != "" else 4.0)
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1
 		if world.skills: world.skills.gain("kill", clampi(int(c.max_hp / 4.0), 2, 60))
@@ -362,6 +363,19 @@ func tame(c, quiet := false) -> void:
 	if not quiet:
 		world.toast("Der Hund frisst den Knochen und folgt dir jetzt! Er beißt Feinde in deiner Nähe.")
 		world.sound.play("growl", c.global_position, -10.0, 1.6)
+
+## Hundestufen (Web dogMax/dogXN/dogXP): Stufe 1–10, mehr Leben (+37,5 %) und stärkerer Biss (+25 %) je Stufe
+func dog_max(c) -> float: return 40.0 * (1.0 + 0.375 * (int(c.get_meta("dlv", 1)) - 1))
+func dog_need(lv: int) -> int: return 8 + lv * 6
+func dog_xp(c, n: float) -> void:
+	var lv := int(c.get_meta("dlv", 1))
+	if lv >= 10: return
+	var xp: float = float(c.get_meta("dxp", 0.0)) + n
+	if xp >= dog_need(lv):
+		xp -= dog_need(lv); lv += 1; c.set_meta("dlv", lv)
+		c.spec["hp"] = dog_max(c); c.hp = dog_max(c)
+		world.toast("🐕 Dein Hund ist jetzt Stufe %d! Mehr Leben und stärkerer Biss." % lv)
+	c.set_meta("dxp", xp)
 
 func remove(c) -> void:
 	list.erase(c)
@@ -434,16 +448,20 @@ func hostile_near(p: Vector3, r: float) -> bool:
 func save_state() -> Dictionary:
 	var cs := []
 	for cp in camps: cs.append(cp["cleared"])
-	var pets := 0
+	var pets := 0; var dogs := []
 	for c in list:
-		if c.spec.get("ai", "") == "pet" and c.alive(): pets += 1
-	return {"day": day, "camps": cs, "kills": kills, "pets": pets}
+		if c.spec.get("ai", "") == "pet" and c.alive(): pets += 1; dogs.append([int(c.get_meta("dlv", 1)), float(c.get_meta("dxp", 0.0)), int(c.get_meta("dmode", 0))])
+	return {"day": day, "camps": cs, "kills": kills, "pets": pets, "dogs": dogs}
 
 func load_state(d: Dictionary) -> void:
 	day = int(d.get("day", 1)); kills = d.get("kills", {})
+	var dg: Array = d.get("dogs", [])
 	for k in int(d.get("pets", 0)):
 		var pp: Vector3 = world.player.global_position + Vector3(1.5 + k, 0, 1.0)
-		tame(spawn("hund", Vector3(pp.x, world.h(pp.x, pp.z), pp.z)), true)
+		var h = spawn("hund", Vector3(pp.x, world.h(pp.x, pp.z), pp.z)); tame(h, true)
+		if k < dg.size():
+			h.set_meta("dlv", int(dg[k][0])); h.set_meta("dxp", float(dg[k][1])); h.set_meta("dmode", int(dg[k][2]))
+			h.spec["hp"] = dog_max(h); h.hp = dog_max(h)
 	var cs: Array = d.get("camps", [])
 	for i in mini(cs.size(), camps.size()):
 		if cs[i]:

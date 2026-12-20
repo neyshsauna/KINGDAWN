@@ -320,6 +320,8 @@ func _field_show(p: Dictionary) -> void:
 func field_use(p: Dictionary, who = null) -> String:
 	var s = world.surv
 	var c: String = p["store"].get("c", "")
+	if c == "" and who == null and SEED_ORDER.filter(func(k): return s.count(k) > 0).size() > 1:
+		sow_menu(p); return ""   # Web cropPick: Spieler wählt, was er sät
 	if c == "":
 		for k in SEED_ORDER:
 			if s.count(k) > 0:
@@ -335,6 +337,24 @@ func field_use(p: Dictionary, who = null) -> String:
 	p["store"] = {}
 	_field_show(p)
 	return "Geerntet!"
+
+## Säen-Menü (Web cropPick): jede Saat mit Reifezeit und Ertrag
+func sow_menu(p: Dictionary) -> void:
+	var s = world.surv; var ui = world.ui
+	var body: VBoxContainer = ui.window("Was willst du säen?", "_settle", 560.0, "Saat im Inventar")
+	var use := {"wheat": "für Mehl & Brot (Mühle)", "pumpkin": "wertvoll, für Kuchen"}
+	for k in SEED_ORDER:
+		var kk: String = k
+		var y := field_yield(k)
+		var sub := "Reif in ca. %d Min · Ertrag %s · %s · %d Saat" % [int(grow_time(k, p["pos"]) / 60.0), ", ".join(y.keys().map(func(q): return "%d %s" % [y[q], s.NM.get(q, q)])), use.get(k, "für Suppe & Braten"), s.count(k)]
+		var row = ui.card_row("_settle", s.NM.get(k, k), sub, {}, "Säen", s.count(k) > 0, func():
+			ui.close_window()
+			if s.count(kk) <= 0 or p["store"].get("c", "") != "": return
+			s.inv[kk] = s.count(kk) - 1
+			p["store"] = {"c": kk, "t": world.clock}
+			_field_show(p); s.changed.emit()
+			world.toast("%s gesät – reif in %d Minuten." % [s.NM.get(kk, kk), int(grow_time(kk, p["pos"]) / 60.0)]))
+		body.add_child(row)
 
 ## Welche Bauteile den Boden ebnen: alles mit Grundfläche (Häuser, Felder, Ställe, Mühle, Brunnen, Werkstätten …),
 ## nicht Zäune/Mauern (folgen dem Gelände), Belagerungsgeräte, Steg, Fallen, Pechnase, Graben und Kleinkram

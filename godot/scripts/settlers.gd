@@ -3,7 +3,7 @@ extends Node3D
 
 const Settler := preload("res://scripts/settler.gd")
 
-const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller", "Schmied", "Schmelzer", "Weber", "Gerber", "Schneider", "Fischer"]
+const JOBS := ["Ohne Beruf", "Holzfäller", "Steinhauer", "Bauer", "Koch", "Wache", "Jäger", "Sammler", "Müller", "Schmied", "Schmelzer", "Weber", "Gerber", "Schneider", "Fischer", "Bergmann", "Geleitschutz"]
 const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut Felsen ab → Stein", "sät und erntet auf Feldern",
 	"kocht am Lagerfeuer nach dem Kochplan", "bewacht die Siedlung, kämpft gegen Feinde", "jagt Wild → Fleisch, Fell",
 	"sammelt Beeren, Pilze, Fasern, Steine", "mahlt Weizen zu Mehl (Mühle)", "schmiedet Werkzeug für die Siedler (Schmiede)",
@@ -12,7 +12,7 @@ const JOB_DS := ["läuft in der Siedlung herum", "fällt Bäume → Holz", "baut
 const JOB_ROLE := {0: "bauer", 1: "bauer", 2: "schmied", 3: "bauer", 4: "baeuerin_rot", 5: "wache", 6: "waldlaeufer", 7: "bauer", 8: "gelehrter", 9: "schmied", 10: "schmied", 11: "baeuerin_rot", 12: "bauer", 13: "gelehrter", 14: "waldlaeufer"}
 const JOB_TOOL := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow", 9: "ham", 14: "rod"}   # was die Figur sichtbar in der Hand trägt
 ## Werkzeug der Siedler (wie im Web-Original): ohne passendes Werkzeug nur halbes Tempo, es nutzt sich ab
-const NEED := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow"}
+const NEED := {1: "axe", 2: "pick", 3: "hoe", 5: "sword", 6: "bow", 15: "pick", 16: "sword"}
 const TNM := {"axe": "Axt", "pick": "Spitzhacke", "hoe": "Hacke", "sword": "Schwert", "bow": "Bogen"}
 const TIC := {"axe": "axe", "pick": "pick", "hoe": "spade", "sword": "sword", "bow": "bow"}
 const TCOST := {"axe": {"wood": 2, "stone": 2}, "pick": {"wood": 2, "stone": 3}, "hoe": {"wood": 3, "stone": 1}, "sword": {"wood": 1, "ibar": 2}, "bow": {"wood": 3, "fiber": 2}}
@@ -342,7 +342,7 @@ func _stage_check() -> void:
 		world.toast("Deine Siedlung ist jetzt ein %s! (+%d Münzen, neue Bauteile frei)" % [STAGES[stage], coins])
 
 # ---------------- Menü „Siedlung“ ----------------
-const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour", "ham", "ibar", "cloth", "leather", "garb", "fish"]
+const JOB_IC := ["_person", "axe", "pick", "wheat", "soup", "sword", "bow", "berry", "flour", "ham", "ibar", "cloth", "leather", "garb", "fish", "ore", "sword"]
 
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()

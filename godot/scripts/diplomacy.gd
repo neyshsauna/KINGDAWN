@@ -30,12 +30,14 @@ func status(i: int) -> String:
 
 ## Greift der Spieler Wachen einer Festung an, herrscht Krieg
 func on_attack_fortress(fi: int) -> void:
+	truce.erase(fi)   # wer selbst angreift, bricht den Waffenstillstand
 	if fi < 0 or war.has(fi): return
 	war[fi] = true; allied.erase(fi); rel[fi] = mini(int(rel[fi]), -60)
 	world.toast("Du hast %s angegriffen – jetzt herrscht Krieg!" % world.realm.places[fi]["nm"])
 
 ## Darf diese Festung Truppen gegen dich schicken?
 func hostile(fi: int) -> bool:
+	if int(truce.get(fi, -1)) >= world.creatures.day: return false   # Waffenstillstand
 	return war.has(fi) or (not allied.has(fi) and int(rel.get(fi, 0)) < 0)
 
 # ---------- Aktionen ----------
@@ -51,6 +53,14 @@ func ally(i: int) -> void:
 	world.surv.inv["coin"] -= 40; world.surv.changed.emit()
 	allied[i] = true
 	world.toast("Bündnis mit %s! Sie schicken dir Krieger, wenn du belagert wirst." % world.realm.places[i]["nm"])
+
+## Waffenstillstand (Web truce): 60 Münzen, 3 Tage greifen sie dich nicht an
+var truce := {}
+func make_truce(i: int) -> void:
+	if world.surv.count("coin") < 60: return world.toast("Ein Waffenstillstand kostet 60 Münzen.")
+	world.surv.inv["coin"] -= 60; world.surv.changed.emit()
+	truce[i] = world.creatures.day + 3
+	world.toast("🕊 Waffenstillstand mit %s für 3 Tage – sie greifen dich nicht an." % world.realm.places[i]["nm"])
 
 func declare_war(i: int) -> void:
 	war[i] = true; allied.erase(i); rel[i] = -80
@@ -100,6 +110,8 @@ func fill(box: VBoxContainer) -> void:
 		if pl["own"]: continue
 		var acts := [["Geschenk", "_coin", func(): gift(i); fill(box)]]
 		if war.has(i): acts.append(["Frieden", "_check", func(): peace(i); fill(box)])
+		if pl["t"] == "f" and (war.has(i) or int(rel[i]) < 0) and int(truce.get(i, -1)) < world.creatures.day: acts.append(["Waffenstillstand 60 M", "_check", func(): make_truce(i); fill(box)])
+		elif int(truce.get(i, -1)) >= world.creatures.day: v.add_child(ui.lbl("🕊 Waffenstillstand bis Tag %d" % (int(truce[i]) + 1), 13, UT.GREEN))
 		else:
 			if not allied.has(i): acts.append(["Bündnis", "_realm", func(): ally(i); fill(box)])
 			if pl["t"] == "f": acts.append(["Krieg erklären", "_swords", func(): declare_war(i); fill(box)])
@@ -230,7 +242,7 @@ func _war_tick(dt: float) -> void:
 	world.realm.warn_attack(world.realm.places[foes.pick_random()])
 
 func save_state() -> Dictionary:
-	return {"rel": rel, "allied": allied.keys(), "war": war.keys(), "follow": follow, "wm": war_mode, "won": won}
+	return {"rel": rel, "allied": allied.keys(), "war": war.keys(), "follow": follow, "wm": war_mode, "won": won, "truce": truce}
 
 func load_state(d: Dictionary) -> void:
 	for k in d.get("rel", {}): rel[int(k)] = int(d["rel"][k])
@@ -238,4 +250,6 @@ func load_state(d: Dictionary) -> void:
 	for k in d.get("allied", []): allied[int(k)] = true
 	war = {}
 	for k in d.get("war", []): war[int(k)] = true
+	truce = {}
+	for k in d.get("truce", {}): truce[int(k)] = int(d["truce"][k])
 	follow = bool(d.get("follow", false)); war_mode = bool(d.get("wm", false)); won = bool(d.get("won", false))

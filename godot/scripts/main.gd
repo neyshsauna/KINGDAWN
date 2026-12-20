@@ -266,6 +266,7 @@ func _ready() -> void:
 		if s.begins_with("--wachentest"): _wachentest(); return
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
+		if s.begins_with("--restetest"): _restetest(); return
 		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
 		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
 		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
@@ -1105,7 +1106,9 @@ func interact(pl) -> void:
 				sleep_in_bed(p)
 			elif int(p["id"]) == 16 and build.collect_smelt(p):
 				pass
-			elif int(p["id"]) == 3: toast(build.field_use(p))
+			elif int(p["id"]) == 3:
+				var fm: String = build.field_use(p)
+				if fm != "": toast(fm)
 			elif int(p["id"]) == 22: pl.start_gather("water", -1)
 			elif int(p["id"]) in [27, 28] and surv.equipped() == "ham": build.pal_menu(p)
 			elif int(p["id"]) in [28, 11]: build.gate_toggle(p)
@@ -6270,6 +6273,57 @@ func _soldtest() -> void:
 	print("SOLD zur Wache: Siedler %d → %d (Beruf Wache %s), Besatzung %d" % [n0, settlers.settlers().size(), settlers.settlers().any(func(q): return q.job == 5), realm.garr_alive().size()])
 	get_tree().quit()
 
+## Säen-Menü, Schildkröte, Waffenstillstand, Wehrpflicht, Hundestufen, Bergmann + Geleitschutz, Abwerben
+func _restetest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var fp: Vector3 = player.global_position + Vector3(4, 0, 0); fp.y = h(fp.x, fp.z)
+	build.add(3, fp, 0.0)
+	var f: Dictionary = build.placed.back()
+	surv.add("wheat", 2, false); surv.add("carrot", 2, false)
+	var m: String = build.field_use(f); await get_tree().process_frame
+	var ok := false
+	for l in ui.find_children("*", "Label", true, false): if l.text == "Was willst du säen?": ok = true
+	_click_row(surv.NM["carrot"]); await get_tree().process_frame
+	print("RESTE Säen-Menü %s, gesät: %s" % [ok and m == "", f["store"].get("c", "")])
+	# Schildkröte
+	realm._spawn_soldier(player.global_position + Vector3(0, 0, 3)); var u = realm.army.back(); realm.set_army_mode(0)
+	realm.squads[0]["form"] = 4; realm.squads[0]["o"] = realm.O_FOLLOW
+	var h0: float = u.hp; u.take_damage(10.0, null)
+	print("RESTE Schildkröte: Schaden %.1f (statt 10)" % (h0 - u.hp))
+	# Waffenstillstand
+	var fi := -1
+	for i in realm.places.size(): if realm.places[i]["t"] == "f": fi = i; break
+	diplomacy.declare_war(fi); surv.add("coin", 200, false)
+	diplomacy.make_truce(fi)
+	print("RESTE Waffenstillstand: feindlich %s (vorher Krieg)" % diplomacy.hostile(fi))
+	# Wehrpflicht
+	var m0: float = realm.edict_mood(); realm.ed["wpf"] = 1
+	print("RESTE Wehrpflicht: Stimmung %.0f → %.0f" % [m0, realm.edict_mood()])
+	# Hund
+	var dg = creatures.spawn("hund", player.global_position + Vector3(2, 0, -2)); creatures.tame(dg, true)
+	for i in 30: creatures.dog_xp(dg, 1.0)
+	print("RESTE Hund: Stufe %d, Leben %d" % [dg.get_meta("dlv", 1), int(dg.hp)])
+	# Bergmann + Geleitschutz
+	caves.caves[0]["seen"] = true
+	var mi = settlers.spawn({"nm": "Bergi", "male": true, "rec": true}, caves.caves[0]["door"] + Vector3(3, 0, 0)); mi.set_job(15)
+	var es = settlers.spawn({"nm": "Schutzi", "male": true, "rec": true}, caves.caves[0]["door"] + Vector3(4, 0, 0)); es.set_job(16)
+	await get_tree().create_timer(8.0).timeout
+	print("RESTE Bergmann unten %s, Geleitschutz unten %s" % [mi.cave_t > 0.0, es.cave_t > 0.0])
+	mi.cave_t = 0.05; await get_tree().create_timer(0.5).timeout
+	print("RESTE Bergmann zurück mit %s, Geleitschutz sichtbar %s" % [mi.carry, es.visible])
+	# Abwerben
+	var vi := -1
+	for i in realm.places.size(): if realm.places[i]["t"] == "v" and not realm.places[i]["own"]: vi = i; break
+	var vp: Dictionary = realm.places[vi]
+	var bauer = vp["npcs"].filter(func(q): return is_instance_valid(q) and not q.trader and not String(q.nm).begins_with("Vorsteher"))[0]
+	for q in settlers.list: if is_instance_valid(q) and q.has_meta("vguard") and q.villager == vp["nm"]: q.position += Vector3(200, 0, 0)
+	player.global_position = bauer.position + Vector3(1, 0.5, 0)
+	settlers.put("bread", 0)
+	es.set_job(0); settlers.list.erase(es); es.queue_free()   # Platz frei machen
+	realm.poach(bauer, vp)
+	print("RESTE abgeworben: %s (Platz %d/%d, Münzen %d)" % [bauer.recruited, settlers.settlers().size(), settlers.capacity(), surv.count("coin")])
+	get_tree().quit()
+
 ## Wache: halten / folgen / Posten; Menü öffnen; wegschicken
 func _wachentest() -> void:
 	await get_tree().create_timer(1.5).timeout
@@ -6364,15 +6418,20 @@ func _lure_tick(dt: float) -> void:
 			toast("%s lebt jetzt im Gehege." % farm.KIND[kd]["nm"]); break
 
 func dog_menu(d) -> void:
-	var body: VBoxContainer = ui.window(String(d.spec.get("nm", "Dein Hund")), "_farm", 600.0, "Leben %d / %d" % [int(d.hp), int(d.spec.get("hp", 40))])
-	var st: bool = d.has_meta("stay")
-	body.add_child(ui.card_row("_farm", ("" if st else "✔ ") + "Folgen", "begleitet dich und greift Feinde an", {}, "Wählen", true, func():
-		d.remove_meta("stay"); toast("Dein Hund folgt dir."); ui.close_window()))
-	body.add_child(ui.card_row("_farm", ("✔ " if st else "") + "Hier bleiben", "bewacht diese Stelle", {}, "Wählen", true, func():
-		d.set_meta("stay", d.position); toast("Dein Hund bleibt hier."); ui.close_window()))
-	var full: bool = d.hp >= float(d.spec.get("hp", 40)) - 0.1
-	var can: bool = surv.count("bone") > 0 or _food_item() != ""
-	body.add_child(ui.card_row("_farm", "Füttern", "Heilt ihn komplett (1 Knochen oder 1 Nahrung)" if not full else "Er ist schon gesund.", {}, "Füttern", can and not full, func():
+	var lv := int(d.get_meta("dlv", 1)); var mx: float = creatures.dog_max(d)
+	var body: VBoxContainer = ui.window("%s · Stufe %d" % [String(d.spec.get("nm", "Dein Hund")), lv], "_farm", 600.0, ("%d/%d EP · " % [int(d.get_meta("dxp", 0.0)), creatures.dog_need(lv)] if lv < 10 else "max · ") + "Leben %d / %d · wird stärker, wenn er mitkämpft" % [int(d.hp), int(mx)])
+	var dm: int = int(d.get_meta("dmode", 0))
+	for m in [[0, "Folgt", "Folgt dir und verteidigt dich"], [1, "Bleibt", "Wartet hier und verteidigt die Stelle"], [2, "Angriff", "Greift Feinde in der Nähe von selbst an"], [3, "Passiv", "Folgt dir, kämpft aber nie"]]:
+		var mm: int = m[0]
+		body.add_child(ui.card_row("_farm", ("✔ " if dm == mm else "") + m[1], m[2], {}, "Wählen", true, func():
+			d.set_meta("dmode", mm)
+			if mm == 1: d.set_meta("stay", d.position)
+			else: d.remove_meta("stay")
+			toast("Dein Hund: %s." % m[1]); ui.close_window()))
+	var full: bool = d.hp >= mx - 0.1
+	var fi := _food_item()
+	var can: bool = surv.count("bone") > 0 or (fi != "" and surv.count(fi) >= 2)
+	body.add_child(ui.card_row("_farm", "Füttern", "Heilt ihn komplett (1 Knochen oder 2 Nahrung)" if not full else "Er ist schon gesund.", {}, "Füttern", can and not full, func():
 		if surv.count("bone") > 0: surv.inv["bone"] -= 1
-		else: surv.inv[_food_item()] -= 1
-		surv.changed.emit(); d.hp = float(d.spec.get("hp", 40)); toast("Dein Hund frisst zufrieden und ist wieder fit."); ui.close_window()))
+		else: surv.inv[fi] -= 2
+		surv.changed.emit(); d.hp = mx; creatures.dog_xp(d, 1.0); toast("Dein Hund frisst zufrieden und ist wieder fit."); ui.close_window()))

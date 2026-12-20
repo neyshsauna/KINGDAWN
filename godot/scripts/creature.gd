@@ -271,7 +271,7 @@ func _army() -> void:
 		if h == null: sq["o"] = R.O_FOLLOW; world.toast(tr("Ausfall geglückt – die Geräte sind zerstört!"))
 	elif o == R.O_ATK or o == R.O_STURM: h = R.army_foe(position, 40.0)
 	elif o == R.O_BACK: h = null
-	else: h = R.army_foe(anchor, 40.0 if R.army_mode == 3 else 18.0)
+	else: h = R.army_foe(anchor, 4.0 if R.turtle(self) else (40.0 if R.army_mode == 3 else 18.0))
 	if h == null and o != R.O_BACK: h = R.army_foe(position, 2.5 if o == R.O_CREW else 4.0)   # nur Selbstverteidigung – sonst nicht vom Spieler weglocken lassen
 	if h and o not in [R.O_ATK, R.O_STURM, R.O_SALLY] and h.global_position.distance_to(anchor) > (45.0 if R.army_mode == 3 else 26.0): h = null
 	if h and h.fortress >= 0 and h.perch < -1e8 and not has_meta("in"):   # Wachen hinter geschlossenem Tor sind (noch) nicht erreichbar
@@ -335,7 +335,8 @@ func _pet(dpl: float, pp: Vector3) -> void:
 		position = Vector3(tp.x, world.caves.floor_y(cave) if cave >= 0 else world.h(tp.x, tp.z), tp.z)
 		return
 	var anc: Vector3 = get_meta("stay") if has_meta("stay") else pp   # Hund „Hier bleiben“: bewacht die Stelle
-	var h = mgr.nearest_hostile(anc, 12.0)
+	var dm: int = int(get_meta("dmode", 0))   # Web DGM: 0 folgt, 1 bleibt, 2 Angriff, 3 passiv
+	var h = null if dm == 3 else mgr.nearest_hostile(position if dm == 2 else anc, 22.0 if dm == 2 else (9.0 if dm == 1 else 14.0))
 	if h and not world.player_dead and absf(h.position.y - position.y) < 20.0:
 		var hp: Vector3 = h.global_position
 		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp)
@@ -431,7 +432,9 @@ func _attack_step(dt: float) -> void:
 		var fp: Vector3 = foe.global_position
 		if Vector2(fp.x - position.x, fp.z - position.z).length() < float(spec.get("reach", 1.6)) + 0.7:
 			if foe == world.player: world.damage_player(float(spec.get("dmg", 5)), self)
-			elif foe.has_method("take_damage"): foe.take_damage(float(spec.get("dmg", 5)) * (float(spec.get("vs_horse", 1.0)) if "spec" in foe and foe.spec.get("horse", false) else 1.0), self)   # Speer gegen Reiter
+			elif foe.has_method("take_damage"):
+				if spec.get("ai", "") == "pet": mgr.dog_xp(self, 0.4)
+				foe.take_damage((world.realm.tr_d() if world.realm and world.realm.is_mine(self) else 1.0) * float(spec.get("dmg", 5)) * (1.0 + 0.25 * (int(get_meta("dlv", 1)) - 1)) * (float(spec.get("vs_horse", 1.0)) if "spec" in foe and foe.spec.get("horse", false) else 1.0), self)   # Speer gegen Reiter
 	if atk_t > float(spec.get("atk_len", 0.9)): atk_t = -1.0
 
 func _wander() -> void:
@@ -510,6 +513,8 @@ func _move(dt: float) -> void:
 # ---------------- Schaden ----------------
 func take_damage(dmg: float, from) -> void:
 	if state in ["dead", "carcass"]: return
+	if has_meta("army") and world.realm and world.realm.turtle(self): dmg *= 0.4   # Schildkröte
+	if world.realm and world.realm.is_mine(self): dmg /= world.realm.tr_h()   # Truppenausbildung Leben
 	if has_meta("ziel"):   # Turnier-Zielscheibe: zählt nur Treffer
 		world.events.target_hit(self); return
 	if from == world.player and dmg < 900.0 and world.skills: dmg *= world.skills.dmg_mul()

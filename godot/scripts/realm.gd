@@ -582,6 +582,28 @@ func villager_talk(npc) -> void:
 		if npc in residents(pl): return res_menu(npc, pl)
 		return world.toast("%s: „Gott schütze unseren Herrn!“" % npc.nm)
 	if pl["t"] == "f": return world.toast("%s: „Wir dienen unserem Burgherrn.“" % npc.nm)
+	if npc == pl.get("lord") or String(npc.nm).begins_with("Vorsteher"): return _charter(npc, pl)
+	var ui = world.ui
+	var body: VBoxContainer = ui.window("%s aus %s" % [npc.nm, pl["nm"]], "_person", 600.0, "Bauer des Dorfs")
+	world.settlers.ui_row(body, "Schutzbrief anbieten (100 Münzen)", "Das Dorf schließt sich dir an – ab Titel Freiherr", func(): ui.close_window(); _charter(npc, pl))
+	world.settlers.ui_row(body, "Abwerben (25 Münzen, ungesehen!)", "Zieht heimlich zu dir – sieht dich eine Dorfwache, misslingt es", func(): ui.close_window(); poach(npc, pl))
+
+## Bauern abwerben (Web poach): 25 Münzen, Platz in der Siedlung, keine Dorfwache darf dich sehen (18 m), nicht im Krieg
+func poach(npc, pl: Dictionary) -> void:
+	var i := places.find(pl)
+	if world.diplomacy and world.diplomacy.war.has(i): return world.toast("%s: „Verschwinde! Im Krieg wirbst du niemanden ab – erobere das Dorf.“" % npc.nm)
+	if world.surv.count("coin") < 25: return world.toast("Abwerben kostet 25 Münzen.")
+	if world.settlers.settlers().size() >= world.settlers.capacity(): return world.toast("In deiner Siedlung ist kein Platz – bau erst mehr Häuser.")
+	var pp: Vector3 = world.player.global_position
+	var seen: Array = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"] and q.alive() and q.position.distance_to(pp) < 18.0)
+	if not seen.is_empty():
+		if world.diplomacy: world.diplomacy.rel[i] = int(world.diplomacy.rel.get(i, 0)) - 10
+		return world.toast("👁 %s hat dich gesehen! Das Dorf ist verärgert (−10). Schleich dich ungesehen heran." % seen[0].nm)
+	world.surv.inv["coin"] -= 25; world.surv.changed.emit()
+	pl["npcs"].erase(npc); npc.villager = ""; npc.recruited = true; npc.set_job(0); npc.wander_home = world.settlers.base()
+	world.toast("🤝 %s verlässt heimlich %s und zieht zu dir. Gib einen Beruf: Tab → Siedlung." % [npc.nm, pl["nm"]])
+
+func _charter(npc, pl: Dictionary) -> void:
 	if rank < 2: return world.toast("%s: „Wir zahlen nur einem Freiherrn Abgaben.“ (Titel am Thron erlangen)" % npc.nm)
 	if world.surv.count("coin") < 100: return world.toast("%s: „Ein Schutzbrief kostet 100 Münzen, Herr.“" % npc.nm)
 	world.surv.inv["coin"] -= 100; world.surv.changed.emit()
@@ -656,6 +678,7 @@ func petition(npc) -> void:
 
 const EFF_KEY := {"coin": "coin", "wood": "wood", "stone": "stone"}
 func _can_effect(e: Dictionary) -> bool:
+	if (e.has("set") or e.has("kn")) and world.settlers.settlers().size() >= world.settlers.capacity(): return false   # kein Bett frei
 	for k in e:
 		var v := int(e[k])
 		if v >= 0: continue
@@ -675,6 +698,16 @@ func _effect(e: Dictionary) -> void:
 				else: world.surv.add(k, v)
 			"fm": fame = maxi(0, fame + v)
 			"md": world.settlers.court_mood += v
+			"set", "kn":   # Web addSet: neuer Siedler mit Beruf (Ritter = Wache mit Rüstung)
+				var b: Vector3 = world.settlers.base() + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+				var male: bool = randf() < 0.5 or k == "kn"
+				var ns = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": true}, b)
+				ns.set_job(5 if k == "kn" else v)
+				if k == "kn": ns.ga = true; ns.hp = ns.max_hp()
+			"pc":   # Waffenruhe: alle feindlichen Festungen halten einen Tag still
+				if world.diplomacy:
+					for i in places.size():
+						if places[i]["t"] == "f" and not places[i]["own"]: world.diplomacy.truce[i] = maxi(int(world.diplomacy.truce.get(i, -1)), world.creatures.day + 1)
 	world.surv.changed.emit()
 
 # ---------------- Laufzeit ----------------
@@ -756,10 +789,11 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
+	troop = d.get("troop", {"d": 0, "h": 0})
 	ring = d.get("ring", {})
 	ed = d.get("ed", {"tax": 1, "ra": 1, "wk": 1, "feast": -9999.0})
 	arms = d.get("arms", {"s": 0, "c": 0})
@@ -1060,6 +1094,7 @@ func my_col() -> Color: return ARMS_COL[int(arms.get("c", 0)) % ARMS_COL.size()]
 func edict_mood() -> float:
 	var m: float = [5.0, 0.0, -10.0][int(ed.get("tax", 1))] + [-8.0, 0.0, 8.0][int(ed.get("ra", 1))] + [6.0, 0.0, -8.0][int(ed.get("wk", 1))]
 	if world.clock - float(ed.get("feast", -9999.0)) < 600.0: m += 12.0
+	if int(ed.get("wpf", 0)): m -= 6.0   # Wehrpflicht
 	return m
 
 ## Wappenbild: Feld in Haupt- und Zweitfarbe (Teilung), Zeichen hell mit dunkler Kante, goldener Rand
@@ -1138,6 +1173,9 @@ func _court_extra(body: VBoxContainer) -> void:
 			b.pressed.connect(func():
 				ed[r[0]] = i
 				for o in btns: o.set_pressed_no_signal(o == b))
+	var wpf := int(ed.get("wpf", 0))
+	body.add_child(ui.card_row("_swords", "Wehrpflicht: " + ("An" if wpf else "Aus"), "2 Milizkämpfer bei jeder Belagerung · −6 Stimmung · −5 Treue", {}, "Ausschalten" if wpf else "Einschalten", true, func():
+		ed["wpf"] = 0 if wpf else 1; world.ui.close_window(); world.toast("Wehrpflicht " + ("eingeführt: bei Belagerungen kämpfen 2 Milizkämpfer." if ed["wpf"] else "abgeschafft."))))
 	var fc := {"bread": 0, "coin": 15}
 	var food := 0
 	for k in world.settlers.FOODS: food += world.surv.count(k)
@@ -1188,7 +1226,7 @@ func _court_extra(body: VBoxContainer) -> void:
 				world.surv.inv["coin"] -= 20; world.surv.changed.emit(); pl["vogt"] = 1; world.ui.close_window(); court()))
 
 func _loy_target(pl: Dictionary) -> float:
-	return 55.0 + (20.0 if int(pl.get("vogt", 0)) == 1 else 0.0) + rank * 3.0 - [0.0, 0.0, 10.0][int(ed.get("tax", 1))] + (5.0 if int(ed.get("tax", 1)) == 0 else 0.0)
+	return -5.0 * int(ed.get("wpf", 0)) + 55.0 + (20.0 if int(pl.get("vogt", 0)) == 1 else 0.0) + rank * 3.0 - [0.0, 0.0, 10.0][int(ed.get("tax", 1))] + (5.0 if int(ed.get("tax", 1)) == 0 else 0.0)
 
 ## jede Minute: Treue bewegt sich zum Ziel; unter 30 Warnung, unter 12 Aufstand (Ort fällt ab)
 func _loyalty_tick() -> void:
@@ -1308,7 +1346,7 @@ const SQ_COST := [{"coin": 30, "ibar": 1}, {"coin": 25, "ibar": 1}, {"coin": 30,
 const SQ_ROLE := ["Allrounder mit Schwert und Schild", "Hält die Linie, stark gegen Reiter", "Bleibt hinten, schießt über die Linie"]
 enum {O_FOLLOW, O_HOLD, O_ATK, O_STURM, O_BACK, O_FORM, O_CREW, O_CLIMB, O_SALLY}
 const ORDER_NM := ["Folgen", "Halten", "Angreifen", "Sturm!", "Rückzug", "Formation", "Bemannen", "Klettern", "Ausfall!"]
-const FORM_NM := ["Linie", "Keil", "Kreis"]
+const FORM_NM := ["Linie", "Keil", "Kreis", "Kolonne", "Schildkröte"]   # Web FRM: rei, kei, kre, kol, sch
 var squads: Array = [{}, {}, {}]   # je Trupp: o (Befehl), hold, hyaw, form, tgt, t (Rückzug-Zeit)
 
 func squad(u) -> Dictionary:
@@ -1540,6 +1578,10 @@ func _squad_slot(u) -> Vector3:
 		var a := float(i) / maxf(1.0, n) * TAU + rank * 0.4
 		return c + side * cos(a) * rad + back * sin(a) * rad
 	var off: float = (0.0 if holdq else 2.4) + rank * 4.0
+	if f == 3:   # Kolonne: zwei Reihen hinter dir – zum Marschieren
+		return c + back * (off - 0.4 + (i / 2) * 1.5) + side * (0.9 if i % 2 else -0.9)
+	if f == 4:   # Schildkröte: enger Block vor dir, −60 % Schaden, kämpft nur in der Nähe
+		return c - back * (1.6 + (i / 3) * 0.95 + rank * 2.0) + side * ((i % 3 - 1) * 0.95)
 	if f == 1:   # Keil: Spitze vorn
 		var r := int(floor((sqrt(8.0 * i + 1.0) - 1.0) / 2.0)); var j := i - r * (r + 1) / 2
 		return c + back * (off + r * 1.6) + side * ((j - r * 0.5) * 1.6)
@@ -1562,6 +1604,17 @@ func _army_tick(dt: float) -> void:
 func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 	var ui = world.ui; var UT = ui.UT
 	box.add_child(ui._section("Heer", tr("%d / %d Soldaten · Sold 1 Münze pro Minute") % [army_alive().size(), army_cap()]))
+	var tbx := HFlowContainer.new(); tbx.add_theme_constant_override("h_separation", 8); box.add_child(tbx)
+	for k in ["d", "h"]:   # Web Truppenausbildung: Schaden / Leben, je Stufe +25 %, max 5
+		var l := int(troop.get(k, 0)); var c := {"coin": int(round(50.0 * pow(l + 1, 1.5))), "ibar": 3 * (l + 1)}
+		var nm: String = "Schaden" if k == "d" else "Leben"
+		var b: Button = UT.icon_button(("%s 5/5 (max)" % nm) if l >= 5 else ("Ausbildung %s %d/5 → %d: %s" % [nm, l, l + 1, _cost_txt(c)]), ["_swords" if k == "d" else "_hp"])
+		b.disabled = l >= 5 or not world.surv.has_cost(c)
+		var kk: String = k
+		b.pressed.connect(func():
+			world.surv.pay(c); world.surv.changed.emit(); troop[kk] = l + 1
+			world.toast("⚔ %s deiner Truppen: Stufe %d (+%d %%)" % [nm, l + 1, (l + 1) * 25]); refresh.call())
+		tbx.add_child(b)
 	# Anwerben je Truppenart: jede Art bildet ihren eigenen Trupp (Befehlsrad: F halten · Controller L1 halten · Touch Trupp antippen)
 	var tf := HFlowContainer.new(); tf.add_theme_constant_override("h_separation", 8); tf.add_theme_constant_override("v_separation", 8); box.add_child(tf)
 	for si in SQ.size():
@@ -1933,4 +1986,16 @@ func sol_menu(u) -> void:
 func _garr_out(e: Array) -> void:
 	var g := garr(places[int(e[1])]); g[e[2]] = maxi(0, int(g[e[2]]) - 1)
 	garr_units.erase(e)
+
+## Schildkröte (Web FORM=='sch'): folgende Kämpfer dieses Trupps nehmen 60 % weniger Schaden
+func turtle(u) -> bool:
+	if not army.has(u): return false
+	var si := maxi(SQ.find(u.kind), 0)
+	return si < squads.size() and int(squads[si].get("form", 0)) == 4 and int(squads[si].get("o", 0)) == O_FOLLOW
+
+## Truppenausbildung (Web S.tr / trD / trH): gilt für Heer, Besatzung und Wachen
+var troop := {"d": 0, "h": 0}
+func tr_d() -> float: return 1.0 + 0.25 * int(troop.get("d", 0))
+func tr_h() -> float: return 1.0 + 0.25 * int(troop.get("h", 0))
+func is_mine(u) -> bool: return army.has(u) or garr_units.any(func(e): return e[0] == u)
 

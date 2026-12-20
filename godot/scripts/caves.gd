@@ -209,6 +209,7 @@ func _build_inside(cv: Dictionary) -> void:
 # ---------- Betreten / Verlassen ----------
 func enter(i: int) -> void:
 	var cv: Dictionary = caves[i]
+	cv["seen"] = true   # Bergleute kennen jetzt diese Höhle
 	if not cv["built"]: _build_inside(cv)
 	world.ui.fade(0.25)
 	await get_tree().create_timer(0.3).timeout
@@ -334,11 +335,13 @@ func _process(_dt: float) -> void:
 	light.light_energy = (2.0 + sin(world.clock * 17.0) * 0.15 + sin(world.clock * 7.0) * 0.1) if torch else 0.7
 
 func save_state() -> Dictionary:
-	return {"chest": caves.map(func(c): return c["chest"])}
+	return {"chest": caves.map(func(c): return c["chest"]), "seen": caves.map(func(c): return c.get("seen", false))}
 
 func load_state(d: Dictionary) -> void:
 	var ch: Array = d.get("chest", [])
 	for i in mini(ch.size(), caves.size()): caves[i]["chest"] = bool(ch[i])
+	var se: Array = d.get("seen", [])
+	for i in mini(se.size(), caves.size()): caves[i]["seen"] = bool(se[i])
 
 ## Spielstand: Position draußen vor dem Eingang, falls man in der Höhle speichert
 func surface_pos() -> Variant:
