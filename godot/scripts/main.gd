@@ -264,6 +264,7 @@ func _ready() -> void:
 		if s.begins_with("--eisbruch"): _eisbruch(); return
 		if s.begins_with("--gehegetest"): _gehegetest(); return
 		if s.begins_with("--wachentest"): _wachentest(); return
+		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
 		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
 		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
@@ -6185,6 +6186,39 @@ func _besatzungtest(path: String) -> void:
 	player.global_position = pl["pos"] + Vector3(0, 0.5, 30); player.visible = false
 	await get_tree().create_timer(2.0).timeout
 	await _ka(path + ".png", pl["pos"] + Vector3(0, 16, 34), pl["pos"] + Vector3(0, 4, 0), 30.0, 55.0)
+	get_tree().quit()
+
+## Bewohner eroberter Orte: Aufgaben, Ortslager, Wachstum, Waren holen, umziehen, Wache ausbilden, Speichern
+func _bewohnertest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var fi := -1
+	for i in realm.places.size(): if realm.places[i]["t"] == "f": fi = i; break
+	var pl: Dictionary = realm.places[fi]
+	realm._conquer(pl)
+	var rr: Array = realm.residents(pl)
+	print("BEWOHNER nach Eroberung: %d (Platz %d)" % [rr.size(), realm.fac_cap(pl)])
+	rr[1].set_meta("fk", "wood"); rr[2].set_meta("fk", "coin")
+	for i in 20: realm._res_tick()
+	print("BEWOHNER Ortslager nach 20 Takten: ", pl.get("wh", {}))
+	var st0: int = int(settlers.stock().get("wood", 0))
+	realm.send_goods(pl)
+	print("BEWOHNER Waren geholt: Lager leer %s, Holz +%d" % [pl.get("wh", {}).is_empty(), int(settlers.stock().get("wood", 0)) - st0])
+	pl["wh"] = {"bread": 40}
+	for i in 200: realm._res_tick()
+	print("BEWOHNER gewachsen auf %d" % realm.residents(pl).size())
+	var n0: int = realm.residents(pl).size()
+	realm.hire_garr(pl, "gd")
+	print("BEWOHNER zur Wache: Bewohner %d → %d, Wachen %d" % [n0, realm.residents(pl).size(), realm.garr(pl)["gd"]])
+	var sv: Dictionary = realm.save_state()
+	var fks: Array = realm.residents(pl).map(func(q): return q.get_meta("fk", ""))
+	realm.load_state(sv)
+	var fks2: Array = realm.residents(pl).map(func(q): return q.get_meta("fk", ""))
+	print("BEWOHNER nach Laden gleich: %s (%d)" % [fks == fks2, fks2.size()])
+	var r = realm.residents(pl)[0]
+	realm.res_menu(r, pl)
+	await get_tree().process_frame
+	var b: Array = ui.find_children("*", "", true, false).filter(func(x): return x is Label and x.text.contains("umziehen"))
+	print("BEWOHNER Menü offen, Umzug-Knopf %s" % (b.size() > 0))
 	get_tree().quit()
 
 ## Wache: halten / folgen / Posten; Menü öffnen; wegschicken

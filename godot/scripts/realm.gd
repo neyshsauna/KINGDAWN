@@ -508,7 +508,8 @@ func _conquer(pl: Dictionary) -> void:
 	_gate_apply(pl)
 	fame += 20
 	world.surv.add("coin", 60)
-	world.toast("+20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben.")
+	for i in 3: _spawn_res(pl)   # Web: die Bauern der Burg arbeiten jetzt für dich
+	world.toast("+20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben – ihre Bauern arbeiten jetzt für dich.")
 	world.ui.banner("%s erobert" % pl["nm"], "Die Festung gehört jetzt dir.", "_swords")
 
 # ---------------- Handel ----------------
@@ -570,14 +571,17 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 
 func _place_of(npc) -> Variant:
 	for pl in places:
-		if pl["t"] == "v" and pl["nm"] == npc.villager: return pl
+		if pl["nm"] == npc.villager: return pl
 	return null
 
 ## Dorfbewohner ansprechen: Schutzbrief anbieten (Dorf schließt sich dir an)
 func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
-	if pl["own"]: return world.toast("%s: „Gott schütze unseren Herrn!“" % npc.nm)
+	if pl["own"]:
+		if npc in residents(pl): return res_menu(npc, pl)
+		return world.toast("%s: „Gott schütze unseren Herrn!“" % npc.nm)
+	if pl["t"] == "f": return world.toast("%s: „Wir dienen unserem Burgherrn.“" % npc.nm)
 	if rank < 2: return world.toast("%s: „Wir zahlen nur einem Freiherrn Abgaben.“ (Titel am Thron erlangen)" % npc.nm)
 	if world.surv.count("coin") < 100: return world.toast("%s: „Ein Schutzbrief kostet 100 Münzen, Herr.“" % npc.nm)
 	world.surv.inv["coin"] -= 100; world.surv.changed.emit()
@@ -700,6 +704,8 @@ func _process(dt: float) -> void:
 				_grow_village(pl, want)
 				if world.player.global_position.distance_to(pl["pos"]) < 160.0:
 					world.toast("%s wächst: %s" % [pl["nm"], "neue Steinmauer und Türme" if want >= 2 else "Palisade, Schmiede und Mühle"])
+	_res_t -= dt
+	if _res_t <= 0.0: _res_t = 14.0; _res_tick()
 	_inc_t += dt
 	if _inc_t >= 60.0:
 		_inc_t = 0.0
@@ -750,7 +756,7 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"garr": places.map(func(p): return p.get("garr", {})), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
@@ -798,6 +804,14 @@ func load_state(d: Dictionary) -> void:
 	for i in mini(ga.size(), places.size()):
 		if typeof(ga[i]) == TYPE_DICTIONARY and not (ga[i] as Dictionary).is_empty(): places[i]["garr"] = ga[i]
 	_garr_restore()
+	var rs: Array = d.get("res", [])
+	for i in mini(rs.size(), places.size()):
+		if typeof(rs[i]) != TYPE_DICTIONARY or (rs[i] as Dictionary).is_empty() or not places[i]["own"]: continue
+		var pl: Dictionary = places[i]
+		for q in residents(pl):   # erzeugte Bewohner durch die gespeicherten ersetzen
+			pl["npcs"].erase(q); world.settlers.list.erase(q); q.queue_free()
+		for r in rs[i].get("r", []): _spawn_res(pl, {"nm": r[0], "male": r[1], "fk": r[2]})
+		pl["wh"] = rs[i].get("wh", {})
 
 ## Mauerschützen: schießen Pfeile auf den Spieler, wenn die Burg feindlich ist und er näher als 36 m kommt
 func _wall_archers(dt: float) -> void:
@@ -1677,16 +1691,17 @@ func hire_garr(pl: Dictionary, k: String) -> void:
 	var c: Dictionary = GARR_COST[k]
 	var res = null
 	if k == "gd":   # Web hireG: ein Bewohner des Orts wird zur Wache ausgebildet
-		for q in world.settlers.list:
-			if is_instance_valid(q) and q.villager == pl["nm"] and not q.trader and not q.has_meta("vguard") and not q.nm.begins_with("Vorsteher"): res = q; break
-		if res == null and pl["t"] != "f": world.toast("In %s gibt es keinen Bewohner, den du ausbilden kannst. Siedle erst neue Bewohner an." % pl["nm"]); return   # shortcut: Burgen haben in Godot keine Bewohner-Figuren, dort bildet die Burgmannschaft aus – ändern, wenn Burgen Bewohner bekommen
+		var rr := residents(pl)
+		rr.sort_custom(func(a, b): return a.get_meta("fk", "") == "" and b.get_meta("fk", "") != "")   # Web: zuerst Freie
+		if not rr.is_empty(): res = rr[0]
+		if res == null: world.toast("In %s gibt es keinen Bewohner, den du ausbilden kannst. Siedle erst neue Bewohner an." % pl["nm"]); return
 	if not world.surv.has_cost(c): world.toast("Ein %s kostet %s." % [GARR_NM[k], _cost_txt(c)]); return
 	world.surv.pay(c); world.surv.changed.emit()
 	g[k] = int(g[k]) + 1
 	_garr_spawn(places.find(pl), k)
 	if res:
 		garr_units.back()[0].spec = garr_units.back()[0].spec.duplicate(); garr_units.back()[0].spec["nm"] = res.nm
-		world.settlers.list.erase(res); res.queue_free()
+		pl["npcs"].erase(res); world.settlers.list.erase(res); res.queue_free()
 		world.toast("%s wurde in %s zur Wache ausgebildet." % [res.nm, pl["nm"]]); return
 	world.toast(["Eine Wache schützt jetzt %s.", "Ein Bogenschütze verstärkt %s. Er hält Abstand und schießt auf Angreifer.", "Ein Ritter schützt jetzt %s."][["gd", "ar", "kn"].find(k)] % pl["nm"])
 
@@ -1768,6 +1783,97 @@ func garr_ui(box: VBoxContainer, refresh: Callable) -> void:
 			var b: Button = UT.icon_button(tr("%s (%s)") % ["Bewohner zur Wache ausbilden" if k == "gd" else GARR_NM[k], _cost_txt(GARR_COST[k]) if not GARR_COST[k].is_empty() else "kostenlos"], ["_swords", "bow", "_crown"][["gd", "ar", "kn"].find(k)], false)
 			b.disabled = int(g[k]) >= garr_cap(pl, k) or not world.surv.has_cost(GARR_COST[k])
 			b.pressed.connect(func(): hire_garr(pl, k); refresh.call()); h.add_child(b)
+		var wh: Dictionary = pl.get("wh", {})
+		var rr := residents(pl)
+		var foc := FOC.keys().map(func(k): return "%s %d" % [tr(FOC[k][0]), rr.filter(func(q): return q.get_meta("fk", "") == k).size()])
+		box.add_child(ui.lbl("Bewohner %d/%d (%s, frei %d) · Lager: %s" % [rr.size(), fac_cap(pl), ", ".join(foc), rr.filter(func(q): return q.get_meta("fk", "") == "").size(), _cost_txt(wh) if not wh.is_empty() else "leer"], 13, UT.TEXT_DIM))
+		var sb: Button = UT.icon_button(tr("Waren zur Hauptsiedlung"), ["_settle"]); sb.disabled = wh.is_empty()
+		sb.pressed.connect(func(): send_goods(pl); refresh.call()); h.add_child(sb)
 		var wb := Button.new(); wb.toggle_mode = true; wb.button_pressed = bool(g["wl"]); wb.theme_type_variation = "TabButton"
 		wb.text = tr("Schützen auf Mauern & Türme"); wb.custom_minimum_size = Vector2(0, 46); wb.disabled = int(g["ar"]) == 0
 		wb.pressed.connect(func(): wl_set(pl, not bool(g["wl"])); refresh.call()); h.add_child(wb)
+
+# ---------------- Bewohner eigener Orte (Web FOC/facSync/resPick/vWork/sendCar) ----------------
+## Jeder Bewohner hat eine Aufgabe (Meta "fk"), liefert ins Lager seines Orts; von dort holst du die Waren in die Hauptsiedlung.
+const FOC := {"food": ["Nahrung", 1.0], "wood": ["Holz", 1.0], "stone": ["Stein", 0.7], "coin": ["Münzen", 0.5]}
+var _res_t := 14.0
+
+func residents(pl: Dictionary) -> Array:
+	return pl.get("npcs", []).filter(func(q): return is_instance_valid(q) and not q.recruited and not q.trader and not q.has_meta("vguard") and not String(q.nm).begins_with("Vorsteher") and q.villager == pl["nm"])
+
+func _spawn_res(pl: Dictionary, d := {}):
+	var male: bool = d.get("male", randf() < 0.5)
+	var c: Vector3 = pl["pos"]; var a := randf() * TAU; var r := randf_range(3.0, 7.0)
+	var s = world.settlers.spawn({"nm": d.get("nm", (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random()), "male": male, "rec": false}, c + Vector3(cos(a) * r, 0, sin(a) * r))
+	s.villager = pl["nm"]; s.wander_home = c; s.set_meta("fk", d.get("fk", "food"))
+	if not pl.has("npcs"): pl["npcs"] = []
+	pl["npcs"].append(s)
+	return s
+
+## Web facCap: Burg 4, Dorf 3, +2 je Stufe, ab Stufe 3 +2 je Zeitalter (max 2)
+func fac_cap(pl: Dictionary) -> int:
+	var lv := garr_lv(pl)
+	return (4 if pl["t"] == "f" else 3) + lv * 2 + (2 * mini(2, world.research.era_unlocked()) if lv >= 3 and world.research else 0)
+
+## Web facMul: Verwaltung ×2, Burg ×1,5, Grundfaktor 1,5, +50 % je Stufe
+func _fac_mul(pl: Dictionary) -> float:
+	return (2.0 if world.research and world.research.has("gov") else 1.0) * (1.5 if pl["t"] == "f" else 1.0) * 1.5 * (1.0 + 0.5 * (garr_lv(pl) - 1))
+
+func _res_tick() -> void:
+	for pl in places:
+		if not pl["own"]: continue
+		var rr := residents(pl); var wh: Dictionary = pl.get("wh", {}); var acc: Dictionary = pl.get("acc", {})
+		for q in rr: if not q.has_meta("fk"): q.set_meta("fk", "food")   # Web: wer noch keine Aufgabe hat, holt Nahrung
+		for k in FOC:
+			var n := rr.filter(func(q): return q.get_meta("fk", "") == k).size()
+			if n == 0: continue
+			acc[k] = float(acc.get(k, 0.0)) + n * float(FOC[k][1]) * _fac_mul(pl) * 14.0 / 60.0
+			var got := int(acc[k])
+			if got <= 0: continue
+			acc[k] = float(acc[k]) - got
+			if k == "food":   # Web: Nahrung kommt als Brot, Beeren, Braten, Bratfisch (im Winter kein Beerenobst)
+				for i in got:
+					var r := randf(); var it := ("bread" if r < 0.6 else ("cmeat" if r < 0.85 else "cfish")) if world.seasons and world.seasons.snow > 0.5 else ("bread" if r < 0.35 else ("berry" if r < 0.75 else ("cmeat" if r < 0.9 else "cfish")))
+					wh[it] = int(wh.get(it, 0)) + 1
+			else: wh[k] = int(wh.get(k, 0)) + got
+		pl["wh"] = wh; pl["acc"] = acc
+		# Web: Ort wächst mit 5 % Chance, wenn Platz ist und 8 Nahrung da sind (erst aus dem Ortslager, sonst von dir)
+		if rr.size() < fac_cap(pl) and randf() < 0.05 and _take_food(wh, 8):
+			_spawn_res(pl)
+			if world.player.global_position.distance_to(pl["pos"]) < 160.0: world.toast("🏘 %s ist gewachsen: ein neuer Bewohner ist eingezogen (−8 Nahrung)." % pl["nm"])
+
+func _take_food(wh: Dictionary, n: int) -> bool:
+	var fs := ["bread", "berry", "cmeat", "cfish"]
+	if fs.reduce(func(a, k): return a + int(wh.get(k, 0)), 0) >= 16:
+		for k in fs:
+			while n > 0 and int(wh.get(k, 0)) > 0: wh[k] = int(wh[k]) - 1; n -= 1
+			if int(wh.get(k, 0)) <= 0: wh.erase(k)
+		return true
+	return false
+
+## Waren aus dem Ortslager ins Lager der Hauptsiedlung (Web sendCar)
+## shortcut: kommt sofort an statt mit einem Karren über die Straße – Karren-Figur, wenn Handelskarawanen dafür taugen
+func send_goods(pl: Dictionary) -> void:
+	var wh: Dictionary = pl.get("wh", {})
+	if wh.is_empty(): return world.toast("Im Lager von %s liegt nichts." % pl["nm"])
+	var txt := _cost_txt(wh)
+	for k in wh: world.settlers.put(k, int(wh[k]))
+	pl["wh"] = {}
+	world.toast("🐫 Waren aus %s sind in deinem Lager: %s." % [pl["nm"], txt])
+
+## Bewohner ansprechen: Arbeit einteilen, frei, in die Hauptsiedlung umziehen (Web resPick)
+func res_menu(npc, pl: Dictionary) -> void:
+	var ui = world.ui
+	var body: VBoxContainer = ui.window("%s · Bewohner von %s" % [npc.nm, pl["nm"]], "_settle", 640.0, "Die Bewohner deiner Orte gehören schon zu dir – hier legst du fest, was sie arbeiten")
+	var fk: String = npc.get_meta("fk", "")
+	for k in FOC:
+		var kk: String = k
+		world.settlers.ui_row(body, ("✔ " if fk == k else "") + tr(FOC[k][0]), "Arbeitet in %s und liefert ins dortige Lager" % pl["nm"], func():
+			npc.set_meta("fk", kk); world.toast("%s: %s." % [npc.nm, tr(FOC[kk][0])]); ui.close_window())
+	world.settlers.ui_row(body, ("✔ " if fk == "" else "") + "Frei", "Arbeitet nicht", func(): npc.set_meta("fk", ""); ui.close_window())
+	world.settlers.ui_row(body, "In die Hauptsiedlung umziehen", "Wird Siedler deiner Hauptsiedlung", func():
+		if world.settlers.settlers().size() >= world.settlers.capacity(): world.toast("Kein Platz – baue mehr Unterkünfte."); return
+		pl["npcs"].erase(npc); npc.villager = ""; npc.remove_meta("fk")
+		npc.recruited = true; npc.set_job(0); npc.wander_home = world.settlers.base()
+		world.toast("%s zieht in deine Hauptsiedlung." % npc.nm); ui.close_window())
+
