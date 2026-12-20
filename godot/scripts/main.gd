@@ -259,6 +259,7 @@ func _ready() -> void:
 		if s.begins_with("--eigentest="): _eigentest(s.substr(12)); return
 		if s.begins_with("--falterbild="): _falterbild(s.substr(13)); return
 		if s.begins_with("--obsttest="): _obsttest(s.substr(11)); return
+		if s.begins_with("--kronetest="): _kronetest(s.substr(12)); return
 		if s.begins_with("--gebaeudeinventar="): _gebaeudeinventar(s.substr(19)); return
 		if s.begins_with("--figurbild="): _figurbild(s.substr(12)); return
 		if s.begins_with("--feldzugtest="): _feldzugtest(s.substr(14)); return
@@ -553,6 +554,8 @@ func set_quality(q: int) -> void:
 	if realm:   # Kleinteile in Dörfern/Burgen (Fässer, Kisten, Laternen …) auf Handy/Browser nur bis 50 m zeichnen
 		# shortcut: gilt für beim Start vorhandene Teile; später gewachsene Häuser erst beim nächsten Qualitätswechsel
 		for m in realm.find_children("*", "GeometryInstance3D", true, false):
+			var cur: float = (m as GeometryInstance3D).visibility_range_end
+			if cur > 0.0 and cur < 50.0: continue   # Inneneinrichtung (24 m) nicht wieder aufweiten
 			if (m as VisualInstance3D).get_aabb().size.length() < 1.5:
 				(m as GeometryInstance3D).visibility_range_end = 50.0 if small else 0.0; (m as GeometryInstance3D).visibility_range_end_margin = 5.0
 	for v in veg:   # Büsche/Stauden (mittlere Pflanzen) werfen auf Handy/Browser keinen Schatten; Bäume schon
@@ -1695,6 +1698,7 @@ func _moon_disc_update() -> void:
 	(moon_disc.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.32, 0.22, night) if bl else Color(0.92, 0.95, 1.0, night * 0.95)
 
 func _process(dt: float) -> void:
+	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
 	_moon_disc_update()
 	if horizon and cam: horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
 	_combat_badge(dt)
@@ -6033,4 +6037,24 @@ func _obsttest(path: String) -> void:
 		var c0: int = surv.count(["apple", "pear"][k]); orchard.piece_harvest(ps[k])
 		print("OBST gepflanzt %d gepflückt %d, danach: %s" % [68 + k, surv.count(["apple", "pear"][k]) - c0, orchard.piece_prompt(ps[k])])
 	await _ka(path + "_gepflanzt2.png", B + Vector3(0, 2.2, 8.5), B + Vector3(0, 1.6, 0), 8.0, 50.0)
+	get_tree().quit()
+
+## Blätter zwischen Kamera und Figur: Blick durch eine Baumkrone auf einen Punkt dahinter, mit und ohne Ausdünnen
+func _kronetest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	tod = 0.45; _apply_tod()
+	var best := -1; var bd := 1e9
+	for i in trees.size():
+		if not String(trees[i]["path"]).contains("CommonTree"): continue
+		var dd: float = trees[i]["t"].origin.distance_to(player.global_position)
+		if dd < bd: bd = dd; best = i
+	var o: Vector3 = trees[best]["t"].origin
+	player.global_position = o + Vector3(0, 0.3, 4.0)
+	var c := Camera3D.new(); add_child(c); c.fov = 60.0; c.current = true
+	c.global_position = o + Vector3(0, 3.6, -3.5); c.look_at(o + Vector3(0, 1.6, 4.0))
+	set_process(false)
+	for k in 2:
+		RenderingServer.global_shader_parameter_set("player_head", (o + Vector3(0, 1.4, 4.0)) if k == 1 else Vector3(0, -1000, 0))
+		await get_tree().create_timer(1.2).timeout
+		get_viewport().get_texture().get_image().save_png(path + "_%d.png" % k)
 	get_tree().quit()

@@ -11,6 +11,7 @@ uniform float winter_hide = 0.0;   // Blumen: schrumpfen bei Schnee weg
 uniform float autumn_ok = 1.0;   // Nadelbäume: 0 (bleiben grün)
 global uniform float season_autumn;
 global uniform float season_spring;
+global uniform vec3 player_head;
 global uniform float season_snow;
 global uniform float look2;
 global uniform float gsat;   // Web (einfacher Renderer ohne Farbregler): Sättigung/Helligkeit in den Materialien
@@ -33,7 +34,15 @@ void vertex(){
 void fragment(){
 	// Kamera steckt im Busch/Blätterdach: nahe Blätter weich ausdünnen statt die Sicht zu verdecken (Nutzer 18.12.)
 	float camd = length(VERTEX);
-	if (camd < 1.6){ float bay = mod(floor(FRAGCOORD.x) + 2.0 * floor(FRAGCOORD.y), 4.0) / 4.0 + 0.125; if (smoothstep(0.5, 1.6, camd) < bay) discard; }
+	float bay = mod(floor(FRAGCOORD.x) + 2.0 * floor(FRAGCOORD.y), 4.0) / 4.0 + 0.125;
+	if (camd < 1.6){ if (smoothstep(0.5, 1.6, camd) < bay) discard; }
+	// Blätter zwischen Kamera und Spielfigur ausdünnen (Kamera hinter Busch/Baumkrone verdeckt sonst die Figur)
+	vec3 cam_w = INV_VIEW_MATRIX[3].xyz; vec3 seg = player_head - cam_w; float sl = dot(seg, seg);
+	if (sl > 0.5){
+		vec3 fw = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float tp = dot(fw - cam_w, seg) / sl;
+		if (tp > 0.0 && tp < 0.92){ float dd = length(fw - (cam_w + seg * tp)); if (smoothstep(0.45, 1.1, dd) < bay) discard; }
+	}
 	CLOUD_FRAG
 	vec4 c=texture(tex,UV);
 	vec3 a=c.rgb*tint; float l=dot(a,vec3(0.333)); a=mix(vec3(l),a,mix(1.05,0.88,look2));
@@ -55,14 +64,14 @@ void fragment(){
 		vec2 bq=UV*6.5; float br=fract(sin(dot(floor(bq),vec2(41.3,17.1))+tv*13.0)*43758.5453);
 		vec2 fo=fract(bq)-0.5; float ang=atan(fo.y,fo.x); float rr=length(fo)/(0.3+0.1*cos(ang*5.0));   // fünfblättrige Blüte
 		float bd=1.0-smoothstep(0.75,1.0,rr);
-		float bl=step(mix(0.7,0.4,up),br)*bd*step(0.42,fract(tv*3.7));
-		vec3 bc=mix(vec3(0.95,0.5,0.68),vec3(1.0,0.86,0.9),fract(br*7.0));
+		float bl=step(mix(0.78,0.55,up),br)*bd*step(0.42,fract(tv*3.7));
+		vec3 bc=mix(vec3(0.94,0.42,0.64),vec3(1.0,0.78,0.86),fract(br*7.0));
 		bc=mix(bc,vec3(1.0,0.85,0.35),1.0-smoothstep(0.0,0.3,rr));   // gelbe Mitte
 		bc/=max(gbri,1.0);
 		float far=smoothstep(10.0,35.0,length(VERTEX));   // Ferne: Tupfer zu klein → Krone gleichmäßig rosa-weiß überhauchen
 		a=mix(a,bc,season_spring*bl*0.92*(1.0-far*0.7));
-		float cover=step(0.42,fract(tv*3.7))*mix(0.22,0.48,up);
-		a=mix(a,vec3(0.96,0.66,0.8)/max(gbri,1.0),season_spring*far*cover);
+		float cover=step(0.42,fract(tv*3.7))*mix(0.14,0.34,up);
+		a=mix(a,vec3(0.93,0.5,0.7)/max(gbri,1.0),season_spring*far*cover);
 	}
 	float alpha=c.a;
 	if(winter_hide>1.5){   // Laubbaum im Winter: nur dünne, verschneite Zweige bleiben (Blattkarte als Zweigmuster ausdünnen)

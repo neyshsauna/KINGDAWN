@@ -52,8 +52,24 @@ static func _collect(n: Node, root: Node3D, xf: Transform3D, groups: Dictionary,
 						if mat == null: mat = mi.mesh.surface_get_material(s)
 						var fmt: int = mi.mesh.surface_get_format(s) & (Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT | Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_TEX_UV2 | Mesh.ARRAY_FORMAT_COLOR)
 						var sh: int = mi.cast_shadow
-						var key := "%d_%d_%d" % [mat.get_instance_id() if mat else 0, fmt, sh]
+						var key := "%s_%d_%d" % [_sig(mat), fmt, sh]
 						if not groups.has(key): groups[key] = [mat, fmt, [], sh]
 						groups[key][2].append([mi.mesh, s, t])
 					old.append(mi)
 		_collect(c, root, t, groups, old)
+
+## Material-„Fingerabdruck“: jede importierte Datei bringt eigene, aber gleich aussehende Materialien mit
+## (z. B. 10× „WoodTrim“ an einem Haus). Gleich aussehende werden zusammengefasst → viel weniger Zeichenaufrufe.
+static var _sig_cache := {}
+static func _sig(mat: Material) -> String:
+	if mat == null: return "0"
+	var id := mat.get_instance_id()
+	if _sig_cache.has(id): return _sig_cache[id]
+	var k := str(id)
+	if mat is StandardMaterial3D and mat.next_pass == null:
+		var m := mat as StandardMaterial3D
+		var tp := func(t: Texture2D) -> String: return t.resource_path if t and t.resource_path != "" else (str(t.get_instance_id()) if t else "")
+		k = "S|%s|%s|%s|%s|%d|%d|%.2f|%.2f|%s|%s|%s|%d|%d|%s" % [tp.call(m.albedo_texture), m.albedo_color.to_html(), tp.call(m.normal_texture), tp.call(m.roughness_texture),
+			m.transparency, m.cull_mode, m.roughness, m.metallic, m.emission.to_html() if m.emission_enabled else "-", str(m.uv1_scale), str(m.uv1_offset), int(m.uv1_triplanar), m.shading_mode, str(m.vertex_color_use_as_albedo)]
+	_sig_cache[id] = k
+	return k

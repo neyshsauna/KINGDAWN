@@ -49,6 +49,10 @@ season_spring={
 "type": "float",
 "value": 0.0
 }
+player_head={
+"type": "vec3",
+"value": Vector3(0, -1000, 0)
+}
 season_snow={
 "type": "float",
 "value": 0.0

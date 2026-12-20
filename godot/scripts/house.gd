@@ -129,6 +129,7 @@ func build(kind: String) -> void:
 	_collision()
 	add_to_group("dach"); set_meta("half", Vector3(w / 2.0, (floors + 1) * WALL_H + 1.5, d / 2.0))
 	_interior(kind)
+	_split_inside()
 	load("res://scripts/merge.gd").merge(self)
 	if style == "fabrik": _redbrick()
 
@@ -613,3 +614,20 @@ func _redbrick() -> void:
 			if not _red_cache.has(sm):
 				var r := sm.duplicate() as StandardMaterial3D; r.albedo_color = Color(0.86, 0.5, 0.4); _red_cache[sm] = r
 			m3.set_surface_override_material(i, _red_cache[sm])
+
+## Leistung: alles im Inneren (Möbel, Böden, Einrichtung) in einen eigenen Knoten, getrennt zusammengefasst
+## und nur bis 24 m gezeichnet – von weiter weg verdecken Wände und Dach es ohnehin.
+const INSIDE_RANGE := 24.0
+func _split_inside() -> void:
+	var inn := Node3D.new(); inn.name = "Innen"; inn.set_meta("nomerge", true)
+	var top := (floors + 1) * WALL_H
+	for c in get_children():
+		if not (c is Node3D) or c.has_meta("nomerge") or c is Light3D: continue
+		var p: Vector3 = (c as Node3D).position
+		if absf(p.x) < w / 2.0 - 0.35 and absf(p.z) < d / 2.0 - 0.35 and p.y < top - 0.2 and not String(c.name).contains("Chimney"):
+			if c is MeshInstance3D or c.get_child_count() > 0: c.reparent(inn, false)
+	if inn.get_child_count() == 0: inn.free(); return
+	add_child(inn)
+	load("res://scripts/merge.gd").merge(inn)
+	for g in inn.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = INSIDE_RANGE; (g as GeometryInstance3D).visibility_range_end_margin = 3.0
