@@ -750,7 +750,7 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"garr": places.map(func(p): return p.get("garr", {})), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army.map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"garr": places.map(func(p): return p.get("garr", {})), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "as": army_alive().map(func(u): return u.get_meta("settler", {})), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
@@ -773,7 +773,11 @@ func load_state(d: Dictionary) -> void:
 		if army_mode == 3 and pcamp.is_empty(): army_mode = 0
 		var at: Vector3 = world.player.global_position if army_mode == 0 else (army_hold if army_mode == 1 else (pcamp["p"] if army_mode == 3 else world.settlers.base()))
 		var ty: Array = d.get("at", [])
-		for i in int(ar[0]): _spawn_soldier(at + Vector3(randf_range(-3, 3), 0, randf_range(2, 5)), SQ[clampi(int(ty[i]) if i < ty.size() else 0, 0, SQ.size() - 1)])
+		var sa: Array = d.get("as", [])
+		for i in int(ar[0]):
+			var u = _spawn_soldier(at + Vector3(randf_range(-3, 3), 0, randf_range(2, 5)), SQ[clampi(int(ty[i]) if i < ty.size() else 0, 0, SQ.size() - 1)])
+			if i < sa.size() and sa[i] is Dictionary and not (sa[i] as Dictionary).is_empty():   # frühere Wache: Name + Aussehen behalten
+				u.set_meta("settler", sa[i]); u.spec = u.spec.duplicate(); u.spec["nm"] = sa[i]["nm"]
 		var sf: Array = d.get("sf", [])
 		for i in squads.size(): squads[i] = {"o": army_mode if army_mode in [0, 1] else 0, "hold": army_hold, "form": int(sf[i]) if i < sf.size() else 0}
 	var gh: Array = d.get("gh", [])
@@ -1509,6 +1513,10 @@ func _squad_slot(u) -> Vector3:
 
 func _army_tick(dt: float) -> void:
 	_squad_tick(dt)
+	if army_mode == 2:   # heimgeschickt: frühere Wachen werden in der Hauptsiedlung wieder Siedler mit dem Beruf Wache
+		var b: Vector3 = world.settlers.base()
+		for u in army.duplicate():
+			if is_instance_valid(u) and u.alive() and u.has_meta("settler") and u.position.distance_to(b) < 12.0: world.settlers.to_guard(u)
 	_sold_t -= dt
 	if _sold_t > 0.0: return
 	_sold_t = 60.0
@@ -1650,10 +1658,19 @@ func hire_garr(pl: Dictionary, k: String) -> void:
 	if k == "kn" and garr_lv(pl) < 3: world.toast("Ritter gibt es erst ab Stufe 3 des Orts."); return
 	if int(g[k]) >= garr_cap(pl, k): world.toast("Mehr %s erst, wenn %s größer ist." % [GARR_NM[k] + ("" if k == "kn" else "n"), pl["nm"]]); return
 	var c: Dictionary = GARR_COST[k]
+	var res = null
+	if k == "gd":   # Web hireG: ein Bewohner des Orts wird zur Wache ausgebildet
+		for q in world.settlers.list:
+			if is_instance_valid(q) and q.villager == pl["nm"] and not q.trader and not q.has_meta("vguard"): res = q; break
+		if res == null: world.toast("In %s gibt es keinen Bewohner, den du ausbilden kannst." % pl["nm"]); return
 	if not world.surv.has_cost(c): world.toast("Ein %s kostet %s." % [GARR_NM[k], _cost_txt(c)]); return
 	world.surv.pay(c); world.surv.changed.emit()
 	g[k] = int(g[k]) + 1
 	_garr_spawn(places.find(pl), k)
+	if res:
+		garr_units.back()[0].spec = garr_units.back()[0].spec.duplicate(); garr_units.back()[0].spec["nm"] = res.nm
+		world.settlers.list.erase(res); res.queue_free()
+		world.toast("%s wurde in %s zur Wache ausgebildet." % [res.nm, pl["nm"]]); return
 	world.toast(["Eine Wache schützt jetzt %s.", "Ein Bogenschütze verstärkt %s. Er hält Abstand und schießt auf Angreifer.", "Ein Ritter schützt jetzt %s."][["gd", "ar", "kn"].find(k)] % pl["nm"])
 
 func _garr_spawn(i: int, k: String) -> void:
@@ -1731,7 +1748,7 @@ func garr_ui(box: VBoxContainer, refresh: Callable) -> void:
 		box.add_child(ui.lbl("%s  ·  Stufe %d  ·  Wachen %d/%d · Schützen %d/%d · Ritter %d/%d" % [pl["nm"], garr_lv(pl), g["gd"], garr_cap(pl, "gd"), g["ar"], garr_cap(pl, "ar"), g["kn"], garr_cap(pl, "kn")], 15, UT.TEXT))
 		var h := HFlowContainer.new(); h.add_theme_constant_override("h_separation", 8); h.add_theme_constant_override("v_separation", 6); box.add_child(h)
 		for k in ["gd", "ar", "kn"]:
-			var b: Button = UT.icon_button(tr("%s (%s)") % [GARR_NM[k], _cost_txt(GARR_COST[k])], ["_swords", "bow", "_crown"][["gd", "ar", "kn"].find(k)], false)
+			var b: Button = UT.icon_button(tr("%s (%s)") % ["Bewohner zur Wache ausbilden" if k == "gd" else GARR_NM[k], _cost_txt(GARR_COST[k])], ["_swords", "bow", "_crown"][["gd", "ar", "kn"].find(k)], false)
 			b.disabled = int(g[k]) >= garr_cap(pl, k) or not world.surv.has_cost(GARR_COST[k])
 			b.pressed.connect(func(): hire_garr(pl, k); refresh.call()); h.add_child(b)
 		var wb := Button.new(); wb.toggle_mode = true; wb.button_pressed = bool(g["wl"]); wb.theme_type_variation = "TabButton"

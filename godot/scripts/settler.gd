@@ -162,6 +162,7 @@ func tick(dt: float) -> void:
 		else: speed = 0.0; state = "idle"
 		_move(dt); return
 	if job == 5 and ((world.diplomacy and world.diplomacy.follow and gmode == 0) or gmode == 1) and not world.player_dead:
+		if recruited and position.distance_to(mgr.base()) > mgr.realm_r(): mgr.to_soldier(self); return   # außerhalb des Reichs: wird Soldat (Web)
 		var pp: Vector3 = world.player.global_position
 		var pf = world.creatures.nearest_hostile(pp, 16.0)
 		if pf and absf(pf.position.y - position.y) < 20.0: _fight(pf, dt); _move(dt); return

@@ -6199,8 +6199,16 @@ func _wachentest() -> void:
 	s.gmode = 1; player.global_position += Vector3(-15, 0, 0)
 	await get_tree().create_timer(10.0).timeout
 	print("WACHE folgen: Abstand zum Spieler %.1f m" % Vector2(s.position.x - player.global_position.x, s.position.z - player.global_position.z).length())
-	settlers.settler_menu(s)
-	print("WACHE Menü offen: ", ui.win != null if "win" in ui else "?")
+	player.global_position = settlers.base() + Vector3(80, 0, 0); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
+	var nm: String = s.nm
+	await get_tree().create_timer(14.0).timeout
+	var sold: Array = realm.army.filter(func(u): return is_instance_valid(u) and u.has_meta("settler"))
+	print("WACHE außerhalb des Reichs: Siedler weg %s, Soldat %s" % [not settlers.list.has(s), sold.size() == 1])
+	if sold.size() == 1:
+		realm.set_army_mode(2); player.global_position = settlers.base() + Vector3(4, 0.5, 0)
+		sold[0].position = settlers.base() + Vector3(3, 0, 3)
+		await get_tree().create_timer(2.0).timeout
+		print("WACHE heimgeschickt: wieder Wache in der Siedlung %s" % settlers.list.any(func(q): return is_instance_valid(q) and q.nm == nm and q.job == 5))
 	get_tree().quit()
 
 ## Gehege-Menü: kaufen, schlachten, verkaufen, herausführen, Hirte

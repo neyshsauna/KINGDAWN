@@ -515,3 +515,27 @@ func settler_menu(s) -> void:
 
 func ui_row(body: VBoxContainer, title: String, sub: String, f: Callable) -> void:
 	body.add_child(world.ui.card_row("_settle", title, sub, {}, "Wählen", true, f))
+
+
+# ---------------- Wache ↔ Soldat (Web: Wachen begleiten dich; draußen kämpfen sie als Soldaten, defHQ holt sie zurück) ----------------
+## Reichsgebiet der Hauptsiedlung: Ringmauer + 6 m, sonst 45 m um die Mitte
+func realm_r() -> float:
+	var r: float = float(world.realm.ring.get("r", 0.0)) if world.realm else 0.0
+	return r + 6.0 if r > 0.0 else 45.0
+
+func to_soldier(s) -> void:
+	var u = world.realm._spawn_soldier(s.position, "verbuendeter")
+	u.spec = u.spec.duplicate(); u.spec["nm"] = s.nm
+	u.set_meta("settler", {"nm": s.nm, "male": s.male, "look": s.look})
+	list.erase(s); s.queue_free()
+	world.toast("%s verlässt das Reich und kämpft jetzt als Soldat in deinem Heer." % s.nm)
+
+## Soldat (früher Wache) zurück in die Hauptsiedlung: wird wieder Siedler mit dem Beruf Wache
+func to_guard(u) -> bool:
+	if settlers().size() >= capacity(): world.toast("Kein Bett frei – baue erst mehr Unterkünfte."); return false
+	var d: Dictionary = u.get_meta("settler", {"nm": String(u.spec.get("nm", "Wache")), "male": true, "look": {}})
+	var s = spawn({"nm": d["nm"], "male": d.get("male", true), "rec": true, "look": d.get("look", {})}, u.position)
+	s.set_job(5)
+	world.realm.army.erase(u); world.creatures.remove(u)
+	world.toast("%s ist in deine Hauptsiedlung gezogen und dort ab jetzt Wache." % s.nm)
+	return true
