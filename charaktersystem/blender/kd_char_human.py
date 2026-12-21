@@ -27,7 +27,7 @@ HEAD_SCALE = 1.1            # Kopf + alles am Kopf etwas größer (stilisiert wi
 N = 8                       # Ecken pro Ring → facettierter Look wie im Konzeptbild
 PH = math.pi / 8            # Drehung, damit vorne eine flache Fläche liegt
 C8 = math.cos(PH)           # Abstand der Frontfläche = C8 * ry
-HUMAN = {"hip": 0.97, "torso": 1.06, "neck": 0.07, "head": 0.25, "shoulder": 0.19, "arm": 0.29, "hand": 0.09,
+HUMAN = {"hip": 0.97, "torso": 1.06, "neck": 0.05, "head": 0.25, "shoulder": 0.19, "arm": 0.29, "hand": 0.09,
          "legx": 0.1, "foot": 0.24}
 
 
@@ -543,8 +543,12 @@ def torso_items(rig, B):
         loft(p, B.arm[sd], grow(B.A, zrange(-0.12, 0.92, 0.07), 0.013),
              lambda j, k, m: "METAL" if (j + k) % 2 else "METAL_DARK", cap0=True, cap1=False)
     # gepolsterter Kragen
-    loft(p, B.torso, [(B.s_of_z(1.46), 0.1, 0.085, 0, 0.0), (B.s_of_z(1.53), 0.075, 0.072, 0, 0.008)], "CLOTH_B",
+    # hoher gepolsterter Kragen bis unters Kinn (oben weich in den Kopf übergeblendet)
+    loft(p, B.torso, [(B.s_of_z(1.46), 0.108, 0.09, 0, 0.0), (B.s_of_z(1.5), 0.086, 0.08, 0, 0.006),
+                      (B.s_of_z(1.545), 0.076, 0.074, 0, 0.012), (B.s_of_z(1.56), 0.07, 0.068, 0, 0.012)], "CLOTH_B",
          B.w_torso, cap0=False, cap1=False)
+    loft(p, B.torso, [(B.s_of_z(1.538), 0.08, 0.078, 0, 0.012), (B.s_of_z(1.556), 0.08, 0.078, 0, 0.012)], "LEATHER",
+         B.w_torso, cap0=False, cap1=False)                                                    # Lederband am Rand
     p.done({"kd_tier": 2})
 
 

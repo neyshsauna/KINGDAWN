@@ -427,9 +427,10 @@
    ],
    "tags": [],
    "tier": 2,
-   "tris": 860,
+   "tris": 908,
    "palette": [
     "CLOTH_B",
+    "LEATHER",
     "METAL",
     "METAL_DARK"
    ]
