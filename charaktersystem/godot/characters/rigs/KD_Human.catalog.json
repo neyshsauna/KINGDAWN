@@ -137,7 +137,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 248,
+   "tris": 280,
    "palette": [
     "SKIN"
    ]
@@ -203,7 +203,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 166,
+   "tris": 198,
    "palette": [
     "CLOTH_B",
     "SKIN"
@@ -381,7 +381,7 @@
    "hides": [],
    "tags": [],
    "tier": 3,
-   "tris": 180,
+   "tris": 228,
    "palette": [
     "METAL",
     "METAL_DARK"
@@ -395,7 +395,7 @@
    "hides": [],
    "tags": [],
    "tier": 3,
-   "tris": 180,
+   "tris": 228,
    "palette": [
     "METAL",
     "METAL_DARK"

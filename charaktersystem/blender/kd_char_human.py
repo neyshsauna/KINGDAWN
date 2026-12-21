@@ -272,11 +272,13 @@ class Body:
         # Rumpf über Höhe z: (z, rx, ry, dx, dy)
         self.TZ = [(0.86, 0.13, 0.095, 0, 0.0), (0.92, 0.165, 0.11, 0, 0.0), (0.99, 0.178, 0.118, 0, 0.0),
                    (1.07, 0.163, 0.112, 0, 0.004), (1.17, 0.172, 0.12, 0, 0.01), (1.27, 0.19, 0.13, 0, 0.018),
-                   (1.36, 0.2, 0.128, 0, 0.014), (1.43, 0.182, 0.115, 0, 0.006), (1.48, 0.14, 0.09, 0, 0.0),
-                   (1.5, 0.062, 0.058, 0, 0.004), (1.6, 0.052, 0.052, 0, 0.012)]
+                   (1.36, 0.198, 0.128, 0, 0.014), (1.415, 0.186, 0.118, 0, 0.008), (1.45, 0.166, 0.106, 0, 0.004),
+                   (1.475, 0.136, 0.094, 0, 0.002), (1.495, 0.1, 0.078, 0, 0.002), (1.51, 0.064, 0.06, 0, 0.004), (1.6, 0.052, 0.052, 0, 0.012)]
         self.T = [(self.s_of_z(z),) + tuple(r) for z, *r in self.TZ]
         # Arm: s über Oberarm (0..1), Unterarm (1..2), Hand (2..3)
-        self.A = [(-0.12, 0.066, 0.068, 0, 0), (0.04, 0.078, 0.082, 0.0, 0.0), (0.3, 0.071, 0.073, 0, 0.004),
+        # an der Wurzel flach nach oben (rx = Richtung Schulterdach), damit die Schulter rund abfällt statt eckig
+        self.A = [(-0.12, 0.046, 0.062, 0, 0), (0.04, 0.054, 0.072, 0.0, 0.0), (0.18, 0.066, 0.076, 0, 0.002),
+                  (0.34, 0.07, 0.072, 0, 0.004),
                   (0.72, 0.06, 0.062, 0, 0), (1.0, 0.053, 0.055, 0, 0), (1.22, 0.058, 0.055, 0, 0.004),
                   (1.7, 0.045, 0.04, 0, 0), (1.98, 0.035, 0.031, 0, 0)]
         # Bein: Oberschenkel 0..1, Unterschenkel 1..2
@@ -506,7 +508,7 @@ def beard_parts(rig, B):
 def sleeves(p, B, s0, s1, add, key, step=0.25):
     for sd in ("Left", "Right"):
         # an der Schulterwurzel etwas weiter, damit beim Armheben keine Haut zwischen Ärmel und Rumpf blitzt
-        loft(p, B.arm[sd], grow(B.A, zrange(s0, s1, step), lambda s: add + 0.012 * clamp((0.2 - s) / 0.3)), key,
+        loft(p, B.arm[sd], grow(B.A, zrange(s0, s1, step), lambda s: add + 0.004 * clamp((0.2 - s) / 0.3)), key,
              cap0=True, cap1=True)
 
 
@@ -661,16 +663,11 @@ def arm_armor(rig, B):
     for side, sd in (("L", "Left"), ("R", "Right")):
         p = Part(rig, f"SHOULDER_{side}__pauldron_01")
         ch = B.arm[sd]
-        # drei überlappende Folgen, Mittelpunkt außen-oben (180° = von der Körpermitte weg nach oben)
-        for (sa, sb, add) in ((-0.1, 0.12, 0.05), (0.06, 0.24, 0.042), (0.18, 0.36, 0.034)):
-            arc_band(p, ch, B.A, sa, sb, add, 60, 300, 0.009, "METAL", steps=6, rings=2)
-        # Kuppel über dem Schultergelenk
-        c = ch.at(0.0)
-        d, u, v = ch.frame(0.0)
-        out = (-v + d * 0.0).normalized()
-        R = Matrix((u, out.cross(u).normalized(), out)).transposed()
-        p.box(c + out * 0.07, (0.13, 0.12, 0.03), ch.weight(0.02), "METAL", R)
-        p.box(c + out * 0.085, (0.1, 0.09, 0.02), ch.weight(0.02), "METAL_DARK", R)
+        # Kuppel + zwei Folgen, gerundet über die Schulter (180° = außen), Enden nicht hochgebogen
+        arc_band(p, ch, B.A, -0.04, 0.16, lambda s, j: 0.046 if j == 1 else 0.04, 95, 265, 0.01, "METAL", steps=6, rings=3)
+        arc_band(p, ch, B.A, 0.12, 0.27, 0.04, 105, 255, 0.009, "METAL", steps=6, rings=2)
+        arc_band(p, ch, B.A, 0.23, 0.38, 0.034, 110, 250, 0.008, "METAL", steps=6, rings=2)
+        arc_band(p, ch, B.A, 0.02, 0.07, 0.058, 120, 240, 0.006, "METAL_DARK", steps=5, rings=2)   # Zierkante
         p.done({"kd_tier": 3})
     p = Part(rig, "ARMS__vambrace_01")
     for sd in ("Left", "Right"):
