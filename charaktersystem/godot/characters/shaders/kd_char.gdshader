@@ -28,6 +28,14 @@ float hash3(vec3 p) {
 	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
 
+// weiches Rauschen (statt harter Würfel-Flecken, die auf Low-Poly wie Pixel wirken)
+float vnoise(vec3 p) {
+	vec3 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
 void fragment() {
 	int i = clamp(int(v_id), 0, 15);
 	vec3 c = pal[i].rgb;
@@ -37,7 +45,7 @@ void fragment() {
 	ROUGHNESS = metal ? 0.45 : 0.9;
 	if (wear > 0.0 && i != 2 && i != 14) {
 		// grobe Flecken in Objekt-Koordinaten (bleiben am Körper, wandern nicht mit der Welt)
-		float n = hash3(floor(v_obj * 9.0)) * 0.6 + hash3(floor(v_obj * 23.0)) * 0.4;
+		float n = vnoise(v_obj * 5.0) * 0.65 + vnoise(v_obj * 13.0) * 0.35;
 		float w = smoothstep(1.0 - wear, 1.0 - wear * 0.5, n);
 		vec3 faded = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), wear * 0.55);   // ausgeblichen
 		c = mix(faded, faded * wear_tint.rgb * 1.6, w * (metal ? 0.9 : 0.6));    // Rost / Schmutz

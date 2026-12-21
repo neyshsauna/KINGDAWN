@@ -74,9 +74,11 @@ const ARCHETYPES := {
 	"stadtwache": {"rig": "KD_Human", "body": {"m": 0.8, "f": 0.2}, "faction": true,
 		"slots": {"FACE": [["face_01", 1], ["face_02", 1], ["face_03", 1]], "HAIR": [["short_01", 1]], "BEARD": [["", 2], ["goatee_01", 1]],
 			"HEADGEAR": [["kettle_01", 2], ["helm_open_01", 2]], "TORSO": [["gambeson_01", 2], ["chain_01", 1]], "TABARD": [["tabard_01", 1]],
-			"LEGS": [["trousers_01", 1]], "FEET": [["boots_01", 1]], "BELT": [["belt_01", 1]], "HANDS": [["gloves_01", 1], ["", 1]]},
+			"LEGS": [["plate_01", 2], ["trousers_01", 1]], "FEET": [["boots_01", 1]], "BELT": [["belt_01", 1]],
+			"HANDS": [["gauntlets_01", 2], ["gloves_01", 1]], "ARMS": [["vambrace_01", 2], ["", 1]],
+			"SHOULDER_L": [["pauldron_01", 2], ["", 1]], "SHOULDER_R": [["pauldron_01", 1]]},
 		"colors": {"CLOTH_A": EARTH, "CLOTH_B": EARTH_DARK, "LEATHER": LEATHERS, "METAL": METALS, "METAL_DARK": [Color(0.32, 0.33, 0.36)]},
-		"wear": [0.05, 0.15], "height": [0.97, 1.05], "build": [1.0, 1.12]},
+		"wear": [0.05, 0.15], "height": [0.97, 1.05], "build": [1.0, 1.12], "pair_shoulders": true},
 	"soldat": {"rig": "KD_Human", "body": {"m": 0.85, "f": 0.15}, "faction": true,
 		"slots": {"FACE": [["face_01", 1], ["face_02", 1], ["face_03", 1]], "HAIR": [["short_01", 1]], "BEARD": [["", 2], ["full_01", 1]],
 			"HEADGEAR": [["helm_open_01", 3], ["coif_01", 2]], "TORSO": [["chain_01", 3], ["brigandine_01", 1]], "TABARD": [["tabard_01", 2], ["", 1]],
@@ -176,6 +178,8 @@ static func generate(archetype: String, seed_: int, faction := "") -> CharacterA
 	a.rig = StringName(def["rig"]); a.archetype = StringName(archetype); a.gen_seed = seed_
 	a.body = _weighted_key(rng, def.get("body", {"m": 1.0}))
 	var cat := CharacterCatalog.get_rig(def["rig"])
+	if a.body != "" and not cat.has("BODY_TORSO", "base", a.body):   # Körpertyp (noch) nicht modelliert → anderen nehmen
+		a.body = "f" if a.body == "m" else "m"
 	for slot in def["slots"]:
 		var it := _pick_item(rng, def["slots"][slot], cat, slot, a.body)
 		if it != "": a.items[slot] = it

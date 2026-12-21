@@ -36,6 +36,8 @@ func _ready() -> void:
 func _build() -> void:
 	for c in get_children(): if c is CharacterAssembler or c is Label3D: c.queue_free()
 	var types := CharacterGenerator.archetypes()
+	for arg in OS.get_cmdline_user_args():   # --nur=bauer,stadtwache  (nur diese Archetypen)
+		if arg.begins_with("--nur="): types = PackedStringArray(arg.substr(6).split(","))
 	var w := (types.size() - 1) * spacing.x
 	for i in types.size():
 		var lbl := Label3D.new(); lbl.text = types[i]; lbl.font_size = 28; lbl.pixel_size = 0.004
@@ -57,7 +59,7 @@ func _build() -> void:
 ## Skinning-Test: Arme runter, linkes Knie gebeugt, Kopf gedreht – alle Teile müssen mitgehen (nichts bleibt in der A-Pose hängen)
 func _pose(ch: Node) -> void:
 	var sk: Skeleton3D = ch.find_children("*", "Skeleton3D", true, false)[0]
-	for b in [["LeftUpperArm", Vector3(0, 0, 1), -0.75], ["RightUpperArm", Vector3(0, 0, 1), 0.75],
+	for b in [["LeftUpperArm", Vector3(0, 0, 1), 0.55], ["RightUpperArm", Vector3(0, 0, 1), -0.55],
 			["LeftLowerLeg", Vector3(1, 0, 0), 0.9], ["Head", Vector3(0, 1, 0), 0.6]]:
 		var i := sk.find_bone(b[0])
 		if i >= 0: sk.set_bone_pose_rotation(i, sk.get_bone_rest(i).basis.get_rotation_quaternion() * Quaternion(b[1], b[2]))

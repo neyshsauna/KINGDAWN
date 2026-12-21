@@ -135,6 +135,23 @@ save_data["char"] = a.to_dict() # laden: CharacterAppearance.from_dict(d)
 - Gleiche Farben teilen sich das Material.
 - Lineup mit 76 Figuren inkl. Schatten: 261–415 Draw-Calls (Software-Renderer im Test).
 
+## Spielqualität: `blender/kd_char_human.py` (ab 21.12.)
+Ersetzt die Klotz-Demo für `KD_Human` durch geformte Low-Poly-Figuren im Stil des Konzeptbilds:
+- facettierte Achteck-Ringe entlang der Knochen
+- Kopf mit Nase, Ohren, Kinn
+- Kleidung als Hülle über dem Körper mit **derselben Gewichtsfunktion**, dadurch sticht beim Bewegen nichts durch
+
+Bisher fertig: Grundkörper (m), 3 Gesichter, Kurzhaar (+ Helm-Variante), Vollbart, Ziegenbart, Hemd, Weste, Kettenhemd, Wappenrock mit Lilie, Gürtel, Hose, Plattenbeine, Stiefel, Schulterplatten, Armschienen, Panzerhandschuhe, Lederhandschuhe, offener Helm. Also **Bauer + Stadtwache komplett**.
+
+```bash
+blender -b --factory-startup --python blender/kd_char_human.py -- --save kd_human.blend
+blender -b kd_human.blend --python blender/kd_char_export.py -- --out godot/characters/rigs --rig KD_Human
+blender -b kd_human.blend --python blender/kd_char_preview.py -- --out vorschau.png --pose [--back]
+```
+- Neue Teile kommen als Funktion in `kd_char_human.py` dazu (Beispiele: `tabard`, `helm`, `arm_armor`). Werkzeuge dafür: `loft` (Ringe), `grow` (Hülle über dem Körper), `arc_band` (gebogene Platte), `slab` (Wappen/Schnallen), `box`, `tetra`.
+- Noch offen: Körper w, restliche Teile laut Konzeptbild (Kapuze, Krone, Hut, Lederrüstung, Brustpanzer, schwere Rüstung, Umhang, Robe, Schürze), Skelett und Kobold im neuen Stil.
+- Bis dahin bekommen andere Archetypen nur die vorhandenen Teile (der Generator überspringt fehlende).
+
 ---
 
 ## 5. Test- und Debug-Checkliste

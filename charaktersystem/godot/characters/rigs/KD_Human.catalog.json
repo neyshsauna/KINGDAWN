@@ -77,28 +77,16 @@
  "items": [
   {
    "slot": "ARMS",
-   "item": "bracers_01",
-   "body": "",
-   "node": "ARMS__bracers_01",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 24,
-   "palette": [
-    "LEATHER"
-   ]
-  },
-  {
-   "slot": "ARMS",
    "item": "vambrace_01",
    "body": "",
    "node": "ARMS__vambrace_01",
    "hides": [],
    "tags": [],
-   "tier": 0,
-   "tris": 24,
+   "tier": 3,
+   "tris": 352,
    "palette": [
-    "METAL"
+    "METAL",
+    "METAL_DARK"
    ]
   },
   {
@@ -109,7 +97,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 12,
+   "tris": 98,
    "palette": [
     "HAIR"
    ]
@@ -122,7 +110,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 12,
+   "tris": 68,
    "palette": [
     "HAIR"
    ]
@@ -135,7 +123,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 24,
+   "tris": 64,
    "palette": [
     "LEATHER",
     "TRIM"
@@ -149,7 +137,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 48,
+   "tris": 248,
    "palette": [
     "SKIN"
    ]
@@ -162,7 +150,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 48,
+   "tris": 216,
    "palette": [
     "SKIN"
    ]
@@ -175,7 +163,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 24,
+   "tris": 176,
    "palette": [
     "SKIN"
    ]
@@ -188,22 +176,8 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 24,
+   "tris": 196,
    "palette": [
-    "SKIN"
-   ]
-  },
-  {
-   "slot": "BODY_LEGS",
-   "item": "base",
-   "body": "f",
-   "node": "BODY_LEGS__base__f",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 48,
-   "palette": [
-    "CLOTH_B",
     "SKIN"
    ]
   },
@@ -215,21 +189,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 48,
-   "palette": [
-    "CLOTH_B",
-    "SKIN"
-   ]
-  },
-  {
-   "slot": "BODY_TORSO",
-   "item": "base",
-   "body": "f",
-   "node": "BODY_TORSO__base__f",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 60,
+   "tris": 248,
    "palette": [
     "CLOTH_B",
     "SKIN"
@@ -243,36 +203,10 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 60,
+   "tris": 166,
    "palette": [
     "CLOTH_B",
     "SKIN"
-   ]
-  },
-  {
-   "slot": "CAPE",
-   "item": "cape_01",
-   "body": "",
-   "node": "CAPE__cape_01",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 12,
-   "palette": [
-    "CLOTH_B"
-   ]
-  },
-  {
-   "slot": "CAPE",
-   "item": "cloak_01",
-   "body": "",
-   "node": "CAPE__cloak_01",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 24,
-   "palette": [
-    "CLOTH_B"
    ]
   },
   {
@@ -330,91 +264,10 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 72,
+   "tris": 436,
    "palette": [
+    "DARK",
     "LEATHER"
-   ]
-  },
-  {
-   "slot": "FEET",
-   "item": "sabatons_01",
-   "body": "",
-   "node": "FEET__sabatons_01",
-   "hides": [
-    "BODY_FEET"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 72,
-   "palette": [
-    "METAL"
-   ]
-  },
-  {
-   "slot": "FEET",
-   "item": "shoes_01",
-   "body": "",
-   "node": "FEET__shoes_01",
-   "hides": [
-    "BODY_FEET"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 48,
-   "palette": [
-    "LEATHER"
-   ]
-  },
-  {
-   "slot": "HAIR",
-   "item": "bun_01",
-   "body": "",
-   "node": "HAIR__bun_01",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 60,
-   "palette": [
-    "HAIR"
-   ]
-  },
-  {
-   "slot": "HAIR",
-   "item": "bun_01_cap",
-   "body": "",
-   "node": "HAIR__bun_01_cap",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 36,
-   "palette": [
-    "HAIR"
-   ]
-  },
-  {
-   "slot": "HAIR",
-   "item": "long_01",
-   "body": "",
-   "node": "HAIR__long_01",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 48,
-   "palette": [
-    "HAIR"
-   ]
-  },
-  {
-   "slot": "HAIR",
-   "item": "long_01_cap",
-   "body": "",
-   "node": "HAIR__long_01_cap",
-   "hides": [],
-   "tags": [],
-   "tier": 0,
-   "tris": 36,
-   "palette": [
-    "HAIR"
    ]
   },
   {
@@ -425,7 +278,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 48,
+   "tris": 192,
    "palette": [
     "HAIR"
    ]
@@ -438,7 +291,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 36,
+   "tris": 50,
    "palette": [
     "HAIR"
    ]
@@ -452,8 +305,8 @@
     "BODY_HANDS"
    ],
    "tags": [],
-   "tier": 0,
-   "tris": 24,
+   "tier": 3,
+   "tris": 232,
    "palette": [
     "METAL"
    ]
@@ -468,93 +321,9 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 24,
+   "tris": 232,
    "palette": [
     "LEATHER"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "cap_01",
-   "body": "",
-   "node": "HEADGEAR__cap_01",
-   "hides": [
-    "HAIR~cap"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 12,
-   "palette": [
-    "CLOTH_B"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "coif_01",
-   "body": "",
-   "node": "HEADGEAR__coif_01",
-   "hides": [
-    "HAIR"
-   ],
-   "tags": [],
-   "tier": 2,
-   "tris": 12,
-   "palette": [
-    "METAL_DARK"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "hat_01",
-   "body": "",
-   "node": "HEADGEAR__hat_01",
-   "hides": [
-    "HAIR~cap"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 24,
-   "palette": [
-    "LEATHER"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "helm_closed_01",
-   "body": "",
-   "node": "HEADGEAR__helm_closed_01",
-   "hides": [
-    "HAIR",
-    "BEARD",
-    "FACE",
-    "BODY_HEAD"
-   ],
-   "tags": [],
-   "tier": 4,
-   "tris": 24,
-   "palette": [
-    "DARK",
-    "METAL"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "helm_great_01",
-   "body": "",
-   "node": "HEADGEAR__helm_great_01",
-   "hides": [
-    "HAIR",
-    "BEARD",
-    "FACE",
-    "BODY_HEAD"
-   ],
-   "tags": [],
-   "tier": 5,
-   "tris": 36,
-   "palette": [
-    "DARK",
-    "HERALD_A",
-    "METAL"
    ]
   },
   {
@@ -567,53 +336,9 @@
    ],
    "tags": [],
    "tier": 2,
-   "tris": 24,
+   "tris": 196,
    "palette": [
-    "METAL"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "hood_01",
-   "body": "",
-   "node": "HEADGEAR__hood_01",
-   "hides": [
-    "HAIR"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 24,
-   "palette": [
-    "CLOTH_A"
-   ]
-  },
-  {
-   "slot": "HEADGEAR",
-   "item": "kettle_01",
-   "body": "",
-   "node": "HEADGEAR__kettle_01",
-   "hides": [
-    "HAIR~cap"
-   ],
-   "tags": [],
-   "tier": 2,
-   "tris": 24,
-   "palette": [
-    "METAL"
-   ]
-  },
-  {
-   "slot": "LEGS",
-   "item": "chausses_01",
-   "body": "",
-   "node": "LEGS__chausses_01",
-   "hides": [
-    "BODY_LEGS"
-   ],
-   "tags": [],
-   "tier": 2,
-   "tris": 60,
-   "palette": [
+    "METAL",
     "METAL_DARK"
    ]
   },
@@ -626,10 +351,11 @@
     "BODY_LEGS"
    ],
    "tags": [],
-   "tier": 4,
-   "tris": 60,
+   "tier": 3,
+   "tris": 792,
    "palette": [
-    "METAL"
+    "METAL",
+    "METAL_DARK"
    ]
   },
   {
@@ -642,77 +368,9 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 60,
+   "tris": 348,
    "palette": [
     "CLOTH_B"
-   ]
-  },
-  {
-   "slot": "MASK",
-   "item": "scarf_01",
-   "body": "",
-   "node": "MASK__scarf_01",
-   "hides": [
-    "BEARD"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 12,
-   "palette": [
-    "ACCENT"
-   ]
-  },
-  {
-   "slot": "ROBE",
-   "item": "dress_01",
-   "body": "f",
-   "node": "ROBE__dress_01__f",
-   "hides": [
-    "BODY_TORSO",
-    "BODY_ARMS",
-    "BODY_LEGS",
-    "LEGS",
-    "TORSO"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 108,
-   "palette": [
-    "CLOTH_A",
-    "TRIM"
-   ]
-  },
-  {
-   "slot": "ROBE",
-   "item": "robe_01",
-   "body": "",
-   "node": "ROBE__robe_01",
-   "hides": [
-    "BODY_TORSO",
-    "BODY_ARMS",
-    "BODY_LEGS",
-    "LEGS",
-    "TORSO"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 108,
-   "palette": [
-    "CLOTH_A",
-    "TRIM"
-   ]
-  },
-  {
-   "slot": "SHOULDER_L",
-   "item": "leather_01",
-   "body": "",
-   "node": "SHOULDER_L__leather_01",
-   "hides": [],
-   "tags": [],
-   "tier": 1,
-   "tris": 24,
-   "palette": [
-    "LEATHER"
    ]
   },
   {
@@ -723,22 +381,10 @@
    "hides": [],
    "tags": [],
    "tier": 3,
-   "tris": 24,
+   "tris": 180,
    "palette": [
-    "METAL"
-   ]
-  },
-  {
-   "slot": "SHOULDER_R",
-   "item": "leather_01",
-   "body": "",
-   "node": "SHOULDER_R__leather_01",
-   "hides": [],
-   "tags": [],
-   "tier": 1,
-   "tris": 24,
-   "palette": [
-    "LEATHER"
+    "METAL",
+    "METAL_DARK"
    ]
   },
   {
@@ -749,9 +395,10 @@
    "hides": [],
    "tags": [],
    "tier": 3,
-   "tris": 24,
+   "tris": 180,
    "palette": [
-    "METAL"
+    "METAL",
+    "METAL_DARK"
    ]
   },
   {
@@ -762,43 +409,11 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 36,
+   "tris": 564,
    "palette": [
     "HERALD_A",
-    "HERALD_B"
-   ]
-  },
-  {
-   "slot": "TORSO",
-   "item": "apron_01",
-   "body": "",
-   "node": "TORSO__apron_01",
-   "hides": [
-    "BODY_TORSO"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 108,
-   "palette": [
-    "CLOTH_A",
-    "LEATHER"
-   ]
-  },
-  {
-   "slot": "TORSO",
-   "item": "brigandine_01",
-   "body": "",
-   "node": "TORSO__brigandine_01",
-   "hides": [
-    "BODY_TORSO",
-    "BODY_ARMS"
-   ],
-   "tags": [],
-   "tier": 3,
-   "tris": 108,
-   "palette": [
-    "CLOTH_A",
-    "METAL_DARK"
+    "HERALD_B",
+    "TRIM"
    ]
   },
   {
@@ -812,56 +427,11 @@
    ],
    "tags": [],
    "tier": 2,
-   "tris": 96,
+   "tris": 860,
    "palette": [
+    "CLOTH_B",
+    "METAL",
     "METAL_DARK"
-   ]
-  },
-  {
-   "slot": "TORSO",
-   "item": "gambeson_01",
-   "body": "",
-   "node": "TORSO__gambeson_01",
-   "hides": [
-    "BODY_TORSO",
-    "BODY_ARMS"
-   ],
-   "tags": [],
-   "tier": 1,
-   "tris": 96,
-   "palette": [
-    "CLOTH_B"
-   ]
-  },
-  {
-   "slot": "TORSO",
-   "item": "leather_01",
-   "body": "",
-   "node": "TORSO__leather_01",
-   "hides": [
-    "BODY_TORSO"
-   ],
-   "tags": [],
-   "tier": 1,
-   "tris": 96,
-   "palette": [
-    "LEATHER"
-   ]
-  },
-  {
-   "slot": "TORSO",
-   "item": "plate_01",
-   "body": "",
-   "node": "TORSO__plate_01",
-   "hides": [
-    "BODY_TORSO",
-    "BODY_ARMS"
-   ],
-   "tags": [],
-   "tier": 4,
-   "tris": 108,
-   "palette": [
-    "METAL"
    ]
   },
   {
@@ -874,25 +444,9 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 96,
+   "tris": 358,
    "palette": [
     "CLOTH_A"
-   ]
-  },
-  {
-   "slot": "TORSO",
-   "item": "tunic_01",
-   "body": "",
-   "node": "TORSO__tunic_01",
-   "hides": [
-    "BODY_TORSO"
-   ],
-   "tags": [],
-   "tier": 0,
-   "tris": 108,
-   "palette": [
-    "CLOTH_A",
-    "LEATHER"
    ]
   },
   {
@@ -905,7 +459,7 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 96,
+   "tris": 460,
    "palette": [
     "CLOTH_A",
     "LEATHER"
