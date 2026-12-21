@@ -595,10 +595,15 @@ func poach(npc, pl: Dictionary) -> void:
 	if world.surv.count("coin") < 25: return world.toast("Abwerben kostet 25 Münzen.")
 	if world.settlers.settlers().size() >= world.settlers.capacity(): return world.toast("In deiner Siedlung ist kein Platz – bau erst mehr Häuser.")
 	var pp: Vector3 = world.player.global_position
-	var seen: Array = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"] and q.alive() and q.position.distance_to(pp) < 18.0)
+	# Web: eine Dorfwache in 18 m mit freier Sicht erwischt dich – jetzt mit Sichtkegel wie beim Schleichen
+	var seen: Array = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"] and q.alive() and q.position.distance_to(pp) < 18.0 \
+		and world.stealth.sees_player(q.position + Vector3(0, 1.6, 0), Vector3(sin(q.yaw), 0, cos(q.yaw)), world.stealth.vis_range(18.0) if world.stealth.sneak else 18.0, [] as Array[RID]) > 0.0)
 	if not seen.is_empty():
 		if world.diplomacy: world.diplomacy.rel[i] = int(world.diplomacy.rel.get(i, 0)) - 10
-		return world.toast("👁 %s hat dich gesehen! Das Dorf ist verärgert (−10). Schleich dich ungesehen heran." % seen[0].nm)
+		var near: Array = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"] and q.alive() and q.position.distance_to(pp) < 35.0)
+		near.sort_custom(func(a, b): return a.position.distance_to(pp) < b.position.distance_to(pp))
+		for q in near.slice(0, 3): q.set_meta("chase", world.clock + 25.0)   # Web: Vorauskommando jagt dich 25 s
+		return world.toast("⚠ %s hat dich beim Abwerben erwischt! Die Wachen greifen an – lauf weg oder kämpfe. Schleich dich ungesehen heran." % seen[0].nm)
 	world.surv.inv["coin"] -= 25; world.surv.changed.emit()
 	pl["npcs"].erase(npc); npc.villager = ""; npc.recruited = true; npc.set_job(0); npc.wander_home = world.settlers.base()
 	world.toast("🤝 %s verlässt heimlich %s und zieht zu dir. Gib einen Beruf: Tab → Siedlung." % [npc.nm, pl["nm"]])
@@ -739,6 +744,7 @@ func _process(dt: float) -> void:
 					world.toast("%s wächst: %s" % [pl["nm"], "neue Steinmauer und Türme" if want >= 2 else "Palisade, Schmiede und Mühle"])
 	_res_t -= dt
 	if _res_t <= 0.0: _res_t = 14.0; _res_tick()
+	if not goods_cars.is_empty(): _goods_tick()
 	_inc_t += dt
 	if _inc_t >= 60.0:
 		_inc_t = 0.0
@@ -789,11 +795,19 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"gc": goods_cars.filter(func(e): return is_instance_valid(e[0])).map(func(e): return [e[1], e[2], e[0].global_position.x, e[0].global_position.z]), "troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
 	troop = d.get("troop", {"d": 0, "h": 0})
+	for e in goods_cars: if is_instance_valid(e[0]): world.creatures.remove(e[0])
+	goods_cars = []
+	for g in d.get("gc", []):   # Karawanen unterwegs weiterziehen lassen
+		var c = world.creatures.spawn("karawane", Vector3(float(g[2]), world.h(float(g[2]), float(g[3])), float(g[3])))
+		c.home = world.settlers.base()
+		if world.roads: c.route = world.roads.route(c.global_position, c.home)
+		c.set_meta("own_goods", true); c.set_meta("amb_chk", true)
+		goods_cars.append([c, g[0], g[1]])
 	ring = d.get("ring", {})
 	ed = d.get("ed", {"tax": 1, "ra": 1, "wk": 1, "feast": -9999.0})
 	arms = d.get("arms", {"s": 0, "c": 0})
@@ -1904,15 +1918,38 @@ func _take_food(wh: Dictionary, n: int) -> bool:
 		return true
 	return false
 
-## Waren aus dem Ortslager ins Lager der Hauptsiedlung (Web sendCar)
-## shortcut: kommt sofort an statt mit einem Karren über die Straße – Karren-Figur, wenn Handelskarawanen dafür taugen
+## Waren aus dem Ortslager per Karawane in die Hauptsiedlung (Web sendCar/spawnCar): zieht über die Straße, Wegelagerer können sie überfallen
+var goods_cars: Array = []   # [Karawane, Waren, Ortsname]
 func send_goods(pl: Dictionary) -> void:
+	if world.settlers._stock_piece() == null: return world.toast("Baue zuerst ein Lager in deiner Hauptsiedlung (Bauen → Lager).")
 	var wh: Dictionary = pl.get("wh", {})
-	if wh.is_empty(): return world.toast("Im Lager von %s liegt nichts." % pl["nm"])
-	var txt := _cost_txt(wh)
-	for k in wh: world.settlers.put(k, int(wh[k]))
+	if wh.is_empty(): return world.toast("Das Lager von %s ist leer." % pl["nm"])
+	var p: Vector3 = pl["pos"] + Vector3(0, 0, 8)
+	var c = world.creatures.spawn("karawane", Vector3(p.x, world.h(p.x, p.z), p.z))
+	c.home = world.settlers.base()
+	if world.roads: c.route = world.roads.route(c.global_position, c.home)
+	c.set_meta("own_goods", true)
+	goods_cars.append([c, wh.duplicate(), String(pl["nm"])])
 	pl["wh"] = {}
-	world.toast("🐫 Waren aus %s sind in deinem Lager: %s." % [pl["nm"], txt])
+	world.toast("🐫 Karawane von %s unterwegs: %s. Pass auf Wegelagerer auf!" % [pl["nm"], _cost_txt(wh)])
+
+func _goods_tick() -> void:
+	var b: Vector3 = world.settlers.base()
+	for e in goods_cars.duplicate():
+		var c = e[0]
+		if not is_instance_valid(c) or not c.alive():
+			goods_cars.erase(e); world.toast("💀 Die Karawane aus %s wurde ausgeraubt – die Waren sind verloren." % e[2]); continue
+		if c.global_position.distance_to(b) < 7.0:
+			for k in e[1]: world.settlers.put(k, int(e[1][k]))
+			goods_cars.erase(e); world.creatures.remove(c)
+			world.toast("🐫 Die Karawane aus %s ist angekommen: %s im Lager." % [e[2], _cost_txt(e[1])]); continue
+		if not c.has_meta("amb_chk") and c.global_position.distance_to(b) < 90.0:   # einmal unterwegs: Überfall möglich
+			c.set_meta("amb_chk", true)
+			if randf() < 0.3:
+				for k in 2:
+					var a := randf() * TAU; var q: Vector3 = c.global_position + Vector3(cos(a), 0, sin(a)) * 9.0
+					world.creatures.spawn("bandit", Vector3(q.x, world.h(q.x, q.z), q.z))
+				world.toast("⚔ Wegelagerer überfallen deine Karawane aus %s – hilf ihr!" % e[2])
 
 ## Bewohner ansprechen: Arbeit einteilen, frei, in die Hauptsiedlung umziehen (Web resPick)
 func res_menu(npc, pl: Dictionary) -> void:

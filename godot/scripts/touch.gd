@@ -67,6 +67,7 @@ func _layout() -> void:
 	btns["sprint"] = [Vector2(vs.x - 130, vs.y - 62), 28.0, ""]
 	if world.surv.owns("shield") or world.surv.owns("shield2"):
 		btns["block"] = [Vector2(vs.x - 150, vs.y - 160), 28.0, "Blocken"]
+	btns["sneak"] = [Vector2(vs.x - 222, vs.y - 132), 28.0, "Schleichen"]
 	if world.ride and world.ride.has_horse():
 		btns["horse"] = [Vector2(vs.x - 208, vs.y - 62), 28.0, "Absitzen" if world.ride.riding else "Pferd"]
 	if world.target.get("k", "") == "piece" and world.surv.equipped() == "ham":
@@ -142,6 +143,7 @@ func _press(k: String) -> void:
 		"jump": jump = true
 		"block": block = true
 		"sprint": sprint = not sprint
+		"sneak": if world.stealth: world.stealth.toggle()
 		"horse": world.ride.toggle()
 		"place": world.build.try_place()
 		"rotate": world.build.ghost_rot += PI / 4.0
@@ -175,7 +177,7 @@ func _paint() -> void:
 		cv.draw_circle(c + stick_v * R, 34.0, Color(1, 1, 1, 0.28))
 	var UT = load("res://scripts/ui_theme.gd")
 	var IC := {"inv": "_close", "menu": "_menu", "place": "_build", "rotate": "_rotate", "cancel": "_cancel",
-		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd"}
+		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd", "sneak": "knife"}
 	for h in HUB: IC[h[0]] = h[1]
 	var lf: Font = UT.font_bold()
 	if hub:   # Raster-Fenster unter ☰ wie 1.43
@@ -184,7 +186,7 @@ func _paint() -> void:
 		sb.border_color = Color(1, 1, 1, 0.12); sb.set_border_width_all(1); cv.draw_style_box(sb, r)
 	for k in btns:
 		var b: Array = btns[k]
-		var lit: bool = (k == "sprint" and sprint) or _held.values().has(k) or (k == "menu" and hub)
+		var lit: bool = (k == "sprint" and sprint) or (k == "sneak" and world.stealth != null and world.stealth.sneak) or _held.values().has(k) or (k == "menu" and hub)
 		var big: bool = k in ["use", "place"]
 		var fill := Color(0.36, 0.6, 0.26, 0.85) if big else Color(0.1, 0.12, 0.15, 0.78)   # ✋ grün wie 1.43, sonst dunkel
 		if lit: fill = fill.lightened(0.3)

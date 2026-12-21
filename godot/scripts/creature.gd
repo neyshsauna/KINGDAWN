@@ -26,6 +26,11 @@ var goal := Vector3.ZERO
 var t_state := 0.0
 var atk_cd := 0.0
 var atk_t := -1.0         # läuft ein Angriff: Zeit seit Beginn
+var aware := 0.0          # Schleichen: Verdacht 0–1,2 (ab 1 Alarm)
+var alert := false
+var last_seen := Vector3.INF
+var _st_t := 0.0; var _st_vis := 0.0; var _lost_t := 0.0
+var quiet_death := false   # leise ausgeschaltet: kein Lärm
 var aggro := false        # (Wildschwein) wurde angegriffen
 var foe = null            # aktuelles Ziel (Spieler oder Siedler mit take_damage)
 var dead_t := 0.0
@@ -209,6 +214,7 @@ func tick(dt: float, near: bool) -> void:
 			if spec.get("carcass", false): state = "carcass"; dead_t = 0.0
 			elif dead_t > 6.0: mgr.remove(self)
 		return
+	if has_meta("td"): speed = 0.0; return   # wird gerade leise ausgeschaltet
 	atk_cd -= dt; t_state -= dt; hit_t = maxf(0.0, hit_t - dt)
 	if burn and world.is_day():
 		hp -= 6.0 * dt
@@ -383,7 +389,14 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 	if world.player_dead: ar = 0.0
 	# Ziel wählen: Spieler, sonst nächster Siedler/Tier in Reichweite (Wölfe jagen auch Wild)
 	var tgt = null; var td := 1e9
-	if (dpl < ar and not has_meta("bt")) or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl   # Heere anderer Reiche greifen dich nur an, wenn du sie angreifst
+	var st = world.stealth
+	if st and st.humanoid(self) and not raid and not has_meta("bt"):   # Menschen sehen nur nach vorn und ohne Hindernis
+		if dpl < 70.0 and st.update(self, dt, dpl): tgt = world.player; td = dpl
+		elif aware > 0.3 and last_seen != Vector3.INF and position.distance_to(home) < float(spec.get("leash", 40.0)):   # misstrauisch: nachsehen
+			if Vector2(last_seen.x - position.x, last_seen.z - position.z).length() > 1.5: _steer_to(last_seen, float(spec.get("walk", 1.5)) * 1.15); state = "wander"
+			else: speed = 0.0; yaw += dt * 1.2   # umschauen
+			return
+	elif (dpl < ar * (0.6 if st and st.sneak else 1.0) and not has_meta("bt")) or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl   # Heere anderer Reiche greifen dich nur an, wenn du sie angreifst
 	if tgt == null and mgr.has_method("near_prey"):
 		var pr = mgr.near_prey(self, ar)
 		if pr: tgt = pr; td = Vector2(pr.global_position.x - position.x, pr.global_position.z - position.z).length()
@@ -518,6 +531,11 @@ func take_damage(dmg: float, from) -> void:
 	if has_meta("ziel"):   # Turnier-Zielscheibe: zählt nur Treffer
 		world.events.target_hit(self); return
 	if from == world.player and dmg < 900.0 and world.skills: dmg *= world.skills.dmg_mul()
+	if from == world.player and world.stealth and world.stealth.humanoid(self) and not alert and dmg < 900.0:   # Angriff aus dem Hinterhalt: doppelt
+		dmg *= 2.0
+		if world.stealth.sneak: world.toast("🗡 Hinterhalt – doppelter Schaden!")
+	if from == world.player: aware = 1.2; alert = true; last_seen = world.player.global_position
+	if world.stealth: world.stealth.make_noise(12.0)
 	if has_meta("duel") and hp - dmg <= 0.0:   # Turnier: der Ritter gibt auf statt zu sterben
 		hp = 1.0; world.events.duel_end(true); return
 	hp -= dmg
@@ -558,7 +576,8 @@ func _target_model() -> Node3D:
 
 func die(by) -> void:
 	state = "dead"; dead_t = 0.0; speed = 0.0; atk_t = -1.0
-	_play("die", 0.1, 1.0, true)
+	if not quiet_death: _play("die", 0.1, 1.0, true)   # leise ausgeschaltet: stealth.gd lässt ihn zusammensacken
+	if has_meta("st_icon"): (get_meta("st_icon") as Node).queue_free(); remove_meta("st_icon")
 	if not spec.get("carcass", false): _drop_loot(by == world.player)
 	mgr.died(self, by)
 

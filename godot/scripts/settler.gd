@@ -154,6 +154,18 @@ func _play(n: String, blend := 0.2, spd := 1.0) -> void:
 func tick(dt: float) -> void:
 	t -= dt; atk_cd -= dt
 	if not recruited:
+		if has_meta("vguard") and has_meta("chase"):   # beim Abwerben erwischt: jagt dich
+			if world.clock > float(get_meta("chase")) or world.player_dead or position.distance_to(wander_home) > 60.0: remove_meta("chase")
+			else:
+				var pp: Vector3 = world.player.global_position
+				_show_tool("sword")
+				if position.distance_to(pp) > 1.8: _steer_to(pp, RUN)
+				else:
+					speed = 0.0; yaw = atan2(pp.x - position.x, pp.z - position.z)
+					if atk_cd <= 0.0:
+						atk_cd = 1.5; model.cur = ""; model.play("Sword_Attack", 0.1, 1.2)
+						get_tree().create_timer(0.5).timeout.connect(func(): if position.distance_to(world.player.global_position) < 2.6: world.damage_player(9.0, self))
+				_move(dt); return
 		if has_meta("vguard"):   # Dorfwache: verteidigt das Dorf gegen Angreifer und Raubtiere
 			var vf = world.creatures.nearest_hostile(position, 18.0)
 			if vf and vf.position.distance_to(wander_home) < 40.0:

@@ -19,6 +19,8 @@ var _tool_node: Node3D
 var chop_phase := 0.0
 var chop_spot := Vector3.ZERO
 var axe: Node3D
+var cine_t := 0.0                        # Zwischensequenz (leises Ausschalten): keine Steuerung
+var cine_cam := false
 var cam_dist := 3.6                     # gewünschter Abstand draußen (Mausrad 1,4–6 m)
 
 const SHOULDER := Vector3(0.45, 1.62, 0.0)   # Schulterpunkt rechts über dem Kopf
@@ -106,6 +108,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if e.keycode == KEY_V: toggle_view()
+		if e.keycode == KEY_C and get_parent().stealth: get_parent().stealth.toggle()
 		if e.keycode == KEY_O: cycle_outfit()
 		if e.keycode == KEY_H and get_parent().ride: get_parent().ride.toggle()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _act()
@@ -251,6 +254,7 @@ func shoot() -> void:
 	var muzzle := global_position + Vector3(0, 1.45, 0) + dir * 0.9
 	if bool(rw[5]):
 		w.sound.play("gunshot", muzzle, 2.0, randf_range(0.95, 1.05))
+		if w.stealth: w.stealth.make_noise(40.0)   # Schüsse hört man weit
 		w.fx_smoke(muzzle)
 		var fl := OmniLight3D.new(); fl.light_color = Color(1.0, 0.75, 0.4); fl.light_energy = 6.0; fl.omni_range = 6.0
 		w.add_child(fl); fl.global_position = muzzle
@@ -559,14 +563,18 @@ func _physics_process(dt: float) -> void:
 		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint) or (w.pad != null and w.pad.active and w.pad.sprint), dt)
 		update_cam(dt)
 		return
+	if cine_t > 0.0:   # leises Ausschalten: Tween bewegt dich
+		cine_t -= dt; velocity = Vector3.ZERO; update_cam(dt); return
 	var spd := JOG
 	var sv = w.surv
 	var tc = w.touch
 	var sprinting: bool = (Input.is_key_pressed(KEY_SHIFT) or (tc != null and tc.sprint) or (w.pad != null and w.pad.active and w.pad.sprint)) and dir.length() > 0.1 and sv != null and sv.sta > 1.0
 	var rd = w.ride
 	var on_horse: bool = rd != null and rd.riding
+	if sprinting and w.stealth and w.stealth.sneak: w.stealth.sneak = false   # Sprinten beendet das Schleichen
 	if sprinting: spd = SPRINT
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
+	elif w.stealth and w.stealth.sneak: spd = WALK * 0.85
 	if on_horse: spd = rd.speed(sprinting)
 	elif sv: spd *= sv.load_factor()   # zu schwer beladen → langsamer
 	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
@@ -636,6 +644,9 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if first_person: model_yaw = yaw
 	elif hs > 0.3: model_yaw = lerp_angle(model_yaw, atan2(-velocity.x, -velocity.z), clampf(dt * 10.0, 0.0, 1.0))
 	model.rotation.y = model_yaw + PI       # Quaternius-Figuren schauen nach +Z
+	var skn: bool = get_parent().stealth != null and get_parent().stealth.sneak and not swimming and hs > 0.3 and cine_t <= 0.0
+	model.position.y = lerpf(model.position.y, -0.13 if skn else 0.0, clampf(dt * 8.0, 0.0, 1.0))
+	model.rotation.x = lerpf(model.rotation.x, 0.24 if skn else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 	if chop_tree < 0 and model.anim.speed_scale != 1.0: model.anim.speed_scale = 1.0
 	if chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0 or shot_age < 0.35: model.rotation.y = model_yaw + PI; return
 	if blocking: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Sword_Block", 0.15); return
@@ -646,6 +657,9 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if fs and fs.state != "" and hs < 0.3: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Idle_Torch", 0.25); return
 	if swimming: model.play("Swim_Fwd" if hs > 0.3 else "Swim_Idle", 0.25); return
 	if air_t > 0.15: model.play("Jump", 0.15)
+	elif get_parent().stealth and get_parent().stealth.sneak and not swimming:
+		if hs < 0.3: model.play("Crouch_Idle", 0.25)
+		else: model.play("Walk", 0.2, hs / 2.2)   # geduckt: langsamer Schritt, Körper tief und nach vorn geneigt (unten)
 	elif hs < 0.3: model.play("Idle", 0.25)
 	elif hs < 2.6: model.play("Walk", 0.2, hs / 1.5)
 	elif hs < 5.6: model.play("Jog_Fwd", 0.2, hs / 4.0)
@@ -685,7 +699,7 @@ func update_cam(dt := 0.016) -> void:
 	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y, 0)
 	if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
 	var back: Vector3 = rot * Vector3(0, 0, 1)
-	var dist_t: float = _room_d if _indoor else cam_dist
+	var dist_t: float = _room_d if _indoor else (3.1 if cine_cam else cam_dist)
 	var ss := get_world_3d().direct_space_state
 	# Kugel statt Strahl: die Kamera kommt nicht durch Wände, Decken oder Hänge.
 	# Draußen: trifft die Kugel ein Haus, wird es durchsichtig statt die Kamera heranzureißen.
@@ -715,7 +729,7 @@ func update_cam(dt := 0.016) -> void:
 	if shake_t > 0.0: want += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.25
 	cam.global_transform = Transform3D(rot, want); _cam_last = cam.global_transform
 	_fade_houses(occl, dt)
-	_fade_people(pivot, want)
+	if not cine_cam: _fade_people(pivot, want)
 	# ganz nah an der Figur (enge Ecke): Figur halb durchsichtig, damit man nicht in den Kopf schaut
 	var mt := clampf((0.9 - _cd) / 0.5, 0.0, 0.7)
 	if absf(mt - _self_t) > 0.02:

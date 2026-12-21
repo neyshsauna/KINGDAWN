@@ -336,7 +336,7 @@ func alarm(c) -> void:
 	for o in list:
 		if o == c or not o.alive(): continue
 		if o.kind == c.kind and o.position.distance_to(c.position) < 16.0 and o.spec.get("ai", "") != "passive":
-			o.aggro = true
+			o.aggro = true; o.aware = 1.2; o.alert = true; o.last_seen = world.player.global_position
 
 func died(c, by) -> void:
 	if world.story: world.story.on_death(c, by)

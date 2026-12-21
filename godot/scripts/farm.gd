@@ -260,8 +260,9 @@ func menu(p: Dictionary) -> void:
 	body.add_child(ui._section("Tier kaufen", "%d Münzen dabei" % world.surv.count("coin")))
 	for kd in KIND:
 		var pr: int = KIND[kd]["price"]
-		var ok: bool = an.size() < MAX_AN and (kd in an or species(an).size() < MAX_SP) and world.surv.count("coin") >= pr
-		row.call("%s – %d Münzen" % [KIND[kd]["nm"], pr], "kommt direkt ins Gehege", {"coin": pr}, ok, func():
+		var nw: bool = kd != "pute" or world.research == null or world.research.has("nw")   # Truthahn erst nach „Seeweg in die Neue Welt“
+		var ok: bool = nw and an.size() < MAX_AN and (kd in an or species(an).size() < MAX_SP) and world.surv.count("coin") >= pr
+		row.call("%s – %d Münzen%s" % [KIND[kd]["nm"], pr, "" if nw else " 🔒"], "kommt direkt ins Gehege" if nw else "Truthähne stammen aus Amerika – erst nach der Forschung „Seeweg in die Neue Welt“", {"coin": pr}, ok, func():
 			world.surv.inv["coin"] -= pr; world.surv.changed.emit(); an.append(kd); st["an"] = an; _sync(p, _key(p))
 			world.toast("%s gekauft – es lebt jetzt im Gehege." % KIND[kd]["nm"]); ui.close_window(); menu(p))
 	if not an.is_empty():

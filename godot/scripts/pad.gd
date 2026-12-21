@@ -123,7 +123,9 @@ func _input(e: InputEvent) -> void:
 	if not e.pressed: return
 	match b:
 		JOY_BUTTON_X: p._act()
-		JOY_BUTTON_B: if world.build.ghost: world.build.cancel()
+		JOY_BUTTON_B:
+			if world.build.ghost: world.build.cancel()
+			elif world.stealth: world.stealth.toggle()   # Kreis/B: Schleichen
 		JOY_BUTTON_Y: world.build.cancel(); world.ui.toggle()
 		JOY_BUTTON_LEFT_SHOULDER: world.surv.select(posmod(world.surv.sel - 1, world.surv.hotbar.size()))
 		JOY_BUTTON_RIGHT_SHOULDER: world.surv.select(posmod(world.surv.sel + 1, world.surv.hotbar.size()))

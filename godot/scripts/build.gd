@@ -320,11 +320,11 @@ func _field_show(p: Dictionary) -> void:
 func field_use(p: Dictionary, who = null) -> String:
 	var s = world.surv
 	var c: String = p["store"].get("c", "")
-	if c == "" and who == null and SEED_ORDER.filter(func(k): return s.count(k) > 0).size() > 1:
+	if c == "" and who == null and SEED_ORDER.filter(func(k): return s.count(k) > 0).size() > 1 or (c == "" and who == null and s.count("pumpkin") > 0 and not nw_ok()):
 		sow_menu(p); return ""   # Web cropPick: Spieler wählt, was er sät
 	if c == "":
 		for k in SEED_ORDER:
-			if s.count(k) > 0:
+			if s.count(k) > 0 and (k != "pumpkin" or nw_ok()):
 				s.inv[k] = s.count(k) - 1
 				p["store"] = {"c": k, "t": world.clock}
 				_field_show(p); s.changed.emit()
@@ -338,6 +338,8 @@ func field_use(p: Dictionary, who = null) -> String:
 	_field_show(p)
 	return "Geerntet!"
 
+func nw_ok() -> bool: return world.research == null or world.research.has("nw")
+
 ## Säen-Menü (Web cropPick): jede Saat mit Reifezeit und Ertrag
 func sow_menu(p: Dictionary) -> void:
 	var s = world.surv; var ui = world.ui
@@ -347,7 +349,9 @@ func sow_menu(p: Dictionary) -> void:
 		var kk: String = k
 		var y := field_yield(k)
 		var sub := "Reif in ca. %d Min · Ertrag %s · %s · %d Saat" % [int(grow_time(k, p["pos"]) / 60.0), ", ".join(y.keys().map(func(q): return "%d %s" % [y[q], s.NM.get(q, q)])), use.get(k, "für Suppe & Braten"), s.count(k)]
-		var row = ui.card_row("_settle", s.NM.get(k, k), sub, {}, "Säen", s.count(k) > 0, func():
+		var lock: bool = k == "pumpkin" and not nw_ok()
+		if lock: sub = "🌎 Kürbisse stammen aus Amerika – erst nach der Forschung „Seeweg in die Neue Welt“"
+		var row = ui.card_row("_settle", s.NM.get(k, k) + (" 🔒" if lock else ""), sub, {}, "Säen", s.count(k) > 0 and not lock, func():
 			ui.close_window()
 			if s.count(kk) <= 0 or p["store"].get("c", "") != "": return
 			s.inv[kk] = s.count(kk) - 1

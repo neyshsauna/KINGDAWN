@@ -132,6 +132,7 @@ func _ready() -> void:
 	settlers = load("res://scripts/settlers.gd").new(); settlers.name = "Settlers"; add_child(settlers); settlers.setup(self)
 	farm = load("res://scripts/farm.gd").new(); farm.name = "Farm"; add_child(farm); farm.setup(self)
 	orchard = load("res://scripts/orchard.gd").new(); orchard.name = "Obst"; add_child(orchard); orchard.setup(self)
+	stealth = load("res://scripts/stealth.gd").new(); stealth.name = "Schleichen"; add_child(stealth); stealth.setup(self)
 	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
 	boat = load("res://scripts/boat.gd").new(); boat.name = "Boat"; add_child(boat); boat.setup(self)
 	harbor = load("res://scripts/harbor.gd").new(); harbor.name = "Harbor"; add_child(harbor); harbor.setup(self)
@@ -267,6 +268,9 @@ func _ready() -> void:
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
 		if s.begins_with("--restetest"): _restetest(); return
+		if s.begins_with("--schleichtest"): _schleichtest(); return
+		if s.begins_with("--pruefetest"): _pruefetest(); return
+		if s.begins_with("--schleichbild="): _schleichbild(s.substr(15)); return
 		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
 		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
 		if s.begins_with("--variantentest="): _variantentest(s.substr(16)); return
@@ -905,6 +909,7 @@ var title                # title.gd (Titel, Pause, Optionen)
 var player_look := {}
 var animlod              # animlod.gd (Animations-Detailstufen)
 var farm                 # farm.gd (Tierhaltung im Gehege)
+var stealth              # stealth.gd (Schleichen, Sichtkegel, leises Ausschalten)
 var orchard              # orchard.gd (Obstbäume: Äpfel, Birnen, Kirschen)
 var fishing              # fishing.gd (Angeln)
 var ride                 # ride.gd (Reiten)
@@ -953,6 +958,9 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if events:
 		var ev: Dictionary = events.spot_near(pos)
 		if not ev.is_empty(): return {"k": "event", "e": ev}
+	if stealth:
+		var tdc = stealth.takedown_target()
+		if tdc: return {"k": "takedown", "c": tdc}
 	if creatures:
 		var c = creatures.in_front(pos, fwd, 2.4)
 		if c: return {"k": "creature", "c": c}
@@ -1019,6 +1027,7 @@ func target_text(tg: Dictionary) -> String:
 			if c.has_meta("lured"): return "%s folgt dir – führe es ins Gehege" % c.spec.get("nm", c.kind)
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
 		"soldier": return "E  %s: Befehle" % tg["c"].spec.get("nm", "Soldat")
+		"takedown": return ("E  Leise ausschalten" if surv.owns("knife") else "Leise ausschalten: dafür brauchst du ein Jagdmesser")
 		"settler":
 			var s = tg["s"]
 			if s.villager == "_pet": return "E  Bittsteller anhören"
@@ -1139,6 +1148,7 @@ func interact(pl) -> void:
 				lure(tg["c"]); return
 			pl.start_attack()
 		"soldier": realm.sol_menu(tg["c"])
+		"takedown": stealth.takedown(tg["c"])
 		"settler":
 			if tg["s"].villager == "_fair": events.fair_talk(tg["s"])
 			elif tg["s"].villager == "_pet": realm.petition(tg["s"])
@@ -1736,8 +1746,8 @@ func _process(dt: float) -> void:
 	if int(clock * 2.0) != int((clock - dt) * 2.0): _res_regrow()
 	if player and surv:
 		var fwd := Basis(Vector3.UP, player.yaw if player.first_person else player.model_yaw) * Vector3(0, 0, -1)
-		target = find_target(player.global_position, fwd)
-		if target.is_empty(): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
+		target = {} if stealth and stealth.busy else find_target(player.global_position, fwd)
+		if target.is_empty() and not (stealth and stealth.busy): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
 		if build.ghost == null:
 			var fp: String = fishing.prompt() if fishing else ""
 			if fp == "" and (boat.on or target.is_empty() or target.get("k", "") == "water"): fp = boat.prompt()
@@ -6322,6 +6332,191 @@ func _restetest() -> void:
 	es.set_job(0); settlers.list.erase(es); es.queue_free()   # Platz frei machen
 	realm.poach(bauer, vp)
 	print("RESTE abgeworben: %s (Platz %d/%d, Münzen %d)" % [bauer.recruited, settlers.settlers().size(), settlers.capacity(), surv.count("coin")])
+	get_tree().quit()
+
+## Bilder: Schleichen hinter Gegner (?), Ausschalten (3 Momente), Menüs
+func _snap(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+
+func _schleichbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.give_tool("knife")
+	var o: Vector3 = player.global_position + Vector3(14, 0, 10); o.y = h(o.x, o.z)
+	var c = creatures.spawn("bandit", o); c.home = o
+	stealth.sneak = true
+	_place_player(o + Vector3(0, 0, -3.0))
+	player.yaw = PI; player.pitch = -0.25; player.model_yaw = PI
+	await _hold(c, o, 0.0, 1.2)
+	c.aware = 0.6; stealth._icon(c)
+	await _hold(c, o, 0.0, 0.6)
+	await _snap(path + "_1.png")
+	_place_player(o + Vector3(0, 0, -1.2)); await _hold(c, o, 0.0, 0.3)
+	c.aware = 0.0; stealth._icon(c)
+	stealth.takedown(c)
+	var marks := {"hook": false, "hit": false, "stab": false, "d1": false, "d2": false, "d3": false}
+	var guard := 0
+	while guard < 4000:
+		guard += 1
+		await get_tree().process_frame
+		var pa: String = player.model.cur
+		var k := ""
+		if not marks["hook"] and (pa.ends_with("Melee_Hook") or pa == "punch"): k = "hook"
+		elif not marks["hit"] and c.human and c.human.cur == "hit" and Engine.time_scale < 1.0: k = "hit"
+		elif not marks["stab"] and (pa.ends_with("Sword_Regular_A") or pa == "sword"): k = "stab"
+		elif c.state == "dead" and not marks["d1"] and c.dead_t > 0.25: k = "d1"
+		elif c.state == "dead" and not marks["d2"] and c.dead_t > 0.8: k = "d2"
+		elif c.state in ["dead", "carcass"] and not marks["d3"] and (c.dead_t > 1.5 or c.state == "carcass"): k = "d3"
+		if k != "":
+			marks[k] = true
+			await _snap(path + "_" + k + ".png")
+		if marks["d3"]: break
+	# Alarm-Zeichen
+	var c2 = creatures.spawn("bandit", o + Vector3(3, 0, 4)); c2.home = c2.position
+	c2.aware = 1.2; c2.alert = true; stealth._icon(c2)
+	await get_tree().create_timer(1.5).timeout; await _snap(path + "_5.png")
+	# Menüs
+	var fi := -1
+	for i in realm.places.size(): if realm.places[i]["t"] == "f": fi = i; break
+	var pl: Dictionary = realm.places[fi]; realm._conquer(pl)
+	realm.res_menu(realm.residents(pl)[0], pl); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m1.png"); ui.close_window()
+	var w = settlers.spawn({"nm": "Wanderer Hans", "male": true, "rec": false}, player.global_position + Vector3(2, 0, 2))
+	settlers.recruit_pick(w); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m2.png"); ui.close_window()
+	surv.add("wheat", 2, false); surv.add("carrot", 2, false); surv.add("pumpkin", 1, false)
+	var fp: Vector3 = player.global_position + Vector3(4, 0, 0); fp.y = h(fp.x, fp.z)
+	build.add(3, fp, 0.0); build.field_use(build.placed.back()); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m3.png"); ui.close_window()
+	var u = realm._spawn_soldier(player.global_position + Vector3(2, 0, 0))
+	realm.sol_menu(u); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m4.png"); ui.close_window()
+	var dg = creatures.spawn("hund", player.global_position + Vector3(2, 0, -2)); creatures.tame(dg, true)
+	dog_menu(dg); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m5.png"); ui.close_window()
+	get_tree().quit()
+
+## Nachprüfungen: Truppenausbildung im Kampf, Bewohner-Umzug, Abwerben erwischt, Karawane, Kürbis-Sperre
+func _pruefetest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	var o: Vector3 = player.global_position + Vector3(40, 0, -30); o.y = h(o.x, o.z)
+	var dmgs := []
+	_place_player(o + Vector3(0, 0, -7)); surv.god = true
+	for lv in [0, 4]:
+		realm.troop["d"] = lv
+		var u = realm._spawn_soldier(o); realm.set_army_mode(1)
+		var b = creatures.spawn("bandit", o + Vector3(1.2, 0, 0)); b.home = b.position
+		b.spec = b.spec.duplicate(); b.spec["dmg"] = 0.0; b.hp = 5000.0; b.aggro = true
+		await get_tree().create_timer(8.0).timeout
+		dmgs.append(5000.0 - b.hp)
+		creatures.remove(b); realm.army.erase(u); creatures.remove(u)
+	print("PRUEF Truppenausbildung Schaden: Stufe 0 → %.0f, Stufe 4 → %.0f" % dmgs)
+	realm.troop["h"] = 2
+	var u2 = realm._spawn_soldier(o); var hh: float = u2.hp; u2.take_damage(30.0, null)
+	print("PRUEF Truppenausbildung Leben: 30 Schaden → %.1f" % (hh - u2.hp))
+	# Bewohner zieht um
+	var fi := -1
+	for i in realm.places.size(): if realm.places[i]["t"] == "f": fi = i; break
+	var pl: Dictionary = realm.places[fi]; realm._conquer(pl)
+	var r = realm.residents(pl)[0]; var n0: int = settlers.settlers().size()
+	realm.res_menu(r, pl); await get_tree().process_frame
+	_click_row("In die Hauptsiedlung umziehen"); await get_tree().process_frame
+	print("PRUEF Umzug: Siedler %d → %d, im Ort noch %d, %s ist Siedler %s" % [n0, settlers.settlers().size(), realm.residents(pl).size(), r.nm, r.recruited])
+	# Karawane mit Waren
+	var sp: Vector3 = settlers.base() + Vector3(5, 0, 5); sp.y = h(sp.x, sp.z)
+	if settlers._stock_piece() == null: build.add(19, sp, 0.0)
+	pl["wh"] = {"wood": 12}
+	realm.send_goods(pl)
+	print("PRUEF Karawane unterwegs: %d, Ortslager leer %s, Lager-Bauteil da %s" % [realm.goods_cars.size(), pl["wh"].is_empty(), settlers._stock_piece() != null])
+	if not realm.goods_cars.is_empty():
+		var c = realm.goods_cars[0][0]; var w0: int = int(settlers.stock().get("wood", 0))
+		c.global_position = settlers.base() + Vector3(2, 0, 0)
+		await get_tree().create_timer(0.5).timeout
+		print("PRUEF Karawane angekommen: Holz +%d" % (int(settlers.stock().get("wood", 0)) - w0))
+	# Kürbis gesperrt
+	surv.add("pumpkin", 1, false); surv.add("wheat", 1, false)
+	var fp: Vector3 = player.global_position + Vector3(4, 0, 0); fp.y = h(fp.x, fp.z)
+	build.add(3, fp, 0.0); var f: Dictionary = build.placed.back()
+	build.field_use(f); await get_tree().process_frame
+	var pk: Array = ui.find_children("*", "Label", true, false).filter(func(l): return l.text.contains("🔒") and l.is_visible_in_tree())
+	var pb: Array = pk[0].get_parent().get_parent().find_children("*", "Button", true, false) if pk.size() > 0 else []
+	print("PRUEF Kürbis gesperrt: Schloss %s, Knopf aus %s" % [pk.size() > 0, pb.size() > 0 and pb[0].disabled])
+	ui.close_window()
+	# Abwerben erwischt
+	var vi := -1
+	for i in realm.places.size():
+		if realm.places[i]["t"] == "v" and not realm.places[i]["own"] and settlers.list.any(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == realm.places[i]["nm"]): vi = i; break
+	if vi < 0:
+		for i in realm.places.size(): if realm.places[i]["t"] == "v" and not realm.places[i]["own"]: vi = i; break
+		var gq = settlers.spawn({"nm": "Wache Test", "male": true, "rec": false, "look": {"male": true, "role": "wache"}}, realm.places[vi]["pos"] + Vector3(3, 0, 3))
+		gq.villager = realm.places[vi]["nm"]; gq.wander_home = realm.places[vi]["pos"]; gq.set_meta("vguard", true); gq.hp = 70.0
+	var vp: Dictionary = realm.places[vi]
+	var g = settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == vp["nm"])
+	var bauer = vp["npcs"].filter(func(q): return is_instance_valid(q) and not q.trader and not String(q.nm).begins_with("Vorsteher"))[0]
+	print("PRUEF Dorfwachen in %s: %d" % [vp["nm"], g.size()])
+	if g.size() > 0:
+		var gg = g[0]
+		_place_player(gg.position + Vector3(sin(gg.yaw), 0, cos(gg.yaw)) * 5.0)
+		surv.add("coin", 50, false)
+		for q in settlers.list: if q.recruited and q.job != 5 and settlers.settlers().size() >= settlers.capacity(): q.set_job(0); settlers.list.erase(q); q.queue_free(); break
+		surv.god = false; var hp0: float = surv.hp
+		realm.poach(bauer, vp)
+		await get_tree().create_timer(4.0).timeout
+		print("PRUEF Abwerben erwischt: Wache jagt %s, Bauer bleibt %s, Leben %.0f → %.0f" % [gg.has_meta("chase"), not bauer.recruited, hp0, surv.hp])
+	get_tree().quit()
+
+## Schleichen: Sichtkegel, Hindernis, Hören, Alarm, leises Ausschalten
+func _hold(c, at: Vector3, yw: float, sec: float) -> void:
+	var t := 0.0
+	while t < sec:
+		c.position = at; c.yaw = yw; c.speed = 0.0
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+
+func _place_player(p: Vector3) -> void:
+	player.global_position = Vector3(p.x, h(p.x, p.z) + 0.1, p.z); player.velocity = Vector3.ZERO
+
+func _schleichtest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	surv.give_tool("knife")
+	var o: Vector3 = player.global_position + Vector3(30, 0, 30)
+	o.y = h(o.x, o.z)
+	var c = creatures.spawn("bandit", o); c.home = o
+	var yw := 0.0   # schaut nach +Z
+	stealth.sneak = true
+	_place_player(o + Vector3(0, 0, -8))   # hinter ihm
+	await _hold(c, o, yw, 2.5)
+	print("SCHLEICH hinten, schleichend: Verdacht %.2f, Alarm %s" % [c.aware, c.alert])
+	stealth.sneak = false
+	_place_player(o + Vector3(0, 0, 9))   # vor ihm
+	await _hold(c, o, yw, 1.5)
+	print("SCHLEICH vorne 9 m: Verdacht %.2f, Alarm %s" % [c.aware, c.alert])
+	# zurücksetzen, Mauer dazwischen
+	c.aware = 0.0; c.alert = false; c.aggro = false; c._lost_t = 99.0
+	var wp: Vector3 = o + Vector3(0, 0, 4); wp.y = h(wp.x, wp.z)
+	build.add(10, wp, 0.0); build.add(10, wp + Vector3(2.4, 0, 0), 0.0); build.add(10, wp + Vector3(-2.4, 0, 0), 0.0)
+	await get_tree().physics_frame
+	_place_player(o + Vector3(0, 0, 8))
+	await _hold(c, o, yw, 2.0)
+	print("SCHLEICH hinter Mauer: Verdacht %.2f, Alarm %s" % [c.aware, c.alert])
+	for k in 3: build.demolish(build.placed.size() - 1)
+	# Hören: rennt hinter ihm vorbei
+	c.aware = 0.0; c.alert = false; c._lost_t = 99.0
+	_place_player(o + Vector3(0, 0, -7)); player.velocity = Vector3(5, 0, 0)
+	c._st_t = 0.0
+	creatures.list.has(c)
+	var t := 0.0
+	while t < 0.5:
+		c.position = o; c.yaw = yw; player.velocity = Vector3(5, 0, 0)
+		await get_tree().physics_frame; t += get_physics_process_delta_time()
+	print("SCHLEICH rennt hinter ihm: Verdacht %.2f (gehört: ≥0,55)" % c.aware)
+	# leises Ausschalten
+	c.aware = 0.0; c.alert = false; c._lost_t = 99.0; player.velocity = Vector3.ZERO
+	var c2 = creatures.spawn("bandit", o + Vector3(6, 0, 0)); c2.home = c2.position
+	stealth.sneak = true
+	_place_player(o + Vector3(0, 0, -1.2))
+	await _hold(c, o, yw, 0.3)
+	var tg = stealth.takedown_target()
+	print("SCHLEICH Ziel zum Ausschalten: %s" % (tg == c))
+	stealth.takedown(c)
+	await get_tree().create_timer(3.0).timeout
+	print("SCHLEICH Anim: ", c.human.cur if c.human else c.cur_anim, " Zustand ", c.state, " Tempo ", c.human.anim.speed_scale if c.human else 0.0)
+	print("SCHLEICH ausgeschaltet: tot %s, Spieler frei %s, Zeit normal %s, Nachbar misstrauisch %.2f" % [not c.alive(), player.cine_t <= 0.0, Engine.time_scale == 1.0, c2.aware])
 	get_tree().quit()
 
 ## Wache: halten / folgen / Posten; Menü öffnen; wegschicken
