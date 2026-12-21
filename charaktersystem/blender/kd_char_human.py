@@ -274,6 +274,8 @@ class Body:
                    (1.07, 0.163, 0.112, 0, 0.004), (1.17, 0.172, 0.12, 0, 0.01), (1.27, 0.19, 0.13, 0, 0.018),
                    (1.36, 0.198, 0.128, 0, 0.014), (1.415, 0.186, 0.118, 0, 0.008), (1.45, 0.166, 0.106, 0, 0.004),
                    (1.475, 0.136, 0.094, 0, 0.002), (1.495, 0.1, 0.078, 0, 0.002), (1.51, 0.064, 0.06, 0, 0.004), (1.6, 0.052, 0.052, 0, 0.012)]
+        BW = 1.08                                   # kräftiger Rumpf (Konzeptbild: gedrungen, breit)
+        self.TZ = [(z, rx * (BW if z < 1.5 else 1), ry * (BW if z < 1.5 else 1), dx, dy) for z, rx, ry, dx, dy in self.TZ]
         self.T = [(self.s_of_z(z),) + tuple(r) for z, *r in self.TZ]
         # Arm: s über Oberarm (0..1), Unterarm (1..2), Hand (2..3)
         # an der Wurzel flach nach oben (rx = Richtung Schulterdach), damit die Schulter rund abfällt statt eckig
@@ -281,10 +283,12 @@ class Body:
                   (0.34, 0.07, 0.072, 0, 0.004),
                   (0.72, 0.06, 0.062, 0, 0), (1.0, 0.053, 0.055, 0, 0), (1.22, 0.058, 0.055, 0, 0.004),
                   (1.7, 0.045, 0.04, 0, 0), (1.98, 0.035, 0.031, 0, 0)]
+        self.A = [(s_, rx * 1.1, ry * 1.1, dx, dy) for s_, rx, ry, dx, dy in self.A]
         # Bein: Oberschenkel 0..1, Unterschenkel 1..2
         self.L = [(-0.1, 0.092, 0.098, 0, 0), (0.06, 0.094, 0.1, 0, 0), (0.42, 0.084, 0.09, 0, 0.004),
                   (0.86, 0.062, 0.066, 0, 0.006), (1.0, 0.058, 0.062, 0, 0.004), (1.25, 0.062, 0.068, 0, -0.012),
                   (1.7, 0.045, 0.046, 0, -0.004), (1.95, 0.038, 0.04, 0, 0)]
+        self.L = [(s_, rx * 1.1, ry * 1.1, dx, dy) for s_, rx, ry, dx, dy in self.L]
         # Kopf über Höhe ab Kopfknochen: (dz, rx, ry, dx, dy)
         self.HZ = [(-0.03, 0.05, 0.055, 0, 0.012), (0.005, 0.056, 0.07, 0, 0.036), (0.04, 0.079, 0.09, 0, 0.026),
                    (0.08, 0.09, 0.102, 0, 0.013), (0.12, 0.094, 0.108, 0, 0.006), (0.155, 0.095, 0.11, 0, 0.004),
@@ -396,20 +400,39 @@ def body_parts(rig, B):
     p.done()
 
 
-def hand(p, B, sd, add, key, cuff=0.0):
+def hand(p, B, sd, add, key, cuff=0.0, plate=False):
+    """Locker geschlossene Hand: Handrücken, eingerollte Finger (zur Handfläche = +v), Knöchelkante, Daumen vorn."""
     ch = B.arm[sd]
-    secs = [(1.97, 0.031 + add, 0.035 + add, 0, 0), (2.15, 0.025 + add, 0.053 + add, 0, 0),
-            (2.6, 0.026 + add, 0.058 + add, 0, 0.002), (3.05, 0.023 + add, 0.052 + add, 0, 0.0),
-            (3.4, 0.016 + add, 0.038 + add, 0, -0.004)]
-    loft(p, ch, secs, key)
-    d, u, v = ch.frame(2.3)
-    c = ch.at(2.25) + u * (0.047 + add)
-    tip = c + d * 0.07 + u * 0.012
-    w = ch.weight(2.4)
-    p.box((c + tip) / 2, (0.024 + add, 0.07, 0.024 + add), w, key,
-          Matrix((v, (tip - c).normalized().cross(v).normalized(), (tip - c).normalized())).transposed())  # Daumen
+    # Handfläche: breit (ry = vorne/hinten), flach (rx)
+    loft(p, ch, [(1.97, 0.032 + add, 0.036 + add, 0, 0), (2.12, 0.03 + add, 0.054 + add, 0.002, 0),
+                 (2.55, 0.032 + add, 0.06 + add, 0.004, 0.0), (2.85, 0.034 + add, 0.058 + add, 0.008, 0)], key)
+    # Finger: eingerollt – kurzer Block, der zur Handfläche hin abknickt
+    d, u, v = ch.frame(2.9)
+    base = ch.at(2.85) + v * (0.008)
+    tip = base + d * (0.05 + add) + v * (0.03)
+    ax = (tip - base).normalized()
+    uu = (u - ax * u.dot(ax)).normalized()          # Breite der Finger liegt vorne/hinten (wie die Handfläche)
+    R = Matrix((uu, ax.cross(uu).normalized(), ax)).transposed()   # Spalten: Breite, Dicke, Länge
+    w = ch.weight(2.9)
+    p.box((base + tip) / 2, (0.1 + 2 * add, 0.05 + 2 * add, (tip - base).length + 0.02), w, key, R)
+    # Fingerkuppen-Kante unten (zeigt die gebogenen Finger)
+    p.box(tip + v * 0.004 - ax * 0.006, (0.092 + 2 * add, 0.04 + add, 0.026 + add), w, key, R)
+    # Knöchelkante auf dem Handrücken
+    kn = ch.at(2.82) - v * (0.03 + add)
+    p.box(kn, (0.104 + 2 * add, 0.016, 0.024), ch.weight(2.8), "METAL_DARK" if plate else key, R)
+    # Daumen: liegt vorne an und zeigt zu den Fingern
+    c = ch.at(2.2) + u * (0.05 + add) + v * 0.006
+    t = c + d * (0.06 + add) + v * 0.014 - u * 0.006
+    a2 = (t - c).normalized()
+    vv = (v - a2 * v.dot(a2)).normalized()
+    p.box((c + t) / 2, (0.026 + add, 0.028 + add, (t - c).length + 0.02), ch.weight(2.4), key,
+          Matrix((vv, a2.cross(vv).normalized(), a2)).transposed())
+    if plate:     # Panzerhandschuh: Platte über dem Handrücken
+        hb = ch.at(2.4) - v * (0.036 + add)
+        dd = ch.dir(2.4); uu2 = (u - dd * u.dot(dd)).normalized()
+        p.box(hb, (0.12, 0.012, 0.07), ch.weight(2.4), key, Matrix((uu2, dd.cross(uu2).normalized(), dd)).transposed())
     if cuff:
-        loft(p, ch, [(1.72, 0.036 + cuff, 0.034 + cuff, 0, 0), (2.02, 0.05 + cuff, 0.052 + cuff, 0, 0)], key)
+        loft(p, ch, [(1.72, 0.038 + cuff, 0.036 + cuff, 0, 0), (2.02, 0.052 + cuff, 0.056 + cuff, 0, 0)], key)
 
 
 def foot(p, B, sd, add, key, top=0.0):
@@ -683,7 +706,7 @@ def arm_armor(rig, B):
         loft(p, ch, grow(B.A, [0.45, 0.6, 0.85], 0.014), "METAL")                                # Oberarmröhre
     p.done({"kd_tier": 3})
     p = Part(rig, "HANDS__gauntlets_01")
-    for sd in ("Left", "Right"): hand(p, B, sd, 0.008, "METAL", cuff=0.018)
+    for sd in ("Left", "Right"): hand(p, B, sd, 0.007, "METAL", cuff=0.01, plate=True)
     p.done({"kd_tier": 3})
     p = Part(rig, "HANDS__gloves_01")
     for sd in ("Left", "Right"): hand(p, B, sd, 0.006, "LEATHER", cuff=0.01)
@@ -691,31 +714,35 @@ def arm_armor(rig, B):
 
 
 def helm(rig, B):
-    """Offener Helm der Wache: Kalotte, Krempe, Wangenklappen, Nasal, Nackenschutz."""
+    """Offener Helm der Wache: runde Kalotte mit Grat, ausgestellter Rand, gebogene Wangenklappen, Nackenschutz."""
     hz = B.hz
     wf = {"Head": 1.0}
     p = Part(rig, "HEADGEAR__helm_open_01")
+    # Kalotte: 12 Ecken und runder Verlauf → rund wie im Konzeptbild, aber noch Low-Poly
+    prof = ((0.175, 1.0), (0.2, 1.0), (0.228, 0.96), (0.252, 0.86), (0.272, 0.7), (0.287, 0.48), (0.295, 0.2))
     secs = []
-    for dz in (0.178, 0.2, 0.225, 0.245, 0.255, 0.275, 0.288):
-        rx, ry, dx, dy = sample(B.H, B.hs(min(dz, 0.262)))
-        a = 0.026 + max(0, dz - 0.25) * 0.0
-        if dz >= 0.255: rx, ry = {0.255: (0.07, 0.083), 0.275: (0.048, 0.058), 0.288: (0.02, 0.025)}[dz]
-        secs.append((B.hs(dz), rx + a, ry + a, dx, dy))
-    loft(p, B.head, secs, "METAL", B.w_head, cap0=False, cap1=True)
-    loft(p, B.head, [(B.hs(0.172), 0.122, 0.136, 0, 0.002), (B.hs(0.198), 0.122, 0.136, 0, 0.002)], "METAL_DARK",
-         B.w_head, cap0=True, cap1=False)                                                        # Krempe/Reif
-    # Kamm oben
-    # Nasal
-    yf, _ = B.head_front(0.175, 0.026)
-    p.box((0, yf - 0.002, hz + 0.165), (0.02, 0.01, 0.045), wf, "METAL")
-    # Wangenklappen
-    for x in (1, -1):
-        _, rx = B.head_front(0.09)
-        R = Matrix.Rotation(math.radians(10 * x), 3, 'Z')
-        p.box((x * (rx + 0.022), -0.03, hz + 0.115), (0.012, 0.08, 0.13), wf, "METAL", R)
-        p.box((x * (rx + 0.0275), -0.03, hz + 0.115), (0.004, 0.05, 0.09), wf, "METAL_DARK", R)
-    # Nackenschutz
-    p.box((0, 0.1, hz + 0.135), (0.16, 0.014, 0.09), wf, "METAL_DARK", Matrix.Rotation(math.radians(4), 3, 'X'))
+    for dz, k in prof:
+        rx, ry, dx, dy = sample(B.H, B.hs(min(dz, 0.19)))
+        secs.append((B.hs(dz), (rx + 0.024) * k, (ry + 0.024) * k, dx, dy))
+    loft(p, B.head, secs, "METAL", B.w_head, cap0=False, cap1=True, n=12, rot=math.pi / 12)
+    # ausgestellter Rand (nach unten weiter werdend) + Nietenband
+    rx, ry, dx, dy = sample(B.H, B.hs(0.19))
+    loft(p, B.head, [(B.hs(0.158), rx + 0.044, ry + 0.044, 0, dy), (B.hs(0.168), rx + 0.042, ry + 0.042, 0, dy),
+                     (B.hs(0.182), rx + 0.03, ry + 0.03, 0, dy)], "METAL_DARK", B.w_head, cap0=True, cap1=False,
+         n=12, rot=math.pi / 12)
+    # Mittelgrat von vorn nach hinten
+    for dz, y0, y1 in ((0.262, -0.09, 0.09),):
+        p.box((0, 0, hz + 0.296), (0.016, 0.15, 0.014), wf, "METAL")
+    # Wangenklappen: gebogene Platten an den Seiten (0° = links, 90° = vorne)
+    for sgn, (a0, a1) in ((1, (-35, 40)), (-1, (140, 215))):
+        arc_band(p, B.head, B.H, B.hs(0.05), B.hs(0.17), lambda s_, j: 0.03 if j < 2 else 0.034,
+                 a0, a1, 0.008, "METAL", wfn=B.w_head, steps=4, rings=3)
+    # Nackenschutz: gebogen, hinten (270°)
+    arc_band(p, B.head, B.H, B.hs(0.06), B.hs(0.17), lambda s_, j: 0.04 if j == 0 else 0.032, 215, 325, 0.008, "METAL",
+             wfn=B.w_head, steps=5, rings=3)
+    # kleines Nasal
+    yf, _ = B.head_front(0.17, 0.03)
+    p.box((0, yf - 0.002, hz + 0.155), (0.02, 0.01, 0.05), wf, "METAL")
     p.done({"kd_tier": 2})
 
 
@@ -735,10 +762,29 @@ def build(rig):
     return B
 
 
+LEG_SCALE = 0.93            # Beine kürzer als realistisch → gedrungene Proportionen wie im Konzeptbild
+
+
+def squash_legs(rig, f):
+    """Alles unterhalb der Hüfte in der Höhe stauchen, darüber absenken – Teile UND Knochen gleich,
+    damit Gewichte und Ruhepose zusammenpassen. Sohle bleibt bei z = 0."""
+    H = rig.data.bones["Hips"].head_local.z
+    m = lambda z: z * f if z < H else z - H * (1 - f)
+    for o in rig.children:
+        if o.type == 'MESH':
+            for v in o.data.vertices: v.co.z = m(v.co.z)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    for b in rig.data.edit_bones:
+        b.head.z = m(b.head.z); b.tail.z = m(b.tail.z)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
 def main():
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
     rig = D.build_rig("KD_Human", HUMAN)
     build(rig)
+    squash_legs(rig, LEG_SCALE)
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if "--with-monsters" in a:
         for nm, s, fn in (("KD_Skeleton", D.SKEL, D.skeleton), ("KD_Goblin", D.GOB, D.goblin)):
