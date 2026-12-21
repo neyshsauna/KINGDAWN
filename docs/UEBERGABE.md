@@ -70,5 +70,6 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
 ## Weitere Unterlagen
 - `docs/html-abgleich.md`: was aus der HTML-Fassung übernommen wurde.
 - `docs/offene-punkte.md`: die Sammelliste.
+- `docs/baukasten-plan.md`: eigener Figuren-Baukasten per KI + Blender (Alternative bzw. Ergänzung zu Quaternius).
 
 Die übrigen Projekt-Docs auf claude.ai (Pläne für Grafik, Krieg, Mehrspieler, Chunks usw.) stammen größtenteils aus der HTML-Zeit. Der Besitzer kann sie bei Bedarf als Datei weitergeben.
