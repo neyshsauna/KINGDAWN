@@ -176,7 +176,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 196,
+   "tris": 220,
    "palette": [
     "SKIN"
    ]
@@ -278,7 +278,7 @@
    "hides": [],
    "tags": [],
    "tier": 0,
-   "tris": 192,
+   "tris": 236,
    "palette": [
     "HAIR"
    ]
@@ -446,7 +446,7 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 358,
+   "tris": 486,
    "palette": [
     "CLOTH_A"
    ]
@@ -461,7 +461,7 @@
    ],
    "tags": [],
    "tier": 0,
-   "tris": 460,
+   "tris": 588,
    "palette": [
     "CLOTH_A",
     "LEATHER"

@@ -17,9 +17,14 @@ uniform float rim : hint_range(0.0, 1.0) = 0.25;          // leichter Randschein
 varying flat float v_id;
 varying vec3 v_obj;
 
+varying flat vec3 v_nrm;
+uniform float facet_var : hint_range(0.0, 0.3) = 0.12;    // handgemalter Look: jede Fläche minimal anders hell
+uniform float height_grad : hint_range(0.0, 0.4) = 0.2;   // unten etwas dunkler (wie im Konzeptbild)
+
 void vertex() {
 	v_id = floor(COLOR.r * 16.0);
 	v_obj = VERTEX;
+	v_nrm = NORMAL;
 }
 
 float hash3(vec3 p) {
@@ -50,6 +55,10 @@ void fragment() {
 		vec3 faded = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), wear * 0.55);   // ausgeblichen
 		c = mix(faded, faded * wear_tint.rgb * 1.6, w * (metal ? 0.9 : 0.6));    // Rost / Schmutz
 		ROUGHNESS = mix(ROUGHNESS, 1.0, wear);
+	}
+	if (i != 2 && i != 14) {
+		c *= 1.0 - facet_var * 0.5 + facet_var * hash3(floor(v_obj * 18.0) + v_nrm * 7.3);
+		c *= mix(1.0 - height_grad, 1.0 + height_grad * 0.2, smoothstep(0.0, 1.7, v_obj.y));
 	}
 	ALBEDO = mix(c, vec3(1.0), flash);
 	if (i == 14) {

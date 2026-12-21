@@ -12,17 +12,23 @@ var _cam: Camera3D
 
 func _ready() -> void:
 	var env := WorldEnvironment.new(); var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR; e.background_color = Color(0.2, 0.22, 0.27)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color(0.7, 0.72, 0.8); e.ambient_light_energy = 0.6
+	e.background_mode = Environment.BG_COLOR; e.background_color = Color(0.17, 0.18, 0.23)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color(0.62, 0.66, 0.8); e.ambient_light_energy = 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.ssao_enabled = true; e.ssao_radius = 0.6; e.ssao_intensity = 1.6   # weiche Kontaktschatten wie im Konzeptbild
 	env.environment = e; add_child(env)
-	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-48, -30, 0); sun.shadow_enabled = true; sun.light_energy = 1.4
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-42, -35, 0); sun.shadow_enabled = true
+	sun.light_energy = 1.5; sun.light_color = Color(1.0, 0.92, 0.82)                # warmes Hauptlicht
 	add_child(sun)
+	var fill := DirectionalLight3D.new(); fill.rotation_degrees = Vector3(-20, 150, 0)
+	fill.light_energy = 0.55; fill.light_color = Color(0.6, 0.7, 1.0)              # kühles Gegenlicht → Kantenlicht
+	add_child(fill)
 	var g := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(60, 30); g.mesh = pm
-	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.3, 0.34, 0.28); g.material_override = gm; add_child(g)
+	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.2, 0.21, 0.25); g.material_override = gm; add_child(g)
 	_cam = Camera3D.new(); add_child(_cam)
 	if "--selbsttest" in OS.get_cmdline_user_args(): _selftest()
-	_build()
+	if "--konzept" in OS.get_cmdline_user_args(): _konzept()
+	else: _build()
 	var shot := ""
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--shot="): shot = a.substr(7)
 	if shot != "":
@@ -77,6 +83,36 @@ func _selftest() -> void:
 		if diff < 15: ok = false; print("FEHLER zu wenig Vielfalt: ", t, " ", diff, "/20")
 		if a.items.is_empty(): ok = false; print("FEHLER keine Teile: ", t)
 	print("SELBSTTEST ", "OK" if ok else "FEHLER")
+
+## Feste Aufstellung wie im Konzeptbild (Bauer + Wache von vorn) – für den direkten Vergleich
+func _konzept() -> void:
+	var bauer := CharacterGenerator.player_default("m")
+	bauer.items = {"FACE": "face_01", "HAIR": "short_01", "BEARD": "full_01", "TORSO": "vest_01", "LEGS": "trousers_01",
+		"FEET": "boots_01", "BELT": "belt_01"}
+	bauer.colors.merge({"CLOTH_A": Color(0.78, 0.74, 0.68), "LEATHER": Color(0.3, 0.18, 0.1), "CLOTH_B": Color(0.24, 0.24, 0.17),
+		"HAIR": Color(0.33, 0.19, 0.09), "SKIN": Color(0.82, 0.56, 0.4), "TRIM": Color(0.65, 0.5, 0.28)}, true)
+	var wache := CharacterGenerator.player_default("m")
+	wache.items = {"FACE": "face_02", "HAIR": "short_01", "HEADGEAR": "helm_open_01", "TORSO": "chain_01", "TABARD": "tabard_01",
+		"SHOULDER_L": "pauldron_01", "SHOULDER_R": "pauldron_01", "ARMS": "vambrace_01", "HANDS": "gauntlets_01",
+		"LEGS": "plate_01", "FEET": "boots_01", "BELT": "belt_01"}
+	wache.colors.merge(CharacterGenerator.FACTIONS["krone"], true)
+	wache.colors.merge({"HERALD_A": Color(0.15, 0.22, 0.5), "HERALD_B": Color(0.92, 0.9, 0.82), "SKIN": Color(0.8, 0.55, 0.4),
+		"METAL": Color(0.55, 0.57, 0.6), "METAL_DARK": Color(0.26, 0.27, 0.3), "LEATHER": Color(0.3, 0.18, 0.1),
+		"CLOTH_B": Color(0.22, 0.2, 0.19)}, true)
+	var i := 0
+	for ap in [bauer, wache]:
+		var ch := CharacterAssembler.new()
+		ch.position = Vector3(-0.55 + i * 1.1, 0, 0); ch.rotation_degrees.y = 0.0
+		add_child(ch); ch.appearance = ap; ch.build()
+		var sk: Skeleton3D = ch.find_children("*", "Skeleton3D", true, false)[0]
+		for b in [["LeftUpperArm", 0.55], ["RightUpperArm", -0.55]]:   # nur Arme senken (Ruhehaltung wie im Bild)
+			var bi := sk.find_bone(b[0])
+			sk.set_bone_pose_rotation(bi, sk.get_bone_rest(bi).basis.get_rotation_quaternion() * Quaternion(Vector3(0, 0, 1), b[1]))
+		i += 1
+	for l in get_children():   # Licht von vorn links wie im Konzeptbild, weniger Grundhelligkeit → mehr Form
+		if l is DirectionalLight3D and l.shadow_enabled: l.rotation_degrees = Vector3(-35, -25, 0); l.light_energy = 1.25
+		if l is WorldEnvironment: l.environment.ambient_light_energy = 0.38
+	_cam.position = Vector3(0, 1.15, 3.4); _cam.fov = 40; _cam.look_at(Vector3(0, 0.92, 0))
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed): return

@@ -23,7 +23,9 @@ from mathutils import Vector, Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kd_char_demo as D  # noqa: E402  (Rig-Aufbau + Paletten-Materialien teilen)
 
-HEAD_SCALE = 1.1            # Kopf + alles am Kopf etwas größer (stilisiert wie im Konzeptbild)
+HEAD_SCALE = 1.24           # Kopf + alles am Kopf größer (stilisiert wie im Konzeptbild, ca. 5,5 Kopflängen)
+HAND_SCALE = 1.32           # Hände und Handschuhe kräftiger
+FOOT_SCALE = 1.16           # Füße/Stiefel größer (Breite/Länge, Sohle bleibt am Boden)
 N = 8                       # Ecken pro Ring → facettierter Look wie im Konzeptbild
 PH = math.pi / 8            # Drehung, damit vorne eine flache Fläche liegt
 C8 = math.cos(PH)           # Abstand der Frontfläche = C8 * ry
@@ -71,10 +73,21 @@ class Part:
         self.f.append(list(idx)); self.fm.append(key)
 
     def done(self, props=None):
-        hb = self.rig.data.bones["Head"].head_local
-        for i, w in enumerate(self.w):          # Kopf-Teile um den Kopfansatz vergrößern (weich über Gewicht)
+        bones = self.rig.data.bones
+        hb = bones["Head"].head_local
+        piv = {sd: bones[sd + "Hand"].head_local for sd in ("Left", "Right")}
+        fpv = {sd: bones[sd + "Foot"].head_local for sd in ("Left", "Right")}
+        for i, w in enumerate(self.w):          # Kopf/Hände/Füße stilisiert vergrößern (weich über Gewicht)
             h = w.get("Head", 0.0)
             if h > 0: self.co[i] = hb + (self.co[i] - hb) * (1 + (HEAD_SCALE - 1) * h)
+            for sd in ("Left", "Right"):
+                k = w.get(sd + "Hand", 0.0)
+                if k > 0: self.co[i] = piv[sd] + (self.co[i] - piv[sd]) * (1 + (HAND_SCALE - 1) * k)
+                k = w.get(sd + "Foot", 0.0) + w.get(sd + "Toes", 0.0)
+                if k > 0:
+                    f = 1 + (FOOT_SCALE - 1) * min(k, 1.0)
+                    c = self.co[i]; o = fpv[sd]
+                    self.co[i] = Vector((o.x + (c.x - o.x) * f, o.y + (c.y - o.y) * f, c.z * (1 + (f - 1) * 0.5)))
         me = bpy.data.meshes.new(self.name)
         me.from_pydata([tuple(c) for c in self.co], [], self.f)
         keys = []
@@ -274,7 +287,7 @@ class Body:
                    (1.07, 0.163, 0.112, 0, 0.004), (1.17, 0.172, 0.12, 0, 0.01), (1.27, 0.19, 0.13, 0, 0.018),
                    (1.36, 0.198, 0.128, 0, 0.014), (1.415, 0.186, 0.118, 0, 0.008), (1.45, 0.166, 0.106, 0, 0.004),
                    (1.475, 0.136, 0.094, 0, 0.002), (1.495, 0.1, 0.078, 0, 0.002), (1.51, 0.064, 0.06, 0, 0.004), (1.6, 0.052, 0.052, 0, 0.012)]
-        BW = 1.08                                   # kräftiger Rumpf (Konzeptbild: gedrungen, breit)
+        BW = 1.16                                   # kräftiger Rumpf (Konzeptbild: gedrungen, breit)
         self.TZ = [(z, rx * (BW if z < 1.5 else 1), ry * (BW if z < 1.5 else 1), dx, dy) for z, rx, ry, dx, dy in self.TZ]
         self.T = [(self.s_of_z(z),) + tuple(r) for z, *r in self.TZ]
         # Arm: s über Oberarm (0..1), Unterarm (1..2), Hand (2..3)
@@ -283,12 +296,12 @@ class Body:
                   (0.34, 0.07, 0.072, 0, 0.004),
                   (0.72, 0.06, 0.062, 0, 0), (1.0, 0.053, 0.055, 0, 0), (1.22, 0.058, 0.055, 0, 0.004),
                   (1.7, 0.045, 0.04, 0, 0), (1.98, 0.035, 0.031, 0, 0)]
-        self.A = [(s_, rx * 1.1, ry * 1.1, dx, dy) for s_, rx, ry, dx, dy in self.A]
+        self.A = [(s_, rx * 1.24, ry * 1.24, dx, dy) for s_, rx, ry, dx, dy in self.A]
         # Bein: Oberschenkel 0..1, Unterschenkel 1..2
         self.L = [(-0.1, 0.092, 0.098, 0, 0), (0.06, 0.094, 0.1, 0, 0), (0.42, 0.084, 0.09, 0, 0.004),
                   (0.86, 0.062, 0.066, 0, 0.006), (1.0, 0.058, 0.062, 0, 0.004), (1.25, 0.062, 0.068, 0, -0.012),
                   (1.7, 0.045, 0.046, 0, -0.004), (1.95, 0.038, 0.04, 0, 0)]
-        self.L = [(s_, rx * 1.1, ry * 1.1, dx, dy) for s_, rx, ry, dx, dy in self.L]
+        self.L = [(s_, rx * 1.18, ry * 1.18, dx, dy) for s_, rx, ry, dx, dy in self.L]
         # Kopf über Höhe ab Kopfknochen: (dz, rx, ry, dx, dy)
         self.HZ = [(-0.03, 0.05, 0.055, 0, 0.012), (0.005, 0.056, 0.07, 0, 0.036), (0.04, 0.079, 0.09, 0, 0.026),
                    (0.08, 0.09, 0.102, 0, 0.013), (0.12, 0.094, 0.108, 0, 0.006), (0.155, 0.095, 0.11, 0, 0.004),
@@ -391,6 +404,10 @@ def body_parts(rig, B):
     yn, _ = B.head_front(0.1)
     p.tetra([(0, yb + 0.004, hz + 0.168), (-0.017, yn + 0.004, hz + 0.098), (0.017, yn + 0.004, hz + 0.098),
              (0, yn - 0.03, hz + 0.104)], wf, "SKIN")                                   # Nase
+    for x in (1, -1):    # Wangenknochen
+        yc, rxc = B.head_front(0.118)
+        p.box((x * 0.055, yc + 0.012, hz + 0.118), (0.04, 0.03, 0.026), wf, "SKIN",
+              Matrix.Rotation(math.radians(28 * x), 3, 'Z'))
     y1, _ = B.head_front(0.03)
     p.box((0, y1 - 0.002, hz + 0.028), (0.05, 0.02, 0.03), wf, "SKIN")                    # Kinn
     for x in (1, -1):
@@ -459,7 +476,7 @@ def face_parts(rig, B):
         yb, _ = B.head_front(0.172)
         ym, _ = B.head_front(0.076)
         for x in (1, -1):
-            p.box((x * 0.036, ye + 0.001, hz + 0.146), (ew, 0.01, eh), wf, "EYES")
+            p.box((x * 0.036, ye + 0.001, hz + 0.146), (ew * 1.15, 0.01, eh * 1.25), wf, "EYES")
             p.box((x * 0.038, yb - 0.016, hz + 0.174 + by), (0.046, 0.016, 0.013), wf, "HAIR",
                   Matrix.Rotation(math.radians(tilt * x), 3, 'Y'))
         p.box((0, ym - 0.001, hz + 0.074), (mw, 0.008, 0.008), wf, "DARK")
@@ -497,6 +514,19 @@ def hair_parts(rig, B):
                                 (-0.02, -0.03, 0.262, -12), (0.03, -0.02, 0.262, 15), (0.0, 0.08, 0.235, 0)):
                 R = Matrix.Rotation(math.radians(rz), 3, 'Z') @ Matrix.Rotation(math.radians(-18), 3, 'X')
                 p.box((x, y, hz + z), (0.06, 0.08, 0.022), wf, "HAIR", R)
+        if not cap:
+            import random
+            rnd = random.Random(7)
+            for i in range(14):           # Strähnen rund um den Oberkopf, schräg nach außen/unten
+                a = 2 * math.pi * i / 14 + rnd.uniform(-0.15, 0.15)
+                dzs_ = rnd.uniform(0.2, 0.255)
+                rx_, ry_, _, dy_ = sample(B.H, B.hs(min(dzs_, 0.25)))
+                d_ = Vector((math.cos(a), math.sin(a), 0))
+                if d_.y < -0.5 and dzs_ < 0.235: continue        # nicht ins Gesicht
+                c = Vector((d_.x * (rx_ + 0.008), d_.y * (ry_ + 0.008) - dy_, hz + dzs_))
+                up = Vector((0, 0, 1))
+                p.tetra([c + up * 0.03 - d_ * 0.02, c + d_.cross(up) * 0.022, c - d_.cross(up) * 0.022,
+                         c + d_ * 0.03 - up * rnd.uniform(0.02, 0.04)], wf, "HAIR")
         for x in (1, -1):        # Koteletten
             _, rx = B.head_front(0.12)
             p.box((x * (rx + 0.004), -0.03, hz + 0.135), (0.014, 0.03, 0.07), wf, "HAIR")
@@ -541,9 +571,9 @@ def torso_items(rig, B):
     def shirt(p, key="CLOTH_A", roll=True):
         B.torso_shell(p, zrange(0.95, top, 0.06), 0.012, key, cap0=True)
         if roll:
-            sleeves(p, B, -0.12, 0.66, 0.012, key)
+            sleeves(p, B, -0.12, 1.36, 0.014, key)
             for sd in ("Left", "Right"):
-                loft(p, B.arm[sd], grow(B.A, [0.62, 0.74, 0.8], 0.022), key)   # Krempel-Wulst
+                loft(p, B.arm[sd], grow(B.A, [1.24, 1.32, 1.44, 1.5], lambda s: 0.03 if 1.28 < s < 1.46 else 0.02), key)   # Krempel-Wulst
         else:
             sleeves(p, B, -0.12, 1.92, 0.012, key)
     p = Part(rig, "TORSO__shirt_01"); shirt(p); p.done()
@@ -561,10 +591,10 @@ def torso_items(rig, B):
     p = Part(rig, "TORSO__chain_01")
     flare = lambda z: 0.014 + clamp((B.hip0 - z) / 0.18) * 0.03
     B.torso_shell(p, zrange(0.78, top, 0.034), flare,
-                  lambda j, k, m: "METAL" if (j + k) % 2 else "METAL_DARK", cap0=False)
+                  lambda j, k, m: "METAL" if j % 3 == 0 else "METAL_DARK", cap0=False)
     for sd in ("Left", "Right"):
         loft(p, B.arm[sd], grow(B.A, zrange(-0.12, 0.92, 0.07), 0.013),
-             lambda j, k, m: "METAL" if (j + k) % 2 else "METAL_DARK", cap0=True, cap1=False)
+             lambda j, k, m: "METAL" if j % 3 == 0 else "METAL_DARK", cap0=True, cap1=False)
     # gepolsterter Kragen
     # hoher gepolsterter Kragen bis unters Kinn (oben weich in den Kopf übergeblendet)
     loft(p, B.torso, [(B.s_of_z(1.46), 0.108, 0.09, 0, 0.0), (B.s_of_z(1.5), 0.086, 0.08, 0, 0.006),
