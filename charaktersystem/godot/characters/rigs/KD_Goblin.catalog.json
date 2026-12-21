@@ -1,0 +1,312 @@
+{
+ "schema": 1,
+ "rig": "KD_Goblin",
+ "glb": "KD_Goblin.glb",
+ "palette": [
+  "SKIN",
+  "HAIR",
+  "EYES",
+  "CLOTH_A",
+  "CLOTH_B",
+  "LEATHER",
+  "METAL",
+  "METAL_DARK",
+  "TRIM",
+  "HERALD_A",
+  "HERALD_B",
+  "WOOD",
+  "BONE",
+  "ACCENT",
+  "GLOW",
+  "DARK"
+ ],
+ "slots": [
+  "BODY_HEAD",
+  "BODY_TORSO",
+  "BODY_ARMS",
+  "BODY_HANDS",
+  "BODY_LEGS",
+  "BODY_FEET",
+  "FACE",
+  "HAIR",
+  "BEARD",
+  "HEADGEAR",
+  "MASK",
+  "TORSO",
+  "TABARD",
+  "ROBE",
+  "CAPE",
+  "BELT",
+  "SHOULDER_L",
+  "SHOULDER_R",
+  "ARMS",
+  "HANDS",
+  "LEGS",
+  "FEET"
+ ],
+ "bones": [
+  "Hips",
+  "Spine",
+  "Chest",
+  "UpperChest",
+  "Neck",
+  "Head",
+  "LeftShoulder",
+  "LeftUpperArm",
+  "LeftLowerArm",
+  "LeftHand",
+  "RightShoulder",
+  "RightUpperArm",
+  "RightLowerArm",
+  "RightHand",
+  "LeftUpperLeg",
+  "LeftLowerLeg",
+  "LeftFoot",
+  "LeftToes",
+  "RightUpperLeg",
+  "RightLowerLeg",
+  "RightFoot",
+  "RightToes"
+ ],
+ "sockets": [
+  "Socket_HandR",
+  "Socket_HandL",
+  "Socket_Back",
+  "Socket_Hip"
+ ],
+ "items": [
+  {
+   "slot": "ARMS",
+   "item": "bracers_01",
+   "body": "",
+   "node": "ARMS__bracers_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "LEATHER"
+   ]
+  },
+  {
+   "slot": "BELT",
+   "item": "belt_01",
+   "body": "",
+   "node": "BELT__belt_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "GLOW",
+    "LEATHER"
+   ]
+  },
+  {
+   "slot": "BODY_ARMS",
+   "item": "base",
+   "body": "",
+   "node": "BODY_ARMS__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "SKIN"
+   ]
+  },
+  {
+   "slot": "BODY_FEET",
+   "item": "base",
+   "body": "",
+   "node": "BODY_FEET__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "SKIN"
+   ]
+  },
+  {
+   "slot": "BODY_HANDS",
+   "item": "base",
+   "body": "",
+   "node": "BODY_HANDS__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "SKIN"
+   ]
+  },
+  {
+   "slot": "BODY_HEAD",
+   "item": "base",
+   "body": "",
+   "node": "BODY_HEAD__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "SKIN"
+   ]
+  },
+  {
+   "slot": "BODY_LEGS",
+   "item": "base",
+   "body": "",
+   "node": "BODY_LEGS__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "SKIN"
+   ]
+  },
+  {
+   "slot": "BODY_TORSO",
+   "item": "base",
+   "body": "",
+   "node": "BODY_TORSO__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 60,
+   "palette": [
+    "LEATHER",
+    "SKIN"
+   ]
+  },
+  {
+   "slot": "CAPE",
+   "item": "feathers_01",
+   "body": "",
+   "node": "CAPE__feathers_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 60,
+   "palette": [
+    "ACCENT",
+    "CLOTH_B"
+   ]
+  },
+  {
+   "slot": "FACE",
+   "item": "face_01",
+   "body": "",
+   "node": "FACE__face_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 36,
+   "palette": [
+    "DARK",
+    "EYES"
+   ]
+  },
+  {
+   "slot": "FACE",
+   "item": "glow_01",
+   "body": "",
+   "node": "FACE__glow_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 36,
+   "palette": [
+    "DARK",
+    "GLOW"
+   ]
+  },
+  {
+   "slot": "HEADGEAR",
+   "item": "hood_01",
+   "body": "",
+   "node": "HEADGEAR__hood_01",
+   "hides": [
+    "HAIR"
+   ],
+   "tags": [],
+   "tier": 0,
+   "tris": 12,
+   "palette": [
+    "CLOTH_A"
+   ]
+  },
+  {
+   "slot": "HEADGEAR",
+   "item": "leathercap_01",
+   "body": "",
+   "node": "HEADGEAR__leathercap_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 12,
+   "palette": [
+    "LEATHER"
+   ]
+  },
+  {
+   "slot": "HEADGEAR",
+   "item": "skull_01",
+   "body": "",
+   "node": "HEADGEAR__skull_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "BONE",
+    "DARK"
+   ]
+  },
+  {
+   "slot": "MASK",
+   "item": "bone_01",
+   "body": "",
+   "node": "MASK__bone_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 12,
+   "palette": [
+    "BONE"
+   ]
+  },
+  {
+   "slot": "TORSO",
+   "item": "leather_01",
+   "body": "",
+   "node": "TORSO__leather_01",
+   "hides": [
+    "BODY_TORSO"
+   ],
+   "tags": [],
+   "tier": 1,
+   "tris": 24,
+   "palette": [
+    "LEATHER"
+   ]
+  },
+  {
+   "slot": "TORSO",
+   "item": "rags_01",
+   "body": "",
+   "node": "TORSO__rags_01",
+   "hides": [
+    "BODY_TORSO"
+   ],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "CLOTH_A"
+   ]
+  }
+ ]
+}

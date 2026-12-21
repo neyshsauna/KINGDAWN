@@ -1,0 +1,276 @@
+{
+ "schema": 1,
+ "rig": "KD_Skeleton",
+ "glb": "KD_Skeleton.glb",
+ "palette": [
+  "SKIN",
+  "HAIR",
+  "EYES",
+  "CLOTH_A",
+  "CLOTH_B",
+  "LEATHER",
+  "METAL",
+  "METAL_DARK",
+  "TRIM",
+  "HERALD_A",
+  "HERALD_B",
+  "WOOD",
+  "BONE",
+  "ACCENT",
+  "GLOW",
+  "DARK"
+ ],
+ "slots": [
+  "BODY_HEAD",
+  "BODY_TORSO",
+  "BODY_ARMS",
+  "BODY_HANDS",
+  "BODY_LEGS",
+  "BODY_FEET",
+  "FACE",
+  "HAIR",
+  "BEARD",
+  "HEADGEAR",
+  "MASK",
+  "TORSO",
+  "TABARD",
+  "ROBE",
+  "CAPE",
+  "BELT",
+  "SHOULDER_L",
+  "SHOULDER_R",
+  "ARMS",
+  "HANDS",
+  "LEGS",
+  "FEET"
+ ],
+ "bones": [
+  "Hips",
+  "Spine",
+  "Chest",
+  "UpperChest",
+  "Neck",
+  "Head",
+  "LeftShoulder",
+  "LeftUpperArm",
+  "LeftLowerArm",
+  "LeftHand",
+  "RightShoulder",
+  "RightUpperArm",
+  "RightLowerArm",
+  "RightHand",
+  "LeftUpperLeg",
+  "LeftLowerLeg",
+  "LeftFoot",
+  "LeftToes",
+  "RightUpperLeg",
+  "RightLowerLeg",
+  "RightFoot",
+  "RightToes"
+ ],
+ "sockets": [
+  "Socket_HandR",
+  "Socket_HandL",
+  "Socket_Back",
+  "Socket_Hip"
+ ],
+ "items": [
+  {
+   "slot": "BELT",
+   "item": "belt_01",
+   "body": "",
+   "node": "BELT__belt_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 12,
+   "palette": [
+    "LEATHER"
+   ]
+  },
+  {
+   "slot": "BODY_ARMS",
+   "item": "base",
+   "body": "",
+   "node": "BODY_ARMS__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "BONE"
+   ]
+  },
+  {
+   "slot": "BODY_FEET",
+   "item": "base",
+   "body": "",
+   "node": "BODY_FEET__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "BONE"
+   ]
+  },
+  {
+   "slot": "BODY_HANDS",
+   "item": "base",
+   "body": "",
+   "node": "BODY_HANDS__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "BONE"
+   ]
+  },
+  {
+   "slot": "BODY_HEAD",
+   "item": "base",
+   "body": "",
+   "node": "BODY_HEAD__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "BONE",
+    "DARK"
+   ]
+  },
+  {
+   "slot": "BODY_LEGS",
+   "item": "base",
+   "body": "",
+   "node": "BODY_LEGS__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 48,
+   "palette": [
+    "BONE"
+   ]
+  },
+  {
+   "slot": "BODY_TORSO",
+   "item": "base",
+   "body": "",
+   "node": "BODY_TORSO__base",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 108,
+   "palette": [
+    "BONE"
+   ]
+  },
+  {
+   "slot": "FACE",
+   "item": "glow_01",
+   "body": "",
+   "node": "FACE__glow_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "GLOW"
+   ]
+  },
+  {
+   "slot": "HEADGEAR",
+   "item": "helm_closed_01",
+   "body": "",
+   "node": "HEADGEAR__helm_closed_01",
+   "hides": [
+    "HAIR",
+    "BEARD",
+    "FACE",
+    "BODY_HEAD"
+   ],
+   "tags": [],
+   "tier": 4,
+   "tris": 24,
+   "palette": [
+    "DARK",
+    "METAL_DARK"
+   ]
+  },
+  {
+   "slot": "HEADGEAR",
+   "item": "helm_open_01",
+   "body": "",
+   "node": "HEADGEAR__helm_open_01",
+   "hides": [
+    "HAIR~cap"
+   ],
+   "tags": [],
+   "tier": 2,
+   "tris": 12,
+   "palette": [
+    "METAL_DARK"
+   ]
+  },
+  {
+   "slot": "LEGS",
+   "item": "rags_01",
+   "body": "",
+   "node": "LEGS__rags_01",
+   "hides": [],
+   "tags": [],
+   "tier": 0,
+   "tris": 36,
+   "palette": [
+    "CLOTH_A"
+   ]
+  },
+  {
+   "slot": "SHOULDER_L",
+   "item": "pauldron_01",
+   "body": "",
+   "node": "SHOULDER_L__pauldron_01",
+   "hides": [],
+   "tags": [],
+   "tier": 3,
+   "tris": 12,
+   "palette": [
+    "METAL_DARK"
+   ]
+  },
+  {
+   "slot": "TORSO",
+   "item": "chain_01",
+   "body": "",
+   "node": "TORSO__chain_01",
+   "hides": [
+    "BODY_TORSO"
+   ],
+   "tags": [],
+   "tier": 2,
+   "tris": 36,
+   "palette": [
+    "METAL_DARK"
+   ]
+  },
+  {
+   "slot": "TORSO",
+   "item": "rags_01",
+   "body": "",
+   "node": "TORSO__rags_01",
+   "hides": [
+    "BODY_TORSO"
+   ],
+   "tags": [
+    "zerrissen"
+   ],
+   "tier": 0,
+   "tris": 24,
+   "palette": [
+    "CLOTH_A"
+   ]
+  }
+ ]
+}
