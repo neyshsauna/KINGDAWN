@@ -1,0 +1,74 @@
+# Kingdawn – Übergabe (Stand 21.12.2026, Version 3.65)
+
+Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+## Projekt
+- **Kingdawn** ist ein Survival- und Königreich-Spiel in **Godot 4.5.1**: Mittelalter bis Elektronik-Zeitalter, Siedler, Handel, Krieg, Schleichen, Lernwissen.
+- Ziele: Windows-.exe und ein Web-Export fürs iPhone/iPad. Der Besitzer testet auf dem iPhone in der Claude-App.
+- Der Ordner `godot/` ist das Spiel. `public/index.html` ist die alte Web-Fassung (HTML/three.js) und bleibt die **Vorlage für Inhalte**.
+- Branch **`grafik-v2`**.
+
+## Regeln vom Besitzer (verbindlich)
+- Antworten auf Deutsch, locker („Bro“ ist okay). Ehrlich sein, eigene Meinung sagen.
+- **Nur kostenlose Assets und Werkzeuge**, kein Geld ausgeben, kein Apple-Entwicklerkonto.
+- **Alles aus der HTML-Fassung muss in Godot sein.** Bei jedem Thema zuerst in `public/index.html` nachsehen, nichts dazuerfinden. Siehe `docs/html-abgleich.md`.
+- **Spielstände nie kaputt machen:** neue Felder immer mit Standardwert bzw. Migration.
+- **Animationen müssen perfekt sein.** Grafik muss zur Vorlage passen, Platzhalter nie als fertig verkaufen.
+- Beim Berichten „geprüft“ und „nicht geprüft“ trennen. Bilder ganz ansehen. Fragen statt annehmen. „Alles“ heißt alles.
+- Tokens/Zeit sparen: gezielt testen, keine unnötigen Komplett-Durchläufe.
+
+## Arbeiten am Code
+Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
+
+| Zweck | Befehl (im Ordner `godot/`) |
+|---|---|
+| Syntax/Parse-Check | Projekt im Editor öffnen oder `godot --headless --path . --quit` und auf `SCRIPT ERROR` achten |
+| Regressionstest | Spielstände löschen (`%APPDATA%/Godot/app_userdata/Kingdawn/kingdawn_save*.json`), dann `godot --headless --path . -- --pakettest=<ordner>` → **17× „OK“** |
+| Feature-Tests | `-- --schleichtest`, `--pruefetest`, `--bewohnertest`, `--soldtest`, `--restetest` (Spielstände vorher löschen) |
+| Bilder | `-- --schleichbild=<png>`, `--drehbild=<png>` |
+| Animations-Vorschau | `tools/anim_preview.gd` (Aufruf steht im Kopf der Datei) |
+
+**Wichtige Code-Fakten**
+- Ohne Editor-Import sind neue `class_name` nicht registriert, dann `load("res://…")` benutzen.
+- Figuren sind `PkChar` (Web-Chibi-Modelle, rigify-artiges Skelett). Eigene Clips werden zur Laufzeit erzeugt (`scripts/pk_anim.gd`).
+- Blickrichtung von Gegnern und Siedlern: vorwärts = (sin yaw, 0, cos yaw).
+- Der Spieler setzt die Kamera in `_process` jedes Bild neu. Bei Kamerafahrten (cine) muss `_process` früh zurückkehren.
+- Kreaturen sind `Node3D`, keine Physik-Körper (kein `get_rid`).
+
+## Veröffentlichen (Ablauf je Version)
+1. Version in `scripts/title.gd`, `data/i18n.json` und `export_presets.cfg` erhöhen.
+2. Windows exportieren: `godot --headless --path . --export-release "Windows Desktop" <out>/Kingdawn.exe`.
+3. Web exportieren: Mobil- und Desktop-Variante, dann `tools/webparts.sh <mobil> <desktop> <out>`.
+4. Die Web-Test-Artifacts auf claude.ai kann nur der Besitzer-Account aktualisieren. Ein anderer Account liefert die .exe bzw. den Web-Export als Datei.
+5. Commit und Push auf `grafik-v2`.
+
+## Stand
+- **3.60–3.63:** Wachen, Bewohner eigener Orte, Karawanen, Abwerben mit Sichtlinie, Kürbis/Truthahn erst nach Forschung „Neue Welt“.
+- **3.63:** Schleichen & Entdecken (`scripts/stealth.gd`): Sichtkegel, Hören, Verdacht, leises Ausschalten mit Messer.
+- **3.64:** Animationen für Schleichen und Ausschalten (`scripts/pk_anim.gd`) mit Kamerafahrt.
+- **3.65:** iPhone quer zeigt das Titelmenü. Web-Look ist nicht mehr milchig (Nebel und Belichtung für `gl_compatibility`).
+- **Charaktersystem** (`charaktersystem/`, eigene README):
+  - Fertig: modulare Figuren aus Blender-Export und Godot-Assembler/Generator (19 Archetypen, Fraktionsfarben, Seeds, 1 Draw-Call pro Figur).
+  - **Die Demo-Figuren sind nur Klotz-Platzhalter und entsprechen NICHT der Stilvorlage.**
+  - Noch nicht ins Spiel eingebaut.
+
+## Nächste Aufgaben (in dieser Reihenfolge)
+1. **Echte Figuren:** Zwei kostenlose CC0-Packs von quaternius.com über „Just give me the Download“ (0 €) laden:
+   - **Universal Base Characters**
+   - **Modular Character Outfits – Fantasy**
+
+   Sie haben dasselbe Humanoid-Rig wie die schon genutzte Quaternius-Animationsbibliothek (UAL).
+   - An `charaktersystem/` anbinden: Slots, Ausblendregeln, Generator, Fraktionsfarben.
+   - Aufstellung wie im Konzeptbild rendern: Bauer, Schmied, Wache, Ritter, Bogenschütze, Bandit, Priester.
+   - Fehler des KI-Konzeptbilds nicht übernehmen (Bogen, Spitzhacke beim Blocken; Waffen kommen später).
+2. Danach die neuen Figuren im Spiel einsetzen (statt PkChar) und dabei Animationen, Schleichen und Ausschalten prüfen.
+3. Offen / nicht geprüft:
+   - Leistung auf dem echten iPhone
+   - Ausschalten bei Rittern, Skeletten und Kobolden (nicht-pk-Skelette nutzen einen Ersatz)
+   - Burgmauern und Blütenbäume im Web noch heller als am PC
+
+## Weitere Unterlagen
+- `docs/html-abgleich.md`: was aus der HTML-Fassung übernommen wurde.
+- `docs/offene-punkte.md`: die Sammelliste.
+
+Die übrigen Projekt-Docs auf claude.ai (Pläne für Grafik, Krieg, Mehrspieler, Chunks usw.) stammen größtenteils aus der HTML-Zeit. Der Besitzer kann sie bei Bedarf als Datei weitergeben.
