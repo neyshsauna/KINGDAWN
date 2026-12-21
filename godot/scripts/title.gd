@@ -30,7 +30,8 @@ func _panel(w := 560.0) -> VBoxContainer:
 	var pc := PanelContainer.new()
 	pc.custom_minimum_size = Vector2(w, 0); root.add_child(pc)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); pc.add_child(v)
-	pc.resized.connect(func(): pc.position = (root.get_viewport_rect().size - pc.size) * 0.5)
+	var ctr := func(): if is_instance_valid(pc): pc.position = (root.get_viewport_rect().size - pc.size) * 0.5
+	pc.resized.connect(ctr); root.resized.connect(ctr)   # auch beim Drehen des Handys
 	return v
 
 ## Abdunkeln + Vignette hinter Menüs
@@ -195,9 +196,11 @@ func _title_cam() -> void:
 	if _tod_keep < 0.0: _tod_keep = world.tod
 	if not world.cam.has_meta("attr0"): world.cam.set_meta("attr0", world.cam.attributes)
 	var ca := CameraAttributesPractical.new()
-	ca.dof_blur_far_enabled = true; ca.dof_blur_far_distance = 150.0; ca.dof_blur_far_transition = 260.0; ca.dof_blur_amount = 0.02
+	ca.dof_blur_far_enabled = RenderingServer.get_current_rendering_method() != "gl_compatibility"   # Web/iPhone: Tiefenunschärfe wirkt dort wie milchiger Schleier
+	ca.dof_blur_far_distance = 150.0; ca.dof_blur_far_transition = 260.0; ca.dof_blur_amount = 0.02
 	world.cam.attributes = ca
 	var shots := _title_shots()
+	if OS.get_environment("SHOT") != "": _shot_i = int(OS.get_environment("SHOT"))   # Test: feste Einstellung
 	var fade := ColorRect.new(); fade.color = Color(0, 0, 0, 1); fade.set_anchors_preset(Control.PRESET_FULL_RECT); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade); root.move_child(fade, 0)
 	var play := func(self_ref: Callable) -> void:
@@ -242,7 +245,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.64  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.65  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -270,7 +273,7 @@ func show_title() -> void:
 		hint.position = Vector2(28 + ins.x, vs.y - 26 - ins.w * 0.5)
 		keys.position = Vector2(vs.x - keys.size.x - 32, vs.y - 32)
 		side.offset_right = minf(820.0, vs.x * 0.62)
-	v.resized.connect(place); place.call()
+	v.resized.connect(place); root.resized.connect(place); place.call()   # auch beim Drehen des Handys
 	if not touch: first.call_deferred("grab_focus")
 	v.modulate.a = 0.0
 	var tw := create_tween(); tw.tween_property(v, "modulate:a", 1.0, 0.8)
@@ -493,7 +496,7 @@ func show_pause() -> void:
 			var vs: Vector2 = root.get_viewport_rect().size
 			g.position = (vs - g.size) * 0.5 + Vector2(0, 30)
 			top.position = Vector2((vs.x - top.size.x) * 0.5, g.position.y - 70.0)
-		g.resized.connect(place); place.call()
+		g.resized.connect(place); root.resized.connect(place); place.call()
 		return
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 640; side.size.x = 640; root.add_child(side)
@@ -511,7 +514,7 @@ func show_pause() -> void:
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size
 		v.position = Vector2(96, maxf(30.0, (vs.y - v.size.y) * 0.46)); side.size = Vector2(640, vs.y)
-	v.resized.connect(place); place.call()
+	v.resized.connect(place); root.resized.connect(place); place.call()   # auch beim Drehen des Handys
 	first.call_deferred("grab_focus")
 
 ## Meldungsverlauf (Web v1.56): die letzten 40 Meldungen mit Tag und Uhrzeit

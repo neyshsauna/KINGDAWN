@@ -269,6 +269,7 @@ func _ready() -> void:
 		if s.begins_with("--soldtest"): _soldtest(); return
 		if s.begins_with("--restetest"): _restetest(); return
 		if s.begins_with("--schleichtest"): _schleichtest(); return
+		if s.begins_with("--drehbild="): _drehbild(s.substr(11)); return
 		if s.begins_with("--pruefetest"): _pruefetest(); return
 		if s.begins_with("--schleichbild="): _schleichbild(s.substr(15)); return
 		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
@@ -517,7 +518,9 @@ func _build_env() -> void:
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.14   # Feinabstimmung 18.12.: Mitten freundlicher
 		env.adjustment_saturation = 1.26; env.adjustment_contrast = 1.05; env.adjustment_brightness = 1.0
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPhone: Farbregler wirken dort nicht → in den Materialien
-			env.tonemap_exposure = 1.32; RenderingServer.global_shader_parameter_set("gsat", 0.58); RenderingServer.global_shader_parameter_set("gbri", 1.3); RenderingServer.global_shader_parameter_set("gtint", Vector3(1.05, 0.98, 0.9))
+			env.tonemap_exposure = float(OS.get_environment("WEB_EXP")) if OS.get_environment("WEB_EXP") != "" else 1.12
+			RenderingServer.global_shader_parameter_set("gsat", float(OS.get_environment("WEB_SAT")) if OS.get_environment("WEB_SAT") != "" else 0.92)
+			RenderingServer.global_shader_parameter_set("gbri", float(OS.get_environment("WEB_BRI")) if OS.get_environment("WEB_BRI") != "" else 1.0); RenderingServer.global_shader_parameter_set("gtint", Vector3(1.05, 0.98, 0.9))
 		env.fog_depth_begin = 30.0; env.fog_depth_end = 280.0; env.fog_density = 0.5; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.35; env.fog_sun_scatter = 0.25
 		env.glow_intensity = 0.45; env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
@@ -595,6 +598,9 @@ func set_quality(q: int) -> void:
 	# Nebel verdeckt das Sichtende (wie in großen Open-World-Spielen)
 	env.fog_depth_begin = [18.0, 22.0, 26.0, 26.0][quality]
 	fog_end_base = [120.0, 175.0, 260.0, 320.0][quality]; env.fog_depth_end = fog_end_base
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # Web/iPhone: Tiefennebel wirkt dort viel dichter → dünner und weiter weg (sonst milchig-weiße Welt, 21.12.)
+		env.fog_density = float(OS.get_environment("WEB_FOG")) if OS.get_environment("WEB_FOG") != "" else 0.3
+		fog_end_base *= float(OS.get_environment("WEB_FOGEND")) if OS.get_environment("WEB_FOGEND") != "" else 2.0; env.fog_depth_end = fog_end_base
 	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
 	vp.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
 	var cf := ConfigFile.new(); cf.load("user://settings.cfg"); cf.set_value("gfx", "q", quality); cf.save("user://settings.cfg")
@@ -6381,6 +6387,15 @@ func _schleichbild(path: String) -> void:
 	realm.sol_menu(u); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m4.png"); ui.close_window()
 	var dg = creatures.spawn("hund", player.global_position + Vector3(2, 0, -2)); creatures.tame(dg, true)
 	dog_menu(dg); await get_tree().create_timer(0.4).timeout; await _snap(path + "_m5.png"); ui.close_window()
+	get_tree().quit()
+
+## Titel hochkant, dann gedreht (iPhone quer)
+func _drehbild(path: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	title.show_title(); await get_tree().create_timer(4.0).timeout
+	await _snap(path + "_hoch.png")
+	get_window().size = Vector2i(1280, 590); await get_tree().create_timer(2.0).timeout
+	await _snap(path + "_quer.png")
 	get_tree().quit()
 
 ## Nachprüfungen: Truppenausbildung im Kampf, Bewohner-Umzug, Abwerben erwischt, Karawane, Kürbis-Sperre
