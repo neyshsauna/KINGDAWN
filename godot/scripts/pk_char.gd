@@ -18,7 +18,8 @@ const MAP := {"Walk": "walk", "Walk_Formal": "walk", "Swim_Fwd": "walk", "Jog_Fw
 	"Punch_Jab": "punch", "Punch_Cross": "punch", "Melee_Hook": "punch", "Death01": "death", "Death02": "death",
 	"Hit_Chest": "hit", "Hit_Head": "hit", "Driving": "ride", "Sitting_Idle": "ride", "Sitting_Talking": "ride",
 	"Interact": "interact", "Spell_Simple_Shoot": "interact", "OverhandThrow": "interact", "Pistol_Shoot": "bow",   # Schuss = Arm nach vorn im Anschlag
-	"Bow_Shoot": "bow", "Bow_Draw": "bow", "Zombie_Idle": "fold"}
+	"Bow_Shoot": "bow", "Bow_Draw": "bow", "Zombie_Idle": "fold",
+	"Sneak_Walk": "sneak_walk", "Sneak_Idle": "sneak_idle", "TD_Attack": "td_att", "TD_Victim": "td_vic"}   # eigene Clips (pk_anim.gd)
 ## Rollen (outfits.gd) → [Modelle, Größe, versteckte Teile]
 const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith", "Hunter", "Hunter"], 1.0, "Hat"],
 	"baeuerin_rot": [["Queen"], 1.12, "Crown|Cape"], "waldlaeufer": [["Hunter"], 1.0, ""], "wache": [["Knight"], 0.92, ""],

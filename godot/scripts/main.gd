@@ -6354,23 +6354,15 @@ func _schleichbild(path: String) -> void:
 	_place_player(o + Vector3(0, 0, -1.2)); await _hold(c, o, 0.0, 0.3)
 	c.aware = 0.0; stealth._icon(c)
 	stealth.takedown(c)
-	var marks := {"hook": false, "hit": false, "stab": false, "d1": false, "d2": false, "d3": false}
-	var guard := 0
-	while guard < 4000:
+	var want := [0.2, 0.4, 0.55, 0.9, 1.3, 1.75, 2.0, 2.3]
+	var k := 0; var guard := 0
+	while k < want.size() and guard < 6000:
 		guard += 1
 		await get_tree().process_frame
-		var pa: String = player.model.cur
-		var k := ""
-		if not marks["hook"] and (pa.ends_with("Melee_Hook") or pa == "punch"): k = "hook"
-		elif not marks["hit"] and c.human and c.human.cur == "hit" and Engine.time_scale < 1.0: k = "hit"
-		elif not marks["stab"] and (pa.ends_with("Sword_Regular_A") or pa == "sword"): k = "stab"
-		elif c.state == "dead" and not marks["d1"] and c.dead_t > 0.25: k = "d1"
-		elif c.state == "dead" and not marks["d2"] and c.dead_t > 0.8: k = "d2"
-		elif c.state in ["dead", "carcass"] and not marks["d3"] and (c.dead_t > 1.5 or c.state == "carcass"): k = "d3"
-		if k != "":
-			marks[k] = true
-			await _snap(path + "_" + k + ".png")
-		if marks["d3"]: break
+		var va: AnimationPlayer = c.human.anim if c.human else null
+		if va == null or va.current_animation != "td_vic": continue
+		if va.current_animation_position >= want[k] or (k == want.size() - 1 and not va.is_playing()):
+			await _snap(path + "_td%d.png" % k); k += 1
 	# Alarm-Zeichen
 	var c2 = creatures.spawn("bandit", o + Vector3(3, 0, 4)); c2.home = c2.position
 	c2.aware = 1.2; c2.alert = true; stealth._icon(c2)

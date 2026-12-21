@@ -29,6 +29,7 @@ func humanoid(c) -> bool:
 
 func toggle() -> void:
 	sneak = not sneak
+	if sneak: load("res://scripts/pk_anim.gd").install(world.player.model)
 	if sneak and not _tip_done:
 		_tip_done = true
 		world.toast("🤫 Schleichen: leiser und schwerer zu sehen. Gegner sehen nur nach vorn – von hinten schaltest du sie mit dem Jagdmesser leise aus.")
@@ -54,7 +55,7 @@ func sees_player(eye: Vector3, fwd: Vector3, rng: float, ex: Array[RID]) -> floa
 	var p: Vector3 = world.player.global_position + Vector3(0, 0.9 if sneak else 1.35, 0)
 	var to := Vector3(p.x - eye.x, 0, p.z - eye.z)
 	var d := to.length()
-	if d < (1.2 if sneak else 2.2): return 1.0   # direkt daneben spürt man jeden
+	if d < (0.7 if sneak else 2.2): return 1.0   # direkt daneben spürt man jeden (schleichend erst beim Anstoßen)
 	if d > rng: return 0.0
 	var dot := fwd.dot(to / maxf(d, 0.01))
 	if dot < SIDE_DOT or (dot < FOV_DOT and d > rng * 0.35): return 0.0
@@ -162,49 +163,74 @@ func takedown(c) -> void:
 		return
 	busy = true
 	var p = world.player
+	var PA = load("res://scripts/pk_anim.gd")
+	PA.install(p.model)
+	if c.human: PA.install(c.human)   # erst beim Gebrauch erzeugen (spart Ladezeit auf dem Handy)
+	var paired: bool = PA.has_clips(p.model) and c.human != null and PA.has_clips(c.human)
 	var prev_tool: String = world.surv.equipped()
 	c.set_meta("td", true); c.speed = 0.0
 	var fwd := Vector3(sin(c.yaw), 0, cos(c.yaw))
-	var spot: Vector3 = c.position - fwd * 0.5
+	var left := Vector3(cos(c.yaw), 0, -sin(c.yaw))
+	var spot: Vector3 = c.position - fwd * 0.32 - left * 0.14   # dicht hinter ihm, Messerhand außen
 	spot.y = world.h(spot.x, spot.z) + 0.05
 	p.cine_t = 2.6
 	p.set_tool("knife")
+	if p._tool_node: p._tool_node.rotate_object_local(Vector3.RIGHT, -PI / 2)   # Klinge nach oben: Stich von oben über die Schulter
 	p.model_yaw = c.yaw + PI; p.model.rotation.y = c.yaw   # schaut in dieselbe Richtung wie das Opfer
-	p.yaw = c.yaw + PI + 1.35; p.pitch = -0.18; p.cine_cam = true   # Kamera von der Seite auf die Szene
+	# Kamera: von der Messerseite (rechts vom Spieler), leicht von hinten, beide Figuren mittig
+	var mid: Vector3 = (c.position + spot) * 0.5
+	var eye_dir: Vector3 = (-left * 0.8 + fwd * 0.6).normalized()   # vorn rechts: Gesicht des Opfers, Messer über seiner Schulter
+	p.cine_at = mid + Vector3(0, 0.62, 0)
+	var ex: Array[RID] = [p.get_rid()]
+	# freie Sicht suchen (Bäume, Felsen): erst seitlich auf Augenhöhe, dann näher, dann höher, zuletzt die andere Seite
+	var found := false
+	for hd in [[0.42, 3.6], [0.42, 2.7], [1.4, 3.0], [2.4, 2.8]]:
+		for cand in [eye_dir, (-left + fwd * 0.25).normalized(), (-left - fwd * 0.35).normalized(), (-left * 0.6 + fwd * 0.8).normalized(), (left * 0.8 + fwd * 0.6).normalized()]:   # Messerseite zuerst
+			var e: Vector3 = p.cine_at + (cand as Vector3) * float(hd[1]) + Vector3(0, float(hd[0]), 0)
+			e.y = maxf(e.y, world.h(e.x, e.z) + 0.4)
+			var pts := [p.cine_at, c.position + Vector3(0, 1.0, 0), spot + Vector3(0, 1.0, 0), c.position + fwd * 0.9 + Vector3(0, 0.3, 0),
+				p.cine_at + (p.cine_at - e).cross(Vector3.UP).normalized() * 0.7]   # beide Figuren, Liegestelle, Bildrand
+			if pts.all(func(q): return los(e, q, ex)):
+				p.cine_eye = e; found = true; break
+		if found: break
+	if not found: p.cine_eye = p.cine_at + eye_dir * 1.8 + Vector3(0, 2.2, 0)   # notfalls steil von oben
+	p.cine_cam = true
 	var tw := create_tween()
-	tw.tween_property(p, "global_position", spot, 0.22).set_trans(Tween.TRANS_SINE)
-	p.model.cur = ""; p.model.play("Crouch_Fwd", 0.1, 1.6)
+	tw.tween_property(p, "global_position", spot, 0.18).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
-		p.model.cur = ""; p.model.play("Melee_Hook", 0.08, 0.9)   # packt zu und sticht
+		p.model.cur = ""
+		if paired:
+			p.model.play("TD_Attack", 0.06, 1.0)
+			c.human.cur = ""; c.human.play("TD_Victim", 0.08, 1.0)
+		else:
+			p.model.play("Melee_Hook", 0.08, 0.9); c._play("hit", 0.05, 0.7, true)
 		world.sound.play("cloth", c.position + Vector3(0, 1.4, 0), -2.0, 0.8))
-	tw.tween_interval(0.28)
-	tw.tween_callback(func():
-		Engine.time_scale = 0.55   # kurz Zeitlupe
-		c._play("hit", 0.05, 0.7, true)
-		var vm: Node3D = c.model   # Opfer bäumt sich nach hinten
-		if vm: create_tween().tween_property(vm, "rotation:x", -0.28, 0.25).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.46)
+	tw.tween_callback(func():   # Stich: kurz Zeitlupe
+		Engine.time_scale = 0.45
 		world.sound.play("swing", c.position + Vector3(0, 1.3, 0), -8.0, 0.7)
-		if world.has_method("fx_dust"): world.fx_dust(c.position + Vector3(0, 1.2, 0)))
-	tw.tween_interval(0.35)
-	tw.tween_callback(func():
-		Engine.time_scale = 1.0
-		p.model.cur = ""; p.model.play("Sword_Regular_A", 0.08, 0.8))
-	tw.tween_interval(0.25)
+		world.sound.play("hit", c.position + Vector3(0, 1.2, 0), -14.0, 0.8))
+	tw.tween_interval(0.12)
+	tw.tween_callback(func(): Engine.time_scale = 1.0)
+	tw.tween_interval(0.55)
 	tw.tween_callback(func():
 		c.remove_meta("td")
 		c.quiet_death = true
 		c.die(p)
-		_collapse(c))   # Knie geben nach, kippt lautlos nach vorn
-	tw.tween_interval(0.9)
+		if not paired: _collapse(c))
+	tw.tween_interval(1.0)
 	tw.tween_callback(func():
-		p.model.cur = ""; p.model.play("Crouch_Idle", 0.25)
-		p.cine_t = 0.0; p.cine_cam = false; busy = false
+		world.sound.play("cloth", c.position, -6.0, 0.6)   # schlägt auf
+		p.model.cur = ""; p.model.play("Sneak_Idle", 0.3)
+		p.cine_t = 0.0; p.cine_cam = false; p.cine_eye = Vector3.INF; busy = false
+		p.yaw = c.yaw + PI; p.pitch = -0.25   # danach normale Kamera hinter dir
+		if p._tool_node: p._tool_node.rotate_object_local(Vector3.RIGHT, PI / 2)
 		if prev_tool != "knife": p.set_tool(prev_tool)
 		world.surv.wear("knife")
 		if world.has_method("add_xp"): world.add_xp(6)
 		_witnesses(c.position))
 
-## Zusammensacken: Pose einfrieren, erst in die Knie, dann nach vorn auf den Boden (die Web-Figuren haben keinen passenden Clip)
+## Ersatz für Figuren ohne eigene Clips (andere Skelette): Pose einfrieren, in die Knie, nach vorn auf den Boden
 func _collapse(c) -> void:
 	var vm: Node3D = c.model
 	if vm == null: return

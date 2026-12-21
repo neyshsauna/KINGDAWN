@@ -21,6 +21,8 @@ var chop_spot := Vector3.ZERO
 var axe: Node3D
 var cine_t := 0.0                        # Zwischensequenz (leises Ausschalten): keine Steuerung
 var cine_cam := false
+var cine_eye := Vector3.INF               # Zwischensequenz: feste Kamera (Auge, Ziel)
+var cine_at := Vector3.ZERO
 var cam_dist := 3.6                     # gewünschter Abstand draußen (Mausrad 1,4–6 m)
 
 const SHOULDER := Vector3(0.45, 1.62, 0.0)   # Schulterpunkt rechts über dem Kopf
@@ -644,9 +646,6 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if first_person: model_yaw = yaw
 	elif hs > 0.3: model_yaw = lerp_angle(model_yaw, atan2(-velocity.x, -velocity.z), clampf(dt * 10.0, 0.0, 1.0))
 	model.rotation.y = model_yaw + PI       # Quaternius-Figuren schauen nach +Z
-	var skn: bool = get_parent().stealth != null and get_parent().stealth.sneak and not swimming and hs > 0.3 and cine_t <= 0.0
-	model.position.y = lerpf(model.position.y, -0.13 if skn else 0.0, clampf(dt * 8.0, 0.0, 1.0))
-	model.rotation.x = lerpf(model.rotation.x, 0.24 if skn else 0.0, clampf(dt * 8.0, 0.0, 1.0))
 	if chop_tree < 0 and model.anim.speed_scale != 1.0: model.anim.speed_scale = 1.0
 	if chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0 or shot_age < 0.35: model.rotation.y = model_yaw + PI; return
 	if blocking: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Sword_Block", 0.15); return
@@ -658,8 +657,9 @@ func _animate(dt: float, dir: Vector3) -> void:
 	if swimming: model.play("Swim_Fwd" if hs > 0.3 else "Swim_Idle", 0.25); return
 	if air_t > 0.15: model.play("Jump", 0.15)
 	elif get_parent().stealth and get_parent().stealth.sneak and not swimming:
-		if hs < 0.3: model.play("Crouch_Idle", 0.25)
-		else: model.play("Walk", 0.2, hs / 2.2)   # geduckt: langsamer Schritt, Körper tief und nach vorn geneigt (unten)
+		if model.anim and not model.anim.has_animation("sneak_walk"): load("res://scripts/pk_anim.gd").install(model)
+		if hs < 0.3: model.play("Sneak_Idle", 0.25)
+		else: model.play("Sneak_Walk", 0.2, hs / 1.4)   # eigene Clips (pk_anim.gd): geduckt, Hände vorn
 	elif hs < 0.3: model.play("Idle", 0.25)
 	elif hs < 2.6: model.play("Walk", 0.2, hs / 1.5)
 	elif hs < 5.6: model.play("Jog_Fwd", 0.2, hs / 4.0)
@@ -672,6 +672,7 @@ var _cam_last := Transform3D()
 var _was_on_ice := false
 
 func _process(_dt: float) -> void:
+	if cine_cam and cine_eye != Vector3.INF: return   # Zwischensequenz: update_cam führt die Kamera
 	if not first_person: pitch = clampf(pitch, -1.1, 0.45)   # sonst rutscht die Kamera unter die Figur (Video 18.12.)
 	if cam == null or not cam.current or not cam.global_transform.is_equal_approx(_cam_last): return
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
@@ -688,6 +689,11 @@ func _process(_dt: float) -> void:
 	cam.global_transform = t; _cam_last = cam.global_transform
 
 func update_cam(dt := 0.016) -> void:
+	if cine_cam and cine_eye != Vector3.INF:   # Zwischensequenz: weich zur festen Einstellung
+		var want := Transform3D(Basis.IDENTITY, cine_eye).looking_at(cine_at, Vector3.UP)
+		cam.global_transform = cam.global_transform.interpolate_with(want, clampf(dt * 9.0, 0.0, 1.0))
+		_cam_last = cam.global_transform
+		return
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	if first_person:
 		cam.global_transform = Transform3D(rot, global_position + Vector3(0, 1.62, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
