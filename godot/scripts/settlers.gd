@@ -201,6 +201,7 @@ func settler_died(s) -> void:
 	list.erase(s); s.queue_free()
 
 # ---------------- Laufzeit ----------------
+const AnimLod := preload("res://scripts/anim_lod.gd")
 var _far := 0.0
 func _process(dt: float) -> void:
 	if world.player == null: return
@@ -213,11 +214,13 @@ func _process(dt: float) -> void:
 		var d: float = s.position.distance_to(pp)
 		if s.asleep:
 			if ft: s.tick(0.4)
+			AnimLod.apply(s, d, dt)
 			continue
 		if d < 110.0: s.tick(dt)
 		elif ft: s.tick(0.4)
 		var vis: bool = d < 150.0 and not s.asleep
 		if s.visible != vis: s.visible = vis
+		AnimLod.apply(s, d, dt)
 	_eat_t += dt
 	if _eat_t > 14.0: _eat_t = 0.0; _eat_tick()
 	_stage_t += dt

@@ -636,6 +636,7 @@ func _split_inside() -> void:
 	load("res://scripts/merge.gd").merge(inn)
 	for g in inn.find_children("*", "GeometryInstance3D", true, false):
 		(g as GeometryInstance3D).visibility_range_end = INSIDE_RANGE; (g as GeometryInstance3D).visibility_range_end_margin = 3.0
+		g.set_meta("vr", INSIDE_RANGE)   # Grenze bleibt, auch wenn Sichtweite global gesetzt wird
 
 ## Außen-Varianten: gleiche Häuser sehen nicht mehr gleich aus – Putzfarbe, Dachziegel und Holz je Standort
 ## leicht anders getönt (fest über die Position, also nach dem Laden gleich). Geteilte Materialien je Ton → Zusammenfassen bleibt.

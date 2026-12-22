@@ -250,20 +250,39 @@ static func field() -> Node3D:
 
 const CROP_M := {"wheat": "Wheat", "carrot": "Carrot", "potato": "Beet", "pumpkin": "Pumpkin"}
 ## Pflanzen auf einem Feld zeigen (Stufe 1–4, 0 = leer)
+static var _crop_parts := {}   # Pfad → [[Mesh, lokale Transform, Schatten]] (einmal aus der glb gelesen)
+
+## Feldpflanzen als MultiMesh: 25 Pflanzen eines Feldes = 1 Zeichenaufruf je Material (vorher 25–50 je Feld)
 static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 	var cr: Node3D = node.get_node("Pflanzen")
 	for c in cr.get_children(): c.queue_free()
 	if crop == "" or stage <= 0: return
 	var path := "res://assets/crops/%s_%d.glb" % [CROP_M.get(crop, "Wheat"), clampi(stage, 1, 4)]
-	var sc: PackedScene = load(path)
+	if not _crop_parts.has(path):
+		var inst: Node3D = (load(path) as PackedScene).instantiate()
+		var parts := []
+		for m in inst.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if mi.mesh == null: continue
+			var xf := Transform3D.IDENTITY; var nd: Node = mi
+			while nd != inst and nd is Node3D: xf = (nd as Node3D).transform * xf; nd = nd.get_parent()
+			parts.append([mi.mesh, xf, mi.cast_shadow])
+		inst.free()
+		_crop_parts[path] = parts
 	var cols := 3 if crop == "pumpkin" else 5
+	var sc := 0.32 if crop != "pumpkin" else 0.45
+	var xfs: Array[Transform3D] = []
 	for ix in cols:
 		for iz in 5:
-			var s: Node3D = sc.instantiate()
-			s.position = Vector3(-1.6 + ix * 3.2 / (cols - 1), 0.1, -1.6 + iz * 0.8)
-			s.rotation.y = fmod(ix * 1.7 + iz * 2.3, TAU)
-			s.scale = Vector3.ONE * (0.32 if crop != "pumpkin" else 0.45)
-			cr.add_child(s)
+			xfs.append(Transform3D(Basis(Vector3.UP, fmod(ix * 1.7 + iz * 2.3, TAU)).scaled(Vector3.ONE * sc),
+				Vector3(-1.6 + ix * 3.2 / (cols - 1), 0.1, -1.6 + iz * 0.8)))
+	for part in _crop_parts[path]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = part[0]; mm.instance_count = xfs.size()
+		for i in xfs.size(): mm.set_instance_transform(i, xfs[i] * part[1])
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.cast_shadow = part[2]
+		cr.add_child(mmi)
 
 ## Brunnen: Steinring, Dach auf zwei Pfosten, Kurbel, Eimer
 static func well() -> Node3D:

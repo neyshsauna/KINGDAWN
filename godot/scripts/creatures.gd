@@ -222,6 +222,7 @@ func _camp_props(p: Vector3) -> Node3D:
 	return root
 
 # ---------------- Laufzeit ----------------
+const AnimLod := preload("res://scripts/anim_lod.gd")
 var _far_t := 0.0
 func _process(dt: float) -> void:
 	if world.player == null: return
@@ -235,6 +236,7 @@ func _process(dt: float) -> void:
 		if absf(c.position.y - pp.y) > 40.0: d = 999.0     # Höhle ↔ Oberfläche
 		var vis := d < 160.0
 		if c.visible != vis: c.visible = vis
+		AnimLod.apply(c, d, dt)
 		if d < 90.0: c.tick(dt, true)
 		elif far_tick: c.tick(0.5, false)
 	_spawn_t += dt

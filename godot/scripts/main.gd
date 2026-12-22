@@ -575,6 +575,8 @@ func set_quality(q: int) -> void:
 			if cur > 0.0 and cur < 50.0: continue   # Inneneinrichtung (24 m) nicht wieder aufweiten
 			if (m as VisualInstance3D).get_aabb().size.length() < 1.5:
 				(m as GeometryInstance3D).visibility_range_end = 50.0 if small else 0.0; (m as GeometryInstance3D).visibility_range_end_margin = 5.0
+				if small: m.set_meta("vr", 50.0)        # sonst überschreibt realm.set_view() die 50 m wieder
+				elif m.has_meta("vr") and float(m.get_meta("vr")) == 50.0: m.remove_meta("vr")
 	for v in veg:   # Büsche/Stauden (mittlere Pflanzen) werfen auf Handy/Browser keinen Schatten; Bäume schon
 		if float(v[1]) > 0.0 and not bool(v[2]): (v[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# Rasen: auf „Niedrig“ grober Nah-Ring (Handy), sonst fein; Fern-Ring ab Mittel
@@ -3181,7 +3183,16 @@ func _perftest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	tod = 0.45
 	var v: Dictionary = realm.places.filter(func(p): return p["t"] == "v")[0]
-	var spots := [["Start", player.global_position, player.yaw], ["Dorf", v["pos"] + Vector3(0, 0, 26), 0.0]]
+	var spots := [["Start", player.global_position, player.yaw], ["Dorf", v["pos"] + Vector3(0, 0, 26), 0.0],
+		["Dorf_fern", v["pos"] + Vector3(0, 0, 75), 0.0]]
+	if "--perffeld" in OS.get_cmdline_user_args():
+		var fpos: Vector3 = HUT_POS + Vector3(12, 0, -10)
+		clear_area(fpos, 6.0)
+		for k in 3:   # drei Felder mit Weizen, Karotten, Kürbis nebeneinander
+			var PC = load("res://scripts/pieces.gd"); var fn: Node3D = PC.field(); add_child(fn)
+			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
+			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
+		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
 	for sp in spots:
 		player.global_position = sp[1]; player.global_position.y = h(sp[1].x, sp[1].z) + 0.3; player.yaw = sp[2]; player.pitch = -0.15
 		await get_tree().create_timer(1.0).timeout
@@ -3194,9 +3205,35 @@ func _perftest(path: String) -> void:
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, pt / n * 1000.0, ph / n * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 		_shot(path + "_" + sp[0] + ".png")
+	if "--perfhaus" in OS.get_cmdline_user_args():   # Was zeichnet ein Dorfhaus? (sichtbare Meshes nach Name/Material)
+		var vn: Node3D = v["node"]
+		var best: Node3D = null; var bn := 0; var tot := []
+		for hn in vn.get_children():
+			if not (hn is Node3D): continue
+			var n0 := 0
+			for m in hn.find_children("*", "MeshInstance3D", true, false):
+				if (m as MeshInstance3D).mesh and m.visible: n0 += (m as MeshInstance3D).mesh.get_surface_count()
+			tot.append(n0)
+			if n0 > bn: bn = n0; best = hn
+		print("PERF HAUS Flächen je Kind: ", tot)
+		var cnt := {}
+		for m in best.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if mi.mesh == null or not mi.visible: continue
+			for si in mi.mesh.get_surface_count():
+				var mat: Material = mi.get_surface_override_material(si) if mi.get_surface_override_material(si) else (mi.material_override if mi.material_override else mi.mesh.surface_get_material(si))
+				var k := "%s (%s) | %s" % [mi.name, mi.get_parent().name, (mat.resource_name if mat and mat.resource_name != "" else (mat.get_class() if mat else "-"))]
+				cnt[k] = cnt.get(k, 0) + 1
+		var ks := cnt.keys(); ks.sort_custom(func(x, y): return cnt[x] > cnt[y])
+		print("PERF HAUS größtes Kind %s: %d Flächen" % [best.name, bn])
+		for mm in best.find_children("*", "GeometryInstance3D", true, false):
+			if mm is MeshInstance3D and (mm as MeshInstance3D).mesh and mm.visible:
+				print("PERF HAUS  rng %s/%s: %.0f–%.0f" % [mm.get_parent().name, mm.name, mm.visibility_range_begin, mm.visibility_range_end])
+		for k in ks.slice(0, 30): print("PERF HAUS    %d× %s" % [cnt[k], k])
 	# Grafik-Kosten je Gruppe (Start-Ansicht): ausblenden und Unterschied messen
+	var spi := 1 if "--perfdorf" in OS.get_cmdline_user_args() else 0
 	if DisplayServer.get_name() != "headless":
-		player.global_position = spots[0][1]; player.global_position.y = h(spots[0][1].x, spots[0][1].z) + 0.3; player.yaw = spots[0][2]
+		player.global_position = spots[spi][1]; player.global_position.y = h(spots[spi][1].x, spots[spi][1].z) + 0.3; player.yaw = spots[spi][2]
 		await get_tree().create_timer(0.5).timeout
 		var b := await _rstat()
 		print("PERF Basis: %d Aufrufe, %.2f Mio Dreiecke" % [b[0], b[1]])
@@ -3211,11 +3248,35 @@ func _perftest(path: String) -> void:
 		print("PERF Spielerfigur: %d Meshes, %d Flächen (Materialien), Schatten-Modus %d, Qualität %d" % [pm.size(), ps, sun.directional_shadow_mode, quality])
 		var groups := {"Vegetation": veg.map(func(v): return v[0]), "Rasen": lawns.map(func(l): return l[0]), "Tiere/Gegner": [creatures], "Menschen": [settlers],
 			"Reich": [realm], "Bauteile": [build], "Starthütte": [hut], "Spieler": [player]}
+		for c in realm.get_children():   # Reich weiter aufschlüsseln (größte Brocken)
+			if c is Node3D: groups["Reich/" + str(c.name)] = [c]
+		var res := []
 		for g in groups:
+			var b0 := await _rstat()                       # frische Basis je Gruppe (Werte schwanken sonst)
 			for n in groups[g]: n.visible = false
 			var r := await _rstat()
 			for n in groups[g]: n.visible = true
-			print("PERF  %s: %d Aufrufe, %.2f Mio Dreiecke" % [g, b[0] - r[0], b[1] - r[1]])
+			res.append([b0[0] - r[0], g, b0[1] - r[1]])
+		res.sort_custom(func(x, y): return x[0] > y[0])
+		for e in res.slice(0, 18): print("PERF  %s: %d Aufrufe, %.2f Mio Dreiecke" % [e[1], e[0], e[2]])
+		# größten Reich-Brocken eine Ebene tiefer (nach Name gruppiert)
+		var top: Array = res.filter(func(e): return str(e[1]).begins_with("Reich/"))
+		if not top.is_empty():
+			var nd: Node3D = groups[top[0][1]][0]
+			var byname := {}
+			for c in nd.get_children():
+				if c is Node3D: byname.get_or_add(str(c.name).rstrip("0123456789").trim_suffix("@").get_slice("@", 0) + (c.get_class() if str(c.name).begins_with("@") else ""), []).append(c)
+			var r2 := []
+			for k in byname:
+				var b1 := await _rstat()
+				for n in byname[k]: n.visible = false
+				var r := await _rstat()
+				for n in byname[k]: n.visible = true
+				var mi := 0
+				for n in byname[k]: mi += n.find_children("*", "MeshInstance3D", true, false).size() + (1 if n is MeshInstance3D else 0)
+				r2.append([b1[0] - r[0], k, byname[k].size(), mi])
+			r2.sort_custom(func(x, y): return x[0] > y[0])
+			for e in r2.slice(0, 14): print("PERF    %s ×%d: %d Aufrufe (%d MeshInstances)" % [e[1], e[2], e[0], e[3]])
 	# Kosten je System direkt messen (100 Aufrufe, Mittelwert in ms)
 	var dt := 1.0 / 30.0
 	for nd in [self, creatures, settlers, realm, build, sound, goals, surv, touch, ui]:
@@ -3227,6 +3288,8 @@ func _perftest(path: String) -> void:
 	for i in 100: player._physics_process(dt)
 	print("PERF  player._physics_process: %.3f ms" % ((Time.get_ticks_usec() - t1) / 100000.0))
 	var aps := find_children("*", "AnimationPlayer", true, false)
+	var idle := aps.filter(func(a): return a.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE and a.active).size()
+	print("PERF  Animations-LOD: %d von %d Animationen laufen jedes Bild (Rest seltener oder pausiert)" % [idle, aps.size()])
 	for ap in aps: ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var t2 := Time.get_ticks_usec()
 	for i in 20:

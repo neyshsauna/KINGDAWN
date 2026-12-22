@@ -44,7 +44,7 @@ func setup(w) -> void:
 		pl["flag"].set_meta("nomerge", true)
 		load("res://scripts/merge.gd").merge(pl["node"])
 		for m in pl["node"].find_children("*", "GeometryInstance3D", true, false):
-			(m as GeometryInstance3D).visibility_range_end = 210.0
+			view_range(m, 210.0)
 			(m as GeometryInstance3D).visibility_range_end_margin = 10.0
 	world.grass_commit()
 
@@ -138,7 +138,12 @@ func realm_name(pl: Dictionary) -> String:
 func set_view(r: float) -> void:
 	for pl in places:
 		for m in pl["node"].find_children("*", "GeometryInstance3D", true, false):
-			(m as GeometryInstance3D).visibility_range_end = r
+			view_range(m, r)
+
+## Sichtweite setzen, aber eigene kürzere Grenzen behalten (Meta "vr": Inneneinrichtung 24 m, Haus-Originale bis zum HLOD)
+## – vorher überschrieb das alles mit 120/210 m, dadurch wurden Einrichtungen und Häuser in voller Qualität bis weit weg gezeichnet.
+static func view_range(m: GeometryInstance3D, r: float) -> void:
+	m.visibility_range_end = minf(float(m.get_meta("vr")), r) if m.has_meta("vr") else r
 
 func _flat_ok(p: Vector3, r: float) -> bool:
 	var hs := []
@@ -198,6 +203,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		pl["npcs"].append(lord)
 	places.append(pl)
 
+const HLOD_DIST := 45.0
 func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
 	if kind == "schmiede":   # Esse raucht, Funken am Amboss
 		Castle.smoke(hn, Vector3(1.3, 5.2, -1.2), 1.0)
@@ -206,7 +212,10 @@ func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
 	hn.set_meta("nomerge", true)   # jedes Haus für sich zusammenfassen → später aufstockbar
 	load("res://scripts/merge.gd").merge(hn)
 	for m in hn.find_children("*", "GeometryInstance3D", true, false):
-		(m as GeometryInstance3D).visibility_range_end = 210.0; (m as GeometryInstance3D).visibility_range_end_margin = 10.0
+		view_range(m, 210.0); (m as GeometryInstance3D).visibility_range_end_margin = 10.0
+	var hd := float(OS.get_environment("KD_HLOD")) if OS.has_environment("KD_HLOD") else HLOD_DIST   # Test: Umschaltweite überschreiben
+	var hl: MeshInstance3D = load("res://scripts/merge.gd").hlod(hn, hd)   # ab 45 m: 1 Zeichenaufruf statt ~40
+	if hl: hl.visibility_range_end = 210.0
 
 ## Dörfer stocken mit ihrem Zeitalter auf (Web v1.16: eigenes Tempo je Dorf, 1 Stockwerk je Zeitalter, max. 2)
 func _village_era(pl: Dictionary) -> void:
