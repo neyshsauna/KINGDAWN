@@ -759,6 +759,7 @@ func _process(dt: float) -> void:
 	_res_t -= dt
 	if _res_t <= 0.0: _res_t = 14.0; _res_tick(); WT.tick(self, 14.0)
 	if not goods_cars.is_empty(): _goods_tick()
+	WT.carts_tick(self)
 	_inc_t += dt
 	if _inc_t >= 60.0:
 		_inc_t = 0.0

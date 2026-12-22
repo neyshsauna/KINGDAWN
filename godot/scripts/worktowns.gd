@@ -25,6 +25,9 @@ const RESPAWN := 2.0 * 600.0 # neue Wachen 2 Tage nach dem Plündern (Tag ≈ 60
 const PAL_COST := {"wood": 160, "stone": 40, "coin": 120}
 const PAL_TIME := 900.0      # Sekunden Bauzeit (mit 1 Arbeiter ~10 Min, mit 4 ~7 Min) – bewusst aufwendig
 const PAL_R := 15.0
+const CART_MIN := 24         # ab so viel Ware schickt eine Feind-Stadt einen Lieferkarren in ihre Hauptstadt
+const CART_CD := [900.0, 1500.0]   # Pause zwischen zwei Karren (s)
+const CART_ESC := 2          # Begleitsoldaten
 
 # ---------------------------------------------------------------- Erzeugen
 static func generate(R, caps: Array, K: int) -> void:
@@ -472,11 +475,102 @@ static func tick(R, dt: float) -> void:
 				var got2 := int(acc2[k])
 				if got2 > 0: acc2[k] = float(acc2[k]) - got2; st[k] = mini(STOCK_CAP, int(st.get(k, 0)) + got2)
 			pl["stock"] = st; pl["wacc"] = acc2
+			if not pl.has("cart") and world.clock >= float(pl.get("cart_t", 300.0)) and st.values().reduce(func(a, b): return a + int(b), 0) >= CART_MIN:
+				_send_cart(R, pl)
+
+# ---------------------------------------------------------------- Lieferkarren (Feind-Städte → Hauptstadt ihres Reichs)
+## Ziel: vor dem Tor der Hauptstadt. null, wenn das Reich keine Hauptstadt mehr hat (erobert)
+static func _cart_goal(R, pl: Dictionary):
+	var ci: int = int(R.realms[int(pl["realm"])].get("cap", -1)) if int(pl["realm"]) >= 0 and int(pl["realm"]) < R.realms.size() else -1
+	if ci < 0 or R.places[ci]["own"]: return null
+	var cp: Vector3 = R.places[ci]["pos"]; var tp: Vector3 = pl["pos"]
+	var g := cp + Vector3(tp.x - cp.x, 0, tp.z - cp.z).normalized() * 31.0
+	g.y = R.world.h(g.x, g.z)
+	return g
+
+static func _send_cart(R, pl: Dictionary) -> void:
+	var world = R.world
+	pl["cart_t"] = world.clock + randf_range(CART_CD[0], CART_CD[1])
+	var goal = _cart_goal(R, pl)
+	if goal == null or world.creatures == null: return
+	var c: Vector3 = pl["pos"]
+	var dg: Vector3 = (goal - c).normalized()
+	var sp: Vector3 = c + dg * 9.0
+	for t in 24:   # freien Startplatz suchen (nicht in Felsen, Häusern oder Wasser)
+		var q: Vector3 = c + dg.rotated(Vector3.UP, (t % 6 - 2.5) * 0.35) * (9.0 + int(t / 6) * 3.0)
+		if world.walkable(q) and world.walkable(q + dg * 1.0, q) and world.walkable(q + dg * 2.0, q + dg): sp = q; break
+	sp.y = world.h(sp.x, sp.z)
+	var cart = world.creatures.spawn("karawane", sp, {"nm": "Lieferkarren", "walk": 1.45, "run": 1.45})
+	cart.home = goal
+	if world.roads: cart.route = world.roads.route(sp, goal)
+	cart.set_meta("wt_cart", true)
+	var wag: Node3D = load("res://scripts/pieces.gd").fit("res://assets/village/Prop_Wagon.gltf", 2.0, 3.6)   # Wagen hinter dem Pferd, Deichsel nach vorn
+	wag.position = Vector3(0, 0, -1.6); cart.add_child(wag)
+	var esc := []
+	var herald: Color = R.realm_col(pl)
+	for i in CART_ESC:
+		var ep: Vector3 = sp + Vector3(1.8 if i == 0 else -1.8, 0, -1.5); ep.y = world.h(ep.x, ep.z)
+		var e = world.creatures.spawn("soldat", ep, {"herald": herald, "roam": 2.0, "leash": 26.0, "nm": "Karrenwache"})
+		e.home = sp
+		esc.append(e)
+	pl["cart"] = {"c": cart, "esc": esc, "g": pl.get("stock", {}).duplicate(), "to": goal}
+	pl["stock"] = {}
+	if world.player.global_position.distance_to(c) < 140.0:
+		world.toast("🛒 Ein Lieferkarren aus %s fährt mit %d Wachen zur Hauptstadt – Beute für Mutige!" % [pl["nm"], CART_ESC])
+
+## Jeden Frame: Wachen laufen mit, Karren wartet auf Nachzügler, Ankunft oder Überfall auswerten
+static func carts_tick(R) -> void:
+	var world = R.world
+	for pl in R.places:
+		if not pl.has("cart"): continue
+		var k: Dictionary = pl["cart"]
+		var cart = k["c"]
+		var esc: Array = (k["esc"] as Array).filter(func(e): return is_instance_valid(e) and e.alive())
+		k["esc"] = esc
+		if not is_instance_valid(cart) or not cart.alive():
+			_cart_robbed(R, pl, k, cart); continue
+		var cp: Vector3 = cart.global_position
+		if Vector2(cp.x - k["to"].x, cp.z - k["to"].z).length() < 4.0:   # angekommen: Ware ist fürs Reich, Karren verschwindet
+			for e in esc: world.creatures.remove(e)
+			world.creatures.remove(cart); pl.erase("cart"); continue
+		var wait := false
+		for i in esc.size():
+			var e = esc[i]
+			var side := Vector3(1.8 if i == 0 else -1.8, 0, 0).rotated(Vector3.UP, cart.rotation.y)
+			if not e.aggro: e.home = cp + side - (k["to"] - cp).normalized() * 1.5
+			e.spec["leash"] = 26.0 if e.aggro else 4.0   # kurze Leine = läuft mit; im Kampf lang
+			if e.aggro or e.global_position.distance_to(cp) > 7.0: wait = true   # kämpft oder hängt hinterher
+		if wait and not cart.has_meta("stop"): cart.set_meta("stop", [cart.route, cart.home]); cart.route = []; cart.home = cp
+		elif not wait and cart.has_meta("stop"):
+			var st: Array = cart.get_meta("stop"); cart.route = st[0]; cart.home = st[1]; cart.remove_meta("stop")
+
+static func _cart_robbed(R, pl: Dictionary, k: Dictionary, cart) -> void:
+	var world = R.world
+	var near: bool = is_instance_valid(cart) and world.player.global_position.distance_to(cart.global_position) < 25.0
+	if cart != null and not is_instance_valid(cart): near = true   # schon entfernt: Spieler war dran
+	for e in k["esc"]:
+		e.home = pl["pos"]   # übrige Wachen kehren heim
+	if near and not (k["g"] as Dictionary).is_empty():
+		var g: Dictionary = k["g"]
+		for it in g: world.surv.add(it, int(g[it]), false)
+		world.surv.changed.emit()
+		var NM: Dictionary = load("res://scripts/survival.gd").NM
+		world.toast("💰 Lieferkarren aus %s überfallen: %s" % [pl["nm"], ", ".join(g.keys().map(func(x): return "%d %s" % [int(g[x]), NM.get(x, x)]))])
+		_rel_drop(R, pl, 10)
+		R.fame = maxi(0, int(R.fame) - 2)
+	if is_instance_valid(cart): world.creatures.remove(cart)
+	pl.erase("cart")
 
 # ---------------------------------------------------------------- Speichern
 static func save(R) -> Array:
-	return R.places.map(func(p): return {} if not p.has("work") else {"st": p.get("stock", {}), "o": p.get("open", false), "ot": p.get("open_t", 0.0),
+	return R.places.map(func(p): return {} if not p.has("work") else {"st": _stock_with_cart(p), "o": p.get("open", false), "ot": p.get("open_t", 0.0),
 		"pu": p.get("pu", -1.0), "b": p.get("burned", false), "pal": p.get("pal", {}), "wa": p.get("wacc", {})})
+
+static func _stock_with_cart(p: Dictionary) -> Dictionary:
+	var st: Dictionary = p.get("stock", {}).duplicate()
+	if p.has("cart"):
+		for k in p["cart"]["g"]: st[k] = int(st.get(k, 0)) + int(p["cart"]["g"][k])
+	return st
 
 static func load_state(R, arr: Array) -> void:
 	for i in mini(arr.size(), R.places.size()):

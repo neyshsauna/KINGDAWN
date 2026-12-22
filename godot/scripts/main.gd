@@ -6707,6 +6707,7 @@ func dog_menu(d) -> void:
 func _arbeitstest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	var WT = load("res://scripts/worktowns.gd")
+	surv.god = true   # Test: nicht sterben
 	var ws: Array = realm.places.filter(func(p): return p.has("work"))
 	print("ARB Städte: ", ws.size(), " Reiche: ", realm.realms.size())
 	for p in ws: print("ARB  %s (%s) Reich %d bei %s Wachen %d" % [p["nm"], p["work"], int(p["realm"]), str(Vector3i(p["pos"])), p["guards"].size()])
@@ -6788,5 +6789,38 @@ func _arbeitstest(path: String) -> void:
 	WT.load_state(realm, sv)
 	print("ARB Laden: Palisade wieder da %s, Mine gesperrt %s" % [str(wood["pal"].get("done", false)), str(float(mine["pu"]) > clock)])
 	print("ARB Reichskrieg-Abwehr mit Palisade: Bonus aktiv %s (Index %d)" % [str(wood.get("pal", {}).get("done", false)), wi])
+	# Lieferkarren: Feind-Stadt mit voller Kammer schickt Karren samt Wachen; überfallen → Beute
+	var ks: Array = ws.filter(func(p): return not p["own"] and not p.get("open", false) and not p.get("burned", false) and WT._cart_goal(realm, p) != null and p["work"] != "fish")
+	if not ks.is_empty():
+		var kp: Dictionary = ks[0]
+		kp["stock"] = {"stone": 20, "ore": 10}; kp["cart_t"] = 0.0; kp["pu"] = -1.0
+		WT.tick(realm, 1.0)
+		var kc: Dictionary = kp.get("cart", {})
+		print("ARB Karren los: %s Wachen %d Lager jetzt %s" % [str(not kc.is_empty()), kc.get("esc", []).size(), str(kp["stock"])])
+		if not kc.is_empty():
+			var p0: Vector3 = kc["c"].global_position
+			player.global_position = p0 + Vector3(0, 60, 0)   # weit weg (Fern-Ticks), damit die Wachen nicht kämpfen
+			await get_tree().create_timer(8.0).timeout
+			if not is_instance_valid(kc["c"]): print("ARB Karren schon weg"); return
+			print("ARB Karren fährt: %.1f m, Wachen dabei %s" % [p0.distance_to(kc["c"].global_position), str(kc["esc"].all(func(e): return e.global_position.distance_to(kc["c"].global_position) < 9.0))])
+			var ksv: Dictionary = WT.save(realm)[realm.places.find(kp)]
+			print("ARB Speichern zählt Karrenware: ", ksv["st"])
+			if path != "" and DisplayServer.get_name() != "headless":
+				var cc: Vector3 = kc["c"].global_position; var fw: Vector3 = (kc["c"].home - cc).normalized()
+				var fwc: Vector3 = Vector3(sin(kc["c"].yaw), 0, cos(kc["c"].yaw)); cc -= fwc * 1.7
+				var pp: Vector3 = cc + Vector3(-fwc.z, 0, fwc.x) * 6.0
+				surv.hp = 100.0
+				creatures.process_mode = Node.PROCESS_MODE_DISABLED
+				player.global_position = Vector3(pp.x, h(pp.x, pp.z) + 0.3, pp.z); player.yaw = atan2(-(cc.x - pp.x), -(cc.z - pp.z)); player.pitch = -0.3
+				await get_tree().create_timer(2.0).timeout
+				_shot(path + "_karren.png")
+				creatures.process_mode = Node.PROCESS_MODE_INHERIT
+			player.global_position = kc["c"].global_position + Vector3(3, 0, 0)
+			var s0: int = surv.count("stone")
+			for e in kc["esc"].duplicate(): e.die(player)
+			kc["c"].die(player)
+			await get_tree().process_frame; await get_tree().process_frame
+			print("ARB Karren überfallen: +Stein %d, Karren weg %s" % [surv.count("stone") - s0, str(not kp.has("cart"))])
+	surv.god = false
 	print("ARB FERTIG")
 	get_tree().quit()

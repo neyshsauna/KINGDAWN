@@ -232,7 +232,7 @@ func tick(dt: float, near: bool) -> void:
 		"pet": _pet(dpl, pp)
 		"caravan":
 			# Straße entlang: nächsten Wegpunkt ansteuern, danach zum Ziel (home)
-			if not route.is_empty() and Vector2(position.x - route[0].x, position.z - route[0].z).length() < 2.5: route.pop_front()
+			while not route.is_empty() and Vector2(position.x - route[0].x, position.z - route[0].z).length() < 2.5: route.pop_front()   # while: auch bei seltenen Fern-Ticks weiterfahren
 			_steer_to(route[0] if not route.is_empty() else home, float(spec.get("walk", 2.0))); state = "wander"
 		"ally": _ally()
 		"duel": _hostile(dpl, pp, dt)   # Turnierritter: nur gegen den Spieler, Verbündete greifen nicht ein
