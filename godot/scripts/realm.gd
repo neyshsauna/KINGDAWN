@@ -75,6 +75,7 @@ func _setup_small() -> void:
 		else: _make_fortress(p, FNAMES[fi], -1, "old")
 
 ## große Welt: 3 Reiche mit Königsburg, weitere Burgen, viele Dörfer (Mauern je nach Stufe)
+const WT := preload("res://scripts/worktowns.gd")
 func _setup_big() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
 	var E: float = world.SIZE * 0.43
@@ -119,7 +120,8 @@ func _setup_big() -> void:
 	for i in mini(nv, spots.size()):
 		var q: Vector3 = spots[i]
 		_make_village(q, VNAMES[(i * 5 + world.world_seed) % VNAMES.size()], near_realm.call(q), rng.randi_range(0, 2), rng)
-	print("Reiche: ", K, " Orte: ", places.size(), " (Burgen ", caps.size(), ", Dörfer ", mini(nv, spots.size()), ", Plätze frei ", spots.size(), ")")
+	WT.generate(self, caps, K)   # Arbeitsstädte (je Typ und Reich) – eigener Zufall, ganz am Ende: alte Orte bleiben gleich
+	print("Reiche: ", K, " Orte: ", places.size(), " (Burgen ", caps.size(), ", Dörfer ", mini(nv, spots.size()), ", Arbeitsstädte ", places.filter(func(p): return p.has("work")).size(), ")")
 
 func place_by_name(nm: String):
 	for pl in places:
@@ -506,6 +508,7 @@ func guard_died(c) -> void:
 	if not battle.is_empty() and battle["pl"] == pl: return   # Reichsschlacht: entscheidet _battle_tick
 	for g in pl["guards"]:
 		if is_instance_valid(g) and g.alive(): return
+	if pl.has("work"): return WT.defeated(self, pl)
 	_conquer(pl)
 
 func _conquer(pl: Dictionary) -> void:
@@ -587,10 +590,12 @@ func _place_of(npc) -> Variant:
 func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
+	if pl.has("work"): return WT.talk(self, npc, pl)
 	if pl["own"]:
 		if npc in residents(pl): return res_menu(npc, pl)
 		return world.toast("%s: „Gott schütze unseren Herrn!“" % npc.nm)
 	if pl["t"] == "f": return world.toast("%s: „Wir dienen unserem Burgherrn.“" % npc.nm)
+	if pl.has("work"): return WT.talk(self, npc, pl)
 	if npc == pl.get("lord") or String(npc.nm).begins_with("Vorsteher"): return _charter(npc, pl)
 	var ui = world.ui
 	var body: VBoxContainer = ui.window("%s aus %s" % [npc.nm, pl["nm"]], "_person", 600.0, "Bauer des Dorfs")
@@ -743,16 +748,16 @@ func _process(dt: float) -> void:
 	if _grow_t <= 0.0:
 		_grow_t = 45.0
 		for pl in places:
-			if pl["t"] == "v": _village_era(pl)
+			if pl["t"] == "v" and not pl.has("work"): _village_era(pl)
 		for pl in places:
-			if pl["t"] != "v" or int(pl.get("stage", 2)) >= 2: continue
+			if pl["t"] != "v" or pl.has("work") or int(pl.get("stage", 2)) >= 2: continue
 			var want := mini(2, int(pl["base"]) + (world.creatures.day - int(pl["day0"])) / 10)
 			if want > int(pl["stage"]):
 				_grow_village(pl, want)
 				if world.player.global_position.distance_to(pl["pos"]) < 160.0:
 					world.toast("%s wächst: %s" % [pl["nm"], "neue Steinmauer und Türme" if want >= 2 else "Palisade, Schmiede und Mühle"])
 	_res_t -= dt
-	if _res_t <= 0.0: _res_t = 14.0; _res_tick()
+	if _res_t <= 0.0: _res_t = 14.0; _res_tick(); WT.tick(self, 14.0)
 	if not goods_cars.is_empty(): _goods_tick()
 	_inc_t += dt
 	if _inc_t >= 60.0:
@@ -804,7 +809,7 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"gc": goods_cars.filter(func(e): return is_instance_valid(e[0])).map(func(e): return [e[1], e[2], e[0].global_position.x, e[0].global_position.z]), "troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z]}
+	return {"gc": goods_cars.filter(func(e): return is_instance_valid(e[0])).map(func(e): return [e[1], e[2], e[0].global_position.x, e[0].global_position.z]), "troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z], "wt": WT.save(self)}
 
 func load_state(d: Dictionary) -> void:
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
@@ -860,6 +865,7 @@ func load_state(d: Dictionary) -> void:
 	var ga: Array = d.get("garr", [])
 	for i in mini(ga.size(), places.size()):
 		if typeof(ga[i]) == TYPE_DICTIONARY and not (ga[i] as Dictionary).is_empty(): places[i]["garr"] = ga[i]
+	WT.load_state(self, d.get("wt", []))   # Arbeitsstädte: Lager, geplündert/verbrannt, Palisade
 	_garr_restore()
 	var rs: Array = d.get("res", [])
 	for i in mini(rs.size(), places.size()):
@@ -1017,6 +1023,7 @@ func _resolve(best: Dictionary, k: int) -> void:
 	var size_d: int = places.filter(func(q): return dk >= 0 and int(q.get("realm", -1)) == dk).size()
 	var att := 2.0 + size_k; var dfn := 1.0 + size_d * 0.6 + int(best.get("stage", 0))
 	if best["t"] == "f": dfn += 3.0   # Mauern
+	if best.get("pal", {}).get("done", false): dfn += 2.5   # Palisade einer Arbeitsstadt
 	if best["own"]: dfn = 1.0 + (3.0 if best["t"] == "f" else 1.0) + defenders_of(best).size() * 1.2 + int(best.get("stage", 0))
 	var an: String = String(realms[k]["nm"])
 	if randf() * att > randf() * dfn:
@@ -1097,6 +1104,7 @@ func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
 	pl["realm"] = k
 	_set_flag(pl, realm_col(pl))
 	if pl["t"] == "f": _fort_garrison(pl)
+	if pl.has("work"): WT.garrison(self, pl)
 	var st := int(pl.get("stage", 0))
 	if pl["t"] == "v" and st >= 1:   # Mauer mit neuen Bannern
 		pl["stage"] = st - 1; _grow_village(pl, st)
@@ -1897,7 +1905,7 @@ func _fac_mul(pl: Dictionary) -> float:
 
 func _res_tick() -> void:
 	for pl in places:
-		if not pl["own"]: continue
+		if not pl["own"] or pl.has("work"): continue
 		var rr := residents(pl); var wh: Dictionary = pl.get("wh", {}); var acc: Dictionary = pl.get("acc", {})
 		for q in rr: if not q.has_meta("fk"): q.set_meta("fk", "food")   # Web: wer noch keine Aufgabe hat, holt Nahrung
 		for k in FOC:

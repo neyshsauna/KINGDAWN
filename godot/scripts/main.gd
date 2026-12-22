@@ -271,6 +271,7 @@ func _ready() -> void:
 		if s.begins_with("--schleichtest"): _schleichtest(); return
 		if s.begins_with("--drehbild="): _drehbild(s.substr(11)); return
 		if s.begins_with("--pruefetest"): _pruefetest(); return
+		if s.begins_with("--arbeitstest="): _arbeitstest(s.substr(14)); return
 		if s.begins_with("--schleichbild="): _schleichbild(s.substr(15)); return
 		if s.begins_with("--besatzungtest="): _besatzungtest(s.substr(16)); return
 		if s.begins_with("--spurentest="): _spurentest(s.substr(13)); return
@@ -6700,3 +6701,92 @@ func dog_menu(d) -> void:
 		if surv.count("bone") > 0: surv.inv["bone"] -= 1
 		else: surv.inv[fi] -= 2
 		surv.changed.emit(); d.hp = mx; creatures.dog_xp(d, 1.0); toast("Dein Hund frisst zufrieden und ist wieder fit."); ui.close_window()))
+
+
+## Test Arbeitsstädte: Erzeugung, Wachen besiegen, plündern/erobern/niederbrennen, Produktion, Palisade, Speichern/Laden, Bilder
+func _arbeitstest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var WT = load("res://scripts/worktowns.gd")
+	var ws: Array = realm.places.filter(func(p): return p.has("work"))
+	print("ARB Städte: ", ws.size(), " Reiche: ", realm.realms.size())
+	for p in ws: print("ARB  %s (%s) Reich %d bei %s Wachen %d" % [p["nm"], p["work"], int(p["realm"]), str(Vector3i(p["pos"])), p["guards"].size()])
+	tod = 0.45
+	if path != "" and DisplayServer.get_name() != "headless":   # Bilder je Typ
+		for kind in ["mine", "wood", "fish", "farm"]:
+			var arr := ws.filter(func(p): return p["work"] == kind)
+			if arr.is_empty(): continue
+			var c: Vector3 = arr[0]["pos"]
+			var a0: float = float(arr[0]["a0"])
+			var ta: float = {"mine": a0, "wood": a0 + 0.4, "farm": a0 + 0.12, "fish": 0.0}[kind]
+			var tg: Vector3 = c + Vector3(cos(ta), 0, sin(ta)) * 9.0
+			if kind == "fish": tg = arr[0].get("dock", c)
+			var cp := c + (tg - c).normalized() * (6.0 if kind == "farm" else (0.55 * c.distance_to(tg) if kind == "fish" else -3.0))   # vom Ortsplatz auf den Arbeitsplatz schauen
+			if kind == "fish":   # von der Seite auf den Steg
+				var dd := (tg - c).normalized(); cp = tg - dd * 3.0 + Vector3(-dd.z, 0, dd.x) * 6.0
+			player.global_position = Vector3(cp.x, h(cp.x, cp.z) + 0.3, cp.z)
+			player.yaw = atan2(-(tg.x - cp.x), -(tg.z - cp.z))
+			creatures.process_mode = Node.PROCESS_MODE_DISABLED; settlers.process_mode = Node.PROCESS_MODE_DISABLED   # Bild ohne Kampf/Verdeckung
+			for g in creatures.list: if is_instance_valid(g): g.visible = g.position.distance_to(c) > 45.0
+			for q in settlers.list: if is_instance_valid(q): q.visible = q.position.distance_to(c) > 45.0
+			surv.hp = 100.0
+			player.pitch = -0.45; player.cam_dist = 6.0
+			await get_tree().create_timer(2.5).timeout
+			_shot(path + "_" + kind + ".png")
+		creatures.process_mode = Node.PROCESS_MODE_INHERIT; settlers.process_mode = Node.PROCESS_MODE_INHERIT
+	var mine: Dictionary = ws.filter(func(p): return p["work"] == "mine")[0]
+	var wood: Dictionary = ws.filter(func(p): return p["work"] == "wood")[0]
+	var farm: Array = ws.filter(func(p): return p["work"] == "farm")
+	# Feind-Lager füllt sich
+	for i in 10: WT.tick(realm, 14.0)
+	print("ARB Lager Mine nach 140 s: ", mine["stock"])
+	# Wachen besiegen → Entscheidung
+	for g in mine["guards"].duplicate(): if is_instance_valid(g) and g.alive(): g.die(player)
+	await get_tree().process_frame
+	print("ARB Mine schutzlos: ", mine.get("open", false), " eigen: ", mine["own"])
+	realm.villager_talk(mine["foreman"]); await get_tree().process_frame
+	ui.close_window()
+	var c0: int = surv.count("coin"); var o0: int = surv.count("ore")
+	WT.plunder(realm, mine)
+	print("ARB Plündern: +Münzen %d +Erz %d Lager jetzt %s gesperrt %s" % [surv.count("coin") - c0, surv.count("ore") - o0, str(mine["stock"]), str(float(mine["pu"]) > clock)])
+	for i in 4: WT.tick(realm, 14.0)
+	print("ARB Mine liefert nach Plündern: ", mine["stock"])
+	# Holzlager erobern
+	for g in wood["guards"].duplicate(): if is_instance_valid(g) and g.alive(): g.die(player)
+	await get_tree().process_frame
+	WT.conquer(realm, wood)
+	print("ARB Holz erobert: eigen %s Arbeiter %d" % [str(wood["own"]), realm.residents(wood).size()])
+	for i in 10: WT.tick(realm, 14.0)
+	print("ARB Holz-Ortslager nach 140 s: ", wood.get("wh", {}))
+	realm.villager_talk(wood["foreman"]); await get_tree().process_frame
+	ui.close_window()
+	surv.add("wood", 200); surv.add("stone", 50); surv.add("coin", 150)
+	WT.start_palisade(realm, wood)
+	var steps := 0
+	while not wood["pal"].get("done", false) and steps < 200: WT.tick(realm, 14.0); steps += 1
+	print("ARB Palisade fertig nach %d Takten (%.0f s), Pfähle-Hindernisse %d" % [steps, steps * 14.0, (wood.get("palobs", []) as Array).size()])
+	if path != "" and DisplayServer.get_name() != "headless":
+		var c2: Vector3 = wood["pos"]; var cp2 := c2 + Vector3(0, 0, 26)
+		player.global_position = Vector3(cp2.x, h(cp2.x, cp2.z) + 0.3, cp2.z); player.yaw = 0.0
+		await get_tree().create_timer(2.5).timeout
+		_shot(path + "_palisade.png")
+	# Gutshof niederbrennen
+	if not farm.is_empty():
+		var f: Dictionary = farm[0]
+		for g in f["guards"].duplicate(): if is_instance_valid(g) and g.alive(): g.die(player)
+		await get_tree().process_frame
+		WT.burn(realm, f)
+		print("ARB Hof verbrannt: %s Bewohner %d Wachen %d" % [str(f["burned"]), f["npcs"].size(), f["guards"].size()])
+		if path != "" and DisplayServer.get_name() != "headless":
+			var c3: Vector3 = f["pos"]; var a3: float = float(f["a0"]); var cp3 := c3 - Vector3(cos(a3), 0, sin(a3)) * 16.0
+			player.global_position = Vector3(cp3.x, h(cp3.x, cp3.z) + 0.3, cp3.z); player.yaw = atan2(-(c3.x - cp3.x), -(c3.z - cp3.z))
+			await get_tree().create_timer(3.0).timeout
+			_shot(path + "_verbrannt.png")
+	# Speichern/Laden
+	var sv: Array = WT.save(realm)
+	var wi: int = realm.places.find(wood)
+	wood["pal"] = {}; wood["stock"] = {}
+	WT.load_state(realm, sv)
+	print("ARB Laden: Palisade wieder da %s, Mine gesperrt %s" % [str(wood["pal"].get("done", false)), str(float(mine["pu"]) > clock)])
+	print("ARB Reichskrieg-Abwehr mit Palisade: Bonus aktiv %s (Index %d)" % [str(wood.get("pal", {}).get("done", false)), wi])
+	print("ARB FERTIG")
+	get_tree().quit()
