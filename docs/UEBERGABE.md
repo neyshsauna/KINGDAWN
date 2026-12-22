@@ -1,4 +1,4 @@
-# Kingdawn – Übergabe (Stand 21.12.2026, Version 3.65)
+# Kingdawn – Übergabe (Stand 22.12.2026, Version 3.66)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
@@ -46,6 +46,7 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
 - **3.60–3.63:** Wachen, Bewohner eigener Orte, Karawanen, Abwerben mit Sichtlinie, Kürbis/Truthahn erst nach Forschung „Neue Welt“.
 - **3.63:** Schleichen & Entdecken (`scripts/stealth.gd`): Sichtkegel, Hören, Verdacht, leises Ausschalten mit Messer.
 - **3.64:** Animationen für Schleichen und Ausschalten (`scripts/pk_anim.gd`) mit Kamerafahrt.
+- **3.66 (Leistung):** Animations-LOD (`scripts/anim_lod.gd`: unsichtbare Figuren pausiert, ab 40 m jedes 2., ab 90 m jedes 4. Bild), Feldpflanzen als MultiMesh, HLOD für Dorfhäuser ab 45 m (`merge.gd hlod()`, 1 Zeichenaufruf je Haus), Sichtweiten-Bug behoben (`realm.view_range` respektiert Meta `vr`: Einrichtung 24 m, Kleinteile 50 m). Dorf-Ansicht Web: 881 → 541 Zeichenaufrufe, Dorf aus 75 m: 730 → 430. Messen: `--perftest=<pfad> [--perfdorf|--perffeld|--perfhaus]`.
 - **3.65:** iPhone quer zeigt das Titelmenü. Web-Look ist nicht mehr milchig (Nebel und Belichtung für `gl_compatibility`).
 - **Charaktersystem** (`charaktersystem/`, eigene README):
   - Fertig: modulare Figuren aus Blender-Export und Godot-Assembler/Generator (19 Archetypen, Fraktionsfarben, Seeds, 1 Draw-Call pro Figur).
@@ -53,6 +54,8 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
   - Noch nicht ins Spiel eingebaut.
 
 ## Nächste Aufgaben (in dieser Reihenfolge)
+**22.12.: Figuren auf Eis – Priorität Spielinhalt, Grafik-Optimierung, Leistung (siehe CLAUDE.md).**
+
 1. **Echte Figuren:** Zwei kostenlose CC0-Packs von quaternius.com über „Just give me the Download“ (0 €) laden:
    - **Universal Base Characters**
    - **Modular Character Outfits – Fantasy**
