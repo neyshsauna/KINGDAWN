@@ -279,12 +279,31 @@ func raid_goal(_c) -> Vector3:
 	if _c.has_meta("btgoal"): return _c.get_meta("btgoal")
 	return world.settlers.base() if world.settlers else world.HUT_POS
 
-func separate(c, np: Vector3) -> Vector3:
+## Raster (2 m) der lebenden Tiere, einmal pro Bild: separate() prüft nur die Nachbarzellen statt aller Tiere (vorher jedes Tier gegen jedes)
+var _grid := {}
+var _hostiles := []   # lebende Feinde, einmal pro Bild (nearest_hostile wird von jeder Figur jedes Bild gefragt)
+var _grid_f := -1
+func _grid_build() -> void:
+	_grid_f = Engine.get_process_frames(); _grid.clear(); _hostiles.clear()
 	for o in list:
-		if o == c or not is_instance_valid(o) or not o.alive(): continue
-		var d := Vector2(np.x - o.position.x, np.z - o.position.z)
-		var l := d.length()
-		if l < 0.9 and l > 0.001: np += Vector3(d.x, 0, d.y) / l * (0.9 - l) * 0.5
+		if not is_instance_valid(o) or not o.alive(): continue
+		if o.spec.get("ai", "") == "hostile": _hostiles.append(o)
+		var k := Vector2i(floori(o.position.x * 0.5), floori(o.position.z * 0.5))
+		if _grid.has(k): (_grid[k] as Array).append(o)
+		else: _grid[k] = [o]
+
+func separate(c, np: Vector3) -> Vector3:
+	if _grid_f != Engine.get_process_frames(): _grid_build()
+	var cx := floori(np.x * 0.5); var cz := floori(np.z * 0.5)
+	for gx in range(cx - 1, cx + 2):
+		for gz in range(cz - 1, cz + 2):
+			var cell = _grid.get(Vector2i(gx, gz))
+			if cell == null: continue
+			for o in cell:
+				if o == c or not is_instance_valid(o): continue
+				var d := Vector2(np.x - o.position.x, np.z - o.position.z)
+				var l := d.length()
+				if l < 0.9 and l > 0.001: np += Vector3(d.x, 0, d.y) / l * (0.9 - l) * 0.5
 	var pp: Vector3 = world.player.global_position
 	var dp := Vector2(np.x - pp.x, np.z - pp.z)
 	if dp.length() < 0.8 and dp.length() > 0.001: np += Vector3(dp.x, 0, dp.y) / dp.length() * (0.8 - dp.length())
@@ -426,9 +445,10 @@ func hit_point(p: Vector3, r: float) -> Variant:
 	return null
 
 func nearest_hostile(p: Vector3, r: float) -> Variant:
+	if _grid_f != Engine.get_process_frames(): _grid_build()
 	var best = null; var bd := r
-	for c in list:
-		if is_instance_valid(c) and c.alive() and c.spec.get("ai", "") == "hostile":
+	for c in _hostiles:
+		if is_instance_valid(c) and c.alive():
 			var d: float = c.position.distance_to(p)
 			if d < bd: bd = d; best = c
 	return best

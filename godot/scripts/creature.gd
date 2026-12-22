@@ -469,6 +469,10 @@ func _steer_to(p: Vector3, spd: float) -> void:
 	if d.length() < 0.6: speed = 0.0; return
 	_steer_dir(d.normalized(), spd)
 
+var _sc_t := 0.0
+var _st_in := Vector3.ZERO
+var _st_out := Vector3.ZERO
+var _st_ok := false
 func _steer_dir(dir: Vector3, spd: float) -> void:
 	# Hindernisse: Wasser, steiler Hang, Gebäude – seitlich ausweichen
 	# einmal gewählte Ausweich-Seite eine Weile beibehalten → läuft um Häuser/Felsen herum statt hin und her zu pendeln
@@ -476,11 +480,17 @@ func _steer_dir(dir: Vector3, spd: float) -> void:
 	var order := [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0, 2.6, -2.6]
 	if _avoid_t > 0.0: order = [0.0, 0.6 * _avoid_side, 1.2 * _avoid_side, 1.8 * _avoid_side, 2.4 * _avoid_side, -0.6 * _avoid_side, -1.2 * _avoid_side]
 	var ok := false
-	for a in order:
-		var dd := dir.rotated(Vector3.UP, a)
-		if _walk_ok(position + dd * 1.6) and _walk_ok(position + dd * 0.8):
-			if a != 0.0: _avoid_side = signf(a); _avoid_t = 1.5
-			dir = dd; ok = true; break
+	_sc_t -= get_process_delta_time() if is_inside_tree() else 0.016
+	if _sc_t > 0.0 and dir.dot(_st_in) > 0.99:   # Richtung kaum geändert: Ausweich-Ergebnis 0,2 s wiederverwenden (spart Geländeabfragen; _move prüft trotzdem jeden Schritt)
+		ok = _st_ok; dir = _st_out
+	else:
+		_st_in = dir
+		for a in order:
+			var dd := dir.rotated(Vector3.UP, a)
+			if _walk_ok(position + dd * 1.6) and _walk_ok(position + dd * 0.8):
+				if a != 0.0: _avoid_side = signf(a); _avoid_t = 1.5
+				dir = dd; ok = true; break
+		_st_ok = ok; _st_out = dir; _sc_t = 0.2
 	if not ok: speed = 0.0; return
 	var ty := atan2(dir.x, dir.z)
 	yaw = lerp_angle(yaw, ty, 0.25)

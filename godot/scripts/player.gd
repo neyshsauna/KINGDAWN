@@ -750,7 +750,7 @@ func _fade_people(pivot: Vector3, cp: Vector3) -> void:
 	var now := {}
 	var seg := pivot - cp
 	for c in cr.list:
-		if not is_instance_valid(c): continue
+		if not is_instance_valid(c) or (c as Node3D).global_position.distance_squared_to(cp) > 144.0: continue   # nur Figuren nahe der Kamera
 		for hy in [0.5, 1.1, 1.7]:   # ganzer Körper, nicht nur die Mitte: die Sichtlinie läuft meist auf Kopfhöhe
 			var q: Vector3 = (c as Node3D).global_position + Vector3(0, hy, 0)
 			var t := clampf((q - cp).dot(seg) / maxf(seg.length_squared(), 0.01), 0.0, 1.0)
