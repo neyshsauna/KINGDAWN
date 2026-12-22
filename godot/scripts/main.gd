@@ -180,7 +180,7 @@ func _ready() -> void:
 	story.start()
 	_load_quality(); set_quality(quality)
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
-	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 30   # auch iPhone-Browser: 120-Hz-Display schwankt sonst zwischen 40 und 60
+	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 60   # Wunsch des Besitzers: 60 Bilder/s (120-Hz-Display sonst ungleichmäßig)
 	perf_on = bool(opt("perf"))
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var a := OS.get_cmdline_user_args()
@@ -1770,7 +1770,7 @@ func bench() -> void:
 			sp += (Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 		ts.sort()
 		res.append([nm, ts[ts.size() / 2], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), sp / ts.size()])
-	toast(tr("Leistungstest läuft (ca. 40 s) – nicht bewegen"))
+	toast(tr("Leistungstest läuft (ca. 50 s) – nicht bewegen"))
 	await meas.call("Alles")
 	for l in lawns: (l[0] as Node3D).visible = false
 	await meas.call("Ohne Gras")
@@ -1796,6 +1796,21 @@ func bench() -> void:
 	for c in cls: (c as CanvasLayer).visible = false; c.process_mode = Node.PROCESS_MODE_DISABLED
 	await meas.call("Ohne Oberfläche")
 	for c in cls: (c as CanvasLayer).visible = true; c.process_mode = Node.PROCESS_MODE_INHERIT
+	realm.visible = false; realm.process_mode = Node.PROCESS_MODE_DISABLED
+	await meas.call("Ohne Orte")
+	realm.visible = true; realm.process_mode = Node.PROCESS_MODE_INHERIT
+	for t in terrain_tiles: if is_instance_valid(t): (t as Node3D).visible = false
+	await meas.call("Ohne Gelände")
+	for t in terrain_tiles: if is_instance_valid(t): (t as Node3D).visible = true
+	# Untergrenze: ganze 3D-Welt aus (Spieler, Kamera und Oberfläche bleiben) = was Browser + Engine pro Bild mindestens kosten
+	var w3 := get_children().filter(func(c): return c is Node3D and (c as Node3D).visible and c != player and c != cam and not (c is WorldEnvironment) and not (c is DirectionalLight3D))
+	w3 = w3.filter(func(c): return not c.has_method("die"))   # kurzlebige Effekte nicht anfassen
+	for c in w3: (c as Node3D).visible = false; c.process_mode = Node.PROCESS_MODE_DISABLED
+	creatures.process_mode = Node.PROCESS_MODE_DISABLED; settlers.process_mode = Node.PROCESS_MODE_DISABLED
+	await meas.call("Leere Welt")
+	for c in w3:
+		if is_instance_valid(c): (c as Node3D).visible = true; c.process_mode = Node.PROCESS_MODE_INHERIT
+	creatures.process_mode = Node.PROCESS_MODE_INHERIT; settlers.process_mode = Node.PROCESS_MODE_INHERIT
 	Engine.max_fps = fps0
 	benching = false
 	var dpr := str(JavaScriptBridge.eval("window.devicePixelRatio", true)) if OS.has_feature("web") else "1"

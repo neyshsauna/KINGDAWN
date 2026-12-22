@@ -28,3 +28,4 @@ Wenn ich eine neue Regel oder Entscheidung festlege, trag sie hier unter „Ents
 - Schleichen und leises Ausschalten bleiben drin, obwohl das eine eigene Idee ist und nicht aus der HTML-Fassung stammt.
 - **22.12.: Figuren/Charaktere sind auf Eis.** Priorität haben Spielinhalt, Grafik-Optimierung und Leistung. Das Charaktersystem (`charaktersystem/`) bleibt als Stand liegen und wird nicht weiter verfeinert, bis der Besitzer es wieder anstößt.
 - (Früher geplant) Neue Figuren kommen aus Quaternius „Universal Base Characters“ + „Modular Character Outfits – Fantasy“ (CC0). Die Stilvorlage ist das Konzeptbild mit Bauer, Schmied, Wache, Ritter, Bogenschütze, Bandit und Priester. Dessen Fehler (Bogenhaltung, Spitzhacke beim Blocken) werden nicht übernommen. Waffen kommen später über Sockel.
+- **22.12.: Grafik immer 100 % Auflösung, Ziel mindestens 60 FPS** (auch iPhone-Browser). Leistung durch Optimieren holen, nicht durch Absenken der Auflösung.
