@@ -3246,6 +3246,8 @@ func _perftest(path: String) -> void:
 			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
 			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
 		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
+	if "--perfpause" in OS.get_cmdline_user_args():
+		title.show_pause(); await get_tree().create_timer(0.6).timeout; _shot(path + "_pause.png"); get_tree().quit(); return
 	if "--perfbench" in OS.get_cmdline_user_args():
 		await bench(); await get_tree().create_timer(0.5).timeout; _shot(path + "_bench.png"); get_tree().quit(); return
 	if "--perffill" in OS.get_cmdline_user_args():   # Pixelkosten je Bestandteil (Software-GPU: Zeit ~ Füllrate, wie am iPhone)

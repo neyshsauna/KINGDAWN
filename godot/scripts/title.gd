@@ -245,7 +245,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.70  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.71  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -485,12 +485,13 @@ func show_pause() -> void:
 		world.surv.save_game(); Engine.set_meta("skip_title", false); world.get_tree().paused = false; world.get_tree().reload_current_scene()
 	if _touch():
 		var top: Label = UT.title_label("Pause", 34); top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; root.add_child(top)
-		var g := GridContainer.new(); g.columns = 3; g.add_theme_constant_override("h_separation", 14); g.add_theme_constant_override("v_separation", 14); root.add_child(g)
+		var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 14); g.add_theme_constant_override("v_separation", 14); root.add_child(g)
 		_card(g, "Weiterspielen", "_story", func(): _resume(), true)
 		_card(g, "Speichern", "_chest", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
 		_card(g, "Optionen", "_gfx", func(): show_options("pause"))
 		_card(g, "Erfolge", "_trophy", func(): show_achievements())
 		_card(g, "Meldungen", "_scroll", func(): show_log())
+		_card(g, "Leistungstest", "_research", func(): _resume(); world.bench())
 		_card(g, "Zum Titel", "_crown", save_title)
 		var place := func():
 			var vs: Vector2 = root.get_viewport_rect().size
