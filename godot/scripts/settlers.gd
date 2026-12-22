@@ -216,7 +216,9 @@ func _process(dt: float) -> void:
 			if ft: s.tick(0.4)
 			AnimLod.apply(s, d, dt)
 			continue
-		if d < 110.0: s.tick(dt)
+		if d < 35.0: s.tick(dt)
+		elif d < 110.0:   # Mittelfeld: jedes 2. Bild (versetzt)
+			if (Engine.get_process_frames() + s.get_instance_id()) % 2 == 0: s.tick(minf(dt * 2.0, 0.1))
 		elif ft: s.tick(0.4)
 		var vis: bool = d < 150.0 and not s.asleep
 		if s.visible != vis: s.visible = vis

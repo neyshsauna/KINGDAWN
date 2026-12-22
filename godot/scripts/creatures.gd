@@ -237,7 +237,9 @@ func _process(dt: float) -> void:
 		var vis := d < 160.0
 		if c.visible != vis: c.visible = vis
 		AnimLod.apply(c, d, dt)
-		if d < 90.0: c.tick(dt, true)
+		if d < 35.0: c.tick(dt, true)
+		elif d < 90.0:   # Mittelfeld: jedes 2. Bild (versetzt), halbiert die KI-Last im Handy-Browser
+			if (Engine.get_process_frames() + c.get_instance_id()) % 2 == 0: c.tick(minf(dt * 2.0, 0.1), true)
 		elif far_tick: c.tick(0.5, false)
 	_spawn_t += dt
 	if _spawn_t > 3.0:

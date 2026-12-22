@@ -86,6 +86,7 @@ func _exit_tree() -> void:
 		if t and t.get_script() != null: TranslationServer.remove_translation(t)
 
 func _ready() -> void:
+	get_tree().node_added.connect(_pfx_add)
 	var I18n = load("res://scripts/i18n.gd")
 	var lg: String = I18n.lang_saved()
 	for a0 in OS.get_cmdline_user_args():
@@ -1762,13 +1763,14 @@ func bench() -> void:
 	var res := []
 	var meas := func(nm: String) -> void:
 		await get_tree().create_timer(1.2).timeout   # Shader-Umbau abwarten
-		var ts := []
+		var ts := []; var sp := 0.0
 		var t0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 2500:
 			var a := Time.get_ticks_usec(); await get_tree().process_frame; ts.append((Time.get_ticks_usec() - a) / 1000.0)
+			sp += (Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0
 		ts.sort()
-		res.append([nm, ts[ts.size() / 2], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
-	toast(tr("Leistungstest läuft (ca. 30 s) – nicht bewegen"))
+		res.append([nm, ts[ts.size() / 2], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), sp / ts.size()])
+	toast(tr("Leistungstest läuft (ca. 40 s) – nicht bewegen"))
 	await meas.call("Alles")
 	for l in lawns: (l[0] as Node3D).visible = false
 	await meas.call("Ohne Gras")
@@ -1782,12 +1784,24 @@ func bench() -> void:
 	await meas.call("Ohne Pflanzen")
 	for i in veg.size(): (veg[i][0] as Node3D).visible = vis[i]
 	vp.scaling_3d_scale = 0.5; await meas.call("Halbe Auflösung"); vp.scaling_3d_scale = 1.0
+	var pfx := find_children("*", "CPUParticles3D", true, false)
+	var pm := []
+	for p in pfx: pm.append(p.process_mode); p.process_mode = Node.PROCESS_MODE_DISABLED
+	await meas.call("Ohne Partikel")
+	for i in pfx.size(): if is_instance_valid(pfx[i]): pfx[i].process_mode = pm[i]
+	creatures.process_mode = Node.PROCESS_MODE_DISABLED; settlers.process_mode = Node.PROCESS_MODE_DISABLED
+	await meas.call("Ohne Figuren")
+	creatures.process_mode = Node.PROCESS_MODE_INHERIT; settlers.process_mode = Node.PROCESS_MODE_INHERIT
+	var cls := get_children().filter(func(c): return c is CanvasLayer and (c as CanvasLayer).visible)
+	for c in cls: (c as CanvasLayer).visible = false; c.process_mode = Node.PROCESS_MODE_DISABLED
+	await meas.call("Ohne Oberfläche")
+	for c in cls: (c as CanvasLayer).visible = true; c.process_mode = Node.PROCESS_MODE_INHERIT
 	Engine.max_fps = fps0
 	benching = false
 	var dpr := str(JavaScriptBridge.eval("window.devicePixelRatio", true)) if OS.has_feature("web") else "1"
 	var body: VBoxContainer = ui.window(tr("Leistungstest"), "_research", 560.0, "%d×%d px · DPR %s · Grafik %s" % [vp.get_visible_rect().size.x, vp.get_visible_rect().size.y, dpr, QN[quality]])
 	for r in res:
-		var lb: Label = ui.lbl("%s:  %.1f ms  (%d FPS)  ·  %d Aufrufe" % [tr(r[0]), r[1], int(1000.0 / maxf(r[1], 1.0)), r[2]], 18)
+		var lb: Label = ui.lbl("%s:  %.1f ms  (%d FPS)  ·  %d Aufrufe" % [tr(r[0]), r[1], int(1000.0 / maxf(r[1], 1.0)), r[2]], 16)
 		lb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; body.add_child(lb)
 	body.add_child(ui.lbl(tr("Bitte Screenshot davon schicken."), 14))
 
@@ -1796,7 +1810,27 @@ func _process(dt: float) -> void:
 	var _t0 := Time.get_ticks_usec()
 	_process_body(dt)
 	_mp_us += Time.get_ticks_usec() - _t0
+## Partikel-LOD: Rauch/Feuer (CPU-Partikel) werden auf dem Handy-Browser sonst alle jedes Bild auf dem Prozessor gerechnet, auch 200 m entfernt
+const PFX_R := 60.0
+var _pfx := []
+var _pfx_t := 0.0
+func _pfx_add(n: Node) -> void:
+	if n is CPUParticles3D: _pfx.append(n)
+func _pfx_tick(dt: float) -> void:
+	_pfx_t -= dt
+	if _pfx_t > 0.0 or cam == null: return
+	_pfx_t = 0.4
+	var cp := cam.global_position
+	for i in range(_pfx.size() - 1, -1, -1):
+		var p = _pfx[i]
+		if not is_instance_valid(p): _pfx.remove_at(i); continue
+		if (p as CPUParticles3D).one_shot or not (p as Node3D).is_inside_tree(): continue
+		var off: bool = (p as Node3D).global_position.distance_to(cp) > PFX_R
+		if off != (p.process_mode == Node.PROCESS_MODE_DISABLED):
+			p.process_mode = Node.PROCESS_MODE_DISABLED if off else Node.PROCESS_MODE_INHERIT
+			(p as GeometryInstance3D).visibility_range_end = PFX_R + 5.0
 func _process_body(dt: float) -> void:
+	_pfx_tick(dt)
 	_autosave(dt)
 	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
@@ -3260,7 +3294,17 @@ func _perftest(path: String) -> void:
 			print("CPU   process %.2f · physics %.2f · main._process %.2f ms" % [t / 90.0 * 1000.0, ph / 90.0 * 1000.0, _mp_us / 90.0 / 1000.0]); _mp_us = 0
 			return (t + ph) / 90.0 * 1000.0
 		await get_tree().create_timer(1.0).timeout
+		var cnt := {}
+		for n in find_children("*", "", true, false):
+			var c := n.get_class()
+			if c in ["CPUParticles3D", "GPUParticles3D", "AnimationPlayer", "AnimationTree", "Skeleton3D", "Label", "Label3D", "CharacterBody3D", "RigidBody3D", "Area3D", "OmniLight3D", "SpotLight3D", "AudioStreamPlayer3D", "Timer", "Tween", "NavigationAgent3D", "VisibleOnScreenNotifier3D"]:
+				var k2 := c + (" aktiv" if (n is AnimationPlayer and (n as AnimationPlayer).is_playing() and (n as AnimationPlayer).callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL) or (n is CPUParticles3D and (n as CPUParticles3D).emitting and (n as Node3D).is_visible_in_tree()) else "")
+				cnt[k2] = int(cnt.get(k2, 0)) + 1
+		print("NODES ", cnt)
+		Engine.set_meta("prof", {})
 		var base: float = await mt.call()
+		var pd: Dictionary = Engine.get_meta("prof", {}); var ks := pd.keys(); ks.sort_custom(func(x, y): return pd[x] > pd[y])
+		for k in ks.slice(0, 18): print("PROF %-34s %.2f ms" % [k, pd[k] / 90.0 / 1000.0])
 		print("CPU gesamt %.2f ms (process+physics)" % base)
 		var groups := {"Figuren (Tiere/Siedler/Reich)": [creatures, settlers, realm], "UI (CanvasLayer)": get_children().filter(func(c): return c is CanvasLayer),
 			"Spieler": [player], "Rest ohne Spieler/UI": get_children().filter(func(c): return not (c is CanvasLayer) and c != player and not c in [creatures, settlers, realm])}
