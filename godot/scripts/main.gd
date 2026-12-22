@@ -179,7 +179,8 @@ func _ready() -> void:
 	story.start()
 	_load_quality(); set_quality(quality)
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
-	if OS.has_feature("mobile"): Engine.max_fps = 30
+	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 30   # auch iPhone-Browser: 120-Hz-Display schwankt sonst zwischen 40 und 60
+	perf_on = bool(opt("perf"))
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var a := OS.get_cmdline_user_args()
 	for s in a:
@@ -2368,7 +2369,7 @@ var hud_chips: HBoxContainer
 var opt_dmgnum := true
 var opt_shake := true
 ## Spieler-Einstellungen (user://settings.cfg, Abschnitt "opt")
-const OPT_DEF := {"sens": 1.0, "invert": false, "fov": 70.0, "ui": 1.0, "shake": true, "dmgnum": true, "guide": true, "hints": true, "hold_run": false}
+const OPT_DEF := {"sens": 1.0, "invert": false, "fov": 70.0, "ui": 1.0, "shake": true, "dmgnum": true, "guide": true, "hints": true, "hold_run": false, "perf": false}
 var opts := {}
 func opt(k: String) -> Variant: return opts.get(k, OPT_DEF[k])
 func load_opts() -> void:

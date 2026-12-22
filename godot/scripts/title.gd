@@ -245,7 +245,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.67  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.68  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -614,6 +614,7 @@ func show_options(back: String) -> void:
 			_check(c, "Schadenszahlen anzeigen", bool(world.opt("dmgnum")), func(on): world.set_opt("dmgnum", on))
 			_check(c, "Wegweiser zum aktuellen Ziel", bool(world.opt("guide")), func(on): world.set_opt("guide", on))
 			_check(c, "Steuerungshinweise am Anfang", bool(world.opt("hints")), func(on): world.set_opt("hints", on))
+			_check(c, "Leistungsanzeige (FPS, Zeichenaufrufe)", bool(world.opt("perf")), func(on): world.set_opt("perf", on); world.perf_on = on)
 			c.add_child(_sub("Sprache"))
 			var lr := HBoxContainer.new(); lr.add_theme_constant_override("separation", 6); c.add_child(lr)
 			for lg in [["de", "Deutsch"], ["en", "English"], ["tr", "Türkçe"]]:
