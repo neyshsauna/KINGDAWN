@@ -316,7 +316,9 @@ func _ready() -> void:
 	var testing := false
 	for s in a:
 		if s.contains("test") or s.begins_with("--shot") or s.begins_with("--chopshots"): testing = true
-	if not testing and not Engine.get_meta("skip_title", false): title.show_title(); warmup()
+	if not testing and not Engine.get_meta("skip_title", false):
+		title.show_title(); warmup()
+		_cloud_title()
 	elif not testing and FileAccess.file_exists(load("res://scripts/survival.gd").path()) == false: pass
 	Engine.set_meta("skip_title", false)
 	for s in a:
@@ -1486,8 +1488,9 @@ func _dyn_res(dt: float) -> void:
 	var avg := _drs_gpu / _drs_n
 	_drs_t = 0.0; _drs_gpu = 0.0; _drs_n = 0
 	var budget := 1000.0 / (30.0 if OS.has_feature("mobile") or OS.has_feature("web") else 60.0)
-	if avg > budget * 0.92 and vp.scaling_3d_scale > 0.56:
-		vp.scaling_3d_scale = maxf(0.55, vp.scaling_3d_scale - 0.06); _drs_good = 0
+	var lo := 0.4 if _handheld() else 0.55   # iPhone-Browser hängt an der Pixelmenge (3×-Display): darf tiefer
+	if avg > budget * 0.92 and vp.scaling_3d_scale > lo + 0.01:
+		vp.scaling_3d_scale = maxf(lo, vp.scaling_3d_scale - 0.06); _drs_good = 0
 	elif avg < budget * 0.6 and vp.scaling_3d_scale < res_max and not est:   # Browser: nur senken – Hoch/Runter-Pendeln ruckelt bei jedem Umschalten
 		_drs_good += 1
 		if _drs_good >= 3: vp.scaling_3d_scale = minf(res_max, vp.scaling_3d_scale + 0.04); _drs_good = 0
@@ -1505,7 +1508,7 @@ func _auto_quality(dt: float) -> void:
 	if _aq_t < 1.0: return
 	_aq_t = 0.0
 	var fps := Engine.get_frames_per_second()
-	if fps < 24.0 and get_viewport().scaling_3d_scale <= 0.6: _aq_low += 1.0
+	if fps < 24.0 and get_viewport().scaling_3d_scale <= 0.45: _aq_low += 1.0
 	else: _aq_low = maxf(0.0, _aq_low - 0.5)
 	if _aq_low >= 8.0:
 		_aq_low = 0.0
@@ -1740,7 +1743,17 @@ func _moon_disc_update() -> void:
 	var bl: bool = events != null and events.blood
 	(moon_disc.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.32, 0.22, night) if bl else Color(0.92, 0.95, 1.0, night * 0.95)
 
+## Web: Cloud-Stand nachladen (läuft neben dem Titel, blockiert nichts); danach Titel neu, damit „Weiter“ erscheint
+func _cloud_title() -> void:
+	if await surv.cloud_pull(get_tree()) and title.mode == "title": title.show_title()
+## Autospeichern alle 2 Minuten (Browser hat kein „Beenden“: App zu = sonst alles weg)
+var _autosave_t := 0.0
+func _autosave(dt: float) -> void:
+	if (title and title.mode != "") or not OS.get_cmdline_user_args().is_empty(): return   # nicht in Tests
+	_autosave_t += dt
+	if _autosave_t >= 120.0 and surv.hp > 0.0: _autosave_t = 0.0; surv.save_game()
 func _process(dt: float) -> void:
+	_autosave(dt)
 	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
 	_moon_disc_update()

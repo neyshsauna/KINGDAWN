@@ -33,6 +33,7 @@ tag='<script src="index.js"></script>'
 assert tag in h
 film=open('/home/claude/kingdawn/tools/webfilm.html').read()
 h=h.replace('<body>','<body>\n'+film,1); assert 'kdf' in h
+h=h.replace('<body>','<body>\n'+open('/home/claude/kingdawn/tools/webcloud.html').read(),1); assert 'kdCloud' in h
 # iOS (Safari/Claude-App): senkrechtes Wischen scrollte/zog die Seite statt den Stick zu bewegen → Seite festnageln, Gesten selbst abfangen
 ios='''<style>html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}canvas{touch-action:none}</style>
 <script>for(const t of ["touchmove","gesturestart","gesturechange"])document.addEventListener(t,e=>{if(e.cancelable)e.preventDefault();},{passive:false});</script>

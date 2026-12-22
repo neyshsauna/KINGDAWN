@@ -1,0 +1,44 @@
+<script>
+// Cloud-Spielstände: privat je Claude-Konto (db: data/users/<id>/saves). Browser-Speicher der Claude-App wird geleert, das hier bleibt.
+// Ein Platz = Kopf-Dokument "s<k>" {t, n} + Teile "s<k>_<i>" {d} (Dokumente sind in der Größe begrenzt).
+window.kdCloud = {done: false, meta: {}, parts: {}, col: null, db: null, busy: {}, next: {}};
+(async () => {
+  const fin = () => { kdCloud.done = true; };
+  setTimeout(fin, 9000);
+  try {
+    if (!window.claude || !claude.use) return fin();
+    const db = await claude.use("db"), user = await claude.use("user");
+    if (!db || !user) return fin();
+    const id = await user.id();
+    if (!id) return fin();
+    kdCloud.db = db; kdCloud.col = "data/users/" + id + "/saves";
+    const snap = await db.collection(kdCloud.col).get();
+    for (const d of snap.docs) {
+      const v = d.data();
+      if (/^s\d$/.test(d.id)) kdCloud.meta[d.id.slice(1)] = {t: v.t || 0, n: v.n || 0};
+      else kdCloud.parts[d.id] = v.d || "";
+    }
+  } catch (e) { console.warn("kdCloud", e); }
+  fin();
+})();
+kdCloud.get = (k) => {
+  const m = kdCloud.meta[k]; if (!m) return "";
+  let s = ""; for (let i = 0; i < m.n; i++) { const p = kdCloud.parts["s" + k + "_" + i]; if (p === undefined) return ""; s += p; }
+  return s;
+};
+kdCloud.save = (k, json, t) => {
+  if (!kdCloud.db) return;
+  if (kdCloud.busy[k]) { kdCloud.next[k] = [json, t]; return; }   // nur ein Schreibvorgang je Platz gleichzeitig
+  kdCloud.busy[k] = true;
+  (async () => {
+    try {
+      const N = 400000, n = Math.max(1, Math.ceil(json.length / N));
+      for (let i = 0; i < n; i++) await kdCloud.db.doc(kdCloud.col + "/s" + k + "_" + i).set({d: json.slice(i * N, (i + 1) * N)});
+      await kdCloud.db.doc(kdCloud.col + "/s" + k).set({t: t, n: n});   // Kopf zuletzt: erst gültig, wenn alle Teile da sind
+      kdCloud.meta[k] = {t: t, n: n};
+    } catch (e) { console.warn("kdCloud save", e); }
+    kdCloud.busy[k] = false;
+    const nx = kdCloud.next[k]; if (nx) { delete kdCloud.next[k]; kdCloud.save(k, nx[0], nx[1]); }
+  })();
+};
+</script>

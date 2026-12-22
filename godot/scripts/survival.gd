@@ -331,9 +331,34 @@ func _msg(t: String) -> void:
 func save_game() -> void:
 	if not world: return
 	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "tier": tier, "sips": sips, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
-		"world": world.save_state(), "look": world.player_look}
+		"world": world.save_state(), "look": world.player_look, "ts": int(Time.get_unix_time_from_system())}
+	var js := JSON.stringify(d)
 	var f := FileAccess.open(path(), FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify(d))
+	if f: f.store_string(js); f.close()
+	if OS.has_feature("web"):   # Kopie ins Claude-Konto (Browser-Speicher der App wird geleert)
+		JavaScriptBridge.eval("window.kdCloud&&kdCloud.save(%d,%s,%d)" % [slot(), JSON.stringify(js), int(d["ts"])], true)
+
+## Web: Cloud-Spielstände holen, wenn sie neuer sind als die lokalen. true = etwas geändert
+static func cloud_pull(tree: SceneTree) -> bool:
+	if not OS.has_feature("web"): return false
+	for i in 100:   # bis ~10 s auf die Seite warten
+		if bool(JavaScriptBridge.eval("!!(window.kdCloud&&kdCloud.done)", true)): break
+		await tree.create_timer(0.1, true).timeout
+	var meta = JSON.parse_string(str(JavaScriptBridge.eval("JSON.stringify(window.kdCloud?kdCloud.meta:{})", true)))
+	if not meta is Dictionary: return false
+	var changed := false
+	for k in [1, 2, 3]:
+		if not meta.has(str(k)): continue
+		var ct := int(meta[str(k)].get("t", 0)); var lt := -1
+		if FileAccess.file_exists(path(k)):
+			var ld = JSON.parse_string(FileAccess.get_file_as_string(path(k)))
+			lt = int(ld.get("ts", 0)) if ld is Dictionary else -1
+		if ct <= lt: continue
+		var txt := str(JavaScriptBridge.eval("kdCloud.get(%d)" % k, true))
+		if not JSON.parse_string(txt) is Dictionary: continue   # unvollständig → lokal lassen
+		var f := FileAccess.open(path(k), FileAccess.WRITE)
+		if f: f.store_string(txt); f.close(); changed = true
+	return changed
 
 func load_game() -> bool:
 	if not FileAccess.file_exists(path()): return false
