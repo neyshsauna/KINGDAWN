@@ -1791,7 +1791,12 @@ func bench() -> void:
 		lb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; body.add_child(lb)
 	body.add_child(ui.lbl(tr("Bitte Screenshot davon schicken."), 14))
 
+var _mp_us := 0
 func _process(dt: float) -> void:
+	var _t0 := Time.get_ticks_usec()
+	_process_body(dt)
+	_mp_us += Time.get_ticks_usec() - _t0
+func _process_body(dt: float) -> void:
 	_autosave(dt)
 	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
@@ -3246,6 +3251,29 @@ func _perftest(path: String) -> void:
 			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
 			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
 		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
+	if "--perfcpu" in OS.get_cmdline_user_args():   # Skriptzeit je Kind-Knoten (headless, ohne Grafik)
+		var mt := func() -> float:
+			var t := 0.0; var ph := 0.0
+			for i in 90:
+				await get_tree().process_frame
+				t += Performance.get_monitor(Performance.TIME_PROCESS); ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+			print("CPU   process %.2f · physics %.2f · main._process %.2f ms" % [t / 90.0 * 1000.0, ph / 90.0 * 1000.0, _mp_us / 90.0 / 1000.0]); _mp_us = 0
+			return (t + ph) / 90.0 * 1000.0
+		await get_tree().create_timer(1.0).timeout
+		var base: float = await mt.call()
+		print("CPU gesamt %.2f ms (process+physics)" % base)
+		var groups := {"Figuren (Tiere/Siedler/Reich)": [creatures, settlers, realm], "UI (CanvasLayer)": get_children().filter(func(c): return c is CanvasLayer),
+			"Spieler": [player], "Rest ohne Spieler/UI": get_children().filter(func(c): return not (c is CanvasLayer) and c != player and not c in [creatures, settlers, realm])}
+		for gname in groups:
+			var pms := []
+			for ch in groups[gname]: pms.append(ch.process_mode); ch.process_mode = Node.PROCESS_MODE_DISABLED
+			var t: float = await mt.call()
+			for i in groups[gname].size(): groups[gname][i].process_mode = pms[i]
+			print("CPU  %-32s %.2f ms" % [gname, base - t])
+		var pm0 := process_mode
+		var t2: float = await mt.call()
+		print("CPU  nochmal gesamt %.2f ms" % t2)
+		get_tree().quit(); return
 	if "--perfpause" in OS.get_cmdline_user_args():
 		title.show_pause(); await get_tree().create_timer(0.6).timeout; _shot(path + "_pause.png"); get_tree().quit(); return
 	if "--perfbench" in OS.get_cmdline_user_args():
