@@ -554,7 +554,7 @@ func set_quality(q: int) -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality < 3 and fp else Viewport.SCALING_3D_MODE_BILINEAR
 	# Handy/Browser (auch iPhone-Safari, das sich nicht als „mobile“ meldet): Retina-Bildschirm nie in voller Auflösung rechnen
 	var small := OS.has_feature("mobile") or OS.has_feature("web") or OS.get_environment("WEBSIM") == "1"   # WEBSIM: Handy-Einstellungen im Test
-	vp.scaling_3d_scale = ([0.55, 0.62, 0.7, 0.78] if small else [0.67, 0.75, 0.88, 1.0])[quality] if not comic or small else 1.0
+	vp.scaling_3d_scale = 1.0   # Wunsch des Besitzers: immer volle Auflösung (scharf); Leistung kommt aus Gras/Schatten/Effekten
 	res_max = vp.scaling_3d_scale
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED if small else Viewport.MSAA_2X][quality]
 	if fp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
@@ -1508,7 +1508,7 @@ func _auto_quality(dt: float) -> void:
 	if _aq_t < 1.0: return
 	_aq_t = 0.0
 	var fps := Engine.get_frames_per_second()
-	if fps < 24.0 and get_viewport().scaling_3d_scale <= 0.45: _aq_low += 1.0
+	if fps < 24.0: _aq_low += 1.0
 	else: _aq_low = maxf(0.0, _aq_low - 0.5)
 	if _aq_low >= 8.0:
 		_aq_low = 0.0
@@ -1752,6 +1752,45 @@ func _autosave(dt: float) -> void:
 	if (title and title.mode != "") or not OS.get_cmdline_user_args().is_empty(): return   # nicht in Tests
 	_autosave_t += dt
 	if _autosave_t >= 120.0 and surv.hp > 0.0: _autosave_t = 0.0; surv.save_game()
+## Leistungstest (Pausenmenü): misst die Bildzeit mit und ohne die teuren Bestandteile, Ergebnis als Fenster (Screenshot schicken)
+var benching := false
+func bench() -> void:
+	if benching: return
+	benching = true
+	var fps0 := Engine.max_fps; Engine.max_fps = 0
+	var vp := get_viewport()
+	var res := []
+	var meas := func(nm: String) -> void:
+		await get_tree().create_timer(1.2).timeout   # Shader-Umbau abwarten
+		var ts := []
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 2500:
+			var a := Time.get_ticks_usec(); await get_tree().process_frame; ts.append((Time.get_ticks_usec() - a) / 1000.0)
+		ts.sort()
+		res.append([nm, ts[ts.size() / 2], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+	toast(tr("Leistungstest läuft (ca. 30 s) – nicht bewegen"))
+	await meas.call("Alles")
+	for l in lawns: (l[0] as Node3D).visible = false
+	await meas.call("Ohne Gras")
+	for l in lawns: (l[0] as Node3D).visible = true
+	if lawns.size() == 2: (lawns[1][0] as Node3D).visible = quality >= 1
+	sun.shadow_enabled = false; await meas.call("Ohne Schatten"); sun.shadow_enabled = true
+	var gl := env.glow_enabled; env.glow_enabled = false; await meas.call("Ohne Leuchten"); env.glow_enabled = gl
+	var fg := env.fog_enabled; env.fog_enabled = false; await meas.call("Ohne Nebel"); env.fog_enabled = fg
+	var vis := []
+	for v2 in veg: vis.append((v2[0] as Node3D).visible); (v2[0] as Node3D).visible = false
+	await meas.call("Ohne Pflanzen")
+	for i in veg.size(): (veg[i][0] as Node3D).visible = vis[i]
+	vp.scaling_3d_scale = 0.5; await meas.call("Halbe Auflösung"); vp.scaling_3d_scale = 1.0
+	Engine.max_fps = fps0
+	benching = false
+	var dpr := str(JavaScriptBridge.eval("window.devicePixelRatio", true)) if OS.has_feature("web") else "1"
+	var body: VBoxContainer = ui.window(tr("Leistungstest"), "_research", 560.0, "%d×%d px · DPR %s · Grafik %s" % [vp.get_visible_rect().size.x, vp.get_visible_rect().size.y, dpr, QN[quality]])
+	for r in res:
+		var lb: Label = ui.lbl("%s:  %.1f ms  (%d FPS)  ·  %d Aufrufe" % [tr(r[0]), r[1], int(1000.0 / maxf(r[1], 1.0)), r[2]], 18)
+		lb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; body.add_child(lb)
+	body.add_child(ui.lbl(tr("Bitte Screenshot davon schicken."), 14))
+
 func _process(dt: float) -> void:
 	_autosave(dt)
 	_lure_tick(dt)
@@ -1760,7 +1799,6 @@ func _process(dt: float) -> void:
 	if horizon and cam: horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
 	_combat_badge(dt)
 	_menu_blur(dt)
-	_dyn_res(dt)
 	_auto_quality(dt)
 	_lawn_follow()
 	_tstream_t -= dt
@@ -3208,6 +3246,31 @@ func _perftest(path: String) -> void:
 			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
 			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
 		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
+	if "--perfbench" in OS.get_cmdline_user_args():
+		await bench(); await get_tree().create_timer(0.5).timeout; _shot(path + "_bench.png"); get_tree().quit(); return
+	if "--perffill" in OS.get_cmdline_user_args():   # Pixelkosten je Bestandteil (Software-GPU: Zeit ~ Füllrate, wie am iPhone)
+		get_viewport().scaling_3d_scale = 1.0
+		player.global_position = spots[0][1]; player.yaw = spots[0][2]; player.pitch = -0.15
+		var vp_rid := get_viewport().get_viewport_rid()
+		var meas := func(nm: String) -> void:
+			await get_tree().create_timer(0.6).timeout
+			var g := 0.0; var c := 0.0; var t0 := Time.get_ticks_usec()
+			for i in 12:
+				await get_tree().process_frame
+				g += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid); c += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
+			print("FILL %-14s gpu %.1f ms · cpu %.1f ms · wand %.1f ms · Aufrufe %d" % [nm, g / 12.0, c / 12.0, (Time.get_ticks_usec() - t0) / 12000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		await meas.call("alles")
+		for l in lawns: (l[0] as Node3D).visible = false
+		await meas.call("ohne Rasen")
+		for l in lawns: (l[0] as Node3D).visible = true
+		sun.shadow_enabled = false; await meas.call("ohne Schatten"); sun.shadow_enabled = true
+		env.glow_enabled = false; await meas.call("ohne Glow"); env.glow_enabled = quality >= 1
+		var fg := env.fog_enabled; env.fog_enabled = false; await meas.call("ohne Nebel"); env.fog_enabled = fg
+		for v2 in veg: (v2[0] as Node3D).visible = false
+		await meas.call("ohne Pflanzen")
+		for v2 in veg: (v2[0] as Node3D).visible = true
+		var s0 := get_viewport().scaling_3d_scale; get_viewport().scaling_3d_scale = 0.5; await meas.call("Aufl. 50 %"); get_viewport().scaling_3d_scale = s0
+		get_tree().quit(); return
 	for sp in spots:
 		player.global_position = sp[1]; player.global_position.y = h(sp[1].x, sp[1].z) + 0.3; player.yaw = sp[2]; player.pitch = -0.15
 		await get_tree().create_timer(1.0).timeout

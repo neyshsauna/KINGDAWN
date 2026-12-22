@@ -39,6 +39,8 @@ ios='''<style>html,body{position:fixed;inset:0;width:100%;height:100%;overflow:h
 <script>for(const t of ["touchmove","gesturestart","gesturechange"])document.addEventListener(t,e=>{if(e.cancelable)e.preventDefault();},{passive:false});</script>
 '''
 h=h.replace('</head>',ios+'</head>',1); assert 'gesturestart' in h
+# Handy: höchstens 2× Pixeldichte rechnen (3×-Display = 2,25× so viele Pixel, auf 15 cm kaum sichtbar)
+h=h.replace('</head>','<script>(()=>{const r=window.devicePixelRatio||1;if(r>2)try{Object.defineProperty(window,"devicePixelRatio",{get:()=>2,configurable:true})}catch(e){}})();</script>\n</head>',1)
 open('index_ipad.html','w').write(h.replace(tag,shim("pck_",np_,ps)+tag,1))
 open('index_pc.html','w').write(h.replace(tag,shim("dpck_",nd,ds)+tag,1))
 PY
