@@ -1477,6 +1477,7 @@ func _blade_mesh() -> ArrayMesh:
 		var tip := o + lean + Vector3(0, hb, 0)
 		for v in [p0, p1, p3, p0, p3, p2, p2, p3, tip]:
 			st.set_normal(Vector3(0, 1, 0)); st.add_vertex(v)
+	st.index()   # gleiche Ecken teilen: 25 statt 45 Ecken je Büschel (Gras-Vertexshader läuft 25.000× pro Bild)
 	return st.commit()
 
 var _lawn_tier := -1
@@ -1565,7 +1566,8 @@ func _build_lawn(tier := 1) -> void:
 		for key in cfg[2]: m.set_shader_parameter(key, cfg[2][key])
 		# Ring in 8×8 Kacheln → Gras hinter/neben der Kamera wird gar nicht erst berechnet (Frustum-Culling)
 		var ring := Node3D.new(); add_child(ring)
-		var tn := 8; var tk := 2 * k / tn
+		var tn := 5 if _handheld() and (2 * k) % 5 == 0 else 8   # Handy: weniger, größere Kacheln = weniger Zeichenaufrufe
+		var tk := 2 * k / tn
 		for ty in tn:
 			for tx in tn:
 				var i0 := -k + tx * tk; var j0 := -k + ty * tk
