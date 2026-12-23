@@ -593,12 +593,14 @@ func set_quality(q: int) -> void:
 		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin0", [8.0, 14.0, 18.0, 22.0][quality])
 	if cam: cam.far = [350.0, 450.0, 600.0, 600.0][quality]
 	var vm: float = [0.6, 0.8, 1.0, 1.3][quality]
-	var tree_r: float = ([85.0, 120.0, 160.0, 200.0] if small else [85.0, 130.0, 190.0, 0.0])[quality]   # Handy: Bäume nie ohne Sichtgrenze
+	var tree_r: float = ([45.0, 60.0, 80.0, 100.0] if _handheld() and imp != null else ([85.0, 120.0, 160.0, 200.0] if small else [85.0, 130.0, 190.0, 0.0]))[quality]   # Handy: echte Bäume nur nah, dahinter Bildtafeln
+	var cpad := 0.0
 	for v in veg:
-		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm
+		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm + cpad
 		else:
-			(v[0] as GeometryInstance3D).visibility_range_end = tree_r
+			(v[0] as GeometryInstance3D).visibility_range_end = tree_r + cpad
 			(v[0] as GeometryInstance3D).visibility_range_end_margin = 12.0
+	if imp: imp.set_range(maxf(tree_r - 22.0, 8.0) if tree_r > 0.0 else 1e6, cam.far if cam else 400.0)   # Sichtweite der echten Bäume zählt bis zur Kachelmitte (±22 m): Tafeln etwas früher, damit keine Lücken entstehen
 	if realm: realm.set_view([120.0, 160.0, 210.0, 260.0][quality])
 	if not terrain_tiles.is_empty(): _terrain_ranges()
 	if water_mesh: water_mesh.subdivide_width = ([48, 64, 96, 96] if small else [48, 96, 160, 160])[quality]; water_mesh.subdivide_depth = water_mesh.subdivide_width
@@ -1280,6 +1282,7 @@ func load_state(d: Dictionary) -> void:
 		var tr: Dictionary = trees[int(i)]
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
 		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
+		_imp_show(tr, false)
 		tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
 	for e in d.get("res", []):
 		if int(e[0]) >= res.size(): continue
@@ -1291,6 +1294,7 @@ var tree_at := {}
 var flower_grid := {}   # 8-m-Zellen → Blütenköpfe (Weltposition)
 var wood := 0
 var veg := []   # [MultiMeshInstance3D, Grund-Sichtweite, klein]
+var imp = null   # Baum-Bildtafeln für die Ferne (impostor.gd)
 
 func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = xs.size()
@@ -1408,6 +1412,9 @@ func _scatter() -> void:
 							res_grid[gk].append(res_at[t.origin])
 						res[res_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
 	_tree_bodies()
+	imp = load("res://scripts/impostor.gd").new()
+	imp.build(self, trees, func(p): return Models.parts(p))
+	_imp_bake()
 
 ## Zufällige Blüte im Umkreis r um p (für Schmetterlinge), sonst Vector3.INF
 func flower_near(p: Vector3, r: float) -> Vector3:
@@ -1501,7 +1508,7 @@ var _aq_t := 0.0
 var _aq_low := 0.0
 ## Handy oder Tablet – als App oder im Browser (iPhone/iPad-Safari, Claude-App)
 func _handheld() -> bool:
-	return OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")
+	return OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("KD_HANDHELD") != ""   # Umgebungsvariable: Handy im Test nachstellen
 
 func _auto_quality(dt: float) -> void:
 	if not _handheld() or quality == 0 or get_tree().paused: return
@@ -1846,6 +1853,7 @@ func _pfx_tick(dt: float) -> void:
 			(p as GeometryInstance3D).visibility_range_end = PFX_R + 5.0
 func _process_body(dt: float) -> void:
 	_pfx_tick(dt)
+	_imp_season(dt)
 	_autosave(dt)
 	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
@@ -2003,7 +2011,27 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 	(tr["body"] as CollisionShape3D).disabled = true
 	_fell(tr, from, npc == null)
 
+## Bildtafeln backen; solange stehen die Jahreszeiten still (sie setzen sonst jedes Bild dieselben globalen Werte)
+func _imp_bake() -> void:
+	for i in 3: await get_tree().process_frame   # Jahreszeit erst setzen lassen
+	await imp.bake(self, func(p): return Models.parts(p), seasons.index() if seasons else 0)
+	if not imp.done: imp = null; set_quality(quality)   # Backen ging nicht (keine Grafik): echte Bäume wieder weit zeigen
+
+## Jahreszeit gewechselt und Überblendung fertig → Bildtafeln neu backen (alle 5 s geprüft)
+var _imp_chk := 0.0
+func _imp_season(dt: float) -> void:
+	_imp_chk -= dt
+	if imp == null or not imp.done or imp.baking or seasons == null or _imp_chk > 0.0: return
+	_imp_chk = 5.0
+	var si: int = seasons.index()
+	var settled: bool = absf(seasons.autumn - (1.0 if si == 2 else 0.0)) < 0.01 and absf(seasons.snow - (1.0 if si == 3 else 0.0)) < 0.01 and absf(seasons.spring - (1.0 if si == 0 else 0.0)) < 0.01
+	if si != imp.season and settled: imp.bake(self, func(p): return Models.parts(p), si)
+
+func _imp_show(tr: Dictionary, on: bool) -> void:
+	if imp: imp.show(tr, on)
+
 func _set_parts(tr: Dictionary, extra: Transform3D) -> void:
+	if extra == Transform3D(): _imp_show(tr, true)
 	for p in tr["parts"]:
 		var x: Transform3D = p[2]
 		(p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(extra.basis, extra.origin) * x if extra != Transform3D() else x)
@@ -2021,6 +2049,7 @@ func _shake(tr: Dictionary, from: Vector3) -> void:
 func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 	var t: Transform3D = tr["t"]; var o := t.origin
 	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
+	_imp_show(tr, false)
 	var pivot := Node3D.new(); pivot.position = o; add_child(pivot)
 	for p in tr["parts"]:
 		var mi := MeshInstance3D.new(); mi.mesh = p[3][0]
@@ -2163,6 +2192,7 @@ func _chopshots(path: String) -> void:
 	get_tree().quit()
 
 func _set_parts_hidden(tr: Dictionary) -> void:
+	_imp_show(tr, false)
 	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
 
 
@@ -2392,6 +2422,7 @@ func clear_by_mask(img: Image, thr: float) -> void:
 		if px < 0 or pz < 0 or px >= S or pz >= S or img.get_pixel(px, pz).r < thr: continue
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
 		for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
+		_imp_show(tr, false)
 	for rr in res:
 		if not rr["alive"]: continue
 		var o2: Vector3 = rr["t"].origin
@@ -2405,6 +2436,7 @@ func clear_area(p: Vector3, r: float) -> void:
 		if tr["alive"] and Vector2(tr["t"].origin.x - p.x, tr["t"].origin.z - p.z).length() < r:
 			tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
 			for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
+			_imp_show(tr, false)
 	for rr in res:
 		if rr["alive"] and Vector2(rr["t"].origin.x - p.x, rr["t"].origin.z - p.z).length() < r:
 			rr["alive"] = false; rr["back"] = 1e12; _res_show(rr, false)
@@ -3300,6 +3332,7 @@ func _perftest(path: String) -> void:
 			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
 			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
 		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
+	while imp and not imp.done and imp.baking: await get_tree().process_frame   # Baum-Bildtafeln fertig backen lassen
 	if "--perfcpu" in OS.get_cmdline_user_args():   # Skriptzeit je Kind-Knoten (headless, ohne Grafik)
 		var mt := func() -> float:
 			var t := 0.0; var ph := 0.0
