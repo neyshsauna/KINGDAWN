@@ -593,7 +593,8 @@ func set_quality(q: int) -> void:
 		(lawns[0][1] as ShaderMaterial).set_shader_parameter("thin0", [8.0, 14.0, 18.0, 22.0][quality])
 	if cam: cam.far = [350.0, 450.0, 600.0, 600.0][quality]
 	var vm: float = [0.6, 0.8, 1.0, 1.3][quality]
-	var tree_r: float = ([45.0, 60.0, 80.0, 100.0] if _handheld() and imp != null else ([85.0, 120.0, 160.0, 200.0] if small else [85.0, 130.0, 190.0, 0.0]))[quality]   # Handy: echte Bäume nur nah, dahinter Bildtafeln
+	var web_phone := OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("KD_HANDHELD") != ""
+	var tree_r: float = ([45.0, 60.0, 80.0, 100.0] if web_phone and imp != null else ([120.0, 160.0, 200.0, 0.0] if OS.has_feature("mobile") else ([85.0, 120.0, 160.0, 200.0] if small else [85.0, 130.0, 190.0, 0.0])))[quality]   # Handy-Browser: echte Bäume nur nah (Prozessor-begrenzt); App hat Luft: weit, damit kein Wechsel im Blickfeld
 	var cpad := 0.0
 	for v in veg:
 		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm + cpad
