@@ -519,8 +519,8 @@ func _skel_xf(root: Node3D, sk: Node3D) -> Transform3D:
 func _vm_tick(dt: float, hs: float) -> void:
 	if _vm == null or _vm_sk == null: return
 	_vm_t += dt * (2.0 + hs * 2.2)
-	var bob := sin(_vm_t) * 0.012 * minf(hs, 4.0)
-	_vm.position = Vector3(sin(_vm_t * 0.5) * 0.006 * minf(hs, 4.0), bob, 0.0)
+	var bob := sin(_vm_t) * 0.0035 * minf(hs, 4.0)   # max. 1,4 cm: vorher fast 5 cm, wirkte wie Gezappel
+	_vm.position = Vector3(sin(_vm_t * 0.5) * 0.002 * minf(hs, 4.0), bob, 0.0)
 	# Schlag als Bogen um die Kamera (wie in Ego-Spielen üblich), getaktet am echten Treffer-Zeitpunkt
 	var p := -1.0; var hit := 0.5
 	if atk_t >= 0.0: p = atk_t / float(atk_w[4]); hit = float(atk_w[3]) / float(atk_w[4])

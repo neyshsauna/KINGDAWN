@@ -370,11 +370,11 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var herald: Color = col
 	var ng := 8 if kind == "cap" else 5
 	for i in ng:
-		var gp2: Vector3 = at.call(randf_range(-R * 0.2, R * 0.5), randf_range(-R * 0.4, R * 0.4))
+		var gp2: Vector3 = _free_spot(func(): return at.call(randf_range(-R * 0.2, R * 0.5), randf_range(-R * 0.4, R * 0.4)))
 		var g = world.creatures.spawn("soldat", gp2, {"herald": herald})
 		g.home = c; g.fortress = fi
 		pl["guards"].append(g)
-	var lord = world.creatures.spawn("ritter", at.call(-R * 0.42 + kw * 0.5 + 2.0, 0.0), {"herald": herald})
+	var lord = world.creatures.spawn("ritter", _free_spot(func(): return at.call(-R * 0.42 + kw * 0.5 + 2.0 + randf_range(0.0, 4.0), randf_range(-3.0, 3.0))), {"herald": herald})
 	lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
 	pl["fgp"] = at.call(R + 12.0, 0.0)   # Feldwache zwischen den Feldern (Web v1.42)
@@ -403,6 +403,17 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		pl["king"] = king
 	places.append(pl)
 
+## Zufallsstelle, an der eine Figur frei steht (nicht in Mauer, Turm oder Haus); sonst die letzte
+func _free_spot(gen: Callable) -> Vector3:
+	var p: Vector3 = gen.call()
+	for i in 20:
+		var ok: bool = world.walkable(p)
+		for d in [Vector3(0.8, 0, 0), Vector3(-0.8, 0, 0), Vector3(0, 0, 0.8), Vector3(0, 0, -0.8)]:
+			ok = ok and world.walkable(p + d, p)
+		if ok: return p
+		p = gen.call()
+	return p
+
 func _archer(top: Vector3, outw: Vector3, fi: int, herald: Color):
 	var a = world.creatures.spawn("soldat", top - outw * 0.3, {"herald": herald, "arms": ["bow"], "shields": [""]})   # Mauerschütze mit Bogen
 	a.perch = top.y; a.yaw = atan2(outw.x, outw.z); a.fortress = fi; a.home = top
@@ -421,10 +432,10 @@ func _fort_garrison(pl: Dictionary) -> void:
 	if pl["own"]: return
 	var c: Vector3 = pl["pos"]
 	for i in (6 if pl.get("cap", false) else 4):
-		var gp: Vector3 = c + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)); gp.y = world.h(gp.x, gp.z)
+		var gp: Vector3 = _free_spot(func(): var q: Vector3 = c + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)); q.y = world.h(q.x, q.z); return q)
 		var g = world.creatures.spawn("soldat", gp, {"herald": herald}); g.home = c; g.fortress = fi
 		pl["guards"].append(g)
-	var lp: Vector3 = c + Vector3(2, 0, 0); lp.y = world.h(lp.x, lp.z)
+	var lp: Vector3 = _free_spot(func(): var q: Vector3 = c + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)); q.y = world.h(q.x, q.z); return q)
 	var lord = world.creatures.spawn("ritter", lp, {"herald": herald}); lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
 	for ap in pl.get("apts", []): pl["archers"].append(_archer(ap[0], ap[1], fi, herald))

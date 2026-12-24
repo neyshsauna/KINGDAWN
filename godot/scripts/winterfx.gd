@@ -124,9 +124,10 @@ func _season_fx(dt: float, p) -> void:
 		_fall_s = want; _fall.emitting = want >= 0
 		var g := Gradient.new()
 		if want == 2: g.set_color(0, Color(0.85, 0.35, 0.08)); g.set_color(1, Color(0.62, 0.16, 0.08)); g.add_point(0.5, Color(0.95, 0.68, 0.15))   # erst Enden setzen, dann Mitte (add_point verschiebt die Indizes)
-		else: g.set_color(0, Color(1.0, 0.8, 0.88)); g.set_color(1, Color(1.0, 0.95, 0.96))
+		else: g.set_color(0, Color(0.93, 0.48, 0.64)); g.set_color(1, Color(0.97, 0.68, 0.79))   # Kirschblüten-Rosa (hell wirkte im Sonnenlicht wie Schnee)
 		_fall.color_initial_ramp = g
-		_fall.amount = 110 if want == 2 else 70
+		_fall.amount = 110 if want == 2 else 30
+		_fall.scale_amount_min = 0.7 if want == 2 else 0.45; _fall.scale_amount_max = 1.3 if want == 2 else 0.75
 	if cam and _fall.emitting: _fall.global_position = cam.global_position + Vector3(0, 5, 0) - cam.global_transform.basis.z * 6.0
 	var ff_on: bool = si == 1 and not world.is_day() and not p.swimming
 	if _ff.emitting != ff_on: _ff.emitting = ff_on
