@@ -50,7 +50,7 @@ static func _icicles(hn) -> MultiMeshInstance3D:
 		if m3.mesh == null: continue
 		for i in m3.mesh.get_surface_count():
 			var sm := m3.get_active_material(i) as StandardMaterial3D
-			if sm and sm.albedo_texture and "RoundTiles" in sm.albedo_texture.resource_path:
+			if sm and sm.albedo_texture and ("RoundTiles" in sm.albedo_texture.resource_path or "roof" in sm.albedo_texture.resource_path or "thatch" in sm.albedo_texture.resource_path):
 				var bb := _rel(m3, hn) * m3.mesh.get_aabb(); rb = bb if not found else rb.merge(bb); found = true
 	if not found: return null
 	var hw: float = maxf(absf(rb.position.x), absf(rb.end.x)) - 0.08; var hd: float = minf(absf(rb.position.z), absf(rb.end.z)) - 0.1; var y: float = rb.position.y + 0.05
@@ -179,18 +179,23 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 
 ## Steinrampe vor der Tür, wenn der Boden tiefer liegt (drop = Höhenunterschied in m)
 func add_ramp(drop: float) -> void:
+	# Steinstufen vor der Tür (statt einer langen Rampe); begehbar bleibt eine unsichtbare Schräge
 	drop = maxf(drop, 0.05)
-	var L := maxf(1.0, drop * 2.6)
 	var dc := -w / 2.0 + 1.0
-	var ang := atan2(drop, L)
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
-	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.6, 0.6, 0.6); stone.roughness = 0.9
-	var len := sqrt(L * L + drop * drop)
-	var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(1.6, 0.3, len + 0.1); bm.material = stone; mi.mesh = bm
-	var c := Vector3(dc, -drop * 0.5 - 0.12, d / 2.0 + 0.2 + L * 0.5)
-	mi.position = c; mi.rotation.x = ang; add_child(mi)
+	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.9, 0.9, 0.9); stone.roughness = 0.95; stone.albedo_color = Color(0.66, 0.63, 0.58)
+	var n := clampi(int(ceil(drop / 0.2)), 1, 8)
+	var sd := 0.34
+	for k in n:
+		var top := -drop * float(k) / float(n) - 0.02
+		var hh := top + drop + 0.25
+		var mi := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(1.5 - k * 0.04, hh, sd + 0.02); bm.material = stone; mi.mesh = bm
+		mi.position = Vector3(dc, top - hh * 0.5, d / 2.0 + 0.05 + sd * (k + 0.5)); add_child(mi)
+	var L := sd * n + 0.1
+	var ang := atan2(drop, L); var len := sqrt(L * L + drop * drop)
+	var c := Vector3(dc, -drop * 0.5 - 0.17, d / 2.0 + 0.05 + L * 0.5)
 	var sb := StaticBody3D.new(); add_child(sb)
-	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = bm.size; cs.shape = bs
+	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.5, 0.3, len); cs.shape = bs
 	cs.position = c; cs.rotation.x = ang; sb.add_child(cs)
 
 func _put(n: String, p: Vector3, ry: float) -> Node3D:
@@ -640,10 +645,23 @@ func _split_inside() -> void:
 
 ## Außen-Varianten: gleiche Häuser sehen nicht mehr gleich aus – Putzfarbe, Dachziegel und Holz je Standort
 ## leicht anders getönt (fest über die Position, also nach dem Laden gleich). Geteilte Materialien je Ton → Zusammenfassen bleibt.
-const PLASTER_T := [Color(1, 1, 1), Color(1.0, 0.9, 0.72), Color(0.95, 0.8, 0.6), Color(0.88, 0.9, 0.96), Color(1.0, 0.82, 0.78)]
+const PLASTER_T := [Color(0.78, 0.72, 0.62), Color(0.8, 0.7, 0.54), Color(0.72, 0.62, 0.5), Color(0.7, 0.68, 0.64), Color(0.76, 0.64, 0.54)]   # erdig: gebrochenes Weiß, Ocker, Lehm
 const ROOF_T := [Color(1, 1, 1), Color(0.86, 0.74, 0.68), Color(0.72, 0.72, 0.78), Color(1.06, 0.88, 0.72)]
-const WOOD_T := [Color(1, 1, 1), Color(0.78, 0.72, 0.68), Color(1.0, 0.92, 0.84)]
+const WOOD_T := [Color(0.5, 0.42, 0.36), Color(0.44, 0.38, 0.34), Color(0.56, 0.46, 0.38)]   # dunkleres, verwittertes Fachwerk
+const STONE_T := [Color(0.62, 0.6, 0.55), Color(0.56, 0.55, 0.52), Color(0.66, 0.61, 0.54)]
 static var _var_cache := {}
+## Dachdeckung je Haus (CC0-Texturen von Poly Haven): Stroh, Holzschindeln, alte Ziegel; null = Original-Ziegel getönt
+const ROOFS := [["thatch_roof_angled", 0.45, Color(0.74, 0.66, 0.52)], ["roof_slates_02", 0.5, Color(0.8, 0.74, 0.68)], ["roof_09", 0.55, Color(0.82, 0.76, 0.72)]]
+static var _roof_cache := {}
+static func _roof_mat(k: int) -> Material:
+	var i := 0 if k < 5 else (1 if k < 8 else 2)   # 50 % Stroh, 30 % Schindeln, 20 % alte Ziegel
+	if _roof_cache.has(i): return _roof_cache[i]
+	var r: Array = ROOFS[i]; var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/village/ph/%s_diff.jpg" % r[0]); m.normal_enabled = true
+	m.normal_texture = load("res://assets/village/ph/%s_nor.jpg" % r[0]); m.normal_scale = 1.2
+	m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * float(r[1]); m.roughness = 0.95; m.albedo_color = r[2]
+	_roof_cache[i] = m
+	return m
 var _varied := false
 func _ready() -> void:
 	if style != "fabrik" and not _varied: call_deferred("_vary")
@@ -653,20 +671,22 @@ func _vary() -> void:
 	_varied = true
 	var o := global_position
 	var hsh := absi(int(floor(o.x * 3.1)) * 73856093 ^ int(floor(o.z * 3.1)) * 19349663)
-	if hsh % 7 == 0: return   # ein Teil bleibt im Original-Look
-	var tints := {"Plaster": PLASTER_T[hsh % 5], "RoundTiles": ROOF_T[(hsh / 5) % 4], "WoodTrim": WOOD_T[(hsh / 20) % 3]}
+	var roof_m: Material = _roof_mat(hsh % 10)
+	var tints := {"Plaster": PLASTER_T[hsh % 5], "RoundTiles": ROOF_T[(hsh / 5) % 4], "WoodTrim": WOOD_T[(hsh / 20) % 3], "Brick": STONE_T[(hsh / 60) % 3], "RockTrim": STONE_T[(hsh / 60) % 3]}
 	for mi in find_children("*", "MeshInstance3D", true, false):
 		var m3 := mi as MeshInstance3D
 		if m3.mesh == null: continue
 		for i in m3.mesh.get_surface_count():
-			var sm := m3.get_active_material(i) as StandardMaterial3D
+			var sm := m3.get_active_material(i) as BaseMaterial3D   # auch ORMMaterial3D (Putz, Felsband)
 			if sm == null or sm.albedo_texture == null: continue
+			if roof_m and "RoundTiles" in sm.albedo_texture.resource_path:
+				m3.set_surface_override_material(i, roof_m); continue
 			for key in tints:
 				if not (key in sm.albedo_texture.resource_path): continue
 				var t: Color = tints[key]
 				if t == Color(1, 1, 1): break
 				var ck := "%d_%s" % [sm.get_instance_id(), t.to_html()]
 				if not _var_cache.has(ck):
-					var nm := sm.duplicate() as StandardMaterial3D; nm.albedo_color = sm.albedo_color * t; _var_cache[ck] = nm
+					var nm := sm.duplicate() as BaseMaterial3D; nm.albedo_color = sm.albedo_color * t; _var_cache[ck] = nm
 				m3.set_surface_override_material(i, _var_cache[ck])
 				break

@@ -124,9 +124,9 @@ void fragment(){
 	// Straße: festgetretene Erde mit hellerer Fahrspur und Rand, Steinchen aus der Erdtextur
 	float road=texture(road_mask,(wp.xz+world_size*0.5)/world_size).r*(1.0-rk*0.7);
 	vec3 rc=mix(vec3(0.42,0.34,0.24),vec3(0.55,0.46,0.33),smoothstep(0.6,1.0,road))*clamp(ld,0.7,1.3);
-	if(detail<0.5) rc=mix(vec3(0.70,0.57,0.40),vec3(0.80,0.68,0.50),smoothstep(0.6,1.0,road));
+	if(detail<0.5) rc=mix(vec3(0.50,0.42,0.33),vec3(0.60,0.52,0.41),smoothstep(0.6,1.0,road));   // erdig-braun statt orange (24.12.)
 #ifdef PAINT
-	if(paint>0.5) rc=texture(pp_d,uv).rgb*mix(1.0,1.18,smoothstep(0.6,1.0,road));
+	if(paint>0.5) rc=texture(pp_d,uv).rgb*mix(vec3(0.82,0.8,0.78),vec3(0.95,0.92,0.88),smoothstep(0.6,1.0,road));   // gemalter Weg etwas entsättigt
 #endif
 	base=mix(base,rc,smoothstep(0.05,0.45,road));
 	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(mix(0.1,-0.25,look2),mix(0.6,0.15,look2),wp.y-water_h)*mix(0.85,1.0,n2);   // v2: auch Uferstreifen verschneit

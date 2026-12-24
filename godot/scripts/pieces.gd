@@ -15,6 +15,9 @@ static func _mat(key: String) -> Material:
 		"stone":
 			m.albedo_texture = load(V + "T_RockTrim_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_RockTrim_Normal.png")
 			m.uv1_triplanar = true; m.uv1_scale = Vector3(1.6, 1.6, 1.6); m.roughness = 0.9
+		"masonry":   # Bruchsteinmauerwerk (Brunnen)
+			m.albedo_texture = load(V + "T_UnevenBrick_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_UnevenBrick_Normal.png")
+			m.uv1_triplanar = true; m.uv1_scale = Vector3(1.3, 1.3, 1.3); m.roughness = 0.95; m.albedo_color = Color(0.74, 0.7, 0.64)
 		"bark":
 			m.albedo_color = Color(0.36, 0.25, 0.16); m.roughness = 0.95
 			m.normal_enabled = true; m.normal_texture = load("res://assets/materials/D_Leder_Normal.png"); m.uv1_scale = Vector3(2, 4, 1)
@@ -287,7 +290,7 @@ static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 ## Brunnen: Steinring, Dach auf zwei Pfosten, Kurbel, Eimer
 static func well() -> Node3D:
 	var n := Node3D.new()
-	n.add_child(_cyl(0.85, 0.85, "stone", Vector3(0, 0.42, 0), Vector3.ZERO, 14))
+	n.add_child(_cyl(0.85, 0.85, "masonry", Vector3(0, 0.42, 0), Vector3.ZERO, 14))
 	var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.1, 0.2, 0.3); wm.metallic = 0.3; wm.roughness = 0.1
 	var water := CylinderMesh.new(); water.top_radius = 0.62; water.bottom_radius = 0.62; water.height = 0.02; water.material = wm
 	var wi := MeshInstance3D.new(); wi.mesh = water; wi.position.y = 0.7; n.add_child(wi)
@@ -386,6 +389,21 @@ static func torch(lantern: bool) -> Node3D:
 		fl.position = Vector3(0, 2.25, 0); n.add_child(fl)
 	var li := OmniLight3D.new(); li.name = "Licht"; li.light_color = Color(1, 0.65, 0.32); li.light_energy = 1.2; li.omni_range = 8.0
 	li.position = Vector3(0, 2.3 if not lantern else 2.4, 0.3 if lantern else 0.0); n.add_child(li)
+	return n
+
+## Holzstapel: Scheite in drei Lagen unter einem kleinen Schindeldach-Brett, zu einem Mesh zusammengefasst
+static func woodpile(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var rows := [5, 4, 3]
+	for ri in rows.size():
+		for k in int(rows[ri]):
+			var x := (k - (int(rows[ri]) - 1) * 0.5) * 0.27 + ri * 0.0
+			var r := rng.randf_range(0.11, 0.14)
+			n.add_child(_cyl(r, 1.05 + rng.randf_range(-0.08, 0.08), "bark", Vector3(x, 0.13 + ri * 0.23, rng.randf_range(-0.05, 0.05)), Vector3(PI / 2, 0, 0), 7))
+			n.add_child(_cyl(r * 0.85, 1.07, "woodcut", Vector3(x, 0.13 + ri * 0.23, 0), Vector3(PI / 2, 0, 0), 7))
+	for x in [-0.75, 0.75]: n.add_child(_box(Vector3(0.08, 1.2, 0.08), "plank", Vector3(x, 0.6, 0.45)))
+	n.add_child(_box(Vector3(1.8, 0.05, 1.3), "plank", Vector3(0, 1.2, 0.05), Vector3(-0.25, 0, 0)))
+	load("res://scripts/merge.gd").merge(n)
 	return n
 
 ## Spießfalle: angespitzte Pfähle im Boden

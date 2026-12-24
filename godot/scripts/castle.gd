@@ -17,8 +17,9 @@ static func mat(key: String, col := Color.WHITE) -> Material:
 			m.albedo_texture = load(V + "T_UnevenBrick_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_UnevenBrick_Normal.png")
 			m.uv1_triplanar = true; m.uv1_scale = Vector3(0.45, 0.45, 0.45); m.albedo_color = Color(0.93, 0.9, 0.85); m.roughness = 0.92
 		"roof":
-			m.albedo_texture = load(V + "T_RoundTiles_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_RoundTiles_Normal.png")
-			m.uv1_triplanar = true; m.uv1_scale = Vector3(0.7, 0.7, 0.7); m.roughness = 0.8
+			# Turmhelme mit dunklen Schindeln statt oranger Ziegel (Poly Haven roof_slates_02, CC0)
+			m.albedo_texture = load(V + "ph/roof_slates_02_diff.jpg"); m.normal_enabled = true; m.normal_texture = load(V + "ph/roof_slates_02_nor.jpg")
+			m.uv1_triplanar = true; m.uv1_scale = Vector3(0.6, 0.6, 0.6); m.roughness = 0.9; m.albedo_color = Color(0.58, 0.58, 0.62)
 		"iron": m.albedo_color = Color(0.17, 0.16, 0.16); m.metallic = 0.6; m.roughness = 0.5
 		"dark": m.albedo_color = Color(0.05, 0.045, 0.04); m.roughness = 1.0
 		"cloth": m.albedo_color = col; m.roughness = 0.9; m.cull_mode = BaseMaterial3D.CULL_DISABLED

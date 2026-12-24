@@ -1925,6 +1925,8 @@ func _dorfshots(path: String) -> void:
 	for i in mini(vs.size(), 6):
 		var pl: Dictionary = vs[i]; var c: Vector3 = pl["pos"]
 		print("DORF %d %s Form %s Häuser %d Stufe %d Notplätze %d" % [i, pl["nm"], pl.get("layout", "?"), pl["houses"], pl["stage"], pl.get("layout_fb", 0)])
+		var st0: Array = pl.get("streets", [[]])[0]
+		print("  Straße Punkte ", st0.size(), " Maske Mitte ", roads.mask.get_pixel(int(c.x + SIZE * 0.5), int(c.z + SIZE * 0.5)).r if roads else -1.0, " bei Punkt1 ", roads.mask.get_pixel(int(st0[1].x + SIZE * 0.5), int(st0[1].z + SIZE * 0.5)).r if st0.size() > 1 else -1.0)
 		if pl["wall"]:
 			var ms: Array = (pl["wall"] as Node3D).find_children("*", "GeometryInstance3D", true, false)
 			var m0: GeometryInstance3D = ms[0]
@@ -1933,8 +1935,9 @@ func _dorfshots(path: String) -> void:
 		cam.global_position = c + Vector3(0.1, 62, 0); cam.look_at(c); env.fog_enabled = false
 		await get_tree().create_timer(1.5).timeout
 		_shot(path + "_%d_oben.png" % i)
-		var gp: Vector3 = c + Vector3(cos(float(pl["a0"]) + PI / 10.0), 0, sin(float(pl["a0"]) + PI / 10.0)) * 15.0; gp.y = h(gp.x, gp.z) + 2.2
-		cam.global_position = gp; cam.look_at(c + Vector3(0, 1.5, 0)); env.fog_enabled = true
+		var uu := Vector3(cos(float(pl["a0"]) + PI / 10.0), 0, sin(float(pl["a0"]) + PI / 10.0))
+		var gp: Vector3 = c + uu * 19.0; gp.y = h(gp.x, gp.z) + 2.0
+		cam.global_position = gp; cam.look_at(c - uu * 10.0 + Vector3(0, h(c.x, c.z) - gp.y + 2.0, 0)); env.fog_enabled = true
 		await get_tree().create_timer(1.5).timeout
 		_shot(path + "_%d_boden.png" % i)
 	get_tree().quit()

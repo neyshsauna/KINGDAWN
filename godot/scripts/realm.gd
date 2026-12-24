@@ -167,8 +167,9 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	var a0 := rng.randf() * TAU
 	pl["a0"] = a0
 	_village_layout(pl, c, a0, rng)
-	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y, 0); root.add_child(well)
-	world.add_obstacle(c, 1.1)
+	_plaza(root, c, 5.0)
+	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y + 0.12, 0); root.add_child(well)
+	world.add_obstacle(c, 1.4)
 	var sp := c + Vector3(3.5, 0, 3.0)
 	var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
 	stall.position = Vector3(3.5, world.h(sp.x, sp.z) - c.y, 3.0); stall.rotation.y = -0.6; root.add_child(stall)
@@ -184,6 +185,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		pl["fields"] = pl.get("fields", []) + [fp]
 	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(-2.5, world.h(c.x - 2.5, c.z - 1.5) - c.y, -1.5); root.add_child(flag); pl["flag"] = flag
 	_grow_village(pl, stage, rng)
+	_village_trees(pl)
 	# Bewohner + Händler
 	for i in 3 + pl["houses"]:
 		var male := randf() < 0.5
@@ -201,6 +203,62 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		lord.villager = nm; lord.wander_home = lp
 		pl["npcs"].append(lord)
 	places.append(pl)
+
+## Ein paar Bäume dürfen im Dorf stehen bleiben (zwischen Häusern, nicht auf Platz oder Gassen) – wirkt gewachsen statt gerodet
+func _village_trees(pl: Dictionary) -> void:
+	var c: Vector3 = pl["pos"]; var left := 3 + int(absf(c.x * 7.0 + c.z * 3.0)) % 3
+	for tr in world.trees:
+		if left <= 0: break
+		if tr["alive"] or tr.has("back"): continue
+		var o: Vector3 = tr["t"].origin; var dc := Vector2(o.x - c.x, o.z - c.z).length()
+		if dc < 8.5 or dc > 19.5 or not world.walkable(o): continue
+		var near_st := false
+		for st in pl.get("streets", []):
+			for i in range(1, st.size()):
+				var a: Vector3 = st[i - 1]; var b: Vector3 = st[i]
+				var t := clampf((o - a).dot(b - a) / maxf((b - a).length_squared(), 0.01), 0.0, 1.0)
+				if Vector2(o.x - a.x - (b.x - a.x) * t, o.z - a.z - (b.z - a.z) * t).length() < 3.8: near_st = true
+		if near_st: continue
+		var ok := true
+		for q in [Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0), Vector3(0, 0, 1.5), Vector3(0, 0, -1.5)]: ok = ok and world.walkable(o + q)
+		if not ok: continue
+		tr["alive"] = true; (tr["body"] as CollisionShape3D).disabled = false
+		world._set_parts(tr, Transform3D.IDENTITY); world.add_obstacle(o, 0.6)
+		left -= 1
+
+## Dorfplatz: gepflasterte Scheibe, die dem Gelände folgt, mit Randsteinen und einem Steinsockel unter dem Brunnen
+func _plaza(root: Node3D, c: Vector3, r: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load("res://assets/village/T_UnevenBrick_BaseColor.png"); mat.normal_enabled = true
+	mat.normal_texture = load("res://assets/village/T_UnevenBrick_Normal.png"); mat.roughness = 0.95; mat.albedo_color = Color(0.78, 0.74, 0.68)
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var RS := 6; var SG := 32
+	var vp := func(ri: int, si: int) -> Vector3:
+		var a := TAU * float(si) / SG
+		var rr := r * float(ri) / RS * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z))   # unregelmäßiger Rand, je Dorf anders
+		var q := c + Vector3(cos(a) * rr, 0, sin(a) * rr)
+		return Vector3(q.x - c.x, world.h(q.x, q.z) - c.y + 0.05, q.z - c.z)
+	for ri in RS:
+		for si in SG:
+			var p := [vp.call(ri, si), vp.call(ri + 1, si), vp.call(ri + 1, si + 1), vp.call(ri, si + 1)]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				var q: Vector3 = p[idx]; st.set_uv(Vector2(q.x, q.z) * 0.42); st.add_vertex(q)
+	st.generate_normals(); st.generate_tangents()
+	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat; root.add_child(mi)
+	# Randsteine: flache Bordsteine rundherum (nicht kollidierend, man läuft drüber)
+	var rim := StandardMaterial3D.new(); rim.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
+	rim.uv1_triplanar = true; rim.roughness = 0.95; rim.albedo_color = Color(0.62, 0.6, 0.56)
+	var nk := 28
+	for k in nk:
+		var a := TAU * (k + 0.5) / nk
+		var re := r * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z))
+		var q := c + Vector3(cos(a), 0, sin(a)) * (re + 0.12)
+		var b := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.32, 0.3, TAU * re / nk + 0.1); bm.material = rim; b.mesh = bm
+		b.position = Vector3(q.x - c.x, world.h(q.x, q.z) - c.y + 0.0, q.z - c.z); b.rotation.y = -a; root.add_child(b)
+	# Sockel unter dem Brunnen: zwei Stufen
+	for k in 2:
+		var cy := CylinderMesh.new(); cy.top_radius = 1.55 - k * 0.3; cy.bottom_radius = cy.top_radius + 0.04; cy.height = 0.5; cy.radial_segments = 10; cy.material = rim
+		var w := MeshInstance3D.new(); w.mesh = cy; w.position = Vector3(0, world.h(c.x, c.z) - c.y - 0.19 + k * 0.06, 0); root.add_child(w)
 
 ## Dorfanlage: je Dorf eine von drei Formen (fest aus dem Dorf-Zufall), Häuser frei verteilt statt im Ring.
 ## Straßendorf: Häuser beidseits der Hauptstraße von Tor zu Tor · Angerdorf: um einen länglichen Dorfanger ·
@@ -318,6 +376,14 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 			put.call(Pieces.PR + "Bucket_Wooden_1.gltf", 0.35, 0.35, Vector3(sx * side, 0, dd * 0.3), 0.0, 0.0)
 		_:
 			put.call(Pieces.PR + "Bucket_Wooden_1.gltf", 0.35, 0.35, Vector3(sx * side, 0, -dd * 0.3), 0.0, 0.0)
+	if kind == "wohnen" and r.randf() < 0.65:   # Feuerholz an der Seitenwand
+		var wl := Vector3(-sx * (wd * 0.5 + 0.6), 0, -dd * 0.15); var ww: Vector3 = xf * wl
+		if Vector2(ww.x - c.x, ww.z - c.z).length() < 21.0 and world.walkable(ww):
+			var wp: Node3D = Pieces.woodpile(r); wp.position = Vector3(ww.x - c.x, world.h(ww.x, ww.z) - c.y, ww.z - c.z)
+			wp.rotation.y = rot + PI * 0.5 * -sx; root.add_child(wp); world.add_obstacle(ww, 0.7)
+	elif kind == "wohnen" and r.randf() < 0.5:   # Hofzaun an der hinteren Ecke
+		for k in 2:
+			put.call("res://assets/village/Prop_WoodenFence_Single.gltf", 1.5, 0.2, Vector3(sx * (wd * 0.5 + 0.2), 0, -dd * 0.5 + 0.4 + k * 1.5), PI * 0.5, 0.0)
 	if kind == "wohnen" and r.randf() < 0.18:
 		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, Vector3(-sx * (side + 0.9), 0, -dd * 0.1), r.randf_range(-0.5, 0.5), 0.9)
 	if kind == "wohnen" and r.randf() < 0.45:   # Gemüsegarten mit Zaun hinterm Haus, nur wenn Platz ist
@@ -336,6 +402,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 
 const HLOD_DIST := 45.0
 func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
+	if hn.has_method("_vary"): hn._vary()   # Dach/Farben vor dem Zusammenfassen und der Fern-Version setzen
 	if kind == "schmiede":   # Esse raucht, Funken am Amboss
 		Castle.smoke(hn, Vector3(1.3, 5.2, -1.2), 1.0)
 	else:

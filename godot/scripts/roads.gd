@@ -26,7 +26,9 @@ func setup(w) -> void:
 	mask_tex = ImageTexture.create_from_image(mask)
 	world.clear_by_mask(mask, 0.35)   # keine Bäume/Steine mitten auf der Straße
 	print("Straßen: ", edges.size(), " in ", Time.get_ticks_msec() - t0, " ms")
-	if world.terrain_mat: world.terrain_mat.set_shader_parameter("road_mask", mask_tex)
+	if world.terrain_mat:
+		world.terrain_mat.set_shader_parameter("road_mask", mask_tex)
+		world.terrain_mat.set_shader_parameter("world_size", world.SIZE)   # Maske: 1 px = 1 m über die ganze Welt (große Welt ≠ 320 m)
 
 ## Wegenetz: minimaler Spannbaum + die kürzeste zusätzliche Verbindung (damit es eine Runde gibt)
 func _plan() -> void:
@@ -142,8 +144,7 @@ func _paint(pts: Array) -> void:
 					var px := int(p.x + S * 0.5) + dx; var pz := int(p.z + S * 0.5) + dz
 					if px < 0 or pz < 0 or px >= int(S) or pz >= int(S): continue
 					if mask.get_pixel(px, pz).r < v: mask.set_pixel(px, pz, Color(v, v, v))
-	for i in range(0, pts.size(), 2):
-		world.no_grass_px(pts[i], 1.6)
+			if k % 2 == 0: world.no_grass_px(p, 1.8)   # entlang der ganzen Strecke, nicht nur an den Knicken
 
 ## Route von a nach b über das Straßennetz (nächster Knoten → Knoten), danach direkt zum Ziel
 func route(a: Vector3, b: Vector3) -> Array:
