@@ -166,10 +166,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		"base": stage, "day0": world.creatures.day if world.creatures else 0, "slots": [], "houses": 0, "wall": null, "obs": []}
 	var a0 := rng.randf() * TAU
 	pl["a0"] = a0
-	# Hausplätze: 10 Winkel, nicht vor den Toren (Tore an Kante 0 und 5)
-	for i in 10:
-		var a := a0 + TAU * (i + 0.5) / 10.0 + PI / 10.0
-		pl["slots"].append([a, 11.0 + rng.randf_range(-1.0, 1.5), [[4, 4], [4, 6], [6, 6]][rng.randi() % 3]])
+	_village_layout(pl, c, a0, rng)
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y, 0); root.add_child(well)
 	world.add_obstacle(c, 1.1)
 	var sp := c + Vector3(3.5, 0, 3.0)
@@ -204,6 +201,138 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		lord.villager = nm; lord.wander_home = lp
 		pl["npcs"].append(lord)
 	places.append(pl)
+
+## Dorfanlage: je Dorf eine von drei Formen (fest aus dem Dorf-Zufall), Häuser frei verteilt statt im Ring.
+## Straßendorf: Häuser beidseits der Hauptstraße von Tor zu Tor · Angerdorf: um einen länglichen Dorfanger ·
+## Haufendorf: unregelmäßig mit Gassen. Plätze: [Winkel, Abstand, Größe, Drehung]; die ersten liegen nah am Platz (wachsen nach außen).
+const VL_KINDS := ["strasse", "anger", "haufen"]
+func _village_layout(pl: Dictionary, c: Vector3, a0: float, rng: RandomNumberGenerator) -> void:
+	var kind: String = VL_KINDS[rng.randi() % VL_KINDS.size()]
+	pl["layout"] = kind
+	var ga := a0 + PI / 10.0                       # Tor 0 (Mauerkante 0), Tor 5 gegenüber
+	var u := Vector3(cos(ga), 0, sin(ga)); var v := Vector3(-u.z, 0, u.x)
+	var occ := [[c, 5.2]]                          # Brunnen, Marktstand, Fahne
+	var cand := []
+	var nfb := 0
+	var sizes := func(i: int) -> Array:
+		if i == 4: return [4, 4]                   # Schmiede
+		if i == 6: return [6, 6]                   # Taverne
+		return [[4, 4], [4, 6], [6, 6], [4, 6]][rng.randi() % 4]
+	var fits := func(p: Vector3, wd: int, dd: int) -> bool:
+		var rr := maxf(wd, dd) * 0.55 + 0.9   # Abstand: Ecken berühren sich auch schräg gedreht nicht
+		if Vector2(p.x - c.x, p.z - c.z).length() + maxf(wd, dd) * 0.71 > 21.3: return false
+		if world.in_lake(p, 4.0): return false
+		var hs := []
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)]: hs.append(world.h(p.x + o.x, p.z + o.y))
+		if hs.max() - hs.min() > 2.4: return false
+		var t := (p - c).dot(u); var w := (p - c).dot(v)
+		if absf(w) < 2.6 + maxf(wd, dd) * 0.5 and absf(t) > 4.0: return false   # Hauptstraße frei lassen
+		for o in occ:
+			if Vector2(p.x - o[0].x, p.z - o[0].z).length() < rr + float(o[1]): return false
+		return true
+	var face := func(p: Vector3, target: Vector3, jit: float) -> float:
+		return atan2(target.x - p.x, target.z - p.z) + rng.randf_range(-jit, jit)
+	for i in 10:
+		var placed := false
+		for tries in 160:
+			var sz: Array = sizes.call(i)
+			var wd: int = sz[0]; var dd: int = sz[1]
+			var p: Vector3; var rot: float
+			match kind:
+				"strasse":
+					var side := 1.0 if (i + tries) % 2 == 0 else -1.0
+					var t := rng.randf_range(-16.0, 16.0) * (0.45 + 0.55 * minf(1.0, i / 6.0))
+					var off := 3.0 + maxf(wd, dd) * 0.5 + rng.randf_range(0.0, 2.0 + i * 0.6)   # spätere Häuser auch in zweiter Reihe
+					p = c + u * t + v * side * off
+					rot = face.call(p, c + u * t, 0.14)
+				"anger":
+					var ang := rng.randf() * TAU
+					var e := Vector2(cos(ang) * 12.0, sin(ang) * 8.0) * rng.randf_range(1.0, 1.15 + i * 0.03)
+					p = c + u * e.x + v * e.y
+					if absf(cos(ang)) > 0.93: continue        # vor den Toren nicht
+					rot = face.call(p, c, 0.18)
+				_:
+					var ang2 := rng.randf() * TAU; var r := rng.randf_range(7.0, minf(17.5, 10.0 + i * 1.0))   # wächst von innen nach außen
+					p = c + Vector3(cos(ang2), 0, sin(ang2)) * r
+					var tt := (p - c).dot(u)
+					rot = face.call(p, c + u * tt, 0.35) if absf(tt) > 6.0 else face.call(p, c, 0.35)
+			p.y = world.h(p.x, p.z)
+			if not fits.call(p, wd, dd): continue
+			occ.append([p, maxf(wd, dd) * 0.55 + 0.9])
+			var d := p - c
+			cand.append([atan2(d.z, d.x), Vector2(d.x, d.z).length(), [wd, dd], rot, i])
+			placed = true
+			break
+		if not placed:   # Notlösung: irgendein freier Platz im Ring (z. B. am See oder Hang), kleinstes Haus wo möglich
+			var sz2: Array = [6, 6] if i == 6 else [4, 4]
+			var best := []
+			for k in 60:
+				var a := rng.randf() * TAU; var rr2 := rng.randf_range(8.0, 17.0)
+				var q := c + Vector3(cos(a), 0, sin(a)) * rr2; q.y = world.h(q.x, q.z)
+				if fits.call(q, sz2[0], sz2[1]): best = [a, rr2]; break
+			if best.is_empty(): best = [a0 + TAU * (i + 0.5) / 10.0 + PI / 10.0, 11.0]
+			var q2 := c + Vector3(cos(best[0]), 0, sin(best[0])) * float(best[1])
+			occ.append([q2, 6.0 * 0.55 + 0.9])
+			nfb += 1
+			cand.append([best[0], best[1], sz2, atan2(c.x - q2.x, c.z - q2.z), i])
+	pl["slots"] = cand
+	pl["layout_fb"] = nfb
+	# Gassen: Hauptstraße Tor zu Tor; im Haufendorf kurze Wege von den Haustüren zur Straße
+	var st := [[c + u * 26.0, c + u * 6.0, c + v * 2.5, c - u * 6.0, c - u * 26.0]]
+	if kind == "haufen":
+		for sl in cand:
+			var hp: Vector3 = c + Vector3(cos(sl[0]), 0, sin(sl[0])) * float(sl[1])
+			var door: Vector3 = hp + Vector3(sin(sl[3]), 0, cos(sl[3])) * (float(sl[2][1]) * 0.5 + 1.2)
+			var tt := (door - c).dot(u)
+			st.append([door, c + u * tt])
+	elif kind == "anger":
+		var ring := []
+		for k in 13: ring.append(c + u * cos(k * TAU / 12.0) * 10.0 + v * sin(k * TAU / 12.0) * 6.5)
+		st.append(ring)
+	pl["streets"] = st
+
+## Kleinkram am Haus (fest je Haus): Fässer, Kisten, Bank, Eimer, manchmal Karren oder Gemüsegarten hinterm Haus.
+## Nie vor der Tür; Hindernisse für Figuren werden mit eingetragen.
+func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int, kind: String, idx: int) -> void:
+	var r := RandomNumberGenerator.new(); r.seed = hash(String(pl["nm"]) + str(idx))
+	var root: Node3D = pl["node"]; var c: Vector3 = pl["pos"]
+	var xf := Transform3D(Basis(Vector3.UP, rot), gp)
+	var put := func(path: String, w: float, d: float, lp: Vector3, ry: float, obs: float) -> void:
+		var wp: Vector3 = xf * lp
+		if Vector2(wp.x - c.x, wp.z - c.z).length() > 21.5 or world.in_lake(wp, 1.0): return
+		var n: Node3D = Pieces.fit(path, w, d)
+		n.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); n.rotation.y = rot + ry
+		root.add_child(n)
+		if obs > 0.0: world.add_obstacle(wp, obs)
+	var sx := 1.0 if r.randf() < 0.5 else -1.0
+	var side := wd * 0.5 + 0.75
+	match r.randi() % 4:
+		0:
+			put.call(Pieces.PR + "Barrel.gltf", 0.62, 0.62, Vector3(sx * side, 0, -dd * 0.25), r.randf() * TAU, 0.45)
+			put.call(Pieces.PR + ("Barrel_Apples.gltf" if r.randf() < 0.5 else "Barrel.gltf"), 0.6, 0.6, Vector3(sx * side, 0, -dd * 0.25 - 0.75), r.randf() * TAU, 0.0)
+		1:
+			put.call(Pieces.PR + "Crate_Wooden.gltf", 0.75, 0.75, Vector3(sx * side, 0, dd * 0.1), r.randf_range(-0.3, 0.3), 0.5)
+			put.call(Pieces.PR + ["FarmCrate_Carrot.gltf", "FarmCrate_Apple.gltf", "FarmCrate_Empty.gltf"][r.randi() % 3], 0.6, 0.45, Vector3(sx * side, 0, dd * 0.1 - 0.8), r.randf_range(-0.4, 0.4), 0.0)
+		2:
+			put.call(Pieces.PR + "Bench.gltf", 1.4, 0.45, Vector3(-sx * (wd * 0.5 - 1.4), 0, dd * 0.5 + 0.55), PI, 0.0)
+			put.call(Pieces.PR + "Bucket_Wooden_1.gltf", 0.35, 0.35, Vector3(sx * side, 0, dd * 0.3), 0.0, 0.0)
+		_:
+			put.call(Pieces.PR + "Bucket_Wooden_1.gltf", 0.35, 0.35, Vector3(sx * side, 0, -dd * 0.3), 0.0, 0.0)
+	if kind == "wohnen" and r.randf() < 0.18:
+		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, Vector3(-sx * (side + 0.9), 0, -dd * 0.1), r.randf_range(-0.5, 0.5), 0.9)
+	if kind == "wohnen" and r.randf() < 0.45:   # Gemüsegarten mit Zaun hinterm Haus, nur wenn Platz ist
+		var gl := Vector3(0, 0, -dd * 0.5 - 2.7); var gw: Vector3 = xf * gl
+		var free: bool = Vector2(gw.x - c.x, gw.z - c.z).length() < 19.5 and not world.in_lake(gw, 2.0)
+		for o in [Vector3(1.8, 0, 1.4), Vector3(-1.8, 0, 1.4), Vector3(1.8, 0, -1.4), Vector3(-1.8, 0, -1.4), Vector3.ZERO]:
+			free = free and world.walkable(xf * (gl + o))   # nichts anderes steht dort (Häuser, Kram)
+		if free:
+			var f: Node3D = Pieces.field(); f.scale = Vector3(0.7, 1.0, 0.55)
+			f.position = Vector3(gw.x - c.x, world.h(gw.x, gw.z) - c.y + 0.02, gw.z - c.z); f.rotation.y = rot
+			root.add_child(f); Pieces.field_crops(f, ["carrot", "wheat"][r.randi() % 2], 3)
+			world.no_grass(gw, Vector2(1.6, 1.3), rot)
+			for k in 3:
+				put.call("res://assets/village/Prop_WoodenFence_Single.gltf", 1.5, 0.2, gl + Vector3(-1.5 + k * 1.5, 0, -1.4), 0.0, 0.0)
+			world.add_obstacle(gw, 1.6)
 
 const HLOD_DIST := 45.0
 func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
@@ -254,7 +383,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		var hn: Node3D = House.make(wd, dd, sty, kind, int(pl.get("fl", 0)) if kind == "wohnen" else 0)
 		var top := -1e9
 		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
-		var rot := atan2(c.x - gp.x, c.z - gp.z)   # Tür (+Z) zum Dorfplatz
+		var rot: float = sl[3] if sl.size() > 3 else atan2(c.x - gp.x, c.z - gp.z)   # Tür (+Z) zur Straße bzw. zum Platz
 		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot
 		root.add_child(hn)
 		var dc := Vector3(-wd * 0.5 + 1.3, 0, dd * 0.5 + 1.0).rotated(Vector3.UP, rot)
@@ -265,6 +394,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		world.no_grass(gp, Vector2(wd * 0.5 + 0.5, dd * 0.5 + 0.5), rot)
 		_house_fx(hn, kind, wd, dd, int(pl.get("fl", 0)) if kind == "wohnen" else 0)
 		pl["hl"] = pl.get("hl", []) + [[hn, wd, dd, sty, kind, drop]]
+		_yard(pl, hn, gp, rot, wd, dd, kind, int(pl["houses"]))
 		pl["houses"] = int(pl["houses"]) + 1
 	if stage >= 1 and not pl.has("mill"):
 		var ma: float = float(pl["a0"]) + PI * 1.5

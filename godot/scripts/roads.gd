@@ -21,6 +21,8 @@ func setup(w) -> void:
 	var S: float = world.SIZE
 	mask = Image.create(int(S), int(S), false, Image.FORMAT_L8); mask.fill(Color.BLACK)
 	for e in edges: _paint(e[2])
+	for pl in world.realm.places:   # Dorfstraßen und Gassen (realm._village_layout)
+		for st in pl.get("streets", []): _paint(st)
 	mask_tex = ImageTexture.create_from_image(mask)
 	world.clear_by_mask(mask, 0.35)   # keine Bäume/Steine mitten auf der Straße
 	print("Straßen: ", edges.size(), " in ", Time.get_ticks_msec() - t0, " ms")

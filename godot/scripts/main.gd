@@ -193,6 +193,8 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--chopshots="): _chopshots(s.substr(12)); return
 	for s in a:
+		if s.begins_with("--dorfshots="): _dorfshots(s.substr(12)); return
+	for s in a:
 		if s.begins_with("--e1test="): _e1test(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--e1btest="): _e1btest(s.substr(10)); return
@@ -1913,6 +1915,30 @@ func _process_body(dt: float) -> void:
 			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, vs2.y - ins2.w - 215 - hud.size.y)
 
 # ---------- Testbilder (nur für Claude) ----------
+## Dörfer von oben und vom Boden (Anlage-Formen prüfen)
+func _dorfshots(path: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	while imp and not imp.done and imp.baking: await get_tree().process_frame
+	hud.visible = false; ui.visible = false; player.set_physics_process(false)
+	creatures.process_mode = Node.PROCESS_MODE_DISABLED
+	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
+	for i in mini(vs.size(), 6):
+		var pl: Dictionary = vs[i]; var c: Vector3 = pl["pos"]
+		print("DORF %d %s Form %s Häuser %d Stufe %d Notplätze %d" % [i, pl["nm"], pl.get("layout", "?"), pl["houses"], pl["stage"], pl.get("layout_fb", 0)])
+		if pl["wall"]:
+			var ms: Array = (pl["wall"] as Node3D).find_children("*", "GeometryInstance3D", true, false)
+			var m0: GeometryInstance3D = ms[0]
+			print("  Mauer: ", ms.size(), " Teile; erstes ", m0.name, " sichtbar ", m0.is_visible_in_tree(), " Bereich ", m0.visibility_range_begin, "-", m0.visibility_range_end, " Lage ", Vector3i(m0.global_position), " Dorf ", Vector3i(c))
+		player.global_position = c + Vector3(0, 300, 0)
+		cam.global_position = c + Vector3(0.1, 62, 0); cam.look_at(c); env.fog_enabled = false
+		await get_tree().create_timer(1.5).timeout
+		_shot(path + "_%d_oben.png" % i)
+		var gp: Vector3 = c + Vector3(cos(float(pl["a0"]) + PI / 10.0), 0, sin(float(pl["a0"]) + PI / 10.0)) * 15.0; gp.y = h(gp.x, gp.z) + 2.2
+		cam.global_position = gp; cam.look_at(c + Vector3(0, 1.5, 0)); env.fog_enabled = true
+		await get_tree().create_timer(1.5).timeout
+		_shot(path + "_%d_boden.png" % i)
+	get_tree().quit()
+
 func _shots(path: String) -> void:
 	hud.visible = false
 	var views := [[Vector3(0, 2.2, 6), Vector3(10, 1.5, -20)], [Vector3(20, 8, 60), Vector3(48, -1, 36)], [Vector3(-30, 20, -40), Vector3(10, 0, 10)], [Vector3(6, 1.0, 2), Vector3(8, 0.6, -4)], "spieler", "huette", "huette2", "oben", "start", "burg", "dorf", "burg2", "dorfnah", "burghof"]

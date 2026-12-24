@@ -159,14 +159,14 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 					var y: float = minf(minf(world.h(m.x, m.z), world.h((p0 + dir * s0).x, (p0 + dir * s0).z)), world.h((p0 + dir * s1).x, (p0 + dir * s1).z))
 					if y < world.WATER_H + 0.3: continue   # keine Mauer im Wasser
 					if skip.is_valid() and skip.call(m): continue   # Lücke an eigenen Gebäuden
-					var seg := wall_seg(s1 - s0 + 0.05, H, T); seg.position = Vector3(m.x, y - 0.2, m.z) - root.position; seg.rotation.y = rot
+					var seg := wall_seg(s1 - s0 + 0.05, H, T); seg.position = Vector3(m.x, y - 0.2, m.z) - root.global_position; seg.rotation.y = rot
 					root.add_child(seg)
 					# Mauerkörper bis zur Wehrgang-Oberkante (begehbar) + äußere Zinnen-Brüstung
 					var bs := BoxShape3D.new(); bs.size = Vector3(s1 - s0, H + 2.0, T)
-					_body(root, bs, Vector3(m.x, y - 0.2 + (H - 2.0) * 0.5, m.z) - root.position, rot)
+					_body(root, bs, Vector3(m.x, y - 0.2 + (H - 2.0) * 0.5, m.z) - root.global_position, rot)
 					var ps := BoxShape3D.new(); ps.size = Vector3(s1 - s0, 1.2, 0.5)
 					var outw := Vector3(dir.z, 0, -dir.x)
-					_body(root, ps, Vector3(m.x, y - 0.2 + H + 0.6, m.z) + outw * (T * 0.5 - 0.25) - root.position, rot)
+					_body(root, ps, Vector3(m.x, y - 0.2 + H + 0.6, m.z) + outw * (T * 0.5 - 0.25) - root.global_position, rot)
 					walk.append([Vector3(m.x, y - 0.2 + H, m.z), dir])
 					for q in maxi(1, int((s1 - s0) / 2.2)):
 						var op := p0 + dir * (s0 + (q + 0.5) * (s1 - s0) / maxi(1, int((s1 - s0) / 2.2)))
@@ -180,24 +180,24 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 					if skip.is_valid() and skip.call(m): continue
 					if OS.get_environment("WALLPROBE") == "1": probe.append(Vector3(m.x, world.h(m.x, m.z), m.z))   # Test: Bauhöhe merken
 					var seg: Node3D = Pieces.palisade(); seg.scale.x = (s1 - s0) / 4.0
-					seg.position = Vector3(m.x, world.h(m.x, m.z) - 0.15, m.z) - root.position; seg.rotation.y = rot
+					seg.position = Vector3(m.x, world.h(m.x, m.z) - 0.15, m.z) - root.global_position; seg.rotation.y = rot
 					root.add_child(seg)
 					var bs := BoxShape3D.new(); bs.size = Vector3(s1 - s0, 3.0, 0.6)
-					_body(root, bs, Vector3(m.x, world.h(m.x, m.z) + 1.5, m.z) - root.position, rot)
+					_body(root, bs, Vector3(m.x, world.h(m.x, m.z) + 1.5, m.z) - root.global_position, rot)
 					world.add_obstacle(m, 1.5); world.add_obstacle(p0 + dir * s0, 1.0)
 		if gates.has(i):
 			var gm := p0 + dir * (L * 0.5)
 			gp.append(gm)
 			if style == "stone":
 				var gy: float = minf(world.h(gm.x, gm.z), minf(world.h(gm.x + dir.x * 3.6, gm.z + dir.z * 3.6), world.h(gm.x - dir.x * 3.6, gm.z - dir.z * 3.6)))
-				var gh := gatehouse(H, T, col); gh.position = Vector3(gm.x, gy - 0.2, gm.z) - root.position; gh.rotation.y = rot; root.add_child(gh)
+				var gh := gatehouse(H, T, col); gh.position = Vector3(gm.x, gy - 0.2, gm.z) - root.global_position; gh.rotation.y = rot; root.add_child(gh)
 				for sx in [-1.0, 1.0]:
 					var tp: Vector3 = gm + dir * (sx * 3.6)
 					var bs := BoxShape3D.new(); bs.size = Vector3(3.2, H + 4.0, T + 1.6)
-					_body(root, bs, Vector3(tp.x, gy + (H + 4.0) * 0.5, tp.z) - root.position, rot)
+					_body(root, bs, Vector3(tp.x, gy + (H + 4.0) * 0.5, tp.z) - root.global_position, rot)
 					world.add_obstacle(tp, 2.2)
 			else:
-				var pg: Node3D = Pieces.palisade_gate(); pg.position = Vector3(gm.x, world.h(gm.x, gm.z) - 0.1, gm.z) - root.position; pg.rotation.y = rot
+				var pg: Node3D = Pieces.palisade_gate(); pg.position = Vector3(gm.x, world.h(gm.x, gm.z) - 0.1, gm.z) - root.global_position; pg.rotation.y = rot
 				var tor: Node3D = pg.get_node("Tor")
 				tor.get_node("L").rotation.y = 1.3; tor.get_node("R").rotation.y = -1.3   # offen
 				root.add_child(pg)
@@ -215,15 +215,15 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 		if style == "stone":
 			var ty: float = world.h(p.x, p.z)
 			for o in [Vector2(2.6, 0), Vector2(-2.6, 0), Vector2(0, 2.6), Vector2(0, -2.6)]: ty = minf(ty, world.h(p.x + o.x, p.z + o.y))
-			var t := tower(2.7, H + 2.5, true); t.position = Vector3(p.x, ty - 0.2, p.z) - root.position; root.add_child(t)
+			var t := tower(2.7, H + 2.5, true); t.position = Vector3(p.x, ty - 0.2, p.z) - root.global_position; root.add_child(t)
 			if i % 2 == 0:
 				var out := (p - c); out.y = 0; out = out.normalized()
 				var b := banner(col, 1.1, 2.4); b.position = t.position + out * 2.75 + Vector3(0, H + 1.6, 0); b.rotation.y = atan2(out.x, out.z); root.add_child(b)
 			var cs := CylinderShape3D.new(); cs.radius = 2.7; cs.height = H + 4.0
-			_body(root, cs, Vector3(p.x, ty + (H + 4.0) * 0.5, p.z) - root.position)
+			_body(root, cs, Vector3(p.x, ty + (H + 4.0) * 0.5, p.z) - root.global_position)
 			world.add_obstacle(p, 3.3)
 		else:
-			var post := _cyl(0.28, 3.4, "wall", Vector3(p.x, world.h(p.x, p.z) + 1.5, p.z) - root.position, 0.2, 8)
+			var post := _cyl(0.28, 3.4, "wall", Vector3(p.x, world.h(p.x, p.z) + 1.5, p.z) - root.global_position, 0.2, 8)
 			post.material_override = Pieces._mat("bark"); root.add_child(post)
 	# Fackeln an den Toren (nur Flammen, Licht kostet auf dem iPad zu viel)
 	return gp
@@ -262,9 +262,9 @@ static func _ramp(world, root: Node3D, mid: Vector3, dir: Vector3, H: float, T: 
 	for k in n:
 		var q := a.lerp(b, (k + 1.0) / n)
 		var hh := q.y - (ya - 0.8)
-		root.add_child(_box(Vector3(lr / n + 0.03, hh, 1.8), "wall", Vector3(q.x, ya - 0.8 + hh * 0.5, q.z) - root.position, rot))
+		root.add_child(_box(Vector3(lr / n + 0.03, hh, 1.8), "wall", Vector3(q.x, ya - 0.8 + hh * 0.5, q.z) - root.global_position, rot))
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.8, 0.3, a.distance_to(b) + 0.5); cs.shape = bs; sb.add_child(cs)
 	var off := Vector3(0, -0.12, 0)
-	sb.transform = Transform3D(Basis(), (a + b) * 0.5 + off - root.position).looking_at(b + off - root.position, Vector3.UP)
+	sb.transform = Transform3D(Basis(), (a + b) * 0.5 + off - root.global_position).looking_at(b + off - root.global_position, Vector3.UP)
 	root.add_child(sb)
 	world.add_obstacle(a.lerp(b, 0.3), 1.2); world.add_obstacle(a.lerp(b, 0.7), 1.2)
