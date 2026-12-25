@@ -122,16 +122,24 @@ func _show_tool(k: String) -> void:
 	if _tool: _tool.queue_free(); _tool = null
 	var ba = model.skel.get_node_or_null("Hand")
 	if ba == null or k == "": return
-	match k:
-		"axe": _tool = load("res://scripts/axe.gd").make()
-		"pick": _tool = load("res://scripts/axe.gd").make_pick()
-		"sword": _tool = load("res://scripts/weapons.gd").make("bsword")   # gleiche Klingen wie alle anderen
-		"bow": _tool = world.player._bow()
-		"hoe", "ham": _tool = load("res://scripts/weapons.gd").make(k)
-		"rod": _tool = world.player._rod()
+	_tool = world.player._bow() if k == "bow" else (world.player._rod() if k == "rod" else tool_node(k))
 	if _tool:
-		load("res://scripts/weapons.gd").hold(_tool, "bsword" if k == "sword" else k)
+		if k in ["bow", "rod"]: load("res://scripts/weapons.gd").hold(_tool, k)
 		ba.add_child(_tool)
+
+## Werkzeug für die rechte Hand, schon in Griffhaltung (auch für tools/tooltest.gd)
+static func tool_node(k: String) -> Node3D:
+	var W = load("res://scripts/weapons.gd"); var n: Node3D = null
+	match k:
+		"axe": n = load("res://scripts/axe.gd").make()
+		"pick": n = load("res://scripts/axe.gd").make_pick()
+		"sword": n = W.make("bsword")   # gleiche Klingen wie alle anderen
+		"hoe", "ham": n = W.make(k)
+		"bucket":   # Holzeimer am Henkel (Gießen im Garten, Wasser vom Brunnen)
+			var P = load("res://scripts/pieces.gd"); var b: Node3D = P.fit(P.PR + "Bucket_Wooden_1.gltf", 0.26, 0.26); b.position = Vector3(0, -0.3, 0.05)
+			n = Node3D.new(); n.add_child(b); return n
+	if n: W.hold(n, "bsword" if k == "sword" else k)
+	return n
 
 var gmode := 0          # Wache: 0 auf Posten (bzw. Gefolge an), 1 folgt dir, 2 hält ihren Platz
 var hold_pos := Vector3.ZERO
@@ -247,7 +255,7 @@ func tick(dt: float) -> void:
 
 var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
 func _wanderer(_dt: float) -> void:
-	if villager != "" and villager != "_pet" and not trader and world.is_day() and _village_work(): return
+	if villager != "" and villager != "_pet" and not trader and world.is_day() and (_village_life() or _village_work()): return
 	if t <= 0.0:
 		t = randf_range(4.0, 9.0)
 		if randf() < 0.4: state = "idle"; speed = 0.0
@@ -259,8 +267,50 @@ func _wanderer(_dt: float) -> void:
 				if world.walkable(g): goal = g; break
 	if state == "go": _steer_to(goal, WALK * 0.8)
 
+## Leben im Dorf: Holz hacken am Holzstapel, Wasser am Brunnen schöpfen und heimtragen, Garten gießen/jäten,
+## Zaun flicken, am Markt einkaufen. Plätze legt realm._yard/_market an (pl["spots"]); jeder Platz ist kurz belegt.
+const LIFE := {"holz": ["TreeChopping", "axe", 11.0], "brunnen": ["Interact", "", 4.5], "garten": ["Farm_Harvest", "", 10.0],
+	"giessen": ["Farm_Watering", "bucket", 8.0], "flick": ["Fixing_Kneeling", "ham", 9.0], "markt": ["Interact", "", 6.0]}
+func _village_life() -> bool:
+	if vwork.is_empty():
+		if randf() > 0.006: return false
+		var pl = world.realm.place_by_name(villager) if world.realm.has_method("place_by_name") else null
+		if pl == null or pl.get("spots", []).is_empty(): return false
+		var sp: Dictionary = pl["spots"].pick_random()
+		if world.clock < float(sp.get("busy", 0.0)) or (sp["p"] as Vector3).distance_to(position) > 32.0: return false
+		var k: String = sp["k"]
+		if k == "garten" and randf() < 0.5: k = "giessen"
+		var dur: float = float(LIFE[k][2]) * randf_range(0.8, 1.35)
+		sp["busy"] = world.clock + dur + 30.0
+		var lanes: Array = pl.get("lanes", [])
+		vwork = {"spot": sp, "k": k, "phase": 0, "dur": dur, "until": world.clock + 70.0 + dur,
+			"home": (lanes.pick_random()[0] as Vector3) if not lanes.is_empty() else wander_home}
+		t = 0.0
+	if not vwork.has("spot"): return false
+	if world.clock > float(vwork["until"]): _life_end(); return false   # hängt fest → aufgeben
+	var sp: Dictionary = vwork["spot"]; var k: String = vwork["k"]
+	match int(vwork["phase"]):
+		0:
+			if _arrive(sp["p"], 0.45):
+				vwork["phase"] = 1; t = float(vwork["dur"]); _show_tool(LIFE[k][1])
+		1:
+			speed = 0.0; yaw = lerp_angle(yaw, float(sp["f"]), 0.2)
+			_play(LIFE[k][0], 0.25)
+			if t <= 0.0:
+				_show_tool("")
+				if k == "brunnen": vwork["phase"] = 2; _show_tool("bucket")   # Eimer heimtragen
+				else: _life_end(); t = randf_range(3.0, 7.0)
+		2:
+			_play("Walk", 0.2)
+			if _arrive(vwork["home"], 1.2): _life_end(); t = randf_range(4.0, 8.0)
+	return true
+
+func _life_end() -> void:
+	vwork = {}; carry = {}; _show_tool("")
+
 ## Dorfbewohner arbeiten sichtbar: zum Feld (ernten) oder zu einem Baum (fällen), dann Ertrag zum Dorfplatz tragen
 func _village_work() -> bool:
+	if vwork.has("spot"): return false
 	if vwork.is_empty():
 		if randf() > 0.004: return false
 		var pl = world.realm.place_by_name(villager) if world.realm.has_method("place_by_name") else null

@@ -1929,7 +1929,18 @@ func _dorfshots(path: String) -> void:
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
-	for i in mini(vs.size(), 6):
+	if OS.get_environment("KD_MARKT") != "":   # Prüfung: keine Haustür und kein Haus am Marktstand
+		for pl in vs:
+			var c: Vector3 = pl["pos"]; var u := Vector3(cos(float(pl["a0"]) + PI / 10.0), 0, sin(float(pl["a0"]) + PI / 10.0)); var v := Vector3(-u.z, 0, u.x)
+			var md := 99.0; var mh := 99.0
+			for k in 2:
+				var sp: Vector3 = c - v * 3.7 + u * (2.7 if k == 0 else -2.7)
+				for ln in pl.get("lanes", []): md = minf(md, Vector2(ln[0].x - sp.x, ln[0].z - sp.z).length())
+				for hl in pl["hl"]:
+					if is_instance_valid(hl[0]): mh = minf(mh, Vector2(hl[0].global_position.x - sp.x, hl[0].global_position.z - sp.z).length())
+			print("MARKT ", pl["nm"], " Tür ", snappedf(md, 0.1), " m, Hausmitte ", snappedf(mh, 0.1), " m")
+		get_tree().quit(); return
+	for i in (0 if OS.get_environment("KD_LEBEN") != "" else mini(vs.size(), 6)):
 		var pl: Dictionary = vs[i]; var c: Vector3 = pl["pos"]
 		print("DORF %d %s Form %s Häuser %d Stufe %d Notplätze %d" % [i, pl["nm"], pl.get("layout", "?"), pl["houses"], pl["stage"], pl.get("layout_fb", 0)])
 		var st0: Array = pl.get("streets", [[]])[0]
@@ -1947,6 +1958,30 @@ func _dorfshots(path: String) -> void:
 		cam.global_position = gp; cam.look_at(c - uu * 10.0 + Vector3(0, h(c.x, c.z) - gp.y + 2.0, 0)); env.fog_enabled = true
 		await get_tree().create_timer(1.5).timeout
 		_shot(path + "_%d_boden.png" % i)
+		if i < 2:   # Nahaufnahme: Häuser auf Dachhöhe (Dächer, Schornsteine, Stufen)
+			for hi in mini(pl["hl"].size(), 2):
+				var hn: Node3D = pl["hl"][hi][0]
+				if not is_instance_valid(hn): continue
+				var hp: Vector3 = hn.global_position; var off := hn.global_transform.basis.z * 7.0 + hn.global_transform.basis.x * 5.0
+				cam.global_position = hp + off + Vector3(0, 4.0, 0); cam.look_at(hp + Vector3(0, 2.0, 0))
+				await get_tree().create_timer(1.0).timeout
+				_shot(path + "_%d_nah%d.png" % [i, hi])
+	if OS.get_environment("KD_LEBEN") != "":   # Dorfleben: Bewohner eine Weile arbeiten lassen, zählen, Bild vom Platz
+		var pl0: Dictionary = vs[0]; var c0: Vector3 = pl0["pos"]
+		player.global_position = c0 + Vector3(0, 0, 3); player.set_physics_process(false)
+		Engine.time_scale = 4.0
+		for k in 3:
+			await get_tree().create_timer(10.0 * Engine.time_scale).timeout
+			var cnt := {}
+			for n in pl0["npcs"]:
+				if is_instance_valid(n): var kk: String = String(n.vwork.get("k", "baum" if not n.vwork.is_empty() else "-")); cnt[kk] = cnt.get(kk, 0) + 1
+			print("LEBEN t=", k * 10, " ", cnt, " Plätze ", pl0.get("spots", []).size())
+			if k >= 1:
+				var uu := Vector3(cos(float(pl0["a0"]) + PI / 10.0), 0, sin(float(pl0["a0"]) + PI / 10.0))
+				var gp: Vector3 = c0 + uu * 9.0 + Vector3(0, h(c0.x, c0.z) - c0.y + 3.0, 0)
+				cam.global_position = gp; cam.look_at(c0 + Vector3(0, 1.0, 0))
+				Engine.time_scale = 1.0; await get_tree().create_timer(0.5).timeout
+				_shot(path + "_leben%d.png" % k); Engine.time_scale = 4.0
 	get_tree().quit()
 
 func _shots(path: String) -> void:

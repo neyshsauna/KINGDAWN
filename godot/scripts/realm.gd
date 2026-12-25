@@ -182,7 +182,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		Pieces.field_crops(f, ["wheat", "carrot"][k], 3)
 		world.clear_area(fp, 4.0)
 		pl["fields"] = pl.get("fields", []) + [fp]
-	var fq: Vector3 = c - pl["mv"] * 4.4
+	var fq: Vector3 = pl.get("mflag", c - pl["mv"] * 4.4)
 	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(fq.x - c.x, world.h(fq.x, fq.z) - c.y, fq.z - c.z); root.add_child(flag); pl["flag"] = flag
 	_grow_village(pl, stage, rng)
 	_village_trees(pl)
@@ -192,8 +192,8 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false}, c + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
 		s.villager = nm; s.wander_home = c
 		pl["npcs"].append(s)
-	var tr = world.settlers.spawn({"nm": "Händler " + ["Jakob", "Fugger", "Hanse"].pick_random(), "male": true, "rec": false, "look": {"male": true, "hair": "SimpleParted", "hair_color": "grau", "role": "gelehrter"}}, sp + Vector3(0.0, 0, 1.4))
-	tr.villager = nm; tr.trader = true; tr.wander_home = sp + Vector3(0.6, 0, 1.4)
+	var tr = world.settlers.spawn({"nm": "Händler " + ["Jakob", "Fugger", "Hanse"].pick_random(), "male": true, "rec": false, "look": {"male": true, "hair": "SimpleParted", "hair_color": "grau", "role": "gelehrter"}}, sp + (sp - c).normalized() * 1.1)
+	tr.villager = nm; tr.trader = true; tr.wander_home = sp + (sp - c).normalized() * 1.1   # hinter seinem Stand
 	pl["npcs"].append(tr)
 	_village_guards(pl)
 	if world.SIZE > 320.0:   # Dorfvorsteher (wie Web: Herrscher in befreundeten Dörfern)
@@ -211,11 +211,45 @@ func _market(pl: Dictionary) -> void:
 	var ga := float(pl["a0"]) + PI / 10.0
 	var u := Vector3(cos(ga), 0, sin(ga)); var v := Vector3(-u.z, 0, u.x)
 	pl["mv"] = v
-	var goods := ["FarmCrate_Apple.gltf", "FarmCrate_Carrot.gltf", "Barrel_Apples.gltf", "Bag.gltf", "Crate_Wooden.gltf", "Pot_1.gltf"]
-	for k in 2:
-		var sp: Vector3 = c - v * 3.7 + u * (2.7 if k == 0 else -2.7)
-		if k == 0: pl["msp"] = sp
-		var face := atan2(v.x, v.z) + rng.randf_range(-0.12, 0.12) + (0.25 if k == 0 else -0.25)
+	if not pl.has("spots"): pl["spots"] = []
+	var goods := ["FarmCrate_Apple.gltf", "FarmCrate_Carrot.gltf", "Barrel_Apples.gltf", "Bag.gltf", "Crate_Wooden.gltf", "Barrel.gltf"]
+	# Plätze am Platzrand prüfen: Abstand zu Hauswänden (auch noch nicht gebauten Häusern), Haustüren, Trampelpfaden und Gassen
+	var clear := func(q: Vector3) -> float:
+		var m := 99.0
+		for sl in pl.get("slots", []):
+			var hp: Vector3 = c + Vector3(cos(sl[0]), 0, sin(sl[0])) * float(sl[1])
+			var fw2 := Vector3(sin(sl[3]), 0, cos(sl[3])); var rt2 := Vector3(fw2.z, 0, -fw2.x)
+			var d := q - hp
+			var ex := maxf(absf(d.dot(rt2)) - float(sl[2][0]) * 0.5, 0.0); var ez := maxf(absf(d.dot(fw2)) - float(sl[2][1]) * 0.5, 0.0)
+			m = minf(m, Vector2(ex, ez).length() - 1.3)
+		var lines: Array = pl.get("streets", []) + pl.get("lanes", [])
+		for li in lines.size():
+			var line: Array = lines[li]
+			for i in range(1, line.size()):
+				var a2: Vector3 = line[i - 1]; var b2: Vector3 = line[i]
+				var t := clampf((q - a2).dot(b2 - a2) / maxf((b2 - a2).length_squared(), 0.01), 0.0, 1.0)
+				var dd := Vector2(q.x - a2.x - (b2.x - a2.x) * t, q.z - a2.z - (b2.z - a2.z) * t).length()
+				m = minf(m, dd - (3.2 if li < pl.get("streets", []).size() else 2.2))   # Stand + Gasse/Pfad frei lassen
+		for ln in pl.get("lanes", []): m = minf(m, q.distance_to(ln[0]) - 3.5)   # vor Haustüren nie
+		return m
+	var opts := []
+	for k in 32:
+		var aa := TAU * k / 32.0
+		for rr in [3.9, 4.6]:
+			var q: Vector3 = c + Vector3(cos(aa), 0, sin(aa)) * float(rr)
+			if world.walkable(q) and not world.in_lake(q, 1.5): opts.append([clear.call(q), q, aa])
+	opts.sort_custom(func(x, y): return x[0] > y[0])
+	var picks := []
+	for o in opts:
+		if float(o[0]) < 0.0 or picks.size() >= 3: break   # kein freier Platz → lieber weniger Stände
+		var ok := true
+		for pk in picks: ok = ok and (pk[1] as Vector3).distance_to(o[1]) > 3.4
+		if ok: picks.append(o)
+	pl["mflag"] = picks[2][1] if picks.size() > 2 else (c - v * 4.4)
+	pl["msp"] = picks[0][1] if picks.size() > 0 else c + Vector3(2.5, 0, 2.5)
+	for k in mini(picks.size(), 2):
+		var sp: Vector3 = picks[k][1]
+		var face := atan2(c.x - sp.x, c.z - sp.z) + rng.randf_range(-0.12, 0.12)
 		var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
 		stall.position = Vector3(sp.x - c.x, world.h(sp.x, sp.z) - c.y + 0.05, sp.z - c.z); stall.rotation.y = face; root.add_child(stall)
 		world.add_obstacle(sp, 0.9)
@@ -225,6 +259,13 @@ func _market(pl: Dictionary) -> void:
 			var gp: Vector3 = sp + fw * 1.05 + rt * (j - 0.5) * 0.9
 			var n: Node3D = Pieces.fit(Pieces.PR + g, 0.55, 0.5)
 			n.position = Vector3(gp.x - c.x, world.h(gp.x, gp.z) - c.y + 0.05, gp.z - c.z); n.rotation.y = face + rng.randf_range(-0.4, 0.4); root.add_child(n)
+		var cp: Vector3 = sp + fw * 1.75
+		if not pl.has("spots"): pl["spots"] = []
+		pl["spots"].append({"k": "markt", "p": cp, "f": face + PI})
+	for k in 3:   # am Brunnen Wasser schöpfen (Seite gegenüber dem Markt)
+		var wa := atan2(v.z, v.x) + (k - 1) * 0.9
+		var wq: Vector3 = c + Vector3(cos(wa), 0, sin(wa)) * 1.95
+		pl["spots"].append({"k": "brunnen", "p": wq, "f": atan2(c.x - wq.x, c.z - wq.z)})
 
 ## Ein paar Bäume dürfen im Dorf stehen bleiben (zwischen Häusern, nicht auf Platz oder Gassen) – wirkt gewachsen statt gerodet
 func _village_trees(pl: Dictionary) -> void:
@@ -267,16 +308,24 @@ func _plaza(root: Node3D, c: Vector3, r: float) -> void:
 				var q: Vector3 = p[idx]; st.set_uv(Vector2(q.x, q.z) * 0.42); st.add_vertex(q)
 	st.generate_normals(); st.generate_tangents()
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat; root.add_child(mi)
-	# Randsteine: flache Bordsteine rundherum (nicht kollidierend, man läuft drüber)
+	# Randsteine: ein schmaler, leicht erhöhter Steinring, der dem Gelände und dem unregelmäßigen Rand folgt
 	var rim := StandardMaterial3D.new(); rim.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
-	rim.uv1_triplanar = true; rim.roughness = 0.95; rim.albedo_color = Color(0.62, 0.6, 0.56)
-	var nk := 28
-	for k in nk:
-		var a := TAU * (k + 0.5) / nk
-		var re := r * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z))
-		var q := c + Vector3(cos(a), 0, sin(a)) * (re + 0.12)
-		var b := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.32, 0.3, TAU * re / nk + 0.1); bm.material = rim; b.mesh = bm
-		b.position = Vector3(q.x - c.x, world.h(q.x, q.z) - c.y + 0.0, q.z - c.z); b.rotation.y = -a; root.add_child(b)
+	rim.roughness = 0.95; rim.albedo_color = Color(0.7, 0.68, 0.63); rim.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rs := SurfaceTool.new(); rs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ep := func(si: int, dr: float, up: float) -> Vector3:
+		var a := TAU * float(si) / SG
+		var rr := r * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z)) + dr
+		var q := c + Vector3(cos(a) * rr, 0, sin(a) * rr)
+		return Vector3(q.x - c.x, world.h(q.x, q.z) - c.y + up, q.z - c.z)
+	for si in SG:
+		# Oberseite (innen 0,05 → außen 0,4 m) und Außenkante bis unter den Boden
+		var quads := [[ep.call(si, -0.05, 0.11), ep.call(si, 0.4, 0.11), ep.call(si + 1, 0.4, 0.11), ep.call(si + 1, -0.05, 0.11)],
+			[ep.call(si, 0.4, 0.11), ep.call(si, 0.4, -0.15), ep.call(si + 1, 0.4, -0.15), ep.call(si + 1, 0.4, 0.11)]]
+		for qd in quads:
+			for idx in [0, 1, 2, 0, 2, 3]:
+				var q: Vector3 = qd[idx]; rs.set_uv(Vector2(float(si) * 0.55 + (0.3 if idx in [1, 2] else 0.0), q.y + float(idx in [2, 3]) * 0.0)); rs.add_vertex(q)
+	rs.generate_normals()
+	var rmi := MeshInstance3D.new(); rmi.mesh = rs.commit(); rmi.material_override = rim; root.add_child(rmi)
 	# Sockel unter dem Brunnen: zwei Stufen
 	for k in 2:
 		var cy := CylinderMesh.new(); cy.top_radius = 1.55 - k * 0.3; cy.bottom_radius = cy.top_radius + 0.04; cy.height = 0.5; cy.radial_segments = 10; cy.material = rim
@@ -291,7 +340,8 @@ func _village_layout(pl: Dictionary, c: Vector3, a0: float, rng: RandomNumberGen
 	pl["layout"] = kind
 	var ga := a0 + PI / 10.0                       # Tor 0 (Mauerkante 0), Tor 5 gegenüber
 	var u := Vector3(cos(ga), 0, sin(ga)); var v := Vector3(-u.z, 0, u.x)
-	var occ := [[c, 5.2]]                          # Brunnen, Marktstand, Fahne
+	var occ := [[c, 5.2]]                          # Brunnen und Platz
+	for k in 2: occ.append([c - v * 3.7 + u * (2.7 if k == 0 else -2.7), 3.1])   # Marktstände (realm._market) samt Platz davor – keine Haustür dahinter
 	var cand := []
 	var nfb := 0
 	var sizes := func(i: int) -> Array:
@@ -393,6 +443,10 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		n.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); n.rotation.y = rot + ry
 		root.add_child(n)
 		if obs > 0.0: world.add_obstacle(wp, obs)
+	var spot := func(k: String, lp: Vector3, ldir: Vector3) -> void:   # Arbeitsplatz für Bewohner (settler._village_life)
+		var wp: Vector3 = xf * lp; var dv: Vector3 = xf.basis * ldir
+		if world.walkable(wp): pl["spots"].append({"k": k, "p": wp, "f": atan2(dv.x, dv.z)})
+	if not pl.has("spots"): pl["spots"] = []
 	var sx := 1.0 if r.randf() < 0.5 else -1.0
 	var side := wd * 0.5 + 0.75
 	match r.randi() % 4:
@@ -420,9 +474,11 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		if Vector2(ww.x - c.x, ww.z - c.z).length() < 21.0 and world.walkable(ww):
 			var wp: Node3D = Pieces.woodpile(r); wp.position = Vector3(ww.x - c.x, world.h(ww.x, ww.z) - c.y, ww.z - c.z)
 			wp.rotation.y = rot + PI * 0.5 * -sx; root.add_child(wp); world.add_obstacle(ww, 0.7)
+			spot.call("holz", Vector3(-sx * (wd * 0.5 + 1.95), 0, -dd * 0.15 + 0.9), Vector3(sx, 0, -0.2))
 	elif kind == "wohnen" and r.randf() < 0.5:   # Hofzaun an der hinteren Ecke
 		for k in 2:
 			put.call("res://assets/village/Prop_WoodenFence_Single.gltf", 1.5, 0.2, Vector3(sx * (wd * 0.5 + 0.2), 0, -dd * 0.5 + 0.4 + k * 1.5), PI * 0.5, 0.0)
+		spot.call("flick", Vector3(sx * (wd * 0.5 + 0.95), 0, -dd * 0.5 + 1.1), Vector3(-sx, 0, 0))
 	if kind == "wohnen" and r.randf() < 0.18:
 		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, Vector3(-sx * (side + 0.9), 0, -dd * 0.1), r.randf_range(-0.5, 0.5), 0.9)
 	if kind == "wohnen" and r.randf() < 0.45:   # Gemüsegarten mit Zaun hinterm Haus, nur wenn Platz ist
@@ -438,6 +494,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 			for k in 3:
 				put.call("res://assets/village/Prop_WoodenFence_Single.gltf", 1.5, 0.2, gl + Vector3(-1.5 + k * 1.5, 0, -1.4), 0.0, 0.0)
 			world.add_obstacle(gw, 1.6)
+			spot.call("garten", gl + Vector3(r.randf_range(-0.8, 0.8), 0, 1.75), Vector3(0, 0, -1))
 
 const HLOD_DIST := 45.0
 func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:

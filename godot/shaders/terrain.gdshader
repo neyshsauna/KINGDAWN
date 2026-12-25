@@ -127,6 +127,7 @@ void fragment(){
 	if(detail<0.5) rc=mix(vec3(0.50,0.42,0.33),vec3(0.60,0.52,0.41),smoothstep(0.6,1.0,road));   // erdig-braun statt orange (24.12.)
 #ifdef PAINT
 	if(paint>0.5) rc=texture(pp_d,uv).rgb*mix(vec3(0.82,0.8,0.78),vec3(0.95,0.92,0.88),smoothstep(0.6,1.0,road));   // gemalter Weg etwas entsättigt
+	rc=mix(vec3(dot(rc,vec3(0.3,0.5,0.2))),rc,0.72);   // Matschweg: weniger orange (Stil erdig-stilisiert)
 #endif
 	base=mix(base,rc,smoothstep(0.05,0.45,road));
 	float snow=season_snow*clamp(wn.y*2.2-1.1,0.0,1.0)*smoothstep(mix(0.1,-0.25,look2),mix(0.6,0.15,look2),wp.y-water_h)*mix(0.85,1.0,n2);   // v2: auch Uferstreifen verschneit

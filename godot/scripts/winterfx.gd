@@ -17,6 +17,7 @@ var _bfly: Array[Node3D] = []
 var _bst: Array = []
 var _ff: CPUParticles3D   # Glühwürmchen in Sommernächten   # je Schmetterling: Ziel, Ruhezeit, Geschwindigkeit, Flügelphase
 var _bt2 := 0.0
+var _lm: StandardMaterial3D
 
 func setup(w) -> void:
 	world = w
@@ -48,6 +49,8 @@ func setup(w) -> void:
 	var lm := StandardMaterial3D.new(); lm.vertex_color_use_as_albedo = true; lm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	lm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; lm.billboard_keep_scale = true; lm.roughness = 1.0
 	lm.albedo_texture = _leaf_tex(); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # Billboards gegen die Sonne wurden schwarz (Mobil-Renderer); Helligkeit folgt der Sonne
+	_lm = lm
 	lq.material = lm; _fall.mesh = lq
 	add_child(_fall)
 	var pq := QuadMesh.new(); pq.size = Vector2(0.13, 0.13); pq.orientation = PlaneMesh.FACE_Y
@@ -84,6 +87,7 @@ func setup(w) -> void:
 		_bst.append({"tgt": Vector3.ZERO, "rest": 0.0, "vel": Vector3.ZERO, "flap": randf() * TAU, "new": true})
 
 func _process(dt: float) -> void:
+	if _lm and world.sun: var lv := clampf(world.sun.light_energy * 0.45 + 0.12, 0.12, 0.95); _lm.albedo_color = Color(lv, lv, lv)
 	var p = world.player
 	if p == null or world.seasons == null: return
 	var snow: float = world.seasons.snow
