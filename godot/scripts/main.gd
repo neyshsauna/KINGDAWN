@@ -150,6 +150,7 @@ func _ready() -> void:
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
+	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	ld.finish()
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
@@ -271,6 +272,7 @@ func _ready() -> void:
 		if s.begins_with("--wachentest"): _wachentest(); return
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
+		if s.begins_with("--auftragtest"): _auftragtest(s.get_slice("=", 1) if "=" in s else ""); return
 		if s.begins_with("--restetest"): _restetest(); return
 		if s.begins_with("--schleichtest"): _schleichtest(); return
 		if s.begins_with("--drehbild="): _drehbild(s.substr(11)); return
@@ -917,6 +919,7 @@ const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 ang
 const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
 var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
 var admin                # admin.gd (Admin-Modus zum Testen, F10 / Menü → Admin)
@@ -1049,7 +1052,9 @@ func target_text(tg: Dictionary) -> String:
 		"settler":
 			var s = tg["s"]
 			if s.villager == "_pet": return "E  Bittsteller anhören"
+			if s.villager == "_cap": return "E  %s befreien (gefangen)" % s.nm
 			if s.trader: return "E  Handeln mit %s" % s.nm
+			if quests.is_giver(s): return "E  %s – %s" % [s.nm, quests.state_text()]
 			if s.villager != "": return "E  Mit %s aus %s sprechen" % [s.nm, s.villager]
 			if not s.recruited:
 				var why: String = settlers.recruit_cost_ok()
@@ -1170,6 +1175,7 @@ func interact(pl) -> void:
 		"settler":
 			if tg["s"].villager == "_fair": events.fair_talk(tg["s"])
 			elif tg["s"].villager == "_pet": realm.petition(tg["s"])
+			elif tg["s"].villager == "_cap": quests.free_captive(tg["s"])
 			elif tg["s"].trader: realm.trade_open(tg["s"])
 			elif tg["s"].villager != "": realm.villager_talk(tg["s"])
 			elif not tg["s"].recruited: settlers.recruit_pick(tg["s"])
@@ -1258,7 +1264,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	if d.has("pos"):
@@ -1278,6 +1284,7 @@ func load_state(d: Dictionary) -> void:
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
 	events.load_state(d.get("ev", {}))
+	quests.load_state(d.get("qu", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	if d.get("start", []).size() == 2: _set_start(Vector3(d["start"][0], 0, d["start"][1]))
 	for i in d.get("felled", []):
@@ -7055,3 +7062,99 @@ func _arbeitstest(path: String) -> void:
 	surv.god = false
 	print("ARB FERTIG")
 	get_tree().quit()
+
+## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]
+func _auftragtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var Q = quests; surv.god = true; tod = 0.35
+	var ok := func(n: String, v: bool): print("AUFTRAG %s: %s" % [n, "OK" if v else "FEHLER"])
+	var pl: Dictionary = realm.places.filter(func(p): return Q.giver(p) != null)[0]
+	var g = Q.giver(pl)
+	Q._marks()
+	ok.call("Auftraggeber mit Zeichen in jedem Dorf", realm.places.all(func(p): return p["t"] != "v" or p.has("work") or (Q.giver(p) != null and Q.giver(p).has_node("Auftrag"))))
+	# annehmen über das echte Gespräch
+	realm.villager_talk(g); await get_tree().process_frame
+	_click_row("Auftrag annehmen"); await get_tree().process_frame
+	ok.call("annehmen (%s)" % Q.text(), not Q.q.is_empty())
+	# bringen: zu wenig, dann genug
+	Q.q = {"ty": "bring", "k": "food", "n": 12}
+	for f in research.FOODS: surv.inv[f] = 0
+	surv.add("bread", 5, false); Q.hand_in()
+	ok.call("zu wenig wird nicht angenommen", not Q.q.is_empty() and surv.count("bread") == 5)
+	surv.add("cmeat", 8, false); var c0: int = surv.count("coin")
+	realm.villager_talk(g); await get_tree().process_frame
+	_click_row("Auftrag abgeben"); await get_tree().process_frame
+	ok.call("abgeben: +20 Münzen, 12 Nahrung weg", Q.q.is_empty() and surv.count("coin") == c0 + 20 and surv.count("bread") + surv.count("cmeat") == 1)
+	# besiegen
+	Q.q = Q._new("hunt"); creatures.kills["wolf"] = int(creatures.kills.get("wolf", 0)) + 2; c0 = surv.count("coin")
+	await get_tree().create_timer(1.2).timeout
+	ok.call("Raubtiere", Q.q.is_empty() and surv.count("coin") == c0 + 30)
+	Q.q = Q._new("band"); creatures.kills["bandit"] = int(creatures.kills.get("bandit", 0)) + 2
+	await get_tree().create_timer(1.2).timeout
+	ok.call("2 von 3 Banditen reichen nicht", not Q.q.is_empty())
+	# Karte, Ziel-Karte und Gespräch als Bild
+	Q.q = Q._new("free"); var cg: Dictionary = Q.cages[int(Q.q["id"])]
+	if path != "":
+		_place_player(g.position + Vector3(0, 0, 3.0)); player.yaw = 0.0
+		await get_tree().create_timer(2.0).timeout; await _shot(path + "_dorf.png")
+		realm.villager_talk(g); await get_tree().create_timer(0.5).timeout; await _shot(path + "_gespraech.png"); ui.close_window()
+		map.toggle(); await get_tree().create_timer(0.5).timeout; await _shot(path + "_karte.png"); map.toggle()
+	# Gefangener: erst Wachen, dann frei
+	var n0: int = settlers.settlers().size()
+	Q.free_captive(cg["npc"])
+	ok.call("Wachen zuerst", Q.freed.is_empty())
+	var ci: int = int(Q.q["id"])
+	for c in creatures.list.duplicate(): if c.position.distance_to(cg["pos"]) < 40.0: creatures.remove(c)
+	var out: Vector3 = (creatures.camps[ci]["pos"] - cg["pos"]).normalized()
+	if path != "":
+		_place_player(cg["pos"] + out * 2.0)
+		player.set_physics_process(false); player.visible = false
+		await get_tree().create_timer(1.5).timeout
+		await _shot_cam(path + "_kaefig_zu.png", cg["pos"] + out * 5.0 + Vector3(2.5, 2.4, 0), cg["pos"] + Vector3(0, 1.1, 0))
+		player.visible = true; player.set_physics_process(true)
+	Q.free_captive(cg["npc"]); await get_tree().process_frame
+	ok.call("befreit, Siedler +1, Auftrag erledigt", Q.freed.has(ci) and settlers.settlers().size() == n0 + 1 and Q.q.is_empty())
+	if path != "":
+		await get_tree().create_timer(1.5).timeout
+		await _shot_cam(path + "_kaefig_auf.png", cg["pos"] + out * 5.0 + Vector3(2.5, 2.4, 0), cg["pos"] + Vector3(0, 1.1, 0))
+	# erkunden
+	Q.q = Q._new("exp"); var tp: Vector3 = Q.target()
+	ok.call("Erkunden hat ein Ziel (%s)" % Q.text(), tp != Vector3.INF)
+	_place_player(tp + Vector3(3, 0, 3)); await get_tree().create_timer(1.3).timeout
+	ok.call("Erkunden erledigt", Q.q.is_empty())
+	# Festung
+	Q.q = Q._new("cap"); ok.call("Festung (%s)" % Q.text(), not Q.q.is_empty())
+	realm._conquer(realm.places[int(Q.q["id"])]); await get_tree().create_timer(1.3).timeout
+	ok.call("Festung erledigt", Q.q.is_empty())
+	# Beitritt
+	var i: int = realm.places.find(pl)
+	diplomacy.allied[i] = true; diplomacy.rel[i] = 79; diplomacy.join(i)
+	ok.call("Beitritt erst ab 80", diplomacy.jfac < 0)
+	diplomacy.rel[i] = 80; diplomacy.join(i); c0 = surv.count("coin")
+	var w0: int = int(settlers.stock().get("wood", 0))
+	diplomacy._member_tick(); var same: bool = surv.count("coin") == c0
+	creatures.day += 1; diplomacy._member_tick(); diplomacy._member_tick()
+	ok.call("Vorräte genau einmal am nächsten Morgen", same and surv.count("coin") == c0 + 5 and int(settlers.stock().get("wood", 0)) == w0 + 4)
+	# Menü: Krieg erklären bei schlechter Beziehung
+	var box := VBoxContainer.new(); ui.add_child(box)
+	var ff: Array = range(realm.places.size()).filter(func(k): return realm.places[k]["t"] == "f" and not realm.places[k]["own"] and int(diplomacy.rel[k]) < 0 and not diplomacy.war.has(k))
+	diplomacy.fill(box); await get_tree().process_frame
+	ok.call("Krieg erklären bei %d misstrauischen Festungen" % ff.size(), box.find_children("*", "Button", true, false).filter(func(b): return b.text == "Krieg erklären" and not b.is_queued_for_deletion()).size() >= ff.size() and ff.size() > 0)
+	var bts: Array = box.find_children("*", "Button", true, false).map(func(b): return b.text)
+	ok.call("Heer-Menü vollständig (Ausbildung, Anwerben, Befehle)", bts.any(func(t): return t.contains("Ausbildung")) and bts.filter(func(t): return t.contains("Anwerben")).size() >= 3 and bts.any(func(t): return t.contains("Hier halten")))
+	box.queue_free()
+	if path != "":
+		ui.toggle(); ui.tab = 5; ui._fill_panel()
+		await get_tree().create_timer(0.6).timeout; await _shot(path + "_reich.png"); ui.toggle()
+	# Speichern → Laden (JSON wie im echten Spielstand), alter Stand ohne Felder
+	Q.q = {"ty": "bring", "k": "wood", "n": 15}
+	var js = JSON.parse_string(JSON.stringify({"qu": Q.save_state(), "dip": diplomacy.save_state()}))
+	Q.q = {}; Q.freed = {}; diplomacy.jfac = -1
+	# der befreite Siedler ist normaler Siedler → Käfig-Figur vorher lösen, sonst würde Laden ihn löschen
+	cg["npc"] = settlers.spawn({"nm": "Test"}, cg["pos"])
+	Q.load_state(js["qu"]); diplomacy.load_state(js["dip"])
+	ok.call("Speichern/Laden", Q.q.get("k") == "wood" and Q.text().contains("15") and Q.freed.has(ci) and diplomacy.jfac == i)
+	Q.load_state({}); diplomacy.load_state({})
+	ok.call("alter Spielstand ohne Felder", Q.q.is_empty() and diplomacy.jfac == -1)
+	Q.load_state({"q": {"ty": "cap", "id": 999.0}}); ok.call("ungültiges Ziel verfällt", Q.q.is_empty())
+	print("AUFTRAG fertig"); get_tree().quit()

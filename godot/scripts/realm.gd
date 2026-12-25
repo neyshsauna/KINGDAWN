@@ -838,6 +838,7 @@ func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
 	if pl.has("work"): return WT.talk(self, npc, pl)
+	if world.quests.giver(pl) == npc: return world.quests.talk(npc, pl)
 	if pl["own"]:
 		if npc in residents(pl): return res_menu(npc, pl)
 		return world.toast("%s: „Gott schütze unseren Herrn!“" % npc.nm)
@@ -1887,7 +1888,7 @@ func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 	for k in ["d", "h"]:   # Web Truppenausbildung: Schaden / Leben, je Stufe +25 %, max 5
 		var l := int(troop.get(k, 0)); var c := {"coin": int(round(50.0 * pow(l + 1, 1.5))), "ibar": 3 * (l + 1)}
 		var nm: String = "Schaden" if k == "d" else "Leben"
-		var b: Button = UT.icon_button(("%s 5/5 (max)" % nm) if l >= 5 else ("Ausbildung %s %d/5 → %d: %s" % [nm, l, l + 1, _cost_txt(c)]), ["_swords" if k == "d" else "_hp"])
+		var b: Button = UT.icon_button(("%s 5/5 (max)" % nm) if l >= 5 else ("Ausbildung %s %d/5 → %d: %s" % [nm, l, l + 1, _cost_txt(c)]), "_swords" if k == "d" else "_hp")
 		b.disabled = l >= 5 or not world.surv.has_cost(c)
 		var kk: String = k
 		b.pressed.connect(func():
@@ -2119,7 +2120,7 @@ func garr_ui(box: VBoxContainer, refresh: Callable) -> void:
 		var rr := residents(pl)
 		var foc := FOC.keys().map(func(k): return "%s %d" % [tr(FOC[k][0]), rr.filter(func(q): return q.get_meta("fk", "") == k).size()])
 		box.add_child(ui.lbl("Bewohner %d/%d (%s, frei %d) · Lager: %s" % [rr.size(), fac_cap(pl), ", ".join(foc), rr.filter(func(q): return q.get_meta("fk", "") == "").size(), _cost_txt(wh) if not wh.is_empty() else "leer"], 13, UT.TEXT_DIM))
-		var sb: Button = UT.icon_button(tr("Waren zur Hauptsiedlung"), ["_settle"]); sb.disabled = wh.is_empty()
+		var sb: Button = UT.icon_button(tr("Waren zur Hauptsiedlung"), "_settle"); sb.disabled = wh.is_empty()
 		sb.pressed.connect(func(): send_goods(pl); refresh.call()); h.add_child(sb)
 		var wb := Button.new(); wb.toggle_mode = true; wb.button_pressed = bool(g["wl"]); wb.theme_type_variation = "TabButton"
 		wb.text = tr("Schützen auf Mauern & Türme"); wb.custom_minimum_size = Vector2(0, 46); wb.disabled = int(g["ar"]) == 0

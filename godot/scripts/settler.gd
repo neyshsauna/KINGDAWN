@@ -154,6 +154,7 @@ func _play(n: String, blend := 0.2, spd := 1.0) -> void:
 func tick(dt: float) -> void:
 	t -= dt; atk_cd -= dt
 	if not recruited:
+		if villager == "_cap": speed = 0.0; _play("Zombie_Idle"); return   # im Käfig (quests.gd)
 		if has_meta("vguard") and has_meta("chase"):   # beim Abwerben erwischt: jagt dich
 			if world.clock > float(get_meta("chase")) or world.player_dead or position.distance_to(wander_home) > 60.0: remove_meta("chase")
 			else:

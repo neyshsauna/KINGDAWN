@@ -123,6 +123,8 @@ func _draw() -> void:
 		var sm := _w2m(stp, r); var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
 		draw_arc(sm, 16.0 + pulse * 6.0, 0, TAU, 32, Color(0.6, 0.85, 1.0, 1.0 - pulse * 0.7), 2.5, true)
 		_icon_mark(sm, "_goal", Color(0.6, 0.85, 1.0), 11.0)
+	var qt: Vector3 = world.quests.target()
+	if qt != Vector3.INF: mark.call(qt, "_scroll", UT.GOLD, "Auftrag", 12.0)
 	if world.events:
 		for em in world.events.map_marks(): mark.call(em[0], em[1], em[2], em[3], 11.0)
 	if world.defense:

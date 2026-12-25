@@ -89,6 +89,11 @@ func _draw() -> void:
 		var px := cr.get_center().x + ang / 1.2 * (cr.size.x * 0.5 - 14.0)
 		var tw2 := f2.get_string_size(String(d[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		draw_string(f2, Vector2(px - tw2 / 2.0, cr.position.y + 17.0), tr(String(d[0])), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UT.GOLD if d[0] == "N" else Color(1, 1, 1, 0.85))
+	var qt: Vector3 = world.quests.target() if world.quests else Vector3.INF   # Auftragsziel im Kompass (Web 📜)
+	if qt != Vector3.INF:
+		var qd: Vector3 = qt - world.player.global_position
+		var qa := clampf(wrapf(atan2(qd.x, -qd.z) + yaw, -PI, PI), -1.2, 1.2)
+		draw_texture_rect(UT.icon("_scroll"), Rect2(cr.get_center().x + qa / 1.2 * (cr.size.x * 0.5 - 14.0) - 11.0, cr.end.y + 2.0, 22, 22), false)
 	# Minikarte: Nordmarke oben am Ring, Spielerpfeil in Akzentfarbe (Karte ist genordet)
 	yaw = world.player.yaw
 	var mc := mini.position + mini.size / 2.0
