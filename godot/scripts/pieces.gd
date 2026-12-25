@@ -158,12 +158,21 @@ static func chest() -> Node3D: return fit(PR + "Chest_Wood.gltf", 1.1, 0.75)
 static func workbench_kit() -> Node3D: return fit(PR + "Workbench.gltf", 1.8, 1.0)
 
 static func bed() -> Node3D: return fit(FU + "Bed.glb", 1.1, 2.1)
-## Schlafrolle aus Segeltuch und Decke (Wrack-Lager)
+## Schlafrolle: weiche Unterlage mit runden Kanten, Wolldecke halb zurückgeschlagen, zusammengerolltes Kopfkissen
 static func bedroll() -> Node3D:
 	var n := Node3D.new()
-	for e in [[Vector3(0.8, 0.07, 1.9), Vector3(0, 0.035, 0), Color(0.62, 0.56, 0.45)], [Vector3(0.78, 0.1, 1.1), Vector3(0, 0.08, 0.35), Color(0.45, 0.22, 0.15)], [Vector3(0.5, 0.12, 0.3), Vector3(0, 0.1, -0.72), Color(0.7, 0.66, 0.58)]]:
-		var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = e[0]; mi.mesh = b; mi.position = e[1]
-		var m := StandardMaterial3D.new(); m.albedo_color = e[2]; m.roughness = 0.95; mi.material_override = m; n.add_child(mi)
+	var tx := _canvas()
+	var mk := func(col: Color) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new(); m.albedo_color = col; m.roughness = 0.98; m.albedo_texture = tx[0]; m.normal_enabled = true; m.normal_texture = tx[1]; m.normal_scale = 0.5
+		return m
+	var pad := MeshInstance3D.new(); var pc := CapsuleMesh.new(); pc.radius = 0.38; pc.height = 1.95; pc.radial_segments = 12; pc.rings = 4
+	pad.mesh = pc; pad.material_override = mk.call(Color(0.6, 0.53, 0.42)); pad.rotation.x = PI / 2; pad.scale = Vector3(1.0, 1.0, 0.13); pad.position = Vector3(0, 0.05, 0); n.add_child(pad)
+	var bl := MeshInstance3D.new(); var bc := BoxMesh.new(); bc.size = Vector3(0.74, 0.06, 1.15)   # Decke liegt flach, Ecken leicht über den Rand
+	bl.mesh = bc; bl.material_override = mk.call(Color(0.42, 0.2, 0.14)); bl.position = Vector3(0, 0.1, 0.3); bl.rotation.y = 0.04; n.add_child(bl)
+	var fold := MeshInstance3D.new(); var fc := CylinderMesh.new(); fc.top_radius = 0.07; fc.bottom_radius = 0.07; fc.height = 0.78; fc.radial_segments = 8
+	fold.mesh = fc; fold.material_override = bl.material_override; fold.rotation.z = PI / 2; fold.position = Vector3(0, 0.12, -0.26); n.add_child(fold)   # umgeschlagene Kante
+	var pil := MeshInstance3D.new(); var pi := CylinderMesh.new(); pi.top_radius = 0.11; pi.bottom_radius = 0.11; pi.height = 0.58; pi.radial_segments = 10
+	pil.mesh = pi; pil.material_override = mk.call(Color(0.74, 0.7, 0.62)); pil.rotation.z = PI / 2; pil.position = Vector3(0, 0.13, -0.78); n.add_child(pil)
 	return n
 
 ## Platzhalter für Bauteile ohne eigenes Modell: Holzkasten in Größe w×h×d
@@ -412,11 +421,11 @@ static func woodpile(rng: RandomNumberGenerator) -> Node3D:
 static var _canvas_tex: Array = []
 static func _canvas() -> Array:
 	if not _canvas_tex.is_empty(): return _canvas_tex
-	var nz := FastNoiseLite.new(); nz.noise_type = FastNoiseLite.TYPE_CELLULAR; nz.frequency = 0.035; nz.fractal_octaves = 3
+	var nz := FastNoiseLite.new(); nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; nz.frequency = 0.02; nz.fractal_octaves = 4   # ruhige Flecken statt Knitterpapier
 	var t := NoiseTexture2D.new(); t.width = 256; t.height = 256; t.seamless = true; t.noise = nz
-	var g := Gradient.new(); g.set_color(0, Color(0.78, 0.76, 0.72)); g.set_color(1, Color(1.0, 0.99, 0.96)); t.color_ramp = g
-	var nz2 := FastNoiseLite.new(); nz2.frequency = 0.09
-	var tn := NoiseTexture2D.new(); tn.width = 256; tn.height = 256; tn.seamless = true; tn.noise = nz2; tn.as_normal_map = true; tn.bump_strength = 2.0
+	var g := Gradient.new(); g.set_color(0, Color(0.9, 0.88, 0.85)); g.set_color(1, Color(1.0, 1.0, 0.98)); t.color_ramp = g
+	var nz2 := FastNoiseLite.new(); nz2.frequency = 0.25; nz2.fractal_octaves = 1   # feine Webstruktur
+	var tn := NoiseTexture2D.new(); tn.width = 256; tn.height = 256; tn.seamless = true; tn.noise = nz2; tn.as_normal_map = true; tn.bump_strength = 1.2
 	_canvas_tex = [t, tn]; return _canvas_tex
 ## Stab von a nach b (Seile, Äste)
 static func _rod(a: Vector3, b: Vector3, r: float, mat) -> MeshInstance3D:

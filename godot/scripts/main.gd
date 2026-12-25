@@ -1965,20 +1965,32 @@ func _dorfshots(path: String) -> void:
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
+	if OS.get_environment("KD_EGO") != "":   # Ego-Sicht: Arm mit verschiedenen Werkzeugen
+		hud.visible = true
+		var c0: Vector3 = vs[0]["pos"] + Vector3(6, 0, 6); c0.y = h(c0.x, c0.z)
+		player.global_position = c0; player.set_physics_process(true)
+		for t in (OS.get_environment("KD_EGO").split(",") if OS.get_environment("KD_EGO").length() > 1 else ["axe", "pick", "sword", "hoe", "ham", "torch"]):
+			player.set_tool(t); player.set_first_person(true)
+			await get_tree().create_timer(1.0).timeout
+			_shot(path + "_ego_%s.png" % t)
+		get_tree().quit(); return
 	if OS.get_environment("KD_LAGER") != "":   # Banditenlager und Burgen: von oben und schräg
 		var tg := []
 		for cp in creatures.camps: tg.append(["lager", cp["pos"], cp])
-		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6 and OS.get_environment("KD_LAGER") != "lager": tg.append(["burg", pl["pos"], pl])
+		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6 and not OS.get_environment("KD_LAGER") in ["lager", "zelt"]: tg.append(["burg", pl["pos"], pl])
 		for i in tg.size():
 			var q: Vector3 = tg[i][1]; var big: bool = tg[i][0] == "burg"
 			player.global_position = q + Vector3(0, 300, 0)
-			cam.global_position = q + Vector3(0.1, 55.0 if big else 34.0, 0); cam.look_at(q); env.fog_enabled = false
-			await get_tree().create_timer(1.5).timeout
-			_shot(path + "_%s%d_oben.png" % [tg[i][0], i])
+			if OS.get_environment("KD_LAGER") == "zelt":   # nur Nahaufnahmen der Zelte
+				if i > 1: break
+			else:
+				cam.global_position = q + Vector3(0.1, 55.0 if big else 34.0, 0); cam.look_at(q); env.fog_enabled = false
+				await get_tree().create_timer(1.5).timeout
+				_shot(path + "_%s%d_oben.png" % [tg[i][0], i])
 			var o := Vector3(1, 0, 0.6).normalized() * (34.0 if big else 17.0)
 			cam.global_position = q + o + Vector3(0, h(q.x + o.x, q.z + o.z) - q.y + (14.0 if big else 5.5), 0); cam.look_at(q + Vector3(0, 1.0, 0)); env.fog_enabled = true
 			await get_tree().create_timer(1.2).timeout
-			_shot(path + "_%s%d_schraeg.png" % [tg[i][0], i])
+			if OS.get_environment("KD_LAGER") != "zelt": _shot(path + "_%s%d_schraeg.png" % [tg[i][0], i])
 			if not big and is_instance_valid(tg[i][2]["node"]) and not tg[i][2]["node"].get_meta("tents", []).is_empty():   # Nahaufnahme Zelt und Feuer
 				var tq: Vector3 = tg[i][2]["node"].get_meta("tents")[0]
 				var dv2: Vector3 = (tq - q); dv2.y = 0; var sd2 := Vector3(-dv2.z, 0, dv2.x).normalized()

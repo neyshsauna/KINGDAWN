@@ -441,9 +441,9 @@ var _vm_sk: Skeleton3D
 var _vm_fp := {}          # Knochen → Ruhe-Haltung (lokal) in der Ego-Sicht
 const VM_ARM := ["shoulderR", "upper_armR", "forearmR", "handR"]
 const VM_HIDE := ["spine003", "thighL", "thighR", "cape"]   # Brust samt Kopf/linkem Arm, Beine, Umhang weg
-const VM_S := 0.6                                  # Arm + Werkzeug kleiner zeichnen (wie ein engeres Sichtfeld)
-const VM_HAND := Vector3(0.13, -0.1, -0.27)        # wo die Faust im Bild sitzt (Kameraraum)
-const VM_FORE := Vector3(-0.35, 0.33, -0.87)       # Unterarm kommt von rechts unten ins Bild
+const VM_S := 0.5                                  # Arm + Werkzeug kleiner zeichnen (wie ein engeres Sichtfeld)
+const VM_HAND := Vector3(0.17, -0.15, -0.3)        # wo die Faust im Bild sitzt (Kameraraum)
+const VM_FORE := Vector3(-0.42, 0.28, -0.86)       # Unterarm kommt von rechts unten ins Bild
 func _vm_build() -> void:
 	if _vm: _vm.queue_free(); _vm = null
 	_vm_sk = null
@@ -490,7 +490,7 @@ func _vm_build() -> void:
 		var hR := sk.find_bone("handR")
 		var gun := tool_kind in ["musket", "rifle", "repeat", "xbow"]   # Lauf liegt auf −Z des Werkzeugs
 		var blade := GRIP.has(tool_kind) or tool_kind in ["bow", "lbow"]
-		if not gun and not blade: tool.scale = Vector3.ONE * 0.72   # lange Stiele sonst bis aus dem Bild – Kopf soll sichtbar sein
+		if not gun and not blade: tool.scale = Vector3.ONE * 0.86   # lange Stiele sonst bis aus dem Bild – Kopf soll sichtbar sein
 		if tool_kind in ["axe", "pick", "saxe", "spick"]: tool.rotate_object_local(Vector3.UP, PI * 0.5)   # Kopf breit zeigen statt hochkant
 		var axis_sk: Vector3 = (sk.get_bone_global_pose(sk.find_bone("hand_r")).basis * tool.transform.basis * (Vector3.FORWARD if gun else Vector3.UP)).normalized()
 		var cam_from_sk: Basis = _vm_arm.basis * _skel_xf(_vm_arm, sk).basis

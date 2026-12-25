@@ -48,6 +48,10 @@ static func hold(n: Node3D, k: String) -> Node3D:
 		if k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
 		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(160, 0, 0)})
+		elif k == "hoe":   # lange Hacke: aufrecht über der Schulter getragen (180 ragte waagrecht nach hinten), beim Hacken Blatt vorn am Boden
+			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(180, 0, 0)})
+		elif k == "ham":   # Hammer aufrecht in der Faust, beim Knien Kopf nach unten auf den Nagel (ausgemessen mit tools/tooltest.gd)
+			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "fix": Vector3(90, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
 	elif k in ["bow", "lbow"]:
 		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("poses", {"_": Vector3.ZERO, "bow": Vector3(0, 0, 90)})   # pk_char._item_pose

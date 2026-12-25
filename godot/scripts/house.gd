@@ -663,7 +663,7 @@ const WOOD_T := [Color(0.5, 0.42, 0.36), Color(0.44, 0.38, 0.34), Color(0.56, 0.
 const STONE_T := [Color(0.62, 0.6, 0.55), Color(0.56, 0.55, 0.52), Color(0.66, 0.61, 0.54)]
 static var _var_cache := {}
 ## Dachdeckung je Haus (CC0-Texturen von Poly Haven): Stroh, Holzschindeln, alte Ziegel; null = Original-Ziegel getönt
-const ROOFS := [["thatch_roof_angled", 0.45, Color(0.74, 0.66, 0.52)], ["roof_slates_02", 0.5, Color(0.8, 0.74, 0.68)], ["roof_09", 0.55, Color(0.82, 0.76, 0.72)]]
+const ROOFS := [["thatch_roof_angled", 0.45, Color(0.74, 0.66, 0.52)], ["roof_slates_02", 0.5, Color(0.8, 0.74, 0.68)], ["roof_09", 0.55, Color(0.7, 0.6, 0.55)]]
 static var _roof_cache := {}
 static func _roof_mat(k: int) -> Material:
 	var i := 0 if k < 5 else (1 if k < 8 else 2)   # 50 % Stroh, 30 % Schindeln, 20 % alte Ziegel
