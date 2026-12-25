@@ -23,7 +23,8 @@ var fame := 0
 var EVS: Array = []
 var _inc_t := 0.0
 var _pet_t := 120.0
-var _siege_t := 0.0
+var _siege_t := 0.0        # Spieltage seit der letzten Belagerung
+var _siege_tod := -1.0
 var _warn: Dictionary = {}
 var petitioner = null
 var _pet_last := ""      # letzter Bittsteller-Fall (Web S.ptL), kommt nicht zweimal nacheinander
@@ -1162,14 +1163,18 @@ func _process(dt: float) -> void:
 ## Belagerung: ab Tag 7, mit ≥4 Siedlern und ≥8 Bauteilen; 60 s Vorwarnung (Original Anfängerschutz)
 func _sieges(dt: float) -> void:
 	if world.surv.dif() == 0: return   # Friedlich: keine Überfälle und Belagerungen
-	_siege_t += dt
+	# in Spieltagen gezählt (Schlafen zählt mit); Kriegsmodus wie bisher alle 600 s echte Spielzeit
+	var war: bool = world.diplomacy != null and world.diplomacy.war_mode
+	if war: _siege_t += dt / 600.0
+	elif _siege_tod >= 0.0: _siege_t += fposmod(world.tod - _siege_tod, 1.0)
+	_siege_tod = world.tod
 	if not _warn.is_empty():
 		_warn["t"] -= dt
 		if _warn["t"] <= 0.0:
 			world.angriff.start(_warn["pl"])   # Wellen, Rammbock, Leitern, Artillerie (angriff.gd)
 			_warn = {}
 		return
-	if _siege_t < 600.0: return
+	if _siege_t < (1.0 if war or world.surv.dif() == 2 else 2.0): return   # Entscheid 25.12.: höchstens alle 2 Tage, auf „Hart“ täglich
 	_siege_t = 0.0
 	if world.creatures.day < 7 or world.settlers.settlers().size() < 4 or world.build.placed.size() < 8: return
 	var enemies := places.filter(func(p): return p["t"] == "f" and not p["own"] and (world.diplomacy == null or world.diplomacy.hostile(places.find(p))))
@@ -1185,9 +1190,10 @@ func warn_attack(pl: Dictionary) -> void:
 
 # ---------------- Speichern ----------------
 func save_state() -> Dictionary:
-	return {"gc": goods_cars.filter(func(e): return is_instance_valid(e[0])).map(func(e): return [e[1], e[2], e[0].global_position.x, e[0].global_position.z]), "troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"]), int(c.get("src", -1))]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z], "wt": WT.save(self)}
+	return {"sg": _siege_t, "gc": goods_cars.filter(func(e): return is_instance_valid(e[0])).map(func(e): return [e[1], e[2], e[0].global_position.x, e[0].global_position.z]), "troop": troop, "garr": places.map(func(p): return p.get("garr", {})), "res": places.map(func(p): return {"r": residents(p).map(func(q): return [q.nm, q.male, String(q.get_meta("fk", ""))]), "wh": p.get("wh", {})} if p["own"] else {}), "rank": rank, "fame": fame, "own": places.map(func(p): return p["own"]), "ring": ring, "ed": ed, "arms": arms, "loy": places.map(func(p): return [int(p.get("loy", 60)), int(p.get("vogt", 0))]), "rk": places.map(func(p): return int(p.get("realm", -1))), "cp": camps.map(func(c): return [int(c["k"]), int(c["ti"]), c["p"].x, c["p"].z, int(c["n"])]), "gh": places.map(func(p): return [float(p.get("ghp", 100.0)), bool(p.get("gbroken", false))]), "ar": [army_alive().size(), army_mode, army_hold.x, army_hold.y, army_hold.z], "at": army_alive().map(func(u): return maxi(SQ.find(u.kind), 0)), "sf": squads.map(func(q): return int(q.get("form", 0))), "pc": [] if pcamp.is_empty() else [int(pcamp["ti"]), pcamp["p"].x, pcamp["p"].z], "wt": WT.save(self)}
 
 func load_state(d: Dictionary) -> void:
+	_siege_t = float(d.get("sg", 0.0)); _siege_tod = -1.0
 	rank = int(d.get("rank", 0)); fame = int(d.get("fame", 0))
 	troop = d.get("troop", {"d": 0, "h": 0})
 	for e in goods_cars: if is_instance_valid(e[0]): world.creatures.remove(e[0])
@@ -1226,7 +1232,7 @@ func load_state(d: Dictionary) -> void:
 		places[i]["ghp"] = float(gh[i][0]); places[i]["gbroken"] = bool(gh[i][1]); _gate_apply(places[i], true)
 	camps = []
 	for c in d.get("cp", []):
-		if int(c[1]) < places.size() and int(c[0]) < realms.size(): camps.append({"k": int(c[0]), "ti": int(c[1]), "p": Vector3(c[2], 0, c[3]), "units": [], "n": int(c[4]), "src": int(c[5]) if c.size() > 5 else -1})
+		if int(c[1]) < places.size() and int(c[0]) < realms.size(): camps.append({"k": int(c[0]), "ti": int(c[1]), "p": Vector3(c[2], 0, c[3]), "units": [], "n": int(c[4])})
 	var o: Array = d.get("own", [])
 	if not ring.is_empty(): _ring_build()
 	for i in mini(o.size(), places.size()):
@@ -1373,21 +1379,21 @@ func _realm_wars(dt: float) -> void:
 	var k := randi() % realms.size()
 	var forts: Array = places.filter(func(q): return q["t"] == "f" and not q["own"] and int(q.get("realm", -1)) == k)
 	if forts.is_empty(): return
-	var best = null; var bd := 1e9; var src: Vector3 = Vector3.ZERO; var si := -1
+	var best = null; var bd := 1e9; var src: Vector3 = Vector3.ZERO
 	for q in places:
 		if int(q.get("realm", -1)) == k or q.get("cap", false): continue   # Königsburgen fallen nicht
 		# deine Orte: erst 15 Min nach der Eroberung, und nur bei jedem 2. Krieg ungefähr
 		if q["own"] and (world.clock - float(q.get("cq", -1e9)) < 900.0 or randf() < 0.5): continue
 		if camps.any(func(cp): return int(cp["ti"]) == places.find(q)): continue
+		if q["own"] and world.diplomacy.realm_peace(k): continue   # verbündet oder Waffenstillstand mit einem Ort des Reichs: kein Zug gegen dich
 		for f in forts:
-			if q["own"] and world.diplomacy.at_peace(places.find(f)): continue   # Verbündete und Waffenstillstand: kein Zug gegen dich
 			var d: float = (f["pos"] as Vector3).distance_to(q["pos"]) * (1.0 if q["t"] == "v" else 1.4)   # Dörfer sind leichtere Beute
-			if d < bd: bd = d; best = q; src = f["pos"]; si = places.find(f)
+			if d < bd: bd = d; best = q; src = f["pos"]
 	if best == null: return
 	# Feldzug: das Heer zieht sichtbar über die Karte (und durch die Welt, wenn du in der Nähe bist)
 	var dir: Vector3 = (best["pos"] - src); dir.y = 0
 	var n := mini(3 + places.filter(func(q): return int(q.get("realm", -1)) == k).size(), 7)
-	camps.append({"k": k, "ti": places.find(best), "p": src + dir.normalized() * 30.0, "units": [], "n": n, "src": si})
+	camps.append({"k": k, "ti": places.find(best), "p": src + dir.normalized() * 30.0, "units": [], "n": n})
 	if best["own"]:   # Vorwarnung mit Ankunftszeit (Web v1.35/2.18)
 		var eta: int = int((dir.length() - 30.0) / CAMP_SPD)
 		world.ui.banner(tr("Angriff auf %s!") % best["nm"], tr("%s schickt %d Mann – Ankunft in etwa %d Min. Verteidige deinen Ort (Karte: rote Linie).") % [tr(String(realms[k]["nm"])), n, maxi(1, eta / 60)], "_swords", Color(0.9, 0.3, 0.25))
@@ -1421,7 +1427,7 @@ func _camps_tick(dt: float) -> void:
 		var tgt: Vector3 = pl["pos"]
 		if int(pl.get("realm", -1)) == k and not pl["own"]:
 			_camp_despawn(c); camps.erase(c); continue
-		if pl["own"] and world.diplomacy.at_peace(int(c.get("src", -1))):   # unterwegs Frieden geschlossen → Heer kehrt um
+		if pl["own"] and world.diplomacy.realm_peace(k):   # unterwegs Frieden geschlossen → Heer kehrt um
 			_camp_despawn(c); camps.erase(c)
 			world.toast(tr("Das Heer von %s kehrt um – ihr habt Frieden geschlossen.") % tr(String(realms[k]["nm"]))); continue
 		var units: Array = c["units"]
@@ -1788,7 +1794,6 @@ func order(si: int, o: int) -> void:
 			q["tgt"] = t
 	if o == O_STURM and sally_ready():   # Siedlung wird belagert: Sturm wird zum Ausfall gegen die Geräte
 		o = O_SALLY
-		if world.research and not world.research.quiz.has("ausfall"): world.research.call_deferred("show_card", "ausfall", true)
 	for u in squad_members(si): u.remove_meta("in")
 	if o == O_HOLD: q["hold"] = _sq_center(si); q["hyaw"] = world.player.model_yaw
 	if o == O_BACK: q["t"] = 8.0

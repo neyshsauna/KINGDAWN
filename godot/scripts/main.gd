@@ -934,7 +934,7 @@ var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
-var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
+var research             # research.gd (Forschung, Zeitalter)
 var admin                # admin.gd (Admin-Modus zum Testen, F10 / Menü → Admin)
 var realm                # realm.gd (Dörfer, Festungen, Titel, Handel, Belagerung)
 var map                  # map.gd
@@ -2737,7 +2737,6 @@ func _uitest(path: String) -> void:
 	harbor.trade(); await get_tree().create_timer(0.4).timeout; _shot(path + "_handel.png"); ui.toggle()
 	realm.court(); await get_tree().create_timer(0.4).timeout; _shot(path + "_hof.png"); ui.toggle()
 	rewards.streak = 2; rewards.last_day = ""; rewards._daily(true); await get_tree().create_timer(0.5).timeout; _shot(path + "_tagesbonus.png"); ui.close_window()
-	research.show_card(research.LRN.keys()[0], true); await get_tree().create_timer(0.4).timeout; _shot(path + "_quiz.png"); ui.close_window()
 	map.toggle(); await get_tree().create_timer(0.4).timeout; _shot(path + "_karte.png"); map.toggle()
 	ui.banner("Burg Rabenstein erobert", "Die Festung gehört jetzt dir.", "_swords"); ui.achievement_pop("Funkenschläger", "Ein Lagerfeuer bauen", 5)
 	await get_tree().create_timer(0.9).timeout; _shot(path + "_banner.png")
@@ -7267,14 +7266,15 @@ func _stimmigtest() -> void:
 			if not R.camps.is_empty() and int(R.camps[0]["ti"]) == vi: n += 1
 		R.camps = []; return n
 	var n0: int = tries.call()
-	for i in P.size(): if P[i]["t"] == "f": D.allied[i] = true
+	for k in R.realms.size():   # je Reich ein verbündeter Ort reicht
+		D.allied[range(P.size()).filter(func(i): return int(P[i].get("realm", -1)) == k)[0]] = true
 	var n1: int = tries.call(); D.allied = {}
 	for i in P.size(): if P[i]["t"] == "f": D.truce[i] = creatures.day + 3
 	var n2: int = tries.call(); D.truce = {}
 	for i in P.size(): P[i]["cap"] = caps[i]
 	ok.call("2 Züge gegen dich: ohne Frieden %d, Bündnis %d, Waffenstillstand %d" % [n0, n1, n2], n0 > 0 and n1 == 0 and n2 == 0)
 	var fi: int = range(P.size()).filter(func(i): return P[i]["t"] == "f" and int(P[i]["realm"]) >= 0 and int(P[i]["realm"]) != int(own["realm"]))[0]
-	R.camps = [{"k": int(P[fi]["realm"]), "ti": vi, "p": P[fi]["pos"], "units": [], "n": 3, "src": fi}]
+	R.camps = [{"k": int(P[fi]["realm"]), "ti": vi, "p": P[fi]["pos"], "units": [], "n": 3}]
 	R._camps_tick(0.1); var still: int = R.camps.size()
 	D.truce[fi] = creatures.day + 3; R._camps_tick(0.1)
 	ok.call("2 Heer kehrt bei Waffenstillstand um", still == 1 and R.camps.is_empty()); D.truce = {}
@@ -7305,4 +7305,37 @@ func _stimmigtest() -> void:
 	clock = float(js["clk"]); w["pu"] = -1.0; WT.load_state(R, js["wt"]); var p1: float = float(w["pu"]) - clock
 	clock = 0.0; WT.load_state(R, js["wt"]); var p2: float = float(w["pu"]) - clock
 	ok.call("7 Sperre nach Laden %d s, alter Stand höchstens %d s" % [int(p1), int(p2)], is_equal_approx(p1, 3600.0) and p2 <= 3600.0)
+	# 8 Herbsternte
+	seasons.forced = 1; var y1: Dictionary = build.field_yield("wheat")
+	seasons.forced = 2; var y2: Dictionary = build.field_yield("wheat"); var y3: Dictionary = build.field_yield("wheat", false)
+	seasons.forced = -1
+	ok.call("8 Herbst: Weizen %d → %d, Fasern gleich, Vorschau gleich" % [y1["wheat"], y2["wheat"]], y2["wheat"] == roundi(y1["wheat"] * 1.25) and y1["fiber"] == y2["fiber"] and y3 == y1)
+	# 9 Belagerungen: höchstens alle 2 Tage, „Hart“ täglich, Friedlich nie, Kriegsmodus alle 600 s
+	var dif0 = player_look.get("dif", 1); var day0: int = creatures.day; creatures.day = 30; var tod0 := tod
+	while settlers.settlers().size() < 4: settlers.spawn({"nm": "T", "male": true, "rec": true}, settlers.base())
+	while build.placed.size() < 8: build.add(14, settlers.base() + Vector3(build.placed.size(), 0, 6), 0.0)
+	D.allied = {}; D.truce = {}
+	for i in P.size(): if P[i]["t"] == "f" and not P[i]["own"]: D.war[i] = true
+	var count := func(d: int, wm: bool) -> int:   # Belagerungen in 10 Spieltagen (12000 s)
+		player_look["dif"] = d; D.war_mode = wm; R._siege_t = 0.0; R._siege_tod = -1.0; var n := 0
+		for k in 12000:
+			tod = fposmod(tod + tod_speed, 1.0); R._warn = {}; R._sieges(1.0)
+			if not R._warn.is_empty(): n += 1
+		return n
+	var sn := [count.call(1, false), count.call(2, false), count.call(0, false), count.call(1, true)]
+	ok.call("9 Belagerungen in 10 Tagen: Normal %d, Hart %d, Friedlich %d, Kriegsmodus %d" % sn, sn[0] in [4, 5] and sn[1] in [9, 10] and sn[2] == 0 and sn[3] in [19, 20])
+	D.war_mode = false; R._warn = {}
+	# 10 Goblins auf Friedlich
+	var gob := func(d: int) -> int:
+		player_look["dif"] = d; creatures._raid_done = {}; tod = 0.95; creatures._was_day = false
+		var g1: int = creatures.list.filter(func(c): return c.kind == "goblin").size(); creatures._spawner()
+		return creatures.list.filter(func(c): return c.kind == "goblin").size() - g1
+	ok.call("10 Goblins: Friedlich keine, Normal ja", gob.call(0) == 0 and gob.call(1) > 0)
+	player_look["dif"] = dif0; creatures.day = day0; tod = tod0
+	# 11 Forschung ohne Quiz-Fenster, alter Stand mit Feld „quiz“
+	research.load_state({"done": ["axe2"], "quiz": {"axe2": 1}}); ui.close_window()
+	for q in ["wood", "stone", "fiber", "ibar", "coin", "berry", "hide"]: surv.add(q, 200, false)
+	var tq: Array = research.TECH.filter(func(q): return not research.has(String(q[3])) and research.why_not(q) == "" and research.can_pay(research.cost(q)))[0]
+	research.research(tq); await get_tree().process_frame
+	ok.call("11 Forschung ohne Fenster", research.has("axe2") and research.has(String(tq[3])) and ui.modal == null)
 	print("STIMMIG fertig"); get_tree().quit()

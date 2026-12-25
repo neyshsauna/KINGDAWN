@@ -317,7 +317,7 @@ func _spawner() -> void:
 			var p := _rand_spot(70.0, 130.0, pp)
 			if p != Vector3.INF: spawn(k, p)
 	# Goblin-Überfall: ab Tag 4, nachts, alle 2 Nächte
-	if not is_day and day >= 4 and day % 2 == 0 and not _raid_done.has(day):
+	if not is_day and day >= 4 and day % 2 == 0 and not _raid_done.has(day) and world.surv.dif() > 0:   # Friedlich: keine Überfälle
 		_raid_done[day] = true
 		var p := _rand_spot(55.0, 75.0, world.HUT_POS)
 		if p != Vector3.INF:

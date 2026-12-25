@@ -42,8 +42,9 @@ func hostile(fi: int) -> bool:
 	if int(truce.get(fi, -1)) >= world.creatures.day: return false   # Waffenstillstand
 	return war.has(fi) or (not allied.has(fi) and int(rel.get(fi, 0)) < 0)
 
-## Bündnis oder Waffenstillstand: dieser Ort schickt kein Heer gegen dich
-func at_peace(i: int) -> bool: return allied.has(i) or int(truce.get(i, -1)) >= world.creatures.day
+## Bündnis (auch als Mitglied) oder Waffenstillstand mit einem Ort dieses Reichs: es schickt kein Heer gegen dich
+func realm_peace(k: int) -> bool:
+	return range(world.realm.places.size()).any(func(i): return int(world.realm.places[i].get("realm", -1)) == k and (allied.has(i) or int(truce.get(i, -1)) >= world.creatures.day))
 
 ## Lädt dieser Ort dich zu Turnier/Jahrmarkt ein? Start-Beziehung ist hier 10 (Web 50) → Grenze: nicht verärgert
 func welcome(pl: Dictionary) -> bool:

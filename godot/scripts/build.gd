@@ -228,8 +228,6 @@ func try_place() -> void:
 		var gq: Dictionary = _gate_near(ghost.position, 3.5)
 		ghost.position = gq["pos"]; ghost.rotation.y = gq["rot"]
 	add(ghost_id, ghost.position, ghost.rotation.y)
-	var lk: String = {58: "rammbock", 59: "sturmleiter", 60: "katapult", 62: "belagerungsturm", 63: "blide", 64: "kanone", 65: "pechnase", 66: "burggraben", 10: "zinnen"}.get(ghost_id, "")
-	if lk != "" and world.research and not world.research.quiz.has(lk): world.research.show_card(lk, true)   # Wissenskarte beim ersten Bau
 	world.toast((pname(ghost_id) + " gebaut – Baumeister: ohne Kosten!") if free else (pname(ghost_id) + " gebaut."))
 	world.surv.save_game()
 	if not world.surv.has_cost(cost(ghost_id)): cancel()
@@ -304,10 +302,12 @@ func field_ripe(p: Dictionary) -> bool:
 	var c: String = p["store"].get("c", "")
 	return c != "" and world.clock - float(p["store"].get("t", 0.0)) >= grow_time(c, p["pos"])
 
-func field_yield(c: String) -> Dictionary:
+## Ertrag bei der Ernte. Herbst +25 % auf die Frucht (Web); season = false: Vorschau beim Säen
+func field_yield(c: String, season := true) -> Dictionary:
 	var y: Dictionary = YIELD[c].duplicate()
 	if world.research.has("agri"):
 		for k in y: y[k] = int(y[k]) * 2
+	if season and world.seasons and world.seasons.index() == 2: y[c] = roundi(int(y[c]) * 1.25)
 	return y
 
 func _field_show(p: Dictionary) -> void:
@@ -347,7 +347,7 @@ func sow_menu(p: Dictionary) -> void:
 	var use := {"wheat": "für Mehl & Brot (Mühle)", "pumpkin": "wertvoll, für Kuchen"}
 	for k in SEED_ORDER:
 		var kk: String = k
-		var y := field_yield(k)
+		var y := field_yield(k, false)
 		var sub := "Reif in ca. %d Min · Ertrag %s · %s · %d Saat" % [int(grow_time(k, p["pos"]) / 60.0), ", ".join(y.keys().map(func(q): return "%d %s" % [y[q], s.NM.get(q, q)])), use.get(k, "für Suppe & Braten"), s.count(k)]
 		var lock: bool = k == "pumpkin" and not nw_ok()
 		if lock: sub = "🌎 Kürbisse stammen aus Amerika – erst nach der Forschung „Seeweg in die Neue Welt“"
@@ -413,7 +413,6 @@ func add_portcullis(p: Dictionary) -> void:
 	g.position.y = 3.0; create_tween().tween_property(g, "position:y", 0.0, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	world.sound.play("metal", p["pos"] + Vector3(0, 1.5, 0), 4.0, 0.6)
 	world.toast("Fallgatter eingebaut – bei Angriffen schließt das Tor von selbst.")
-	if world.research and not world.research.quiz.has("fallgatter"): world.research.show_card("fallgatter", true)
 
 func demolish(i: int) -> void:
 	var p: Dictionary = placed[i]

@@ -2,20 +2,20 @@ extends Node3D
 ## Weltereignisse und Fundorte (3.11): Meteor, Blutmond, Turnier, Flüchtlinge, Schatzkarten,
 ## Ausgrabungen + Museum, Schiffswracks. Gespeichert unter world.save_state()["ev"].
 
-## Fundstücke fürs Museum: [Name, Zeit, Wissen] – das Spiel soll nebenbei etwas beibringen
+## Fundstücke fürs Museum: [Name, Zeit]
 const RELICS := {
-	"faustkeil": ["Faustkeil", "Altsteinzeit", "Faustkeile gehören zu den ältesten Werkzeugen der Menschheit – die ersten sind rund 1,7 Millionen Jahre alt. Sie wurden aus Feuerstein geschlagen."],
-	"mammut": ["Mammut-Stoßzahn", "Eiszeit", "Wollhaarmammuts lebten in der Eiszeit auch in Mitteleuropa. Die letzten überlebten auf einer Insel im Nordpolarmeer bis vor etwa 4000 Jahren."],
-	"pfeil": ["Feuerstein-Pfeilspitze", "Mittelsteinzeit", "Pfeil und Bogen gibt es seit über 10 000 Jahren. Ötzi, der Mann aus dem Eis, trug vor 5300 Jahren Bogen und Pfeile bei sich."],
-	"ammonit": ["Versteinerter Ammonit", "Erdmittelalter", "Ammoniten waren Tintenfisch-Verwandte mit Spiralschale. Sie starben vor 66 Millionen Jahren zusammen mit den Dinosauriern aus."],
-	"gefaess": ["Bandkeramik-Gefäß", "Jungsteinzeit", "Mit dem Ackerbau wurden die Menschen sesshaft. Die ersten Bauern Mitteleuropas verzierten ihre Tontöpfe vor rund 7500 Jahren mit Bändern – daher der Name."],
-	"beil": ["Bronzebeil", "Bronzezeit", "Bronze ist eine Mischung aus Kupfer und etwas Zinn. Sie ist härter als reines Kupfer – in Mitteleuropa begann die Bronzezeit vor gut 4000 Jahren."],
-	"scheibe": ["Bronzene Sternenscheibe", "Bronzezeit", "Die Himmelsscheibe von Nebra ist etwa 3600 Jahre alt. Sie zeigt Sonne, Mond und Sterne und gilt als älteste bekannte konkrete Darstellung des Himmels."],
-	"bernstein": ["Bernsteinkette", "Bronzezeit", "Bernstein ist versteinertes Baumharz. Über weite Handelswege wurde er von der Ostsee bis ans Mittelmeer getauscht."],
-	"amphore": ["Römische Amphore", "Römerzeit", "In Amphoren transportierten die Römer Wein, Olivenöl und Fischsoße. Die spitze Unterseite ließ sich gut in Sand oder Gestelle stecken."],
-	"rune": ["Runenstein", "Wikingerzeit", "Runen waren die Schrift der Germanen. Das jüngere Runenalphabet der Wikinger hatte nur 16 Zeichen."],
-	"siegel": ["Wachssiegel", "Mittelalter", "Im Mittelalter konnten nur wenige schreiben. Ein Siegel aus Wachs bestätigte eine Urkunde – so wie heute eine Unterschrift."],
-	"meteorit": ["Meteorit", "aus dem All", "Die meisten Meteoriten sind Gestein. Eisenmeteoriten bestehen vor allem aus Eisen und Nickel und waren früher wertvoller als Gold."],
+	"faustkeil": ["Faustkeil", "Altsteinzeit"],
+	"mammut": ["Mammut-Stoßzahn", "Eiszeit"],
+	"pfeil": ["Feuerstein-Pfeilspitze", "Mittelsteinzeit"],
+	"ammonit": ["Versteinerter Ammonit", "Erdmittelalter"],
+	"gefaess": ["Bandkeramik-Gefäß", "Jungsteinzeit"],
+	"beil": ["Bronzebeil", "Bronzezeit"],
+	"scheibe": ["Bronzene Sternenscheibe", "Bronzezeit"],
+	"bernstein": ["Bernsteinkette", "Bronzezeit"],
+	"amphore": ["Römische Amphore", "Römerzeit"],
+	"rune": ["Runenstein", "Wikingerzeit"],
+	"siegel": ["Wachssiegel", "Mittelalter"],
+	"meteorit": ["Meteorit", "aus dem All"],
 }
 const DIG_RELICS := ["faustkeil", "mammut", "pfeil", "ammonit", "gefaess", "beil", "scheibe", "bernstein", "amphore", "rune", "siegel"]
 
@@ -859,7 +859,6 @@ func _relic(k: String) -> void:
 	_museum_dirty = true
 	var r: Array = RELICS[k]
 	world.ui.banner(r[0], tr("Fundstück (%s) – stell es im Museum aus!") % tr(r[1]), "r_" + k)
-	world.toast(tr("Wusstest du? ") + tr(r[2]))
 
 func _open_wreck(i: int) -> void:
 	var wr: Dictionary = wrecks[i]
@@ -968,7 +967,7 @@ func museum_menu(p: Dictionary) -> void:
 		if st == 0:
 			body.add_child(ui.card_row("_lock", "??? (" + tr(r[1]) + ")", "Noch nicht gefunden. Fundstellen, Schatzkarten und Meteore bringen Fundstücke.", {}, "", false, func(): pass))
 		else:
-			body.add_child(ui.card_row("r_" + k, tr(r[0]) + " · " + tr(r[1]), tr(r[2]), {}, "Ausstellen" if st == 1 else "", st == 1, func():
+			body.add_child(ui.card_row("r_" + k, tr(r[0]), tr(r[1]), {}, "Ausstellen" if st == 1 else "", st == 1, func():
 				found[k] = 2; _museum_dirty = true
 				world.realm.fame += 4; world.surv.add("coin", 15)
 				world.toast(tr("%s ausgestellt: +4 Ruhm, 15 Münzen Eintritt.") % tr(r[0]))

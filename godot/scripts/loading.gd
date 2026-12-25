@@ -76,7 +76,7 @@ func setup(new_world: bool) -> void:
 	sb.content_margin_left = 16 * u; sb.content_margin_right = 18 * u; sb.content_margin_top = 12 * u; sb.content_margin_bottom = 13 * u
 	tb.add_theme_stylebox_override("panel", sb); _root.add_child(tb)
 	var th := HBoxContainer.new(); th.add_theme_constant_override("separation", int(14 * u)); tb.add_child(th)
-	var ic := TextureRect.new(); ic.texture = UT.icon("_quiz"); ic.custom_minimum_size = Vector2(30, 30) * u; ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var ic := TextureRect.new(); ic.texture = UT.icon("_goal"); ic.custom_minimum_size = Vector2(30, 30) * u; ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; ic.modulate = UT.GOLD; th.add_child(ic)
 	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", int(3 * u)); th.add_child(tv)
 	var tt: Label = UT.title_label(tr("TIPP"), int(13 * u), UT.GOLD); tv.add_child(tt)
