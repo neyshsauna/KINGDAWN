@@ -5362,10 +5362,6 @@ func _dumpchar() -> void:
 	print("MODEL scale ", player.model.scale, " skel xf ", sk.transform, " skel global scale ", sk.global_transform.basis.get_scale())
 	player.set_first_person(true)
 	await get_tree().create_timer(0.5).timeout
-	var vs: Skeleton3D = player._vm_sk
-	var ci: Transform3D = cam.global_transform.affine_inverse()
-	for n in ["shoulderR", "upper_armR", "forearmR", "handR", "spine", "spine004"]:
-		print("VM ", n, " cam=", ci * (vs.global_transform * vs.get_bone_global_pose(vs.find_bone(n))).origin)
 	for t in OS.get_environment("VMT").split(",") if OS.get_environment("VMT") != "" else ["hand", "axe", "pick", "sword", "bow", "torch", "musket", "spear"]:
 		player.set_tool(t); player.set_first_person(true)
 		await get_tree().create_timer(0.6).timeout

@@ -431,109 +431,83 @@ func set_first_person(on: bool) -> void:
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_vm_build.call_deferred()   # Werkzeug-Knoten erst fertig bauen lassen, dann kopieren
 
-## Ego-Sicht: der echte rechte Arm der eigenen Figur (Kopie des Modells, Kopf/linker Arm/Beine ausgeblendet).
-## Ruhig: Arm angewinkelt vor dem Körper, Werkzeug sitzt wie in der Außenansicht in der Hand.
-## Beim Schlagen übernimmt der Arm die echte Animation der Figur (weich überblendet).
-var _vm: Node3D
+## Ego-Sicht wie im Original (HTML: hold/fpHand/fpArmU): Werkzeug in einer „Hand“-Gruppe vor der Kamera rechts unten,
+## kleine Faust aus zwei Klötzen (Hautfarbe, Daumen), Unterarm + Ärmel als Zylinder von der Schulter (außerhalb des Bilds)
+## bis zur Faust; folgt jedem Schwung. Fernwaffen ohne Arm. Haltung je Art: Schwert, Nahkampfwaffe, Werkzeug.
+var _vm: Node3D           # „hold“ (Kameraraum)
 var _vm_t := 0.0
-var _vm_arm: Node3D
-var _vm_sk: Skeleton3D
-var _vm_fp := {}          # Knochen → Ruhe-Haltung (lokal) in der Ego-Sicht
-const VM_ARM := ["shoulderR", "upper_armR", "forearmR", "handR"]
-const VM_HIDE := ["spine003", "thighL", "thighR", "cape"]   # Brust samt Kopf/linkem Arm, Beine, Umhang weg
-const VM_S := 0.5                                  # Arm + Werkzeug kleiner zeichnen (wie ein engeres Sichtfeld)
-const VM_HAND := Vector3(0.17, -0.15, -0.3)        # wo die Faust im Bild sitzt (Kameraraum)
-const VM_FORE := Vector3(-0.42, 0.28, -0.86)       # Unterarm kommt von rechts unten ins Bild
+var _vm_tool: Node3D
+var _vm_arm: MeshInstance3D
+var _vm_slv: MeshInstance3D
+var _vm_hr := Vector3(-0.12, 0.0, 0.0)   # Grundhaltung (HRX, y, HRZ)
+var _vm_mel := false
+var _vm_rng := false
+const VM_POS := Vector3(0.3, -0.36, -0.65)    # Original: hold.position
+const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten rechts außerhalb des Bilds
+const VM_SKIN := Color(0.78, 0.56, 0.4)
+const VM_CLOTH := Color(0.27, 0.47, 0.24)
+const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
+const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
+
 func _vm_build() -> void:
 	if _vm: _vm.queue_free(); _vm = null
-	_vm_sk = null
+	_vm_arm = null; _vm_slv = null; _vm_tool = null
 	if not first_person or cam == null or model == null: return
-	_vm = Node3D.new(); cam.add_child(_vm)
-	_vm_arm = model.duplicate(); _vm.add_child(_vm_arm)
-	_vm_arm.position = Vector3.ZERO; _vm_arm.rotation = Vector3.ZERO; _vm_arm.scale = Vector3.ONE
-	for ap in _vm_arm.find_children("*", "AnimationMixer", true, false): (ap as AnimationMixer).active = false
-	_vm_sk = _vm_arm.find_children("*", "Skeleton3D", true, false)[0]
-	_vm_sk.reset_bone_poses()
-	var sk := _vm_sk
-	for n in VM_HIDE:
-		if sk.find_bone(n) >= 0: sk.set_bone_pose_scale(sk.find_bone(n), Vector3.ONE * 0.001)
-	sk.set_bone_pose_scale(sk.find_bone("forearmR"), Vector3.ONE * 1000.0)   # Brust/Schulter/Oberarm weg, nur Unterarm + Faust zurückholen
-	var g := func(n: String) -> Vector3: return sk.get_bone_global_rest(sk.find_bone(n)).origin
-	# Achsen der Figur aus der Ruhe-Haltung: vorne (Zehe − Ferse), rechts (Schulter L → R), oben
-	var F: Vector3 = g.call("toeL") - g.call("heel02L"); F.y = 0.0; F = F.normalized()
-	var U := Vector3.UP
-	var R: Vector3 = g.call("shoulderR") - g.call("shoulderL"); R.y = 0.0; R = R.normalized()
-	# Figur so drehen, dass ihr „vorne“ in Blickrichtung zeigt; Unterarm-Richtung aus dem Kameraraum zurückrechnen
-	var src := Basis(U.cross(F).normalized(), U, F)
-	var dst := Basis(U.cross(Vector3.FORWARD).normalized(), U, Vector3.FORWARD)
-	var fore_m: Vector3 = (src * dst.inverse()) * VM_FORE.normalized()
-	var aim := {"forearmR": fore_m}
-	var nxt := {"upper_armR": "forearmR", "forearmR": "handR"}
-	var glob := {}   # neue globale Posen der Kette
-	for n in VM_ARM:
-		var b: int = sk.find_bone(n); var par: int = sk.get_bone_parent(b)
-		var pn: String = sk.get_bone_name(par)
-		var pg: Transform3D = glob[pn] if glob.has(pn) else sk.get_bone_global_rest(par)
-		var tr: Transform3D = pg * sk.get_bone_rest(b)
-		if aim.has(n):
-			var rest_dir: Vector3 = (tr.basis * sk.get_bone_rest(sk.find_bone(nxt[n])).origin).normalized()
-			tr.basis = Basis(Quaternion(rest_dir, aim[n])) * tr.basis
-		glob[n] = tr
-		_vm_fp[b] = (pg.affine_inverse() * tr).basis.get_rotation_quaternion()
-		sk.set_bone_pose_rotation(b, _vm_fp[b])
-	_vm_arm.basis = (dst * src.inverse()).scaled(Vector3.ONE * VM_S)
-	# Hand so drehen, dass das Werkzeug nach oben-vorn zeigt (Gewehre nach vorn) – Schaft/Klinge liegt auf +Y des Werkzeugs
-	var hb := _vm_arm.find_child("Hand", true, false)
-	if hb and hb.get_child_count() > 0:
-		var tool := hb.get_child(0) as Node3D
-		sk.force_update_all_bone_transforms()
-		var hR := sk.find_bone("handR")
-		var gun := tool_kind in ["musket", "rifle", "repeat", "xbow"]   # Lauf liegt auf −Z des Werkzeugs
-		var blade := GRIP.has(tool_kind) or tool_kind in ["bow", "lbow"]
-		if not gun and not blade: tool.scale = Vector3.ONE * 0.86   # lange Stiele sonst bis aus dem Bild – Kopf soll sichtbar sein
-		if tool_kind in ["axe", "pick", "saxe", "spick"]: tool.rotate_object_local(Vector3.UP, PI * 0.5)   # Kopf breit zeigen statt hochkant
-		var axis_sk: Vector3 = (sk.get_bone_global_pose(sk.find_bone("hand_r")).basis * tool.transform.basis * (Vector3.FORWARD if gun else Vector3.UP)).normalized()
-		var cam_from_sk: Basis = _vm_arm.basis * _skel_xf(_vm_arm, sk).basis
-		var want: Vector3 = (cam_from_sk.inverse() * (Vector3(-0.06, 0.08, -1.0) if gun else (Vector3(-0.12, 0.88, -0.45) if blade else Vector3(-0.1, 0.68, -0.72)))).normalized()
-		var hg: Transform3D = sk.get_bone_global_pose(hR)
-		hg.basis = Basis(Quaternion(axis_sk, want)) * hg.basis
-		if gun: hg.basis = Basis(want, -1.2) * hg.basis   # Gewehr neben die Faust drehen, sonst verdeckt sie den Lauf
-		_vm_fp[hR] = (sk.get_bone_global_pose(sk.get_bone_parent(hR)).affine_inverse() * hg).basis.get_rotation_quaternion()
-		sk.set_bone_pose_rotation(hR, _vm_fp[hR])
-	# Ellbogen so setzen, dass die Faust bei VM_HAND sitzt (Ellbogen liegt außerhalb des Bilds)
-	sk.force_update_all_bone_transforms()
-	var to_arm: Transform3D = Transform3D(_vm_arm.basis, Vector3.ZERO) * _skel_xf(_vm_arm, sk)
-	var hd: Vector3 = to_arm * sk.get_bone_global_pose(sk.find_bone("handR")).origin
-	_vm_arm.position = VM_HAND - hd
+	_vm = Node3D.new(); _vm.position = VM_POS; cam.add_child(_vm)
+	var k := tool_kind
+	_vm_rng = k in ["bow", "lbow", "musket", "rifle", "repeat", "xbow"]
+	var sw := k in VM_SWORDS
+	_vm_mel = sw or k in VM_MELEE
+	_vm_hr = Vector3(-1.5, 0.0, 0.0) if _vm_rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if _vm_mel else Vector3(-0.12, 0.0, 0.0)))
+	if _tool_node and is_instance_valid(_tool_node):
+		_vm_tool = _tool_node.duplicate()
+		_vm_tool.transform = Transform3D.IDENTITY
+		if k in ["musket", "rifle", "repeat"]: _vm_tool.scale = Vector3.ONE * 0.9; _vm_tool.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
+		elif k == "xbow": _vm_tool.scale = Vector3.ONE * 0.6; _vm_tool.rotation.x = PI * 0.5
+		elif sw: _vm_tool.scale = Vector3.ONE * 0.72; _vm_tool.rotation.y = PI * 0.5   # Original: Klinge mit der Schneide nach vorn
+		_vm.add_child(_vm_tool)
+	if k != "" and k != "hand" and not _vm_rng:
+		var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
+		var cloth := StandardMaterial3D.new(); cloth.albedo_color = VM_CLOTH; cloth.roughness = 0.95
+		var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.085, 0.1, 0.09); f.mesh = fb; f.material_override = skin; f.position = Vector3(0, 0.06, 0); _vm.add_child(f)
+		var th := MeshInstance3D.new(); var tb := BoxMesh.new(); tb.size = Vector3(0.03, 0.05, 0.04); th.mesh = tb; th.material_override = skin; th.position = Vector3(-0.045, 0.1, -0.02); _vm.add_child(th)
+		_vm_arm = MeshInstance3D.new(); var am := CylinderMesh.new(); am.top_radius = 0.042; am.bottom_radius = 0.05; am.height = 1.0; am.radial_segments = 8
+		_vm_arm.mesh = am; _vm_arm.material_override = skin; cam.add_child(_vm_arm)
+		_vm_slv = MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.06; sm.bottom_radius = 0.066; sm.height = 1.0; sm.radial_segments = 8
+		_vm_slv.mesh = sm; _vm_slv.material_override = cloth; cam.add_child(_vm_slv)
+		_vm.tree_exiting.connect(func(): if is_instance_valid(_vm_arm): _vm_arm.queue_free(); if is_instance_valid(_vm_slv): _vm_slv.queue_free())
 	for mi in _vm.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mi in [_vm_arm, _vm_slv]: if mi: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vm_tick(0.0, 0.0)
 
-## Transform vom Modell-Ursprung zum Skelett (Zwischenknoten, z. B. skaliertes „Model“)
-func _skel_xf(root: Node3D, sk: Node3D) -> Transform3D:
-	var xf := Transform3D.IDENTITY; var c: Node = sk
-	while c and c != root:
-		if c is Node3D: xf = (c as Node3D).transform * xf
-		c = c.get_parent()
-	return xf
+## Zylinder (Höhe 1, Mitte im Ursprung) von a nach b strecken; Anteil = Länge des Ärmels
+func _vm_rod(mi: MeshInstance3D, a: Vector3, b: Vector3, part: float) -> void:
+	var v := b - a; var L := v.length() * part
+	var y := v.normalized(); var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	mi.transform = Transform3D(Basis(x, y * L, x.cross(y)), a + y * L * 0.5)
 
 func _vm_tick(dt: float, hs: float) -> void:
-	if _vm == null or _vm_sk == null: return
-	_vm_t += dt * (2.0 + hs * 2.2)
-	var bob := sin(_vm_t) * 0.0035 * minf(hs, 4.0)   # max. 1,4 cm: vorher fast 5 cm, wirkte wie Gezappel
-	_vm.position = Vector3(sin(_vm_t * 0.5) * 0.002 * minf(hs, 4.0), bob, 0.0)
-	# Schlag als Bogen um die Kamera (wie in Ego-Spielen üblich), getaktet am echten Treffer-Zeitpunkt
+	if _vm == null: return
+	_vm_t += dt * 9.0
+	var boba := clampf(hs / 4.0, 0.0, 1.0)   # Original: Math.sin(t*9)*BOBA*.012
+	# Schlag getaktet am echten Treffer-Zeitpunkt; s = 0…1 wie im Original sin(swing/.3·π)
 	var p := -1.0; var hit := 0.5
 	if atk_t >= 0.0: p = atk_t / float(atk_w[4]); hit = float(atk_w[3]) / float(atk_w[4])
 	elif chop_tree >= 0: p = chop_phase; hit = 0.75
-	elif model.cur in ["farm", "fix", "interact", "bow"] and model.anim.is_playing(): p = fposmod(model.anim.current_animation_position, 1.0); hit = 0.5
-	var sw := 0.0; var push := 0.0
-	if p >= 0.0:
-		if atk_k == "hand" and atk_t >= 0.0 or model.cur in ["farm", "fix", "interact", "bow"] and atk_t < 0.0 and chop_tree < 0: push = sin(clampf(p, 0.0, 1.0) * PI)
-		elif p < hit * 0.6: sw = 0.45 * smoothstep(0.0, hit * 0.6, p)
-		elif p < hit: sw = lerpf(0.45, -0.95, smoothstep(hit * 0.6, hit, p))
-		else: sw = lerpf(-0.95, 0.0, smoothstep(hit, 1.0, p))
-	_vm.rotation = Vector3(sw, sw * -0.35, sw * 0.25)
-	_vm.position.z -= push * 0.14
+	elif model.cur in ["farm", "fix", "interact"] and model.anim.is_playing(): p = fposmod(model.anim.current_animation_position, 1.0); hit = 0.5
+	var s := 0.0
+	if p >= 0.0: s = smoothstep(0.0, hit, p) if p < hit else 1.0 - smoothstep(hit, 1.0, p)
+	if tool_kind == "" or tool_kind == "hand":
+		_vm.rotation.x = -0.12 + s * 0.25; _vm.position = Vector3(0.3 - s * 0.12, -0.36, -0.65 - s * 0.32)
+	else:
+		_vm.rotation = Vector3(_vm_hr.x - s * 1.4, _vm_hr.y, _vm_hr.z + (s * 0.55 if _vm_mel else 0.0))
+		_vm.position = Vector3(0.3, -0.36, -0.65 - s * 0.12)
+	_vm.position.y = -0.36 + sin(_vm_t) * boba * 0.012
+	if _vm_arm:
+		var fist: Vector3 = _vm.transform * Vector3(0, 0.03, 0)
+		_vm_rod(_vm_arm, VM_SHOULDER, fist, 1.0)
+		_vm_rod(_vm_slv, VM_SHOULDER, fist, 0.5)
+
 
 func _physics_process(dt: float) -> void:
 	var wd := get_parent()
