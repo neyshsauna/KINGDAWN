@@ -445,6 +445,8 @@ var _vm_rng := false
 const VM_POS := Vector3(0.3, -0.36, -0.65)    # Original: hold.position
 const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten rechts außerhalb des Bilds
 const VM_SKIN := Color(0.78, 0.56, 0.4)
+const VM_FIST_Y := 0.06
+const VM_LONG := {"hoe": 0.42, "spade": 0.4, "spear": 0.62}   # Griffhöhe am Stiel in der Ego-Sicht
 const VM_CLOTH := Color(0.27, 0.47, 0.24)
 const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
 const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
@@ -453,35 +455,53 @@ func _vm_build() -> void:
 	if _vm: _vm.queue_free(); _vm = null
 	_vm_arm = null; _vm_slv = null; _vm_tool = null
 	if not first_person or cam == null or model == null: return
-	_vm = Node3D.new(); _vm.position = VM_POS; cam.add_child(_vm)
-	var k := tool_kind
-	_vm_rng = k in ["bow", "lbow", "musket", "rifle", "repeat", "xbow"]
-	var sw := k in VM_SWORDS
-	_vm_mel = sw or k in VM_MELEE
-	_vm_hr = Vector3(-1.5, 0.0, 0.0) if _vm_rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if _vm_mel else Vector3(-0.12, 0.0, 0.0)))
-	if _tool_node and is_instance_valid(_tool_node):
-		_vm_tool = _tool_node.duplicate()
-		_vm_tool.transform = Transform3D.IDENTITY
-		if k in ["musket", "rifle", "repeat"]: _vm_tool.scale = Vector3.ONE * 0.9; _vm_tool.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
-		elif k == "xbow": _vm_tool.scale = Vector3.ONE * 0.6; _vm_tool.rotation.x = PI * 0.5
-		elif sw: _vm_tool.scale = Vector3.ONE * 0.72; _vm_tool.rotation.y = PI * 0.5   # Original: Klinge mit der Schneide nach vorn
-		_vm.add_child(_vm_tool)
-	if k != "" and k != "hand" and not _vm_rng:
-		var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
-		var cloth := StandardMaterial3D.new(); cloth.albedo_color = VM_CLOTH; cloth.roughness = 0.95
-		var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.085, 0.1, 0.09); f.mesh = fb; f.material_override = skin; f.position = Vector3(0, 0.06, 0); _vm.add_child(f)
-		var th := MeshInstance3D.new(); var tb := BoxMesh.new(); tb.size = Vector3(0.03, 0.05, 0.04); th.mesh = tb; th.material_override = skin; th.position = Vector3(-0.045, 0.1, -0.02); _vm.add_child(th)
-		_vm_arm = MeshInstance3D.new(); var am := CylinderMesh.new(); am.top_radius = 0.042; am.bottom_radius = 0.05; am.height = 1.0; am.radial_segments = 8
-		_vm_arm.mesh = am; _vm_arm.material_override = skin; cam.add_child(_vm_arm)
-		_vm_slv = MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.06; sm.bottom_radius = 0.066; sm.height = 1.0; sm.radial_segments = 8
-		_vm_slv.mesh = sm; _vm_slv.material_override = cloth; cam.add_child(_vm_slv)
+	_vm = vm_hand(tool_kind, _tool_node if _tool_node and is_instance_valid(_tool_node) else null)
+	_vm.position = VM_POS; cam.add_child(_vm)
+	_vm_rng = _vm.get_meta("rng"); _vm_mel = _vm.get_meta("mel"); _vm_hr = _vm.get_meta("hr")
+	if _vm.get_meta("arm"):
+		var rods := vm_arm_meshes()
+		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
 		_vm.tree_exiting.connect(func(): if is_instance_valid(_vm_arm): _vm_arm.queue_free(); if is_instance_valid(_vm_slv): _vm_slv.queue_free())
-	for mi in _vm.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for mi in [_vm_arm, _vm_slv]: if mi: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_vm_tick(0.0, 0.0)
 
+## Hand-Gruppe der Ego-Sicht: Werkzeug + Faust; Griffstelle des Werkzeugs (weapons.HOLD) sitzt mitten in der Faust,
+## Knauf/Stielende schaut unten heraus. Auch für tools/vmview.gd.
+static func vm_hand(k: String, src: Node3D) -> Node3D:
+	var h := Node3D.new()
+	var rng := k in ["bow", "lbow", "musket", "rifle", "repeat", "xbow"]
+	var sw := k in VM_SWORDS
+	var mel := sw or k in VM_MELEE
+	h.set_meta("rng", rng); h.set_meta("mel", mel)
+	h.set_meta("hr", Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
+	h.set_meta("arm", k != "" and k != "hand" and not rng)
+	if src:
+		var t: Node3D = src.duplicate(); t.transform = Transform3D.IDENTITY
+		if k in ["musket", "rifle", "repeat"]: t.scale = Vector3.ONE * 0.9; t.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
+		elif k == "xbow": t.scale = Vector3.ONE * 0.6; t.rotation.x = PI * 0.5
+		elif sw: t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
+		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
+		var gy: float = float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
+		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
+		h.add_child(t)
+	if h.get_meta("arm"):
+		var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
+		var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.085, 0.1, 0.09); f.mesh = fb; f.material_override = skin; f.position = Vector3(0, VM_FIST_Y, 0); h.add_child(f)
+		var th := MeshInstance3D.new(); var tb := BoxMesh.new(); tb.size = Vector3(0.03, 0.05, 0.04); th.mesh = tb; th.material_override = skin; th.position = Vector3(-0.045, 0.1, -0.02); h.add_child(th)
+	for mi in h.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return h
+
+static func vm_arm_meshes() -> Array:
+	var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
+	var cloth := StandardMaterial3D.new(); cloth.albedo_color = VM_CLOTH; cloth.roughness = 0.95
+	var a := MeshInstance3D.new(); var am := CylinderMesh.new(); am.top_radius = 0.042; am.bottom_radius = 0.05; am.height = 1.0; am.radial_segments = 8
+	a.mesh = am; a.material_override = skin
+	var sl := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.06; sm.bottom_radius = 0.066; sm.height = 1.0; sm.radial_segments = 8
+	sl.mesh = sm; sl.material_override = cloth
+	for mi in [a, sl]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return [a, sl]
+
 ## Zylinder (Höhe 1, Mitte im Ursprung) von a nach b strecken; Anteil = Länge des Ärmels
-func _vm_rod(mi: MeshInstance3D, a: Vector3, b: Vector3, part: float) -> void:
+static func _vm_rod(mi: MeshInstance3D, a: Vector3, b: Vector3, part: float) -> void:
 	var v := b - a; var L := v.length() * part
 	var y := v.normalized(); var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
 	mi.transform = Transform3D(Basis(x, y * L, x.cross(y)), a + y * L * 0.5)
