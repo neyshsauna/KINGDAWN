@@ -338,9 +338,9 @@ func on_death(c, _by) -> void:
 			_banner("Sieg!", "Jarl Ragnar ist besiegt! Die Nordmänner geben die Insel auf. +150 Münzen, +3 Gold.")
 		"herzog":
 			a3 = 4
-			world.realm.rank = maxi(world.realm.rank, 5)
-			world.surv.add("coin", 150)
-			_banner("Sieg!", "Der Schwarze Herzog ist besiegt. Dein Volk krönt dich zum König des Tals.")
+			# Web a3Win: 500 Münzen, 5 Goldbarren, 100 Ruhm, kein Titel – den gibt es nur am Thron (150 Münzen + 3 Barren sind schon seine Beute)
+			world.surv.add("coin", 350); world.surv.add("gbar", 2); world.realm.fame += 100
+			_banner("Sieg!", "Der Schwarze Herzog ist besiegt! +500 Münzen, +5 Goldbarren, +100 Ruhm." + (" Lass dich an deinem Thron krönen." if world.realm.rank < 5 else ""))
 	world.surv.save_game()
 
 func _drop_page(nr: int, at: Vector3) -> void:

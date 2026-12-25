@@ -272,6 +272,7 @@ func _ready() -> void:
 		if s.begins_with("--wachentest"): _wachentest(); return
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
+		if s.begins_with("--stimmigtest"): _stimmigtest(); return
 		if s.begins_with("--auftragtest"): _auftragtest(s.get_slice("=", 1) if "=" in s else ""); return
 		if s.begins_with("--restetest"): _restetest(); return
 		if s.begins_with("--schleichtest"): _schleichtest(); return
@@ -1264,9 +1265,10 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
+	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
@@ -7193,3 +7195,69 @@ func _auftragtest(path: String) -> void:
 	ok.call("alter Spielstand ohne Felder", Q.q.is_empty() and diplomacy.jfac == -1)
 	Q.load_state({"q": {"ty": "cap", "id": 999.0}}); ok.call("ungültiges Ziel verfällt", Q.q.is_empty())
 	print("AUFTRAG fertig"); get_tree().quit()
+
+## Test „Stimmige Welt“ (F-Liste vom 25.12.): --stimmigtest
+func _stimmigtest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	surv.god = true; tod = 0.35
+	var ok := func(n: String, v: bool): print("STIMMIG %s: %s" % [n, "OK" if v else "FEHLER"])
+	var D = diplomacy; var R = realm; var P: Array = R.places
+	# 1 Feste nur bei Orten, die nicht verärgert sind
+	for i in P.size(): D.rel[i] = -40
+	events.fair = {}; events._fair_start(); events.tourney = {}; events._tourney_start()
+	ok.call("1 verärgerte Dörfer laden nicht ein", events.fair.is_empty() and events.tourney.is_empty())
+	var vi: int = range(P.size()).filter(func(i): return P[i]["t"] == "v")[0]
+	D.rel[vi] = 10
+	for k in 5:
+		if events.fair.is_empty(): events._fair_start()
+	ok.call("1 normales Dorf lädt ein", not events.fair.is_empty() and events.fair["nm"] == P[vi]["nm"])
+	# 2 Bündnis und Waffenstillstand im Reichskrieg
+	var own: Dictionary = P[vi]; own["own"] = true; own["cq"] = -1e9
+	var caps: Array = P.map(func(p): return p.get("cap", false))
+	for p in P: p["cap"] = p != own   # nur dein Ort bleibt als Ziel (Königsburgen werden übersprungen)
+	var tries := func() -> int:
+		var n := 0
+		for k in 120:
+			R.camps = []; R._war_t = 0.0; R._realm_wars(0.1)
+			if not R.camps.is_empty() and int(R.camps[0]["ti"]) == vi: n += 1
+		R.camps = []; return n
+	var n0: int = tries.call()
+	for i in P.size(): if P[i]["t"] == "f": D.allied[i] = true
+	var n1: int = tries.call(); D.allied = {}
+	for i in P.size(): if P[i]["t"] == "f": D.truce[i] = creatures.day + 3
+	var n2: int = tries.call(); D.truce = {}
+	for i in P.size(): P[i]["cap"] = caps[i]
+	ok.call("2 Züge gegen dich: ohne Frieden %d, Bündnis %d, Waffenstillstand %d" % [n0, n1, n2], n0 > 0 and n1 == 0 and n2 == 0)
+	var fi: int = range(P.size()).filter(func(i): return P[i]["t"] == "f" and int(P[i]["realm"]) >= 0 and int(P[i]["realm"]) != int(own["realm"]))[0]
+	R.camps = [{"k": int(P[fi]["realm"]), "ti": vi, "p": P[fi]["pos"], "units": [], "n": 3, "src": fi}]
+	R._camps_tick(0.1); var still: int = R.camps.size()
+	D.truce[fi] = creatures.day + 3; R._camps_tick(0.1)
+	ok.call("2 Heer kehrt bei Waffenstillstand um", still == 1 and R.camps.is_empty()); D.truce = {}
+	# 3 Bittsteller nach Rang
+	var has := func(t: String) -> bool: return R._petitions().any(func(e): return e["t"] == t)
+	R.rank = 1; var a1: bool = has.call("Ein Baumeister") or has.call("Ein fahrender Ritter") or has.call("Ein Gesandter")
+	R.rank = 2; var a2: bool = has.call("Ein Baumeister") and has.call("Ein fahrender Ritter") and not has.call("Ein Gesandter")
+	R.rank = 3; ok.call("3 Rang für Baumeister, Ritter, Gesandter", not a1 and a2 and has.call("Ein Gesandter"))
+	R._pet_last = "Missernte"; ok.call("3 nicht zweimal derselbe", not has.call("Missernte"))
+	# 4 Herzog: Belohnung wie HTML, kein Titel
+	R.rank = 2; var c0: int = surv.count("coin"); var g0: int = surv.count("gbar"); var f0: int = R.fame
+	var hz = creatures.spawn("herzog", player.global_position + Vector3(20, 0, 0)); hz.set_meta("boss", "herzog"); hz.take_damage(99999.0, player)
+	ok.call("4 Herzog: Rang %d, +%d Münzen, +%d Barren, +%d Ruhm" % [R.rank, surv.count("coin") - c0, surv.count("gbar") - g0, R.fame - f0], R.rank == 2 and surv.count("coin") - c0 == 500 and surv.count("gbar") - g0 == 5 and R.fame - f0 == 100)
+	# 5 Kriegsbeute, auch wenn anderswo ein Feldzug läuft
+	for c in creatures.list.duplicate(): if c.raid: creatures.remove(c)
+	var far = creatures.spawn("soldat", player.global_position + Vector3(90, 0, 0)); R._mark_unit(far, own)
+	c0 = surv.count("coin"); angriff.wave = {"pl": P[fi], "n": 2, "of": 2, "t": 50.0, "e": 0}; angriff._process(0.1)
+	ok.call("5 abgewehrt: +40 Münzen", angriff.wave.is_empty() and surv.count("coin") - c0 == 40)
+	creatures.remove(far)
+	# 6 Tageslänge und Spieluhr
+	var WT = load("res://scripts/worktowns.gd")
+	ok.call("6 Tag = %d s" % int(WT.DAY), is_equal_approx(WT.DAY * tod_speed, 1.0))
+	var w: Dictionary = P.filter(func(p): return p.has("work"))[0]
+	clock = 5000.0; WT.plunder(R, w)
+	ok.call("6 geplündert für 3 Tage", is_equal_approx(float(w["pu"]) - clock, 3600.0))
+	var js = JSON.parse_string(JSON.stringify({"clk": clock, "wt": WT.save(R)}))
+	ok.call("7 Spieluhr im Spielstand", is_equal_approx(float(save_state()["clk"]), clock))
+	clock = float(js["clk"]); w["pu"] = -1.0; WT.load_state(R, js["wt"]); var p1: float = float(w["pu"]) - clock
+	clock = 0.0; WT.load_state(R, js["wt"]); var p2: float = float(w["pu"]) - clock
+	ok.call("7 Sperre nach Laden %d s, alter Stand höchstens %d s" % [int(p1), int(p2)], is_equal_approx(p1, 3600.0) and p2 <= 3600.0)
+	print("STIMMIG fertig"); get_tree().quit()

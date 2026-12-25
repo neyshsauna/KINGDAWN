@@ -440,7 +440,7 @@ func _tourney_start(force_at = null) -> void:
 	var host = null
 	if force_at == null:
 		var cands: Array = world.realm.places.filter(func(q): return q["own"])
-		if cands.is_empty(): cands = world.realm.places.filter(func(q): return q["t"] == "v" and int(q.get("rel", 50)) >= 50)
+		if cands.is_empty(): cands = world.realm.places.filter(func(q): return q["t"] == "v" and world.diplomacy.welcome(q))
 		if cands.is_empty(): return
 		host = cands.pick_random()
 	var c: Vector3 = force_at if force_at != null else host["pos"]
@@ -676,7 +676,7 @@ func _lance_end() -> void:
 func _fair_start(force_at = null) -> void:
 	var host = null
 	if force_at == null:
-		var cands: Array = world.realm.places.filter(func(q): return q["t"] == "v" and (q["own"] or int(q.get("rel", 50)) >= 30))
+		var cands: Array = world.realm.places.filter(func(q): return q["t"] == "v" and world.diplomacy.welcome(q))
 		if cands.is_empty(): return
 		host = cands.pick_random()
 	var c: Vector3 = force_at if force_at != null else host["pos"]
