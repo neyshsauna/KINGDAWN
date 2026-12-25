@@ -1,9 +1,9 @@
-# Kingdawn – Übergabe (Stand 25.12.2026, Version 3.82)
+# Kingdawn – Übergabe (Stand 25.12.2026, Version 3.83)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
 ## Projekt
-- **Kingdawn** ist ein Survival- und Königreich-Spiel in **Godot 4.5.1**: Mittelalter bis Elektronik-Zeitalter, Siedler, Handel, Krieg, Schleichen, Lernwissen.
+- **Kingdawn** ist ein Survival- und Königreich-Spiel in **Godot 4.5.1**: Mittelalter bis Elektronik-Zeitalter, Siedler, Handel, Krieg, Schleichen.
 - Ziel: **iPhone-App** (seit 25.12. nur noch App, Web abgeschaltet) und Windows-.exe. Der Besitzer installiert die IPA mit Sideloadly (kostenlose Apple-ID, 7 Tage gültig, automatische Erneuerung in Sideloadly).
 - Der Ordner `godot/` ist das Spiel. `public/index.html` ist die alte Web-Fassung (HTML/three.js) und bleibt die **Vorlage für Inhalte**.
 - Branch **`grafik-v2`**.
@@ -53,6 +53,14 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
 - **3.78:** Wachen spawnen nicht mehr in Mauern (`realm._free_spot`). Dörfer mit 3 Anlagen (Straßendorf, Angerdorf, Haufendorf) statt Halbkreis; Mauer-Versatz behoben (`castle.gd` global_position).
 - **3.80–3.81 (Dorf-Stil „erdig-stilisiert“):** Dächer Stroh/Schindeln/alte Ziegel (Poly Haven CC0, `assets/village/ph/`), gedeckte Putz-/Holz-/Steinfarben (`house._vary` vor dem Zusammenfassen), Turmhelme dunkel. Dorfplatz gepflastert mit Brunnensockel (`realm._plaza`), Markt mit 2 Ständen (`_market`), Steinstufen statt Rampen, Holzstapel, Hofzäune, Blumen (über `Models.parts` mit Blätter-Shader), Bäume im Dorf (`_village_trees`), Trampelpfade zu jeder Haustür (`pl["lanes"]`). **Wichtiger Fix:** Wegekarte nutzte 320 m statt echter Weltgröße → alle Wege in der großen Welt lagen verschoben. Bilder: `-- --seed=7 --dorfshots=<pfad>`.
 - **3.82 (Fehlersuche, zusammen mit Dorfleben, Lagern/Burgen, Aufträgen und „Stimmige Welt“):** Heer-Menü war leer (falscher Parameter bei `icon_button`), Lücke neben allen Burgtoren zu, Spielstand wird sicher geschrieben (`.tmp` → Tausch, `.bak`, `.defekt`; `survival.read_save/write_save/remove_save` statt direktem Dateizugriff benutzen), Speichern beim Wechsel in den Hintergrund, Tod mit 0 Leben, Truhen zählen beim Bauen, Nebel-Absturz im Wetter, Gelände im Haus (`House.ground_top`), Türgriff-Striche (`tools/fix_uv.py`), Dorfplatz in der Ferne, Zinnen/Bergfriedtür/Brettertextur (`T_Plank_*`). Notlösung der Dorfplanung sucht gründlicher (Häuser standen ineinander, seit Marktstände Platz reservieren). Prüfungen: `-- --seed=7 --bugtest=place|spalt|tang|menues`. Der alte `--feldzugtest` stellt das Heer in der kleinen Welt außerhalb der Karte ab und schlägt deshalb fehl. In großen Welten klappt der Feldzug.
+- **3.83 (Gelände, Aufträge, Begegnungen):**
+  - Neue Zufallswelten sind flacher (rund 40 % statt 5 % ebene Fläche, `main._plains`, Geländeversion `world.terr`, fehlt sie im Stand = altes Gelände). Dörfer und Burgen suchen ebenere Plätze. Vergleich: `--gelaende=1`.
+  - Boden: weniger und hellere Erdstellen (`shaders/ground.gdshaderinc`, gemeinsam für Gelände und Rasen), kein Kachelmuster, Wege erdfarben. Bäume im Frühling grün statt weiß-beige (Schwelle `BLOOM` in `impostor.gd` = Wert in `leaves.gdshader`), Stämme braun.
+  - Aufträge (`quests.gd`): zwei zur Wahl, abbrechen kostenlos, Beziehung zum Dorf steigt, Handwerkswaren nur mit passender Werkstatt.
+  - Begegnungen (`begegnung.gd`, aus HTML): fahrender Händler (22 %) oder verletzter Reisender (15 %) am Morgen, höchstens eine je Tag.
+  - Lerninhalte entfernt, Herbsternte +25 %, Belagerungen seltener (Normal alle 2 Tage, Hart täglich).
+  - Fehler behoben: Handelsfenster wurde nach einem Kauf nicht aktualisiert, Münzen konnten ins Minus gehen.
+  - Tests: `--seed=7 --auftragtest` 34× OK, `--seed=7 --stimmigtest` 17× OK. **Vor jedem Test Spielstände löschen**, sonst schlagen sie zufällig fehl.
 - **3.65:** iPhone quer zeigt das Titelmenü. Web-Look ist nicht mehr milchig (Nebel und Belichtung für `gl_compatibility`).
 - **Charaktersystem** (`charaktersystem/`, eigene README):
   - Fertig: modulare Figuren aus Blender-Export und Godot-Assembler/Generator (19 Archetypen, Fraktionsfarben, Seeds, 1 Draw-Call pro Figur).

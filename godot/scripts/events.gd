@@ -1060,7 +1060,7 @@ func map_marks() -> Array:
 	if not meteor.is_empty() and meteor.has("node") and not meteor.get("done", false): out.append([meteor["p"], "_meteor", Color(1.0, 0.6, 0.3), "Meteor"])
 	if not tourney.is_empty(): out.append([tourney["p"], "_target", Color(1.0, 0.85, 0.3), "Turnier"])
 	if not fair.is_empty(): out.append([fair["p"], "_coin", Color(1.0, 0.75, 0.3), "Jahrmarkt"])
-	return out
+	return out + world.begegnung.marks()
 
 func _physics_process(_dt: float) -> void:
 	if _museum_dirty and world.build: _museum_refresh()

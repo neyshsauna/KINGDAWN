@@ -163,6 +163,7 @@ func tick(dt: float) -> void:
 	t -= dt; atk_cd -= dt
 	if not recruited:
 		if villager == "_cap": speed = 0.0; _play("Zombie_Idle"); return   # im Käfig (quests.gd)
+		if villager == "_hurt": speed = 0.0; _play("Death01"); return   # verletzter Reisender liegt am Boden (begegnung.gd)
 		if has_meta("vguard") and has_meta("chase"):   # beim Abwerben erwischt: jagt dich
 			if world.clock > float(get_meta("chase")) or world.player_dead or position.distance_to(wander_home) > 60.0: remove_meta("chase")
 			else:

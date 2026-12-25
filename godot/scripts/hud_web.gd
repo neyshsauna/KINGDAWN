@@ -94,6 +94,10 @@ func _draw() -> void:
 		var qd: Vector3 = qt - world.player.global_position
 		var qa := clampf(wrapf(atan2(qd.x, -qd.z) + yaw, -PI, PI), -1.2, 1.2)
 		draw_texture_rect(UT.icon("_scroll"), Rect2(cr.get_center().x + qa / 1.2 * (cr.size.x * 0.5 - 14.0) - 11.0, cr.end.y + 2.0, 22, 22), false)
+	for bm in (world.begegnung.marks() if world.begegnung else []):   # Reisender, fahrender Händler
+		var bd: Vector3 = bm[0] - world.player.global_position
+		var ba := clampf(wrapf(atan2(bd.x, -bd.z) + yaw, -PI, PI), -1.2, 1.2)
+		draw_texture_rect(UT.icon(bm[1]), Rect2(cr.get_center().x + ba / 1.2 * (cr.size.x * 0.5 - 14.0) - 11.0, cr.end.y + 2.0, 22, 22), false, bm[2])
 	# Minikarte: Nordmarke oben am Ring, Spielerpfeil in Akzentfarbe (Karte ist genordet)
 	yaw = world.player.yaw
 	var mc := mini.position + mini.size / 2.0

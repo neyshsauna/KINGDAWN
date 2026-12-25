@@ -1,5 +1,5 @@
 extends Node3D
-## Aufträge (Web QT/qAct/qReward): Der Dorfälteste gibt dir immer einen Auftrag gleichzeitig, Belohnung = Münzen + Vorräte.
+## Aufträge (Web QT/qAct/qReward): Der Dorfälteste bietet zwei Aufträge an, einer läuft gleichzeitig. Lohn = Münzen, Vorräte, Beziehung zu seinem Dorf.
 ## Dazu die Gefangenen in den Banditenlagern (Web bcs/openCage): Wachen besiegen, Käfig öffnen, er schließt sich dir an.
 ## Gespeichert unter world.save_state()["qu"] (fehlt in alten Ständen → Standard).
 
@@ -7,12 +7,16 @@ const Pieces := preload("res://scripts/pieces.gd")
 const UT := preload("res://scripts/ui_theme.gd")
 const COIN := {"bring": 20, "hunt": 30, "band": 35, "free": 40, "exp": 25, "cap": 80}
 const BRING := {"wood": 15, "stone": 12, "hide": 4, "food": 12}
+const CRAFT := {"ibar": [3, [8, 16]], "cloth": [3, [31]], "leather": [3, [32]], "brick": [8, [47]], "steel": [2, [48]]}   # Ware → [Menge, Werkstätten]: nur wenn du sie herstellen kannst
+const CRAFT_COIN := 45
+const REL := {"bring": 5, "exp": 5, "hunt": 8, "band": 8, "free": 10, "cap": 15}   # Beziehung zum Dorf des Auftraggebers
 const GOODS := {"wood": 15, "stone": 12, "ore": 6, "ration": 12, "hide": 4}
 const BEASTS := ["wolf", "hoehlenwolf"]
 const FOES := ["bandit", "soldat", "ritter", "berittener", "soeldner", "nordmann", "kraehe", "jarl", "herzog"]
 
 var world
-var q := {}            # laufender Auftrag: ty, dazu k/n (bringen), n/b (besiegen), id (Ziel)
+var q := {}            # laufender Auftrag: ty, p (Ort des Auftraggebers), dazu k/n (bringen), n/b (besiegen), id (Ziel)
+var off := {}          # Ort → [Tag, zwei Angebote]; nicht gespeichert
 var done_n := 0
 var vis := {}          # besuchte Orte (id → true), für „Erkunde …“
 var freed := {}        # Lager-Index → true
@@ -54,8 +58,9 @@ func _poi(id: String) -> Array:
 func _new(ty: String) -> Dictionary:
 	match ty:
 		"bring":
-			var k: String = BRING.keys().pick_random()
-			return {"ty": ty, "k": k, "n": BRING[k]}
+			var goods := BRING.keys() + CRAFT.keys().filter(func(c): return CRAFT[c][1].any(func(b): return world.build.find_any(b)))
+			var k: String = goods.pick_random()
+			return {"ty": ty, "k": k, "n": BRING[k] if BRING.has(k) else CRAFT[k][0]}
 		"hunt": return {"ty": ty, "n": 2, "b": _kills(BEASTS)}
 		"band": return {"ty": ty, "n": 3, "b": _kills(FOES)}
 		"free":
@@ -82,26 +87,43 @@ func _progress() -> int:
 		"band": return _kills(FOES) - int(q["b"])
 	return 0
 
-func is_done() -> bool:
-	match q["ty"]:
-		"bring", "hunt", "band": return _progress() >= int(q["n"])
-		"free": return freed.has(int(q["id"]))
-		"exp": return vis.has(q["id"])
-		"cap": return world.realm.places[int(q["id"])]["own"]
+func is_done() -> bool: return _progress() >= int(q["n"]) if q.has("n") else _reached(q)
+
+func _reached(e: Dictionary) -> bool:
+	match e["ty"]:
+		"free": return freed.has(int(e["id"]))
+		"exp": return vis.has(e["id"])
+		"cap": return world.realm.places[int(e["id"])]["own"]
 	return false
+
+## Zwei verschiedene Aufträge, einen Tag lang dieselben (sonst könnte man durch Neuansprechen würfeln)
+func offers(i: int) -> Array:
+	var o: Array = off.get(i, [-1, []])
+	if int(o[0]) != world.creatures.day or o[1].any(_reached):
+		var l := []; var tys := COIN.keys(); tys.shuffle()
+		for ty in tys:
+			var e := _new(ty)
+			if e.is_empty(): continue
+			e["p"] = i; l.append(e)
+			if l.size() == 2: break
+		o = [world.creatures.day, l]; off[i] = o
+	return o[1]
 
 func text() -> String:
 	if q.is_empty(): return ""
-	var t := ""
-	match q["ty"]:
-		"bring": t = tr("Bring %d %s zu einem Dorfältesten") % [int(q["n"]), tr("Nahrung" if q["k"] == "food" else String(world.surv.NM[q["k"]]))]
-		"hunt": t = tr("Erlege 2 Raubtiere (Wölfe)")
-		"band": t = tr("Besiege 3 Banditen oder feindliche Wachen")
-		"free": t = tr("Befreie den Gefangenen im Banditenlager")
-		"exp": t = tr("Erkunde: %s") % tr(String(_poi(q["id"])[2]))
-		"cap": t = tr("Nimm die Festung %s ein") % world.realm.places[int(q["id"])]["nm"]
-	if q.has("n"): t += " (%d/%d)" % [clampi(_progress(), 0, int(q["n"])), int(q["n"])]
-	return t
+	return describe(q) + (" (%d/%d)" % [clampi(_progress(), 0, int(q["n"])), int(q["n"])] if q.has("n") else "")
+
+func describe(e: Dictionary) -> String:
+	match e["ty"]:
+		"bring": return tr("Bring %d %s zu einem Dorfältesten") % [int(e["n"]), tr("Nahrung" if e["k"] == "food" else String(world.surv.NM[e["k"]]))]
+		"hunt": return tr("Erlege 2 Raubtiere (Wölfe)")
+		"band": return tr("Besiege 3 Banditen oder feindliche Wachen")
+		"free": return tr("Befreie den Gefangenen im Banditenlager")
+		"exp": return tr("Erkunde: %s") % tr(String(_poi(e["id"])[2]))
+		"cap": return tr("Nimm die Festung %s ein") % world.realm.places[int(e["id"])]["nm"]
+	return ""
+
+func _coins(e: Dictionary) -> int: return CRAFT_COIN if e["ty"] == "bring" and CRAFT.has(e["k"]) else int(COIN[e["ty"]])
 
 ## Zielpunkt für Karte und Kompass, INF = keiner
 func target() -> Vector3:
@@ -112,14 +134,16 @@ func target() -> Vector3:
 		"cap": return world.realm.places[int(q["id"])]["pos"]
 	return Vector3.INF
 
-func accept(npc) -> void:
-	var tys := COIN.keys(); tys.shuffle()
-	for ty in tys:
-		q = _new(ty)
-		if not q.is_empty(): break
+func accept(npc, e: Dictionary) -> void:
+	q = e; off.erase(int(e["p"]))
+	if q.has("b"): q["b"] = _kills(BEASTS if q["ty"] == "hunt" else FOES)   # erst ab jetzt zählen
 	world.sound.ui("ok")
 	world.toast("%s: „%s.“ – Belohnung wartet!" % [npc.nm, text()])
 	world.surv.save_game()
+
+## Abbrechen kostet nichts, auch keine Beziehung
+func cancel() -> void:
+	q = {}; world.sound.ui("ok"); world.toast("Auftrag abgebrochen."); world.surv.save_game()
 
 func hand_in() -> void:
 	if q.is_empty() or q["ty"] != "bring" or not is_done(): return
@@ -128,13 +152,18 @@ func hand_in() -> void:
 
 func _reward() -> void:
 	var s = world.surv
-	var c: int = COIN[q["ty"]]
+	var c := _coins(q)
 	var g: String = GOODS.keys().pick_random()
 	s.add("coin", c, false); s.add(g, GOODS[g], false)
 	var r := "+%d %s, +%d %s" % [c, tr("Münzen"), GOODS[g], tr(String(s.NM[g]))]
 	var gear := ["bow", "sword", "arm", "torch"].filter(func(i): return not s.owns(i))
 	if not gear.is_empty() and randf() < 0.3:
 		s.give_tool(gear[0]); r += ", " + tr(String(s.NM.get(gear[0], gear[0]))) + "!"
+	var pi := int(q.get("p", -1))   # Aufträge aus älteren Ständen kennen ihren Auftraggeber nicht
+	if pi >= 0 and pi < world.realm.places.size() and not world.realm.places[pi]["own"]:
+		var D = world.diplomacy
+		D.rel[pi] = mini(100, int(D.rel.get(pi, 0)) + int(REL[q["ty"]]))
+		r += " · " + tr("Beziehung zu %s: %d") % [world.realm.places[pi]["nm"], D.rel[pi]]
 	q = {}; done_n += 1
 	world.skills.gain("quest", 30)
 	world.sound.ui("ok")
@@ -160,11 +189,17 @@ func state_text() -> String:
 
 func talk(npc, pl: Dictionary) -> void:
 	var ui = world.ui
-	var body: VBoxContainer = ui.window(tr("%s aus %s") % [npc.nm, pl["nm"]], "_person", 760.0, "Dorfältester")
-	var act := func(): ui.close_window(); (accept.bind(npc) if q.is_empty() else hand_in).call()
-	var st := state_text()
-	body.add_child(ui.card_row("_scroll", st, "Eine Aufgabe fürs Dorf. Lohn: Münzen, Vorräte und Erfahrung." if q.is_empty() else text(), {},
-		"" if st == "Auftrag läuft" else ("Annehmen" if q.is_empty() else "Abgeben"), true, act))
+	var pi: int = world.realm.places.find(pl)
+	var body: VBoxContainer = ui.window(tr("%s aus %s") % [npc.nm, pl["nm"]], "_person", 760.0,
+		tr("Dorfältester") + ("" if pl["own"] else "  ·  " + tr("Beziehung %d") % int(world.diplomacy.rel.get(pi, 0))))
+	if q.is_empty():
+		for e in offers(pi):
+			body.add_child(ui.card_row("_scroll", describe(e), tr("Lohn: %d Münzen, Vorräte, Beziehung +%d") % [_coins(e), REL[e["ty"]]], {}, "Annehmen", true,
+				func(): ui.close_window(); accept(npc, e)))
+	else:
+		var st := state_text()
+		body.add_child(ui.card_row("_scroll", st, text(), {}, "Abgeben" if st == "Auftrag abgeben" else "", true, func(): ui.close_window(); hand_in()))
+		body.add_child(ui.card_row("_cancel", "Auftrag abbrechen", "Kostet nichts, danach kannst du einen anderen annehmen.", {}, "Abbrechen", true, func(): ui.close_window(); cancel()))
 	if not pl["own"]:
 		world.settlers.ui_row(body, "Schutzbrief anbieten (100 Münzen)", "Das Dorf schließt sich dir an – ab Titel Freiherr", func(): ui.close_window(); world.realm._charter(npc, pl))
 	if String(npc.nm).begins_with("Vorsteher"): return

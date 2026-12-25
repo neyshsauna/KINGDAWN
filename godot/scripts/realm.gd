@@ -894,13 +894,13 @@ func _conquer(pl: Dictionary) -> void:
 	world.ui.banner("%s erobert" % pl["nm"], "Die Festung gehört jetzt dir.", "_swords")
 
 # ---------------- Handel ----------------
-func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
+func trade_open(trader, extra := {}, sell_mult := 1.0, left := {}) -> void:   # left: Restmenge je Sonderware (leer = unbegrenzt)
 	var ui = world.ui; var UT = ui.UT
 	var pl = _place_of(trader)
 	var f: float = 1.0 if pl == null or not pl["own"] else 0.85
 	var fs: float = f / sell_mult   # sell_mult hebt nur den Verkaufspreis (Hafen, Jahrmarkt) – Kaufen bleibt gleich teuer
 	var body: VBoxContainer = ui.window(String(trader.nm), "_anchor" if not extra.is_empty() else "_scales", 980.0, "", 470.0)
-	var fill := func(): pass
+	var re := {}   # Behälter: eine Lambda merkt sich lokale Variablen als Kopie, das Fenster wurde nach dem Kauf nie neu gezeichnet (Münzen im Minus)
 	var row := func(k: String, note: String, acts: Array) -> void:
 		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; body.add_child(pc)
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); pc.add_child(h)
@@ -915,9 +915,9 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 			bt.pressed.connect(func():
 				a[2].call()
 				if world.sound: world.sound.play("coin")
-				fill.call())
+				re["fill"].call())
 			h.add_child(bt)
-	fill = func():
+	re["fill"] = func():
 		ui.set_window_sub("Deine Münzen: %d" % world.surv.count("coin"))
 		for ch in body.get_children(): ch.queue_free()
 		var coins: int = world.surv.count("coin")
@@ -927,9 +927,11 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 				var pr: int = int(extra[k])
 				var cb := func():
 					world.surv.inv["coin"] -= pr
-					if k in ["saddle", "boat"]: world.surv.give_tool(k)
+					if left.has(k): left[k] -= 1
+					if k in ["saddle", "boat", "sword", "arm", "axe", "pick"]: world.surv.give_tool(k)
 					else: world.surv.add(k, 1, false)
-				row.call(k, "", [["1 kaufen · %d" % pr, coins >= pr, cb, true]])
+				var tool: bool = k in ["sword", "arm", "axe", "pick", "saddle"] and world.surv.owns(k)   # ein zweites brächte nichts
+				row.call(k, (tr("noch %d") % left[k]) if left.has(k) else "", [["1 kaufen · %d" % pr, coins >= pr and int(left.get(k, 1)) > 0 and not (tool and not left.is_empty()), cb, true]])
 		body.add_child(ui._section("Nutztiere", "kommen ins Gehege"))
 		for kd in world.farm.KIND:
 			if kd == "pute" and not world.research.has("nw"): continue   # Truthahn kommt aus der Neuen Welt
@@ -948,7 +950,7 @@ func trade_open(trader, extra := {}, sell_mult := 1.0) -> void:
 			if sell > 0: acts.append(["Verkaufen · %d" % (sell * 5), world.surv.count(k) >= 5, func(): world.surv.inv[k] -= 5; world.surv.add("coin", sell * 5, false)])
 			row.call(k, "", acts)
 		world.surv.changed.emit()
-	fill.call()
+	re["fill"].call()
 
 func _place_of(npc) -> Variant:
 	for pl in places:
