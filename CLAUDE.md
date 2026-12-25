@@ -31,3 +31,8 @@ Wenn ich eine neue Regel oder Entscheidung festlege, trag sie hier unter „Ents
 - **22.12.: Grafik immer 100 % Auflösung, Ziel mindestens 60 FPS** (iPhone-App). Leistung durch Optimieren holen, nicht durch Absenken der Auflösung.
 - **24.12.: Dörfer/Orte im Stil „erdig-stilisiert“** (Richtung Manor Lords/Valheim, einfacher): gedeckte Farben, gemischte Stroh-/Schindel-/Schieferdächer statt überall Orange, Matschwege, Zäune, Gärten, Holzstapel, Bäume, Bewohner mit Arbeit. Jeder Ort mit Varianten.
 - **25.12.: Web ist abgeschaltet, es zählt nur noch die App.** Keine Web-Exporte und keine Artifact-Updates mehr, keine Optimierung für den Browser. Nach jeder Version: iOS-Build (Push auf `ios-build`) und die IPA schicken.
+- **25.12.: Keine Lerninhalte im Spiel.** Wissenskarten, Quiz und „Wusstest du?“ kommen raus und werden nicht wieder aus der HTML-Fassung übernommen (Ausnahme zu Regel 2). Kurze Wirkungsbeschreibungen bleiben.
+- **25.12.: König wird man nur am Thron**, nicht durch den Sieg über den Schwarzen Herzog.
+- **25.12.: Flacheres Gelände (ausgewogen, etwa ein Drittel eben), Aufgaben je Jahreszeit und Große Bauwerke** sind gewünscht, obwohl nicht aus HTML. Details im Projekt-Dokument `claude/inhalte-plan.md`.
+- **25.12.: Online-Modus mitdenken**, er startet mit Freunden (2–6 Leute), nicht mit Servern.
+- **25.12.: Alte Spielstände sind gerade egal** (kein wichtiger vorhanden). Sobald wieder einer zählt, gilt Regel 3.
