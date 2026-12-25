@@ -4,7 +4,7 @@ Lies bei jedem neuen Auftrag zuerst `docs/UEBERGABE.md` (Stand, Befehle, nächst
 
 ## Wer ich bin
 - Ich bin der Besitzer von Kingdawn. Antworte auf Deutsch, locker („Bro“ ist okay), kurz und ehrlich, mit eigener Meinung.
-- Ich arbeite am Windows-PC und teste zusätzlich auf dem iPhone (Web-Export).
+- Ich arbeite am Windows-PC und teste auf dem iPhone als **App** (IPA über Sideloadly).
 
 ## Feste Regeln
 1. **Nur kostenlose Assets und Werkzeuge** (CC0 bevorzugt), nie Geld ausgeben. Lizenz jeder neuen Datei prüfen und in den Credits nennen.
@@ -28,5 +28,6 @@ Wenn ich eine neue Regel oder Entscheidung festlege, trag sie hier unter „Ents
 - Schleichen und leises Ausschalten bleiben drin, obwohl das eine eigene Idee ist und nicht aus der HTML-Fassung stammt.
 - **22.12.: Figuren/Charaktere sind auf Eis.** Priorität haben Spielinhalt, Grafik-Optimierung und Leistung. Das Charaktersystem (`charaktersystem/`) bleibt als Stand liegen und wird nicht weiter verfeinert, bis der Besitzer es wieder anstößt.
 - (Früher geplant) Neue Figuren kommen aus Quaternius „Universal Base Characters“ + „Modular Character Outfits – Fantasy“ (CC0). Die Stilvorlage ist das Konzeptbild mit Bauer, Schmied, Wache, Ritter, Bogenschütze, Bandit und Priester. Dessen Fehler (Bogenhaltung, Spitzhacke beim Blocken) werden nicht übernommen. Waffen kommen später über Sockel.
-- **22.12.: Grafik immer 100 % Auflösung, Ziel mindestens 60 FPS** (auch iPhone-Browser). Leistung durch Optimieren holen, nicht durch Absenken der Auflösung.
+- **22.12.: Grafik immer 100 % Auflösung, Ziel mindestens 60 FPS** (iPhone-App). Leistung durch Optimieren holen, nicht durch Absenken der Auflösung.
 - **24.12.: Dörfer/Orte im Stil „erdig-stilisiert“** (Richtung Manor Lords/Valheim, einfacher): gedeckte Farben, gemischte Stroh-/Schindel-/Schieferdächer statt überall Orange, Matschwege, Zäune, Gärten, Holzstapel, Bäume, Bewohner mit Arbeit. Jeder Ort mit Varianten.
+- **25.12.: Web ist abgeschaltet, es zählt nur noch die App.** Keine Web-Exporte und keine Artifact-Updates mehr, keine Optimierung für den Browser. Nach jeder Version: iOS-Build (Push auf `ios-build`) und die IPA schicken.

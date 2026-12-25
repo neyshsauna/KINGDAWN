@@ -23,13 +23,12 @@ Erledigt und deshalb gestrichen: HLOD für ferne Häuser (3.66), Arbeitsstädte 
 - Ausschalten bei Rittern, Skeletten und Kobolden prüfen (nutzen nur einen Ersatz).
 
 ## 3. Leistung (Ziel: mindestens 60 FPS bei 100 % Auflösung)
-- **iPhone-Browser:** zuletzt 26–38 ms je Bild (also unter 40 FPS), begrenzt durch den Prozessor. Nächste Hebel: KI, Skripte je Bild, Zeichenaufrufe der Orte.
-- **App:** 8,3 ms auf „Niedrig“ gemessen. Höhere Stufen und Dörfer in der App nicht gemessen.
+- **Nur noch die App zählt (Entscheid 25.12., Web abgeschaltet).** Gemessen: 8,3 ms auf „Niedrig“. Höhere Stufen, Dörfer, Burgen und Nacht in der App nicht gemessen.
+- Grafik-Kompromisse, die nur für den Browser gemacht wurden, wieder hochdrehen (z. B. kürzere Baum- und Gras-Sichtweiten auf Handys im Browser).
 - Die neuen Dachtexturen (3.80) kosten etwas Speicher. Auf dem Gerät nicht gemessen.
 
 ## 4. Grafik allgemein
 - Horizont-Berge von oben eckig; Ufer stellenweise treppig.
-- Web: Burgmauern und Blütenbäume heller als am PC.
 - Frühling: rosa Blütenblätter statt weißer (3.77). Auf dem Gerät nicht geprüft.
 - Schwarze Punkte im Test-Bild des Handy-Renderers (vermutlich fallendes Laub). Ungeklärt.
 - Weitere Zeitalter (Renaissance, Industrie, Moderne) optisch ausbauen.
@@ -50,12 +49,12 @@ Erledigt und deshalb gestrichen: HLOD für ferne Häuser (3.66), Arbeitsstädte 
 - Lernwissen und Quiz in der Forschung, falls in der HTML-Fassung vorhanden.
 
 ## 7. Speichern und Technik
-- Cloud-Spielstände im Browser (3.72): nicht bestätigt, dass sie auf dem iPhone funktionieren.
+- Spielstände in der App: prüfen, dass Speichern und Laden zuverlässig klappen (die Cloud-Spielstände gab es nur im Browser).
 - App läuft mit kostenloser Apple-ID nur 7 Tage, dann neu per Sideloadly aufspielen.
 - `docs/UEBERGABE.md` für 3.74–3.80 nachtragen (Billboard-Bäume, App-Bau, Dorf-Anlagen, Mauer-Fix, Dorf-Stil).
 
 ## 8. Vom echten iPhone zu prüfen
-- Flüssigkeit in Dorf, Wald und Burg (Browser und App).
+- Flüssigkeit in Dorf, Wald und Burg in der App.
 - Kamera: keine 360°-Drehung, kein Abkippen.
 - Eigenheim, Obst pflücken, Palisade ausbauen, Möbel-Kollision, Schleichen per Touch.
 - Neuer Dorf-Look 3.80 auf dem Display.
