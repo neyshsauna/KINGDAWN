@@ -60,6 +60,8 @@ func _pick_lake() -> void:
 
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
+var flat_mask := FastNoiseLite.new()   # wo Ebenen liegen (Geländeversion 2)
+var terr := 1   # Geländeversion: 1 = hügelig, 2 = breite Ebenen zwischen Hügeln
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var water_mat: ShaderMaterial
@@ -98,6 +100,8 @@ func _ready() -> void:
 	_pick_world()
 	noise.seed = 7 if world_seed == 0 else world_seed; noise.frequency = 0.008; noise.fractal_octaves = 4
 	detail.seed = 3 if world_seed == 0 else world_seed * 31 + 3; detail.frequency = 0.05
+	flat_mask.seed = world_seed + 5; flat_mask.frequency = 0.006; flat_mask.fractal_octaves = 1
+	if "--gelaende=2" in OS.get_cmdline_user_args() and world_seed != 0: terr = 2
 	patch_tex = _noise_tex(0.004, 5, false)
 	# Wolkenschatten, die über das Tal ziehen (Gelände, Gras, Bäume, Holz/Fels)
 	var ct := _noise_tex(0.006, 4, false); ct.width = 256; ct.height = 256
@@ -272,6 +276,7 @@ func _ready() -> void:
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
 		if s.begins_with("--stimmigtest"): _stimmigtest(); return
+		if s.begins_with("--gelaendebild="): _gelaendebild(s.substr(15)); return
 		if s.begins_with("--auftragtest"): _auftragtest(s.get_slice("=", 1) if "=" in s else ""); return
 		if s.begins_with("--restetest"): _restetest(); return
 		if s.begins_with("--schleichtest"): _schleichtest(); return
@@ -338,9 +343,17 @@ func _ready() -> void:
 		else: _welcome_t = wt   # erscheint nach dem Erwachen
 
 # ---------- Höhe ----------
+## Breite, fast ebene Täler und Hochflächen zwischen den Hügeln (etwa ein Drittel des Landes), nie unter Wasser
+func _plains(x: float, z: float, v: float) -> float:
+	var m := smoothstep(-0.24, 0.16, flat_mask.get_noise_2d(x, z))
+	if m <= 0.0: return v
+	var b := noise.get_noise_2d(x * 0.3, z * 0.3) * 8.0 + smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.2 + 99.0, z * 0.2) * 0.35 + 0.6) - 0.3
+	return lerpf(v, 0.3 + (b + sqrt(b * b + 4.0)) * 0.5 - 0.5 + detail.get_noise_2d(x, z) * 0.12, m)
+
 func h(x: float, z: float) -> float:
 	var v := noise.get_noise_2d(x, z) * 11.0 + detail.get_noise_2d(x, z) * 0.8
 	v += smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.5 + 99.0, z * 0.5) * 0.5 + 0.7)
+	if terr >= 2: v = _plains(x, z, v)
 	if lake2:
 		# großer See mit unregelmäßigem Ufer, tiefer zur Mitte
 		var dv := Vector2(x, z) - LAKE2; var d := dv.length(); var a := atan2(dv.y, dv.x)
@@ -7339,3 +7352,53 @@ func _stimmigtest() -> void:
 	research.research(tq); await get_tree().process_frame
 	ok.call("11 Forschung ohne Fenster", research.has("axe2") and research.has(String(tq[3])) and ui.modal == null)
 	print("STIMMIG fertig"); get_tree().quit()
+
+## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=2] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
+func _gelaendebild(path: String) -> void:
+	await get_tree().create_timer(3.0).timeout
+	hud.visible = false; ui.visible = false; goals.card.get_parent().visible = false; player.set_physics_process(false); player.visible = false
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5
+	# größte Ebene der neuen Fassung suchen (gleiche Stelle in beiden Fassungen), Kamera schaut über sie auf die Hügel
+	var t0 := terr; var pg := _pad_grid; terr = 2; _pad_grid = {}
+	var c := Vector3.ZERO; var bd := 1e9
+	for x in range(-170, 171, 10):
+		for z in range(-170, 171, 10):
+			if in_lake(Vector3(x, 0, z), 45.0): continue
+			var lo := 1e9; var hi := -1e9
+			for k in 24:
+				var o := Vector2.from_angle(k * TAU / 8.0) * (12.0 + 12.0 * (k / 8)); var y := h(x + o.x, z + o.y); lo = minf(lo, y); hi = maxf(hi, y)
+			if hi - lo < bd: bd = hi - lo; c = Vector3(x, h(x, z), z)
+	var dir := Vector3.FORWARD; var top := -1e9   # Blickrichtung: dorthin, wo in 90 m Entfernung ein Hügel steht
+	for k in 16:
+		var o := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0); var q := c + o * 90.0
+		if absf(q.x) < 235.0 and absf(q.z) < 235.0 and h(q.x, q.z) > top and not in_lake(c - o * 45.0, 10.0): top = h(q.x, q.z); dir = o
+	terr = t0; _pad_grid = pg
+	var a: Vector3 = c - dir * 45.0; var b: Vector3 = c + dir * 40.0
+	a.y = maxf(h(a.x, a.z), WATER_H) + 14.0; b.y = maxf(h(b.x, b.z), WATER_H)
+	player.global_position = Vector3(a.x, h(a.x, a.z) + 0.2, a.z)
+	await get_tree().create_timer(2.5).timeout
+	await _shot_cam(path + "_bild.png", a, b)
+	env.fog_enabled = false
+	for m in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): (m as Node3D).visible = false
+	await _shot_cam(path + "_kahl.png", a + Vector3(0, 12, 0) - dir * 12.0, b)
+	# Reliefkarte: Farbe = Höhe, Schatten = Hang, Rot = eben genug für ein Haus (12 m, < 1 m Unterschied)
+	var N := 512; var img := Image.create(N, N, false, Image.FORMAT_RGB8); var stp := SIZE / N
+	var hs := PackedFloat32Array(); hs.resize(N * N)
+	for y in N:
+		for x in N: hs[y * N + x] = h((x + 0.5) * stp - SIZE * 0.5, (y + 0.5) * stp - SIZE * 0.5)
+	var rr := int(round(6.0 / stp)); var ev := 0; var land := 0
+	for y in range(rr, N - rr):
+		for x in range(rr, N - rr):
+			var ch: float = hs[y * N + x]
+			if ch < WATER_H: img.set_pixel(x, y, Color(0.25, 0.45, 0.6)); continue
+			land += 1; var lo := ch; var hi := ch
+			for k in 8:
+				var v: float = hs[(y + int(round(sin(k * TAU / 8.0) * rr))) * N + x + int(round(cos(k * TAU / 8.0) * rr))]; lo = minf(lo, v); hi = maxf(hi, v)
+			var sh := clampf(0.75 + (hs[y * N + x - 1] - hs[y * N + x + 1] + hs[(y - 1) * N + x] - hs[(y + 1) * N + x]) * -0.35, 0.35, 1.15)
+			var col := Color(0.45, 0.55, 0.35).lerp(Color(0.78, 0.7, 0.55), clampf(ch / 18.0, 0.0, 1.0)) * sh
+			if hi - lo < 1.0: ev += 1; col = col.lerp(Color(1.0, 0.85, 0.2), 0.55)
+			img.set_pixel(x, y, Color(col.r, col.g, col.b))
+	img.save_png(path + "_karte.png")
+	print("GEL Seed %d Fassung %d · eben %.1f %% · Orte %d (Burgen %d, Dörfer %d, Arbeitsstädte %d) · Höhlen %d · Lager %d · Start %s" % [world_seed, terr, 100.0 * ev / land, realm.places.size(), realm.places.filter(func(p): return p["t"] == "f").size(), realm.places.filter(func(p): return p["t"] == "v" and not p.has("work")).size(), realm.places.filter(func(p): return p.has("work")).size(), caves.caves.size(), creatures.camps.size(), HUT_POS])
+	get_tree().quit()
