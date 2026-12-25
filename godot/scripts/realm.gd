@@ -86,7 +86,7 @@ func _setup_big() -> void:
 		if spots.size() >= 16: break
 		var q := Vector3(rng.randf_range(-E, E), 0, rng.randf_range(-E, E))
 		if Vector2(q.x - world.HUT_POS.x, q.z - world.HUT_POS.z).length() < 85.0: continue
-		if world.in_lake(q, 32.0) or not _flat_ok(q, 20.0): continue
+		if world.in_lake(q, 32.0) or not _flat_ok(q, 20.0, 2.6 if world.terr >= 2 else 4.5): continue   # neue Welten haben genug Ebenen für Dörfer und Burgen
 		var far := true
 		for o in spots:
 			if Vector2(o.x - q.x, o.z - q.z).length() < 74.0: far = false; break
@@ -149,14 +149,14 @@ func set_view(r: float) -> void:
 static func view_range(m: GeometryInstance3D, r: float) -> void:
 	m.visibility_range_end = minf(float(m.get_meta("vr")), r) if m.has_meta("vr") else r
 
-func _flat_ok(p: Vector3, r: float) -> bool:
+func _flat_ok(p: Vector3, r: float, dmax := 4.5) -> bool:
 	var hs := []
 	for a in 8:
 		var q := p + Vector3(cos(a * TAU / 8.0), 0, sin(a * TAU / 8.0)) * r
 		var hy: float = world.h(q.x, q.z)
 		if hy < world.WATER_H + 0.4: return false
 		hs.append(hy)
-	return hs.max() - hs.min() < 4.5
+	return hs.max() - hs.min() < dmax
 
 # ---------------- Dörfer ----------------
 ## Dorf: Häuser im Kreis um den Dorfplatz, Brunnen, Marktstand, ab Stufe 1 Schmiede (Rauch) und Mühle (dreht sich),

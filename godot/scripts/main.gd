@@ -24,8 +24,10 @@ func _pick_world() -> void:
 		if a0.begins_with("--seed="): world_seed = int(a0.substr(7)); sv = null   # Test: neue Zufallswelt erzwingen
 	if sv != null:
 		SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
+		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		for p in sv.get("world", {}).get("tp", []): _pad_add(p.map(func(x): return float(x)))   # geebnete Stellen vor dem Geländebau ([x, z, r, h] oder mit eigenem Rand [.., rand])
 	elif world_seed != 0:
+		terr = 1 if "--gelaende=1" in OS.get_cmdline_user_args() else 2   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
 		for a1 in OS.get_cmdline_user_args():
 			if a1.begins_with("--size="): SIZE = float(a1.substr(7))
@@ -61,7 +63,7 @@ func _pick_lake() -> void:
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var flat_mask := FastNoiseLite.new()   # wo Ebenen liegen (Geländeversion 2)
-var terr := 1   # Geländeversion: 1 = hügelig, 2 = breite Ebenen zwischen Hügeln
+var terr := 1   # Geländeversion: 1 = hügelig (Lernwelt, Spielstände bis 3.82), 2 = breite Ebenen zwischen Hügeln (neue Welten ab 3.83)
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var water_mat: ShaderMaterial
@@ -101,7 +103,6 @@ func _ready() -> void:
 	noise.seed = 7 if world_seed == 0 else world_seed; noise.frequency = 0.008; noise.fractal_octaves = 4
 	detail.seed = 3 if world_seed == 0 else world_seed * 31 + 3; detail.frequency = 0.05
 	flat_mask.seed = world_seed + 5; flat_mask.frequency = 0.006; flat_mask.fractal_octaves = 1
-	if "--gelaende=2" in OS.get_cmdline_user_args() and world_seed != 0: terr = 2
 	patch_tex = _noise_tex(0.004, 5, false)
 	# Wolkenschatten, die über das Tal ziehen (Gelände, Gras, Bäume, Holz/Fels)
 	var ct := _noise_tex(0.006, 4, false); ct.width = 256; ct.height = 256
@@ -1291,7 +1292,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -7316,6 +7317,7 @@ func _stimmigtest() -> void:
 	ok.call("6 geplündert für 3 Tage", is_equal_approx(float(w["pu"]) - clock, 3600.0))
 	var js = JSON.parse_string(JSON.stringify({"clk": clock, "wt": WT.save(R)}))
 	ok.call("7 Spieluhr im Spielstand", is_equal_approx(float(save_state()["clk"]), clock))
+	ok.call("8 Geländeversion im Spielstand", int(save_state()["terr"]) == terr)
 	clock = float(js["clk"]); w["pu"] = -1.0; WT.load_state(R, js["wt"]); var p1: float = float(w["pu"]) - clock
 	clock = 0.0; WT.load_state(R, js["wt"]); var p2: float = float(w["pu"]) - clock
 	ok.call("7 Sperre nach Laden %d s, alter Stand höchstens %d s" % [int(p1), int(p2)], is_equal_approx(p1, 3600.0) and p2 <= 3600.0)
@@ -7354,7 +7356,7 @@ func _stimmigtest() -> void:
 	ok.call("11 Forschung ohne Fenster", research.has("axe2") and research.has(String(tq[3])) and ui.modal == null)
 	print("STIMMIG fertig"); get_tree().quit()
 
-## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=2] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
+## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=1] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
 func _gelaendebild(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
 	hud.visible = false; ui.visible = false; goals.card.get_parent().visible = false; player.set_physics_process(false); player.visible = false

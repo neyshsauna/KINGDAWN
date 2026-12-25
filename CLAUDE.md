@@ -36,3 +36,4 @@ Wenn ich eine neue Regel oder Entscheidung festlege, trag sie hier unter „Ents
 - **25.12.: Flacheres Gelände (ausgewogen, etwa ein Drittel eben), Aufgaben je Jahreszeit und Große Bauwerke** sind gewünscht, obwohl nicht aus HTML. Details im Projekt-Dokument `claude/inhalte-plan.md`.
 - **25.12.: Online-Modus mitdenken**, er startet mit Freunden (2–6 Leute), nicht mit Servern.
 - **25.12.: Alte Spielstände sind gerade egal** (kein wichtiger vorhanden). Sobald wieder einer zählt, gilt Regel 3.
+- **25.12.: Weiß-gelbe Bäume sind unerwünscht.** Bäume bleiben im Frühling grün, nur knapp jeder dritte Laubbaum trägt kleine rosa Blüten. Kein Farbschleier über ganzen Kronen.

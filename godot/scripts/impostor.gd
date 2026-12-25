@@ -45,6 +45,8 @@ const TH := 256
 const COLS := 10
 const VAR_TV := [0.05, 0.2, 0.9, 0.75]   # Zufallswert des Laub-Shaders: ohne Blüte/gold, Blüte/gold, ohne/rot, Blüte/rot
 
+const BLOOM := 0.7   # ab hier blüht der Baum, gleicher Wert wie in leaves.gdshader
+
 var mat := ShaderMaterial.new()
 var info := {}      # Art → [Kantenlänge S, Mittelhöhe, Kachel-Index]
 var nodes := []
@@ -101,7 +103,7 @@ static func _tv(x: float, z: float) -> float:
 
 func _variant(o: Vector3) -> int:
 	var tv := _tv(o.x, o.z)
-	var bloom := fmod(tv * 3.7, 1.0) >= 0.42
+	var bloom := fmod(tv * 3.7, 1.0) >= BLOOM
 	return (1 if bloom else 0) + (2 if tv > 0.5 else 0)
 
 ## Atlas der aktuellen Jahreszeit rendern (eigene kleine Welt, unbeleuchtet = reine Farbe des Materials)

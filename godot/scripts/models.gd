@@ -23,7 +23,7 @@ static func parts(path: String) -> Array:
 					if tx and tx.resource_path.ends_with("Leaves_TwistedTree_C.png"):
 						# Pack liefert TwistedTree-Blätter rot (Herbst) – weiße Maske + Grün-Tint
 						tx = load("res://assets/nature/Leaves_TwistedTree.png")
-						sm.set_shader_parameter("tint", Color(0.42, 0.62, 0.24))
+						sm.set_shader_parameter("tint", Color(0.33, 0.50, 0.17))
 					sm.set_shader_parameter("tex", tx)
 					sm.set_shader_parameter("sway", 0.05 if n.contains("lea") else 0.12)
 					var bloom := n.contains("flower") or n.contains("petal") or (path.contains("Plant_7") and not n.contains("lea"))   # helle Blüten leuchten sonst im Gegenlicht
