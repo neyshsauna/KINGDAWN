@@ -1,6 +1,7 @@
 // Gelände, stilisiert: Gras / Erde / Fels / Sand nach Hangneigung, Höhe und Rauschen; Poly-Haven-Fotos nur als Detail
 shader_type spatial;
 #include "res://shaders/paint.gdshaderinc"
+#include "res://shaders/ground.gdshaderinc"
 #ifndef PAINT
 uniform sampler2D grass_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_d : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -50,7 +51,9 @@ void fragment(){
 	float n2=texture(patch_noise,wp.xz*0.031+vec2(0.3,0.7)).r;
 	float rk=smoothstep(0.2,0.36,slope+n2*0.06);
 	float sd=smoothstep(1.4,0.4,wp.y-water_h)*(1.0-rk);
-	float dt=smoothstep(0.66,0.74,n)*(1.0-rk)*(1.0-sd)*smoothstep(16.0,24.0,length(wp.xz));
+	float bq=texture(patch_noise,wp.xz*0.043+vec2(0.17,0.53)).r;
+	float dt=(look2>0.5&&detail<0.5?bare_soil(n,bq,length(wp.xz)):smoothstep(0.66,0.74,n)*smoothstep(16.0,24.0,length(wp.xz)))*(1.0-rk)*(1.0-sd);
+	float far=smoothstep(14.0,60.0,distance(wp,CAMERA_POSITION_WORLD));   // Ferne: Kachelmuster ausblenden, nur Farbflächen
 	float gr=clamp(1.0-rk-sd-dt,0.0,1.0);
 	vec2 uv=UV; vec2 uv2=mat2(vec2(0.8,-0.6),vec2(0.6,0.8))*UV*0.29;
 	float lg=1.0, ld=1.0, lr=1.0;
@@ -77,16 +80,14 @@ void fragment(){
 		cd=vec3(0.62,0.48,0.32); cs=vec3(0.93,0.84,0.62); cr=mix(vec3(0.55,0.54,0.52),vec3(0.64,0.62,0.58),n2);
 	}
 	if(look2>0.5&&detail<0.5){   // v2-Boden: kahle Erdflecken, trockene Stellen, Übergangszone, feine Körnung (gleiche Formel in lawn.gdshader)
-		float bq=texture(patch_noise,wp.xz*0.043+vec2(0.17,0.53)).r;
 		float fz=texture(patch_noise,wp.xz*0.23+vec2(0.41,0.08)).r;
-		float bp=smoothstep(0.70,0.78,bq)*(1.0-rk)*(1.0-sd)*smoothstep(16.0,24.0,length(wp.xz));
 		cg=mix(cg,vec3(0.62,0.58,0.32),smoothstep(0.55,0.8,n3)*0.45);   // trockene Wiese
 		cg=mix(cg,vec3(0.42,0.42,0.22),smoothstep(0.6,0.7,bq)*0.45);   // ausgetretener Rand um Erdstellen
 		cg*=mix(0.88,1.08,fz);
 		cd=mix(vec3(0.44,0.35,0.24),vec3(0.56,0.45,0.31),fz)*mix(0.9,1.05,n2);
 		cd=mix(cd,vec3(0.62,0.60,0.55),smoothstep(0.82,0.9,texture(patch_noise,wp.xz*0.9).r)*0.6);   // Kiesel
 		cg=mix(cg,cg*vec3(1.1,1.0,0.75),season_summer*0.55);   // Sommer: wärmeres, trockeneres Gras
-		dt=max(dt,bp*0.9); gr=clamp(1.0-rk-sd-dt,0.0,1.0);
+		cg*=mix(0.9,1.1,texture(patch_noise,wp.xz*0.0023+vec2(0.8,0.1)).r);   // sehr große Flächen: mal satter, mal heller
 	}
 	vec3 base=cg*gr+cd*dt+cr*rk+cs*sd;
 	vec3 pnm=vec3(0.5,0.5,1.0);
@@ -98,16 +99,23 @@ void fragment(){
 		float wm=smoothstep(0.55,0.8,n3*0.7+n*0.5)*0.6;          // Wiesen-Flecken: helleres Gras mit Blüten
 		vec3 tg=mix(mix(texture(pg_d,ua).rgb,texture(pg_d,ub).rgb,wsw),mix(texture(pm_d,ua).rgb,texture(pm_d,ub).rgb,wsw),wm);
 		vec3 ng=mix(mix(NT(pg_n,ua),NT(pg_n,ub),wsw),mix(NT(pm_n,ua),NT(pm_n,ub),wsw),wm);
-		tg=mix(tg,tg*cg/vec3(0.30,0.40,0.19),0.7)*0.82;     // Pinselstruktur behalten, Farbe aus der Gras-Palette (passt zu den Halmen)
+		tg=mix(tg,mix(vec3(0.30,0.40,0.18),vec3(0.42,0.53,0.31),wm),far*0.8);
+		// Grasbüschel wachsen in die Erde hinein statt weicher Farbkante
+		float tl=dot(tg,vec3(0.3,0.55,0.15))/0.36; float k=dt+(0.95-tl)*0.55*(1.0-far)*step(0.02,dt);
+		float d2=mix(smoothstep(0.42,0.72,k)*0.9,dt*0.72,far)*step(0.001,dt); dt=d2; gr=clamp(1.0-rk-sd-dt,0.0,1.0);
+		vec3 cgs=mix(cg,vec3(0.50,0.50,0.27),smoothstep(0.02,0.5,dt+smoothstep(0.66,0.78,n+(bq-0.5)*0.24)*0.35)*0.55);
+		tg=mix(tg,tg*cgs/vec3(0.30,0.40,0.19),0.7)*0.86;     // Pinselstruktur behalten, Farbe aus der Gras-Palette (passt zu den Halmen)
 		tg=mix(tg,tg*vec3(1.35,1.0,0.55)*0.95,season_autumn*0.6);
 		vec3 tdd=mix(texture(pd_d,ua).rgb,texture(pd_d,ub).rgb,wsw);
+		tdd=mix(tdd,vec3(0.40,0.35,0.24),far*0.75);
+		tdd=mix(vec3(dot(tdd,vec3(0.3,0.5,0.2))),tdd,0.62)*vec3(1.22,1.24,1.16)*mix(0.92,1.06,n2);   // ruhige Walderde statt Orange
 		// Fels seitlich projiziert (Schichten stehen senkrecht am Hang statt verzerrt), Farbe aus der Fels-Palette
 		vec3 aw=abs(wn); aw=pow(aw,vec3(4.0)); aw/=aw.x+aw.y+aw.z;
 		vec2 rx=wp.zy*0.19, ry=wp.xz*0.19, rz=wp.xy*0.19;
 		vec3 tr=cr, trn=vec3(0.5,0.5,1.0);
 		if(rk>0.01){ tr=texture(pr_d,rx).rgb*aw.x+texture(pr_d,ry).rgb*aw.y+texture(pr_d,rz).rgb*aw.z; trn=NT(pr_n,rx)*aw.x+NT(pr_n,ry)*aw.y+NT(pr_n,rz)*aw.z; }
 		tr=mix(tr,tr*cr/vec3(0.37,0.37,0.33),0.6)*mix(0.78,0.95,n2);
-		vec3 tsd=texture(pp_d,ua).rgb*vec3(1.55,1.45,1.28)+vec3(0.05);   // Sand aus heller Erde
+		vec3 tsd=mix(texture(pp_d,ua).rgb,vec3(0.40,0.34,0.24),far*0.6)*vec3(1.50,1.52,1.55)+vec3(0.07);   // Sand aus heller Erde
 		base=tg*gr+tdd*dt+tr*rk+tsd*sd;
 		pnm=ng*gr+NT(pd_n,ua)*(dt+sd)+trn*rk;
 	}
@@ -151,6 +159,6 @@ void fragment(){
 #else
 	nm=texture(grass_n,uv).rgb*gr+texture(dirt_n,uv).rgb*(dt+sd)+texture(rock_n,uv*0.6).rgb*rk;
 #endif
-	NORMAL_MAP=nm; NORMAL_MAP_DEPTH=paint>0.5?0.7-0.35*gr:0.9*detail;
+	NORMAL_MAP=nm; NORMAL_MAP_DEPTH=(paint>0.5?0.7-0.35*gr:0.9*detail)*(1.0-far*0.7*step(0.5,paint)*(1.0-rk));
 	ROUGHNESS=0.92-sd*0.1-snow*0.25; SPECULAR=0.3+snow*0.2;
 }

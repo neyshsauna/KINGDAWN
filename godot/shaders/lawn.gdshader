@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/paint.gdshaderinc"
+#include "res://shaders/ground.gdshaderinc"
 uniform sampler2D hmap : filter_linear;
 uniform sampler2D patch_noise : repeat_enable, filter_linear;
 uniform sampler2D grass_mask : filter_linear;   // 1 = Gras, 0 = kein Gras (unter Gebäuden)
@@ -58,7 +59,7 @@ void vertex(){
 	float sd = smoothstep(1.4, 0.4, y - water_h) * (1.0 - rk);
 	float dt = smoothstep(0.66, 0.74, n) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p));
 	float bq = textureLod(patch_noise, p * 0.043 + vec2(0.17, 0.53), 0.0).r;   // v2: Erdflecken wie terrain.gdshader
-	dt = max(dt, look2 * comic * smoothstep(0.70, 0.78, bq) * (1.0 - rk) * (1.0 - sd) * smoothstep(16.0, 24.0, length(p)) * 0.9);
+	dt = mix(dt, bare_soil(n, bq, length(p)) * (1.0 - rk) * (1.0 - sd), step(0.5, look2 * comic));
 	float gr = clamp(1.0 - rk - sd - dt, 0.0, 1.0);
 	float inside = step(abs(p.x), size * 0.5 - 1.0) * step(abs(p.y), size * 0.5 - 1.0);
 	// Dichte: Bodenart × Ausdünnen mit Entfernung × Ringgrenzen
@@ -95,7 +96,7 @@ void vertex(){
 	cg = mix(cg, vec3(0.58, 0.55, 0.27), smoothstep(0.6, 0.85, n3) * 0.35);
 	vec3 cc = mix(vec3(0.40, 0.55, 0.22), vec3(0.56, 0.66, 0.28), smoothstep(0.25, 0.8, n2));
 	cc = mix(cc, vec3(0.62, 0.72, 0.48), smoothstep(0.6, 0.85, n3) * 0.35);
-	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.50, 0.18), vec3(0.50, 0.61, 0.25), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.62, 0.58, 0.32), smoothstep(0.55, 0.8, n3) * 0.45); cc = mix(cc, vec3(0.42, 0.42, 0.22), smoothstep(0.6, 0.7, bq) * 0.45); cc = mix(cc, cc * vec3(1.1, 1.0, 0.75), season_summer * 0.55); }   // v2: wie Gelände
+	if (look2 > 0.5) { cc = mix(vec3(0.33, 0.50, 0.18), vec3(0.50, 0.61, 0.25), smoothstep(0.25, 0.8, n2)); cc = mix(cc, vec3(0.62, 0.58, 0.32), smoothstep(0.55, 0.8, n3) * 0.45); cc = mix(cc, vec3(0.42, 0.42, 0.22), smoothstep(0.6, 0.7, bq) * 0.45); cc *= mix(0.9, 1.1, textureLod(patch_noise, p * 0.0023 + vec2(0.8, 0.1), 0.0).r); cc = mix(cc, cc * vec3(1.1, 1.0, 0.75), season_summer * 0.55); }   // v2: wie Gelände
 	cg = mix(cg, cc, comic);
 	cg = mix(cg, vec3(0.62, 0.5, 0.16), season_autumn * 0.6);
 	cg = mix(cg, mix(vec3(0.78, 0.81, 0.86), vec3(0.6, 0.53, 0.36), look2) / max(gbri, 1.0), season_snow * 0.8);   // v2: trockenes Stroh statt weißer Halme

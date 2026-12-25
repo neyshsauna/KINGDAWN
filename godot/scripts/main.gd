@@ -276,6 +276,7 @@ func _ready() -> void:
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
 		if s.begins_with("--stimmigtest"): _stimmigtest(); return
+		if s.begins_with("--bodenbild="): _bodenbild(s.substr(12)); return
 		if s.begins_with("--gelaendebild="): _gelaendebild(s.substr(15)); return
 		if s.begins_with("--auftragtest"): _auftragtest(s.get_slice("=", 1) if "=" in s else ""); return
 		if s.begins_with("--restetest"): _restetest(); return
@@ -7402,3 +7403,34 @@ func _gelaendebild(path: String) -> void:
 	img.save_png(path + "_karte.png")
 	print("GEL Seed %d Fassung %d · eben %.1f %% · Orte %d (Burgen %d, Dörfer %d, Arbeitsstädte %d) · Höhlen %d · Lager %d · Start %s" % [world_seed, terr, 100.0 * ev / land, realm.places.size(), realm.places.filter(func(p): return p["t"] == "f").size(), realm.places.filter(func(p): return p["t"] == "v" and not p.has("work")).size(), realm.places.filter(func(p): return p.has("work")).size(), caves.caves.size(), creatures.camps.size(), HUT_POS])
 	get_tree().quit()
+
+## Boden vergleichen: --bodenbild=<pfad>, Varianten aus KD_BODEN=<ordner>[,<ordner>] (terrain.gdshader + lawn.gdshader), „alt“ = eingebaut
+func _bodenbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	player.set_physics_process(false); player.visible = false; creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42
+	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+	var c := Vector3.ZERO; var bd := 1e9
+	for x in range(-180, 181, 10):
+		for z in range(-180, 181, 10):
+			var q := Vector3(x, 0, z)
+			if in_lake(q, 40.0) or realm.places.any(func(p): return Vector2(p["pos"].x - x, p["pos"].z - z).length() < 52.0): continue
+			var lo := 1e9; var hi := -1e9; var free := 0
+			for k in 24:
+				var o := Vector2.from_angle(k * TAU / 8.0) * (8.0 + 9.0 * (k / 8)); var y := h(x + o.x, z + o.y); lo = minf(lo, y); hi = maxf(hi, y)
+				if walkable(Vector3(x + o.x, 0, z + o.y)): free += 1
+			var sc := hi - lo + (24 - free) * 0.4 + (99.0 if lo < WATER_H + 1.5 else 0.0)
+			if sc < bd: bd = sc; c = Vector3(x, h(x, z), z)
+	player.global_position = c + Vector3(0, 0.2, 0)
+	var views := [["auge", Vector3(0, 1.9, 0), Vector3(-14, 0.2, -10)], ["mittel", Vector3(8, 7.0, 8), Vector3(-12, 0, -10)], ["oben", Vector3(26, 26.0, 26), Vector3(-10, 0, -10)]]
+	var t0: Shader = terrain_mat.shader; var l0: Shader = lawns[0][1].shader if not lawns.is_empty() else null
+	print("BODEN Stelle ", c, " Rasen-Ringe ", lawns.size(), " Renderer ", RenderingServer.get_current_rendering_method())
+	for d in OS.get_environment("KD_BODEN").split(","):
+		if d != "alt":
+			var ts := Shader.new(); ts.code = FileAccess.get_file_as_string(d + "/terrain.gdshader").replace("shader_type spatial;", "shader_type spatial;\n#define PAINT"); terrain_mat.shader = ts
+			var ls := Shader.new(); ls.code = FileAccess.get_file_as_string(d + "/lawn.gdshader"); for l in lawns: l[1].shader = ls
+		else:
+			terrain_mat.shader = t0; for l in lawns: l[1].shader = l0
+		for v in views:
+			await get_tree().create_timer(0.8).timeout
+			await _shot_cam("%s_%s_%s.png" % [path, d.get_file(), v[0]], c + v[1], c + v[2])
+	print("BODEN fertig"); get_tree().quit()
