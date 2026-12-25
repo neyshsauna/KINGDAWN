@@ -125,9 +125,8 @@ static func _make(R, c: Vector3, kind: String, k: int, rng: RandomNumberGenerato
 static func _house(R, pl: Dictionary, gp: Vector3, c: Vector3) -> void:
 	var world = R.world
 	var hn: Node3D = load("res://scripts/house.gd").make(4, 4, "plaster", "wohnen", 0)
-	var top := -1e9
-	for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
 	var rot := atan2(c.x - gp.x, c.z - gp.z)
+	var top: float = hn.ground_top(world, gp, rot, 4, 4)
 	hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot
 	(pl["node"] as Node3D).add_child(hn)
 	var dc := Vector3(-0.7, 0, 3.0).rotated(Vector3.UP, rot)

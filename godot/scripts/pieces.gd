@@ -23,7 +23,8 @@ static func _mat(key: String) -> Material:
 			m.normal_enabled = true; m.normal_texture = load("res://assets/materials/D_Leder_Normal.png"); m.uv1_scale = Vector3(2, 4, 1)
 		"woodcut": m.albedo_color = Color(0.78, 0.6, 0.38); m.roughness = 0.9
 		"plank":
-			m.albedo_texture = load(V + "T_WoodTrim_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_WoodTrim_Normal.png")
+			# eigener Ausschnitt nur mit Brettern: T_WoodTrim enthält auch Hirnholz- und Steinstreifen
+			m.albedo_texture = load(V + "T_Plank_BaseColor.png"); m.normal_enabled = true; m.normal_texture = load(V + "T_Plank_Normal.png")
 			m.uv1_triplanar = true; m.uv1_scale = Vector3(0.8, 0.8, 0.8); m.roughness = 0.85
 		"ash": m.albedo_color = Color(0.12, 0.1, 0.09); m.roughness = 1.0
 		"ember":

@@ -20,6 +20,30 @@ static func set_slot(s: int) -> void:
 static func path(s := -1) -> String:
 	var k := s if s > 0 else slot()
 	return SAVE if k <= 1 else "user://kingdawn_save_%d.json" % k
+## Spielstand lesen. Ist die Datei beschädigt (App mitten im Speichern beendet), wird die Sicherung davor zurückgeholt.
+static func read_save(s := -1) -> Variant:
+	var p := path(s)
+	if not FileAccess.file_exists(p): return null
+	var d = JSON.parse_string(FileAccess.get_file_as_string(p))
+	if d is Dictionary: return d
+	DirAccess.copy_absolute(p, p + ".defekt")   # nie wegwerfen: evtl. noch von Hand zu retten
+	d = JSON.parse_string(FileAccess.get_file_as_string(p + ".bak")) if FileAccess.file_exists(p + ".bak") else null
+	if d is Dictionary: DirAccess.copy_absolute(p + ".bak", p); return d
+	return null
+## Spielstand samt Sicherung löschen
+static func remove_save(s := -1) -> void:
+	for e in ["", ".bak"]:
+		if FileAccess.file_exists(path(s) + e): DirAccess.remove_absolute(path(s) + e)
+## Erst vollständig daneben schreiben, dann austauschen: der alte Stand bleibt heil, bis der neue fertig ist
+static func write_save(js: String, s := -1) -> bool:
+	var p := path(s)
+	var f := FileAccess.open(p + ".tmp", FileAccess.WRITE)
+	if f == null: return false
+	var ok := f.store_string(js)
+	f.close()
+	if not ok: return false
+	if FileAccess.file_exists(p): DirAccess.copy_absolute(p, p + ".bak")
+	return DirAccess.rename_absolute(p + ".tmp", p) == OK
 ## Schwierigkeit 0 Friedlich, 1 Normal, 2 Hart (aus der Charakter-Erstellung)
 func dif() -> int: return int(world.player_look.get("dif", 1)) if world else 1
 const SAVE_VERSION := 1
@@ -116,6 +140,7 @@ func _process(dt: float) -> void:
 
 ## Alle 10 Sekunden (wie im Original)
 func _tick10() -> void:
+	if world and world.player_dead: return   # im Todesmenü weder heilen noch essen
 	if overloaded() and not _over_said:
 		_over_said = true
 		_msg(tr("Du bist überladen (%d / %d kg) und wirst langsamer. Lagere Sachen in einer Truhe oder im Lager ein.") % [int(load_kg()), int(cap())])
@@ -156,7 +181,7 @@ func near_chests() -> Array:
 	if world == null or world.build == null or world.player == null: return out
 	var pp: Vector3 = world.player.global_position
 	for p in world.build.placed:
-		if int(p["id"]) == 19 and (p["pos"] as Vector3).distance_to(pp) < 12.0 and p.get("store") is Dictionary: out.append(p["store"])
+		if int(p["id"]) in [14, 19] and (p["pos"] as Vector3).distance_to(pp) < 12.0 and p.get("store") is Dictionary: out.append(p["store"])
 	return out
 
 func avail(k: String) -> int:
@@ -333,8 +358,7 @@ func save_game() -> void:
 	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "tier": tier, "sips": sips, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
 		"world": world.save_state(), "look": world.player_look, "ts": int(Time.get_unix_time_from_system())}
 	var js := JSON.stringify(d)
-	var f := FileAccess.open(path(), FileAccess.WRITE)
-	if f: f.store_string(js); f.close()
+	if not write_save(js): _msg("Speichern fehlgeschlagen – ist der Speicher voll?")
 	if OS.has_feature("web"):   # Kopie ins Claude-Konto (Browser-Speicher der App wird geleert)
 		JavaScriptBridge.eval("window.kdCloud&&kdCloud.save(%d,%s,%d)" % [slot(), JSON.stringify(js), int(d["ts"])], true)
 
@@ -361,8 +385,7 @@ static func cloud_pull(tree: SceneTree) -> bool:
 	return changed
 
 func load_game() -> bool:
-	if not FileAccess.file_exists(path()): return false
-	var d = JSON.parse_string(FileAccess.get_file_as_string(path()))
+	var d = read_save()
 	if typeof(d) != TYPE_DICTIONARY: return false
 	inv = d.get("inv", {}); tools = d.get("tools", {"hand": 0}); hotbar = d.get("hotbar", hotbar)
 	for k in inv: inv[k] = int(inv[k])
@@ -370,5 +393,9 @@ func load_game() -> bool:
 	tier = d.get("tier", {}); sips = d.get("sips", {})
 	sel = int(d.get("sel", 0)); hp = float(d.get("hp", 100)); hun = float(d.get("hun", 100)); thr = float(d.get("thr", 100))
 	if world: world.load_state(d.get("world", {}))
+	if hp <= 0.0 and world:   # im Todesmenü gespeichert und App geschlossen: am Bett bzw. Startplatz aufwachen
+		hp = 60.0; hun = maxf(hun, 40.0); thr = maxf(thr, 40.0)
+		var q: Vector3 = world.spawn_pos if world.spawn_pos != Vector3.INF else world.HUT_POS + Vector3(4.5, 0, 3.0)
+		world.player.global_position = Vector3(q.x, world.h(q.x, q.z) + 0.3, q.z)
 	changed.emit()
 	return true

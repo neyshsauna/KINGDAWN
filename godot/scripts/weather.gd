@@ -76,7 +76,7 @@ func _process(dt: float) -> void:
 		_left -= dt
 		if _left <= 0.0:
 			state = _pick(); _left = randf_range(150.0, 420.0)
-			if state >= 2 and not _winter(): world.toast(tr({2: "Es fängt an zu regnen.", 3: "Ein Gewitter zieht auf!"}[state]))
+			if state in [2, 3] and not _winter(): world.toast(tr({2: "Es fängt an zu regnen.", 3: "Ein Gewitter zieht auf!"}[state]))
 	if _winter() and state in [2, 3]: state = 1
 	var tgt: Array = LOOK[state]
 	var k := clampf(dt * 0.12, 0.0, 1.0) if forced < 0 else 1.0

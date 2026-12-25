@@ -253,20 +253,26 @@ func _plaza(root: Node3D, c: Vector3, r: float) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load("res://assets/village/T_UnevenBrick_BaseColor.png"); mat.normal_enabled = true
 	mat.normal_texture = load("res://assets/village/T_UnevenBrick_Normal.png"); mat.roughness = 0.95; mat.albedo_color = Color(0.78, 0.74, 0.68)
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var RS := 6; var SG := 32
-	var vp := func(ri: int, si: int) -> Vector3:
-		var a := TAU * float(si) / SG
-		var rr := r * float(ri) / RS * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z))   # unregelmäßiger Rand, je Dorf anders
-		var q := c + Vector3(cos(a) * rr, 0, sin(a) * rr)
-		return Vector3(q.x - c.x, world.h(q.x, q.z) - c.y + 0.05, q.z - c.z)
-	for ri in RS:
-		for si in SG:
-			var p := [vp.call(ri, si), vp.call(ri + 1, si), vp.call(ri + 1, si + 1), vp.call(ri, si + 1)]
-			for idx in [0, 1, 2, 0, 2, 3]:
-				var q: Vector3 = p[idx]; st.set_uv(Vector2(q.x, q.z) * 0.42); st.add_vertex(q)
-	st.generate_normals(); st.generate_tangents()
-	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat; root.add_child(mi)
+	for far in [false, true]:   # Fern-Version liegt über den groben Geländestufen (2 m/4 m), sonst ragt Erde durchs Pflaster
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var vp := func(ri: int, si: int) -> Vector3:
+			var a := TAU * float(si) / SG
+			var rr := r * float(ri) / RS * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z))   # unregelmäßiger Rand, je Dorf anders
+			var q := c + Vector3(cos(a) * rr, 0, sin(a) * rr)
+			var y: float = world.h(q.x, q.z) + 0.05
+			if far: y = maxf(y, maxf(world.h_lod(q.x, q.z, 2.0), world.h_lod(q.x, q.z, 4.0)) + 0.12)
+			return Vector3(q.x - c.x, y - c.y, q.z - c.z)
+		for ri in RS:
+			for si in SG:
+				var p := [vp.call(ri, si), vp.call(ri + 1, si), vp.call(ri + 1, si + 1), vp.call(ri, si + 1)]
+				for idx in [0, 1, 2, 0, 2, 3]:
+					var q: Vector3 = p[idx]; st.set_uv(Vector2(q.x, q.z) * 0.42); st.add_vertex(q)
+		st.generate_normals(); st.generate_tangents()
+		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat; mi.set_meta("nomerge", true)
+		if far: mi.visibility_range_begin = 32.0
+		else: mi.set_meta("vr", 32.0); mi.visibility_range_end = 32.0
+		root.add_child(mi)
 	# Randsteine: flache Bordsteine rundherum (nicht kollidierend, man läuft drüber)
 	var rim := StandardMaterial3D.new(); rim.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
 	rim.uv1_triplanar = true; rim.roughness = 0.95; rim.albedo_color = Color(0.62, 0.6, 0.56)
@@ -487,9 +493,8 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		elif int(pl["houses"]) == 6: kind = "taverne"; wd = 6; dd = 6
 		var sty := "plaster" if wd == 4 and kind != "schmiede" else "brick"
 		var hn: Node3D = House.make(wd, dd, sty, kind, int(pl.get("fl", 0)) if kind == "wohnen" else 0)
-		var top := -1e9
-		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
 		var rot: float = sl[3] if sl.size() > 3 else atan2(c.x - gp.x, c.z - gp.z)   # Tür (+Z) zur Straße bzw. zum Platz
+		var top: float = House.ground_top(world, gp, rot, wd, dd)
 		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot
 		root.add_child(hn)
 		var dc := Vector3(-wd * 0.5 + 1.3, 0, dd * 0.5 + 1.0).rotated(Vector3.UP, rot)
@@ -569,7 +574,10 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var kp: Vector3 = at.call(-R * 0.42, 0.0)
 	var ky: float = world.h(kp.x, kp.z)
 	for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]: ky = minf(ky, world.h(kp.x + o.x * kw * 0.5, kp.z + o.y * kw * 0.5))
-	var keep := Castle.keep(kw, 17.0 if kind == "cap" else 13.0, col); keep.position = Vector3(kp.x, ky - 0.2, kp.z) - c; keep.rotation.y = face
+	var kd := 0.0   # Tür auf Bodenhöhe davor, nicht auf Höhe des tiefsten Turmfußes (steckte in der Erde)
+	for o in [0.0, 0.8, 1.6]:
+		var q: Vector3 = kp + Vector3(sin(face), 0, cos(face)) * (kw * 0.5 + float(o)); kd = maxf(kd, world.h(q.x, q.z) - ky + 0.2)
+	var keep := Castle.keep(kw, 17.0 if kind == "cap" else 13.0, col, kd); keep.position = Vector3(kp.x, ky - 0.2, kp.z) - c; keep.rotation.y = face
 	root.add_child(keep)
 	var kb := BoxShape3D.new(); kb.size = Vector3(kw + 1.0, 18.0, kw + 1.0)
 	Castle._body(root, kb, Vector3(kp.x, ky + 9.0, kp.z) - c, face)
@@ -581,9 +589,8 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	for b in bl:
 		var gp: Vector3 = at.call(b[0], b[1])
 		var hn: Node3D = House.make(b[2], b[3], b[5], b[4])
-		var top := -1e9
-		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
 		var rot: float = face + (PI * 0.5 if b[1] > 0 else -PI * 0.5)   # Türen zur Hofmitte
+		var top: float = House.ground_top(world, gp, rot, b[2], b[3])
 		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot; root.add_child(hn)
 		var dc := Vector3(-b[2] * 0.5 + 1.3, 0, b[3] * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		hn.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
@@ -1887,7 +1894,7 @@ func army_ui(box: VBoxContainer, refresh: Callable) -> void:
 	for k in ["d", "h"]:   # Web Truppenausbildung: Schaden / Leben, je Stufe +25 %, max 5
 		var l := int(troop.get(k, 0)); var c := {"coin": int(round(50.0 * pow(l + 1, 1.5))), "ibar": 3 * (l + 1)}
 		var nm: String = "Schaden" if k == "d" else "Leben"
-		var b: Button = UT.icon_button(("%s 5/5 (max)" % nm) if l >= 5 else ("Ausbildung %s %d/5 → %d: %s" % [nm, l, l + 1, _cost_txt(c)]), ["_swords" if k == "d" else "_hp"])
+		var b: Button = UT.icon_button(("%s 5/5 (max)" % nm) if l >= 5 else ("Ausbildung %s %d/5 → %d: %s" % [nm, l, l + 1, _cost_txt(c)]), "_swords" if k == "d" else "_hp")
 		b.disabled = l >= 5 or not world.surv.has_cost(c)
 		var kk: String = k
 		b.pressed.connect(func():
@@ -2119,7 +2126,7 @@ func garr_ui(box: VBoxContainer, refresh: Callable) -> void:
 		var rr := residents(pl)
 		var foc := FOC.keys().map(func(k): return "%s %d" % [tr(FOC[k][0]), rr.filter(func(q): return q.get_meta("fk", "") == k).size()])
 		box.add_child(ui.lbl("Bewohner %d/%d (%s, frei %d) · Lager: %s" % [rr.size(), fac_cap(pl), ", ".join(foc), rr.filter(func(q): return q.get_meta("fk", "") == "").size(), _cost_txt(wh) if not wh.is_empty() else "leer"], 13, UT.TEXT_DIM))
-		var sb: Button = UT.icon_button(tr("Waren zur Hauptsiedlung"), ["_settle"]); sb.disabled = wh.is_empty()
+		var sb: Button = UT.icon_button(tr("Waren zur Hauptsiedlung"), "_settle"); sb.disabled = wh.is_empty()
 		sb.pressed.connect(func(): send_goods(pl); refresh.call()); h.add_child(sb)
 		var wb := Button.new(); wb.toggle_mode = true; wb.button_pressed = bool(g["wl"]); wb.theme_type_variation = "TabButton"
 		wb.text = tr("Schützen auf Mauern & Türme"); wb.custom_minimum_size = Vector2(0, 46); wb.disabled = int(g["ar"]) == 0

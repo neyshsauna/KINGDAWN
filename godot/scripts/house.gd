@@ -78,9 +78,9 @@ func build(kind: String) -> void:
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
 	stone.normal_enabled = true; stone.normal_texture = load("res://assets/village/T_RockTrim_Normal.png")
 	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.5, 0.5, 0.5); stone.roughness = 0.9
-	var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w + 0.5, 2.3, d + 0.5)
+	var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w + 0.5, 3.6, d + 0.5)   # tief genug für Hanglagen
 	bm.material = stone; base.mesh = bm; base.position = Vector3(0, -1.12, 0); add_child(base)
-	base.position.y = -1.165   # Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
+	base.position.y = -1.815   # Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
 	var floor_k := "Floor_WoodDark" if style == "plaster" else "Floor_UnevenBrick"
 	for ix in w / 2:
 		for iz in d / 2:
@@ -176,6 +176,18 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 	if w >= 6 or d >= 6:
 		var b2: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
 		b2.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, d / 2.0 - 1.4); add_child(b2); solid(b2)
+
+## Höchster Boden unter dem gedrehten Grundriss und vor der Tür: darauf steht der Fußboden, sonst ragt Gelände ins Haus
+static func ground_top(world, gp: Vector3, rot: float, wd: float, dd: float) -> float:
+	var top := -1e9
+	for ix in 5:
+		for iz in 5:
+			var q := Vector3((ix / 4.0 - 0.5) * (wd + 0.4), 0, (iz / 4.0 - 0.5) * (dd + 0.4)).rotated(Vector3.UP, rot)
+			top = maxf(top, world.h(gp.x + q.x, gp.z + q.z))
+	for z in [1.0, 1.8]:
+		var q := Vector3(-wd * 0.5 + 1.3, 0, dd * 0.5 + z).rotated(Vector3.UP, rot)
+		top = maxf(top, world.h(gp.x + q.x, gp.z + q.z))
+	return top
 
 ## Steinrampe vor der Tür, wenn der Boden tiefer liegt (drop = Höhenunterschied in m)
 func add_ramp(drop: float) -> void:

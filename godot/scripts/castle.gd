@@ -89,7 +89,7 @@ static func gatehouse(H: float, T: float, col: Color) -> Node3D:
 	for sx in [-1.0, 1.0]:
 		n.add_child(_box(Vector3(3.2, H + 6.5, T + 1.6), "wall", Vector3(sx * 3.6, (H + 0.5) * 0.5, 0)))
 		for i in 3:
-			n.add_child(_box(Vector3(0.7, 0.9, 0.5), "wall", Vector3(sx * 3.6 + (i - 1) * 1.1, H + 4.2, (T + 1.6) * 0.5 - 0.2)))
+			n.add_child(_box(Vector3(0.7, 0.9, 0.5), "wall", Vector3(sx * 3.6 + (i - 1) * 1.1, H + 3.9, (T + 1.6) * 0.5 - 0.2)))
 		n.add_child(_box(Vector3(0.22, 1.2, 0.3), "dark", Vector3(sx * 3.6, H * 0.6, (T + 1.6) * 0.5)))
 	n.add_child(_box(Vector3(4.2, 2.2, T + 1.2), "wall", Vector3(0, H + 1.6, 0)))           # Torbogen-Sturz
 	n.add_child(_box(Vector3(4.4, 0.4, T + 1.4), "wall", Vector3(0, H + 0.4, 0)))
@@ -109,7 +109,7 @@ static func gatehouse(H: float, T: float, col: Color) -> Node3D:
 	return n
 
 ## Bergfried: Viereckturm mit Ecktürmchen, Tür, Fenstern und Fahne
-static func keep(w: float, H: float, col: Color) -> Node3D:
+static func keep(w: float, H: float, col: Color, door_y := 0.0) -> Node3D:   # door_y: Boden vor der Tür über dem Turmfuß
 	var n := Node3D.new()
 	n.add_child(_box(Vector3(w, H + 3.0, w), "wall", Vector3(0, (H - 3.0) * 0.5, 0)))
 	n.add_child(_box(Vector3(w + 0.5, 0.45, w + 0.5), "wall", Vector3(0, H, 0)))
@@ -123,8 +123,8 @@ static func keep(w: float, H: float, col: Color) -> Node3D:
 	for cx in [-1.0, 1.0]:
 		for cz in [-1.0, 1.0]:
 			var t := tower(1.05, H + 1.6, true); t.position = Vector3(cx * w * 0.5, 0, cz * w * 0.5); n.add_child(t)
-	n.add_child(_box(Vector3(1.6, 2.6, 0.25), "dark", Vector3(0, 1.3, w * 0.5)))
-	n.add_child(_box(Vector3(1.4, 2.4, 0.12), "wall", Vector3(0, 1.2, w * 0.5 + 0.1)))
+	n.add_child(_box(Vector3(1.6, 2.6, 0.25), "dark", Vector3(0, door_y + 1.3, w * 0.5)))
+	n.add_child(_box(Vector3(1.4, 2.4, 0.12), "wall", Vector3(0, door_y + 1.2, w * 0.5 + 0.1)))
 	(n.get_child(n.get_child_count() - 1) as MeshInstance3D).material_override = Pieces._mat("plank")
 	var f := flag(col, 5.0); f.position = Vector3(0, H + 0.2, 0); n.add_child(f)
 	var b := banner(col, 1.6, 3.4); b.position = Vector3(0, H - 1.0, w * 0.5 + 0.05); n.add_child(b)
@@ -149,7 +149,8 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 		var parts := [[0.0, L]]
 		if gates.has(i): parts = [[0.0, L * 0.5 - (4.2 if style == "stone" else 2.2)], [L * 0.5 + (4.2 if style == "stone" else 2.2), L]]
 		for pr in parts:
-			var l0: float = pr[0] + (2.0 if style == "stone" else 0.0); var l1: float = pr[1] - (2.0 if style == "stone" else 0.0)
+			# 2 m Platz nur für die Ecktürme; am Tor schließt die Mauer ans Torhaus an (sonst 1 m Lücke neben dem Tor)
+			var l0: float = pr[0] + (2.0 if style == "stone" and pr[0] == 0.0 else 0.0); var l1: float = pr[1] - (2.0 if style == "stone" and pr[1] == L else 0.0)
 			if l1 - l0 < 0.8: continue
 			if style == "stone":
 				# in Stücke ≤ 6 m, jedes auf eigener Geländehöhe

@@ -67,9 +67,7 @@ func _touch() -> bool:
 
 ## Spielstand-Kurzinfo für „Weiterspielen“ (Tag, Name, Weltgröße)
 func _save_info(sl := -1) -> String:
-	var f := FileAccess.open(world.surv.path(sl), FileAccess.READ)
-	if f == null: return ""
-	var d = JSON.parse_string(f.get_as_text())
+	var d = world.surv.read_save(sl)
 	if not d is Dictionary: return ""
 	var w: Dictionary = d.get("world", {})
 	var day := int(w.get("cr", {}).get("day", 0)) + 1
@@ -111,7 +109,7 @@ func show_slots() -> void:
 			var db := Button.new(); db.text = "Löschen"; db.custom_minimum_size = Vector2(120, 56 if hb else 46); h.add_child(db)
 			db.pressed.connect(func():
 				if db.text != tr("Sicher?"): db.text = tr("Sicher?"); return
-				DirAccess.remove_absolute(ProjectSettings.globalize_path(S.path(k))); show_slots())
+				S.remove_save(k); show_slots())
 		else:
 			var nb := Button.new(); nb.text = "Neues Spiel"; nb.custom_minimum_size = Vector2(170, 56 if hb else 46); h.add_child(nb)
 			nb.pressed.connect(func(): S.set_slot(k); Engine.set_meta("war_new", false); show_create())
@@ -452,7 +450,7 @@ func _preview() -> void:
 
 func _start_new() -> void:
 	world.surv.set_slot(world.surv.slot())
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(world.surv.path()))
+	world.surv.remove_save()
 	# jede neue Welt ist anders; Lernwelt = feste Welt mit Hütte, Zielen und Wegweiser (Friedlich)
 	Engine.set_meta("new_seed", 0 if Engine.get_meta("learn", false) else randi_range(1, 999999))
 	if Engine.get_meta("learn", false): look["dif"] = 0
@@ -720,6 +718,6 @@ func show_import() -> void:
 				# nur echte Kingdawn-Stände übernehmen (Prüfung wie im Web: Felder „world“ und „inv“)
 				if not (d is Dictionary and d.has("world") and d.has("inv")) or txt.length() > 12 * 1024 * 1024:
 					world.toast("Das ist kein gültiger Kingdawn-Spielstand."); return
-				var o := FileAccess.open(S.path(k), FileAccess.WRITE); o.store_string(txt); o.close()
+				if not S.write_save(txt, k): world.toast("Speichern fehlgeschlagen – ist der Speicher voll?"); return
 				world.toast(tr("Importiert auf Platz %d.") % k); show_slots())
 	_btn(v, "Zurück", func(): show_slots())

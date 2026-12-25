@@ -13,8 +13,7 @@ var ISLE_V := Vector2(75.5, 59.5)      # flaches Dorfplateau auf der Insel (zur 
 var world_seed := 0
 var _save_cache = null
 func _save_dict():
-	if _save_cache == null and FileAccess.file_exists(load("res://scripts/survival.gd").path()):
-		_save_cache = JSON.parse_string(FileAccess.get_file_as_string(load("res://scripts/survival.gd").path()))
+	if _save_cache == null: _save_cache = load("res://scripts/survival.gd").read_save()
 	return _save_cache if typeof(_save_cache) == TYPE_DICTIONARY else null
 func _pick_world() -> void:
 	var sv = _save_dict()
@@ -307,6 +306,7 @@ func _ready() -> void:
 		if s.begins_with("--settlertest="): _settlertest(s.substr(14)); return
 		if s.begins_with("--spadetest="): _spadetest(s.substr(12)); return
 		if s.begins_with("--ebenetest="): _ebenetest(s.substr(12)); return
+		if s.begins_with("--bugtest="): _bugtest(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--battletest="): _battletest(s.substr(13)); return
 	for s in a:
@@ -803,6 +803,18 @@ func _terrain_ranges() -> void:
 			2:   # grobe Kachel: nah nur ausblenden, wenn die feinen Stufen schon da sind (sonst Loch nach Teleport)
 				var key := Vector2i(floori((mi.position.x + SIZE * 0.5) / 32.0), floori((mi.position.z + SIZE * 0.5) / 32.0))
 				mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0; mi.visibility_range_end = 0.0
+
+## Höhe der gröberen Geländestufe (Rasterweite step) – gleiche Dreiecke wie _terrain_tile
+func h_lod(x: float, z: float, step: float) -> float:
+	var gx := (x + SIZE * 0.5) / step; var gz := (z + SIZE * 0.5) / step
+	var x0 := floorf(gx) * step - SIZE * 0.5; var z0 := floorf(gz) * step - SIZE * 0.5
+	var fx := gx - floorf(gx); var fz := gz - floorf(gz)
+	var b := h(x0 + step, z0); var c := h(x0, z0 + step)
+	if fx + fz <= 1.0:
+		var a := h(x0, z0)
+		return a + (b - a) * fx + (c - a) * fz
+	var d := h(x0 + step, z0 + step)
+	return d + (c - d) * (1.0 - fx) + (b - d) * (1.0 - fz)
 
 func _terrain_normal(x: float, z: float) -> Vector3:
 	return Vector3(h(x - 0.5, z) - h(x + 0.5, z), 1.0, h(x, z - 0.5) - h(x, z + 0.5)).normalized()
@@ -1643,7 +1655,7 @@ func _build_player() -> void:
 		if typeof(nl) == TYPE_DICTIONARY: player_look = nl
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://new_look.json"))
 	elif FileAccess.file_exists(load("res://scripts/survival.gd").path()):
-		var sv = JSON.parse_string(FileAccess.get_file_as_string(load("res://scripts/survival.gd").path()))
+		var sv = load("res://scripts/survival.gd").read_save()
 		if typeof(sv) == TYPE_DICTIONARY and sv.has("look"): player_look = sv["look"]
 	var lk: Dictionary = player_look.duplicate(); lk["outfit"] = "Peasant"
 	player.setup(cam, lk)
@@ -1692,7 +1704,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		hud.text = "Foto gespeichert: " + f; hud.visible = true; foto_t = 3.0
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and surv: surv.save_game()
+	# iPhone: App in den Hintergrund = kann jederzeit beendet werden. Auf dem Titelbild gibt es nichts zu sichern.
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and surv and title and title.mode != "title": surv.save_game()
 
 ## Menü offen: Welt dahinter weich unscharf (wie in großen Spielen), nur ab Stufe Mittel
 var _dof := 0.0
@@ -7054,4 +7067,9 @@ func _arbeitstest(path: String) -> void:
 			print("ARB Karren überfallen: +Stein %d, Karren weg %s" % [surv.count("stone") - s0, str(not kp.has("cart"))])
 	surv.god = false
 	print("ARB FERTIG")
+	get_tree().quit()
+
+func _bugtest(m: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var t = load("res://scripts/bugtest.gd").new(); add_child(t); await t.run(self, m)
 	get_tree().quit()
