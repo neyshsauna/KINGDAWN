@@ -170,9 +170,8 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	_plaza(root, c, 5.0)
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y + 0.12, 0); root.add_child(well)
 	world.add_obstacle(c, 1.4)
-	var sp := c + Vector3(3.5, 0, 3.0)
-	var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
-	stall.position = Vector3(3.5, world.h(sp.x, sp.z) - c.y, 3.0); stall.rotation.y = -0.6; root.add_child(stall)
+	_market(pl)
+	var sp: Vector3 = pl["msp"]
 	world.no_grass_px(c, 7.0)
 	# Felder draußen
 	for k in 2:
@@ -183,7 +182,8 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		Pieces.field_crops(f, ["wheat", "carrot"][k], 3)
 		world.clear_area(fp, 4.0)
 		pl["fields"] = pl.get("fields", []) + [fp]
-	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(-2.5, world.h(c.x - 2.5, c.z - 1.5) - c.y, -1.5); root.add_child(flag); pl["flag"] = flag
+	var fq: Vector3 = c - pl["mv"] * 4.4
+	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(fq.x - c.x, world.h(fq.x, fq.z) - c.y, fq.z - c.z); root.add_child(flag); pl["flag"] = flag
 	_grow_village(pl, stage, rng)
 	_village_trees(pl)
 	# Bewohner + Händler
@@ -203,6 +203,28 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		lord.villager = nm; lord.wander_home = lp
 		pl["npcs"].append(lord)
 	places.append(pl)
+
+## Markt am Dorfplatz: 2 Stände auf der Seite ohne Gasse, mit Waren davor (Kisten, Fässer, Säcke), je Dorf anders
+func _market(pl: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = hash(String(pl["nm"]) + "markt")   # eigener Zufall: Weltaufbau bleibt gleich
+	var root: Node3D = pl["node"]; var c: Vector3 = pl["pos"]
+	var ga := float(pl["a0"]) + PI / 10.0
+	var u := Vector3(cos(ga), 0, sin(ga)); var v := Vector3(-u.z, 0, u.x)
+	pl["mv"] = v
+	var goods := ["FarmCrate_Apple.gltf", "FarmCrate_Carrot.gltf", "Barrel_Apples.gltf", "Bag.gltf", "Crate_Wooden.gltf", "Pot_1.gltf"]
+	for k in 2:
+		var sp: Vector3 = c - v * 3.7 + u * (2.7 if k == 0 else -2.7)
+		if k == 0: pl["msp"] = sp
+		var face := atan2(v.x, v.z) + rng.randf_range(-0.12, 0.12) + (0.25 if k == 0 else -0.25)
+		var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
+		stall.position = Vector3(sp.x - c.x, world.h(sp.x, sp.z) - c.y + 0.05, sp.z - c.z); stall.rotation.y = face; root.add_child(stall)
+		world.add_obstacle(sp, 0.9)
+		var fw := Vector3(sin(face), 0, cos(face)); var rt := Vector3(fw.z, 0, -fw.x)
+		for j in 2:
+			var g: String = goods[rng.randi() % goods.size()]
+			var gp: Vector3 = sp + fw * 1.05 + rt * (j - 0.5) * 0.9
+			var n: Node3D = Pieces.fit(Pieces.PR + g, 0.55, 0.5)
+			n.position = Vector3(gp.x - c.x, world.h(gp.x, gp.z) - c.y + 0.05, gp.z - c.z); n.rotation.y = face + rng.randf_range(-0.4, 0.4); root.add_child(n)
 
 ## Ein paar Bäume dürfen im Dorf stehen bleiben (zwischen Häusern, nicht auf Platz oder Gassen) – wirkt gewachsen statt gerodet
 func _village_trees(pl: Dictionary) -> void:
@@ -337,17 +359,26 @@ func _village_layout(pl: Dictionary, c: Vector3, a0: float, rng: RandomNumberGen
 	pl["layout_fb"] = nfb
 	# Gassen: Hauptstraße Tor zu Tor; im Haufendorf kurze Wege von den Haustüren zur Straße
 	var st := [[c + u * 26.0, c + u * 6.0, c + v * 2.5, c - u * 6.0, c - u * 26.0]]
-	if kind == "haufen":
-		for sl in cand:
-			var hp: Vector3 = c + Vector3(cos(sl[0]), 0, sin(sl[0])) * float(sl[1])
-			var door: Vector3 = hp + Vector3(sin(sl[3]), 0, cos(sl[3])) * (float(sl[2][1]) * 0.5 + 1.2)
-			var tt := (door - c).dot(u)
-			st.append([door, c + u * tt])
-	elif kind == "anger":
+	if kind == "anger":
 		var ring := []
 		for k in 13: ring.append(c + u * cos(k * TAU / 12.0) * 10.0 + v * sin(k * TAU / 12.0) * 6.5)
 		st.append(ring)
 	pl["streets"] = st
+	# Trampelpfade: von jeder Haustür (Tür sitzt links vorn) zum nächsten Punkt einer Gasse oder des Platzes
+	var lanes := []
+	for sl in cand:
+		var hp: Vector3 = c + Vector3(cos(sl[0]), 0, sin(sl[0])) * float(sl[1])
+		var fw := Vector3(sin(sl[3]), 0, cos(sl[3])); var rt := Vector3(fw.z, 0, -fw.x)
+		var door: Vector3 = hp + fw * (float(sl[2][1]) * 0.5 + 0.9) - rt * (float(sl[2][0]) * 0.5 - 1.0)
+		var best: Vector3 = c + (door - c).normalized() * 4.5; var bd := door.distance_to(best)
+		for line in st:
+			for i in range(1, line.size()):
+				var a2: Vector3 = line[i - 1]; var b2: Vector3 = line[i]
+				var t := clampf((door - a2).dot(b2 - a2) / maxf((b2 - a2).length_squared(), 0.01), 0.0, 1.0)
+				var q: Vector3 = a2.lerp(b2, t)
+				if door.distance_to(q) < bd: bd = door.distance_to(q); best = q
+		if bd > 0.8: lanes.append([door, door.lerp(best, 0.5) + rt * 0.6, best])
+	pl["lanes"] = lanes
 
 ## Kleinkram am Haus (fest je Haus): Fässer, Kisten, Bank, Eimer, manchmal Karren oder Gemüsegarten hinterm Haus.
 ## Nie vor der Tür; Hindernisse für Figuren werden mit eingetragen.
@@ -376,6 +407,14 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 			put.call(Pieces.PR + "Bucket_Wooden_1.gltf", 0.35, 0.35, Vector3(sx * side, 0, dd * 0.3), 0.0, 0.0)
 		_:
 			put.call(Pieces.PR + "Bucket_Wooden_1.gltf", 0.35, 0.35, Vector3(sx * side, 0, -dd * 0.3), 0.0, 0.0)
+	if r.randf() < 0.6:   # Blumen/Strauch an der vorderen Ecke ohne Tür
+		var fwp: Vector3 = xf * Vector3(wd * 0.5 + 0.35, 0, dd * 0.5 - 0.2)
+		if world.walkable(fwp):
+			var fl := Node3D.new(); fl.position = Vector3(fwp.x - c.x, world.h(fwp.x, fwp.z) - c.y - 0.03, fwp.z - c.z); fl.rotation.y = r.randf() * TAU
+			fl.scale = Vector3.ONE * r.randf_range(0.5, 0.68)
+			for part in Models.parts("res://assets/nature/" + ["Bush_Common_Flowers.gltf", "Flower_4_Group.gltf", "Flower_3_Group.gltf"][r.randi() % 3]):   # mit Blätter-Shader wie in der Welt
+				var pm := MeshInstance3D.new(); pm.mesh = part[0]; pm.transform = part[1]; pm.visibility_range_end = 45.0; fl.add_child(pm)
+			root.add_child(fl)
 	if kind == "wohnen" and r.randf() < 0.65:   # Feuerholz an der Seitenwand
 		var wl := Vector3(-sx * (wd * 0.5 + 0.6), 0, -dd * 0.15); var ww: Vector3 = xf * wl
 		if Vector2(ww.x - c.x, ww.z - c.z).length() < 21.0 and world.walkable(ww):

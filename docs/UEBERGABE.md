@@ -1,10 +1,10 @@
-# Kingdawn – Übergabe (Stand 22.12.2026, Version 3.73)
+# Kingdawn – Übergabe (Stand 25.12.2026, Version 3.81)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
 ## Projekt
 - **Kingdawn** ist ein Survival- und Königreich-Spiel in **Godot 4.5.1**: Mittelalter bis Elektronik-Zeitalter, Siedler, Handel, Krieg, Schleichen, Lernwissen.
-- Ziele: Windows-.exe und ein Web-Export fürs iPhone/iPad. Der Besitzer testet auf dem iPhone in der Claude-App.
+- Ziel: **iPhone-App** (seit 25.12. nur noch App, Web abgeschaltet) und Windows-.exe. Der Besitzer installiert die IPA mit Sideloadly (kostenlose Apple-ID, 7 Tage gültig, automatische Erneuerung in Sideloadly).
 - Der Ordner `godot/` ist das Spiel. `public/index.html` ist die alte Web-Fassung (HTML/three.js) und bleibt die **Vorlage für Inhalte**.
 - Branch **`grafik-v2`**.
 
@@ -38,9 +38,9 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
 ## Veröffentlichen (Ablauf je Version)
 1. Version in `scripts/title.gd`, `data/i18n.json` und `export_presets.cfg` erhöhen.
 2. Windows exportieren: `godot --headless --path . --export-release "Windows Desktop" <out>/Kingdawn.exe`.
-3. Web exportieren: Mobil- und Desktop-Variante, dann `tools/webparts.sh <mobil> <desktop> <out>`.
-4. Die Web-Test-Artifacts auf claude.ai kann nur der Besitzer-Account aktualisieren. Ein anderer Account liefert die .exe bzw. den Web-Export als Datei.
-5. Commit und Push auf `grafik-v2`.
+3. Commit und Push auf `grafik-v2`.
+4. iOS-App bauen: `git push -f origin HEAD:ios-build` startet `.github/workflows/ios.yml` (macOS-Runner, unsigniert). Die IPA landet im Release `ios-latest`; herunterladen per `gh api -H "Accept: application/octet-stream" repos/neyshsauna/KINGDAWN/releases/assets/<id>` und dem Besitzer schicken. Das Repo ist öffentlich (sonst keine kostenlosen Actions-Minuten).
+5. Kein Web-Export mehr (Entscheid 25.12.).
 
 ## Stand
 - **3.60–3.63:** Wachen, Bewohner eigener Orte, Karawanen, Abwerben mit Sichtlinie, Kürbis/Truthahn erst nach Forschung „Neue Welt“.
@@ -49,6 +49,9 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
 - **3.66 (Leistung):** Animations-LOD (`scripts/anim_lod.gd`: unsichtbare Figuren pausiert, ab 40 m jedes 2., ab 90 m jedes 4. Bild), Feldpflanzen als MultiMesh, HLOD für Dorfhäuser ab 45 m (`merge.gd hlod()`, 1 Zeichenaufruf je Haus), Sichtweiten-Bug behoben (`realm.view_range` respektiert Meta `vr`: Einrichtung 24 m, Kleinteile 50 m). Dorf-Ansicht Web: 881 → 541 Zeichenaufrufe, Dorf aus 75 m: 730 → 430. Messen: `--perftest=<pfad> [--perfdorf|--perffeld|--perfhaus]`.
 - **3.68–3.73 (iPhone-Leistung, gemessen mit dem Leistungstest im Pausenmenü):** Besitzer will **immer 100 % Auflösung** (keine dynamische Absenkung). Handy-Browser rechnet mit max. 2× Pixeldichte (Shim in `tools/webparts.sh`). iPhone 18 Pro im Browser ist **prozessor-begrenzt**, nicht Grafik: Gras/Schatten/Auflösung ändern kaum etwas. Hebel waren: CPU-Partikel nur bis 60 m (`main._pfx_tick`), Tier-/Siedler-KI ab 35 m jedes 2. Bild, Abstandsraster in `creatures.separate`, Feindliste pro Bild. Ergebnis Startpunkt Niedrig: 36 → 26 ms (fest 30 FPS). Cloud-Spielstände über Artifact-db (`tools/webcloud.html`, privat je Konto) + Autospeichern alle 2 Min. Tests: `--perftest=<p> --perfbench|--perfcpu|--perfpause`.
 - **3.67 (Arbeitsstädte, Idee des Besitzers, nicht aus HTML):** `scripts/worktowns.gd`. Je Reich 1 Minenstadt, 1 Holzfällerlager, 1 Gutshof; Fischerdörfer nur an flachem Seeufer (Karte hat 1 See → meist 2). Technisch Dorf mit Schlüssel `work`. 6 Soldaten + Ritter; alle tot → beim Vorarbeiter Erobern / Plündern (Münzen + Lager, 30 Min gesperrt) / Niederbrennen (Ruine). Eigene Stadt: 2,5× Dorf-Produktion ins Ortslager, Palisade 160 Holz/40 Stein/120 Münzen, Bauzeit ~7–15 Min, +2,5 Verteidigung im Reichskrieg. Feind-Städte schicken ab 24 Waren einen Lieferkarren (Pferd + Wagen, 2 Begleitwachen) zur Hauptstadt; überfallen = Ware als Beute. Speicherfeld `wt` (fehlt in alten Ständen → Standard). Test: `--seed=7 --arbeitstest=<pfad>`.
+- **3.74–3.77 (Leistung/App):** Ferne Bäume als Billboards (`scripts/impostor.gd`, Atlas je Art und Jahreszeit, zur Laufzeit gebacken). Partikel-LOD, KI-Raster. iOS-App über GitHub Actions; in der App 8,3 ms auf „Niedrig“ (120 Hz). App: Baum-Sichtweite 120–200 m. Ego-Arm wackelt weniger, Frühlingsblüten rosa.
+- **3.78:** Wachen spawnen nicht mehr in Mauern (`realm._free_spot`). Dörfer mit 3 Anlagen (Straßendorf, Angerdorf, Haufendorf) statt Halbkreis; Mauer-Versatz behoben (`castle.gd` global_position).
+- **3.80–3.81 (Dorf-Stil „erdig-stilisiert“):** Dächer Stroh/Schindeln/alte Ziegel (Poly Haven CC0, `assets/village/ph/`), gedeckte Putz-/Holz-/Steinfarben (`house._vary` vor dem Zusammenfassen), Turmhelme dunkel. Dorfplatz gepflastert mit Brunnensockel (`realm._plaza`), Markt mit 2 Ständen (`_market`), Steinstufen statt Rampen, Holzstapel, Hofzäune, Blumen (über `Models.parts` mit Blätter-Shader), Bäume im Dorf (`_village_trees`), Trampelpfade zu jeder Haustür (`pl["lanes"]`). **Wichtiger Fix:** Wegekarte nutzte 320 m statt echter Weltgröße → alle Wege in der großen Welt lagen verschoben. Bilder: `-- --seed=7 --dorfshots=<pfad>`.
 - **3.65:** iPhone quer zeigt das Titelmenü. Web-Look ist nicht mehr milchig (Nebel und Belichtung für `gl_compatibility`).
 - **Charaktersystem** (`charaktersystem/`, eigene README):
   - Fertig: modulare Figuren aus Blender-Export und Godot-Assembler/Generator (19 Archetypen, Fraktionsfarben, Seeds, 1 Draw-Call pro Figur).

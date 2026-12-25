@@ -23,6 +23,7 @@ func setup(w) -> void:
 	for e in edges: _paint(e[2])
 	for pl in world.realm.places:   # Dorfstraßen und Gassen (realm._village_layout)
 		for st in pl.get("streets", []): _paint(st)
+		for ln in pl.get("lanes", []): _paint(ln, 1.7, 0.8)   # schmale, hellere Trampelpfade zu den Haustüren
 	mask_tex = ImageTexture.create_from_image(mask)
 	world.clear_by_mask(mask, 0.35)   # keine Bäume/Steine mitten auf der Straße
 	print("Straßen: ", edges.size(), " in ", Time.get_ticks_msec() - t0, " ms")
@@ -129,7 +130,7 @@ static func _pop(hp: Array) -> Array:
 	return top
 
 ## Weg in die Maske malen (Mitte 1,4 m hart, Rand weich) und dort kein Gras
-func _paint(pts: Array) -> void:
+func _paint(pts: Array, w := 2.6, vmax := 1.0) -> void:
 	var S: float = world.SIZE
 	for i in range(1, pts.size()):
 		var a: Vector3 = pts[i - 1]; var b: Vector3 = pts[i]
@@ -139,12 +140,12 @@ func _paint(pts: Array) -> void:
 			for dz in range(-3, 4):
 				for dx in range(-3, 4):
 					var d := Vector2(dx, dz).length()
-					var v := clampf((2.6 - d) / 1.4, 0.0, 1.0)
+					var v := clampf((w - d) / 1.4, 0.0, vmax)
 					if v <= 0.0: continue
 					var px := int(p.x + S * 0.5) + dx; var pz := int(p.z + S * 0.5) + dz
 					if px < 0 or pz < 0 or px >= int(S) or pz >= int(S): continue
 					if mask.get_pixel(px, pz).r < v: mask.set_pixel(px, pz, Color(v, v, v))
-			if k % 2 == 0: world.no_grass_px(p, 1.8)   # entlang der ganzen Strecke, nicht nur an den Knicken
+			if k % 2 == 0: world.no_grass_px(p, 1.8 * w / 2.6)   # entlang der ganzen Strecke, nicht nur an den Knicken
 
 ## Route von a nach b über das Straßennetz (nächster Knoten → Knoten), danach direkt zum Ziel
 func route(a: Vector3, b: Vector3) -> Array:

@@ -183,7 +183,7 @@ func add_ramp(drop: float) -> void:
 	drop = maxf(drop, 0.05)
 	var dc := -w / 2.0 + 1.0
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
-	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.9, 0.9, 0.9); stone.roughness = 0.95; stone.albedo_color = Color(0.66, 0.63, 0.58)
+	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.9, 0.9, 0.9); stone.roughness = 0.95; stone.albedo_color = Color(0.82, 0.79, 0.74)
 	var n := clampi(int(ceil(drop / 0.2)), 1, 8)
 	var sd := 0.34
 	for k in n:
