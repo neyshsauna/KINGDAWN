@@ -1931,6 +1931,26 @@ func _dorfshots(path: String) -> void:
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
+	if OS.get_environment("KD_LAGER") != "":   # Banditenlager und Burgen: von oben und schräg
+		var tg := []
+		for cp in creatures.camps: tg.append(["lager", cp["pos"]])
+		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6: tg.append(["burg", pl["pos"], pl])
+		for i in tg.size():
+			var q: Vector3 = tg[i][1]; var big: bool = tg[i][0] == "burg"
+			player.global_position = q + Vector3(0, 300, 0)
+			cam.global_position = q + Vector3(0.1, 55.0 if big else 26.0, 0); cam.look_at(q); env.fog_enabled = false
+			await get_tree().create_timer(1.5).timeout
+			_shot(path + "_%s%d_oben.png" % [tg[i][0], i])
+			var o := Vector3(1, 0, 0.6).normalized() * (34.0 if big else 11.0)
+			cam.global_position = q + o + Vector3(0, h(q.x + o.x, q.z + o.z) - q.y + (14.0 if big else 4.0), 0); cam.look_at(q + Vector3(0, 1.0, 0)); env.fog_enabled = true
+			await get_tree().create_timer(1.2).timeout
+			_shot(path + "_%s%d_schraeg.png" % [tg[i][0], i])
+			if big:   # im Burghof: vom Bergfried zum Tor
+				var dv: Vector3 = (tg[i][2]["door"] - q); dv.y = 0; dv = dv.normalized()
+				var cp2: Vector3 = q - dv * 4.0; cam.global_position = cp2 + Vector3(0, h(cp2.x, cp2.z) - q.y + 6.0, 0); cam.look_at(q + dv * 12.0 + Vector3(0, h(q.x, q.z) - q.y, 0))
+				await get_tree().create_timer(1.2).timeout
+				_shot(path + "_%s%d_hof.png" % [tg[i][0], i])
+		get_tree().quit(); return
 	if OS.get_environment("KD_MARKT") != "":   # Prüfung: keine Haustür und kein Haus am Marktstand
 		for pl in vs:
 			var c: Vector3 = pl["pos"]; var u := Vector3(cos(float(pl["a0"]) + PI / 10.0), 0, sin(float(pl["a0"]) + PI / 10.0)); var v := Vector3(-u.z, 0, u.x)

@@ -199,23 +199,64 @@ func _build_camps() -> void:
 			b.camp = camps.size() - 1
 			cp["n"] += 1
 
+## Banditenlager, je Lager anders (eigener Zufall aus der Lage, Weltaufbau bleibt gleich): Feuer mit Sitzstämmen,
+## 2–4 Zelte im Kreis, Schlafrollen, Beutehaufen, Waffenständer, Holz; manche mit Palisadenbogen oder Wachposten.
+## Frei bleibt: Platz für den Gefangenen-Käfig (quests._make_cage: 1 m links, 6,3 m hinter dem Feuer) und ein Zugang.
+const CAGE_SPOT := Vector3(-1.0, 0, -6.3)
 func _camp_props(p: Vector3) -> Node3D:
 	var root := Node3D.new(); add_child(root)
 	root.position = p
+	var r := RandomNumberGenerator.new(); r.seed = hash(Vector2i(int(p.x), int(p.z)))
 	var fire: Node3D = Pieces.campfire(); root.add_child(fire)
-	world.clear_area(p, 7.0)
-	var canvas := StandardMaterial3D.new(); canvas.albedo_color = Color(0.55, 0.45, 0.32); canvas.roughness = 0.95
-	for i in 2:
-		var a := i * 2.3 + 0.6
-		var t := MeshInstance3D.new()
-		var pm := PrismMesh.new(); pm.size = Vector3(2.6, 1.7, 3.2); t.mesh = pm; t.material_override = canvas
-		t.position = Vector3(cos(a) * 4.0, 0.85, sin(a) * 4.0); t.position.y += world.h(p.x + t.position.x, p.z + t.position.z) - p.y
-		t.rotation.y = -a; root.add_child(t)
-	for f in ["Crate_Wooden.gltf", "Barrel.gltf", "Bag.gltf"]:
-		var m: Node3D = (load(P + f) as PackedScene).instantiate()
-		var a := randf() * TAU
-		m.position = Vector3(cos(a) * 3.0, 0, sin(a) * 3.0); m.position.y = world.h(p.x + m.position.x, p.z + m.position.z) - p.y
-		root.add_child(m)
+	world.clear_area(p, 9.0)
+	var ca := atan2(CAGE_SPOT.z, CAGE_SPOT.x)          # Richtung des Käfigs
+	var ea := ca + PI + r.randf_range(-0.6, 0.6)        # Zugang gegenüber
+	var free_dir := func(a: float, w: float) -> bool:   # Winkel weit genug weg von Käfig und Zugang
+		return absf(angle_difference(a, ca)) > w and absf(angle_difference(a, ea)) > w * 0.8
+	var put := func(n: Node3D, lp: Vector3, ry: float) -> void:
+		n.position = Vector3(lp.x, world.h(p.x + lp.x, p.z + lp.z) - p.y, lp.z); n.rotation.y = ry; root.add_child(n)
+	# Sitzstämme ums Feuer
+	for k in 3:
+		var a := ea + PI * 0.5 + k * 1.15 + r.randf_range(-0.2, 0.2)
+		put.call(Pieces.log_seat(r.randf_range(1.1, 1.6)), Vector3(cos(a), 0, sin(a)) * 1.9, -a + PI * 0.5)
+	# Zelte, Eingang zum Feuer
+	var nt := 2 + r.randi() % 3; var placed := 0; var a0 := r.randf() * TAU
+	for k in 12:
+		if placed >= nt: break
+		var a := a0 + k * (TAU / 7.0)
+		if not free_dir.call(a, 0.75): continue
+		var rad := r.randf_range(4.6, 5.6)
+		var tp := Vector3(cos(a), 0, sin(a)) * rad
+		put.call(Pieces.tent(r), tp, atan2(-tp.x, -tp.z))
+		world.add_obstacle(p + tp, 1.5); placed += 1
+		if r.randf() < 0.7:   # Schlafrolle vor dem Zelt
+			var bp := tp * ((rad - 2.4) / rad) + Vector3(-tp.z, 0, tp.x).normalized() * r.randf_range(-0.6, 0.6)
+			put.call(Pieces.bedroll(), bp, atan2(-tp.x, -tp.z) + r.randf_range(-0.4, 0.4))
+	# Beutehaufen: Kisten, Fässer, Säcke, Truhe
+	var la := ca + PI * 0.5 * (1.0 if r.randf() < 0.5 else -1.0)
+	var lp := Vector3(cos(la), 0, sin(la)) * 3.6
+	for f in ["Crate_Wooden.gltf", "Barrel.gltf", "Bag.gltf", "Crate_Wooden.gltf", "Bag.gltf"].slice(0, 3 + r.randi() % 3):
+		var m: Node3D = Pieces.fit(P + f, 0.7 if f != "Bag.gltf" else 0.5, 0.7 if f != "Bag.gltf" else 0.5)
+		put.call(m, lp + Vector3(r.randf_range(-0.9, 0.9), 0, r.randf_range(-0.9, 0.9)), r.randf() * TAU)
+	put.call(Pieces.chest(), lp + Vector3(0.0, 0, 0.0) - lp.normalized() * 1.0, atan2(-lp.x, -lp.z))
+	world.add_obstacle(p + lp, 1.2)
+	# Waffenständer und Feuerholz auf der anderen Seite
+	var wa := la + PI + r.randf_range(-0.4, 0.4)
+	if free_dir.call(wa, 0.5):
+		put.call(Pieces.fit(P + "WeaponStand.gltf", 1.2, 0.5), Vector3(cos(wa), 0, sin(wa)) * 3.4, -wa + PI * 0.5)
+		world.add_obstacle(p + Vector3(cos(wa), 0, sin(wa)) * 3.4, 0.6)
+	put.call(Pieces.woodpile(r), Vector3(cos(wa + 0.7), 0, sin(wa + 0.7)) * 3.3, -wa)
+	# Variante: Palisadenbogen hinten (Rücken zum Hang) oder ein Wachposten mit Fackel am Zugang
+	if r.randf() < 0.45:
+		var ps := 1.0 if r.randf() < 0.5 else -1.0
+		for k in 3:
+			var pa := ca + ps * (1.25 + k * 0.5)   # seitlich, nie direkt am Käfig
+			if not free_dir.call(pa, 0.6): continue
+			put.call(Pieces.palisade(), Vector3(cos(pa), 0, sin(pa)) * 8.2, -pa + PI * 0.5)
+	else:
+		for sx in [-1.0, 1.0]:
+			var tq := Vector3(cos(ea + sx * 0.35), 0, sin(ea + sx * 0.35)) * 7.0
+			put.call(Pieces.torch(false), tq, 0.0)
 	world.add_obstacle(p, 1.0)
 	load("res://scripts/merge.gd").merge(root)
 	for m in root.find_children("*", "GeometryInstance3D", true, false): (m as GeometryInstance3D).visibility_range_end = 180.0

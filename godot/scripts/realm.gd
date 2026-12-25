@@ -643,6 +643,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)]: top = maxf(top, world.h(gp.x + o.x, gp.z + o.y))
 		var rot: float = face + (PI * 0.5 if b[1] > 0 else -PI * 0.5)   # Türen zur Hofmitte
 		hn.position = Vector3(gp.x - c.x, top + 0.08 - c.y, gp.z - c.z); hn.rotation.y = rot; root.add_child(hn)
+		hn._vary()   # Dach/Farben sofort (vor dem späteren Zusammenfassen der Burg), sonst blieben die Ziegel orange
 		var dc := Vector3(-b[2] * 0.5 + 1.3, 0, b[3] * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		hn.add_ramp(top + 0.08 - world.h(gp.x + dc.x, gp.z + dc.z))
 		world.add_obstacle(gp, maxf(b[2], b[3]) * 0.55 + 0.4)
@@ -651,6 +652,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var well: Node3D = Pieces.well(); well.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); root.add_child(well); world.add_obstacle(wp, 1.1)
 	var flag := Castle.flag(col, 7.0); var fp: Vector3 = at.call(R * 0.15, -R * 0.15)
 	flag.position = Vector3(fp.x - c.x, world.h(fp.x, fp.z) - c.y, fp.z - c.z); root.add_child(flag); pl["flag"] = flag
+	_fort_yard(pl, root, c, R, kw, kp, fwd, side, face, gates[0], kind)
 	# Felder vor der Burg
 	for sx in [-1.0, 1.0]:
 		var ffp: Vector3 = at.call(R + 12.0, sx * 11.0)
@@ -696,6 +698,60 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		king.villager = nm; king.wander_home = kpos
 		pl["king"] = king
 	places.append(pl)
+
+## Burghof belebt und je Burg anders (eigener Zufall aus dem Namen, Weltaufbau bleibt gleich):
+## Weg vom Tor zum Bergfried, Übungsplatz mit Puppen und Waffenständer, Koppel, Vorräte, Amboss vor der Schmiede.
+func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, kp: Vector3, fwd: Vector3, side: Vector3, face: float, gate: Vector3, kind: String) -> void:
+	var r := RandomNumberGenerator.new(); r.seed = hash(String(pl["nm"]) + "hof")
+	var at := func(f: float, s_: float) -> Vector3: return c + fwd * f + side * s_
+	var put := func(path: String, w: float, d: float, wp: Vector3, ry: float, obs: float) -> void:
+		var n: Node3D = Pieces.fit(path, w, d)
+		n.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); n.rotation.y = ry; root.add_child(n)
+		if obs > 0.0: world.add_obstacle(wp, obs)
+	var free := func(wp: Vector3, rr: float) -> bool:
+		for o in [Vector3.ZERO, Vector3(rr, 0, 0), Vector3(-rr, 0, 0), Vector3(0, 0, rr), Vector3(0, 0, -rr)]:
+			if not world.walkable(wp + o): return false
+		return true
+	# Hauptweg Tor → Bergfried, dazu ein Ring um den Brunnen
+	var kdoor: Vector3 = kp + fwd * (kw * 0.5 + 1.2)
+	var st := [[gate - fwd * 1.5, at.call(R * 0.3, 0.0), kdoor]]
+	pl["streets"] = st
+	pl["yard"] = [c, R - 3.0]
+	var s := 1.0 if r.randf() < 0.5 else -1.0
+	# Übungsplatz vorne seitlich: Sandfläche, 2–3 Puppen, Waffenständer, Schild
+	var tp: Vector3 = at.call(R * 0.5, s * R * 0.42)
+	if free.call(tp, 2.0):
+		var ring := []
+		for k in 9: ring.append(tp + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 1.6)
+		st.append(ring); st.append([tp - side * 0.8, tp + side * 0.8])
+		for k in 2 + r.randi() % 2:
+			var dp: Vector3 = tp + side * s * (k - 1.0) * 1.5 + fwd * r.randf_range(-0.4, 0.4)
+			put.call(Pieces.PR + "Dummy.gltf", 0.8, 0.5, dp, face + PI + r.randf_range(-0.3, 0.3), 0.4)
+		put.call(Pieces.PR + "WeaponStand.gltf", 1.2, 0.5, tp - fwd * 2.4, face, 0.6)
+		put.call(Pieces.PR + "Shield_Wooden.gltf", 0.6, 0.2, tp - fwd * 2.4 + side * 1.1, face + r.randf_range(-0.3, 0.3), 0.0)
+		pl["drill"] = tp   # Übungsplatz (Wachen können hier üben)
+	# Koppel an der hinteren Ecke gegenüber
+	var pp: Vector3 = at.call(-R * 0.36, -s * R * 0.5)
+	if free.call(pp, 2.9):
+		var pen: Node3D = Pieces.pen(); pen.scale = Vector3(0.7, 1.0, 0.7)
+		pen.position = Vector3(pp.x - c.x, world.h(pp.x, pp.z) - c.y, pp.z - c.z); pen.rotation.y = face + (PI * 0.5 if s > 0 else -PI * 0.5); root.add_child(pen)
+		world.add_obstacle(pp, 2.6)
+		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, pp + fwd * 4.2, face + r.randf_range(-0.6, 0.6), 0.9)
+	# Vorräte links und rechts vom Bergfried-Eingang
+	for sx in [-1.0, 1.0]:
+		var vp: Vector3 = kdoor + side * sx * (kw * 0.5 - 0.4) - fwd * 0.3
+		if not free.call(vp, 0.7): continue
+		var ks: Array = ["Barrel.gltf", "Crate_Wooden.gltf", "Barrel_Apples.gltf", "Bag.gltf"]
+		for k in 2 + r.randi() % 2:
+			put.call(Pieces.PR + ks[r.randi() % ks.size()], 0.65, 0.65, vp + side * sx * k * 0.7 + fwd * r.randf_range(-0.3, 0.3), r.randf() * TAU, 0.45 if k == 0 else 0.0)
+	# Schmiede: Amboss und Feuerholz vor der Tür
+	var sm: Vector3 = at.call(R * 0.05 + 3.2, -R * 0.55 + 2.4)
+	if free.call(sm, 0.8):
+		put.call(Pieces.PR + "Anvil_Log.gltf", 0.8, 0.6, sm, face + PI * 0.5, 0.5)
+	var wp2: Vector3 = at.call(R * 0.05 - 3.4, -R * 0.55 + 2.0)
+	if free.call(wp2, 0.9):
+		var wpn: Node3D = Pieces.woodpile(r); wpn.position = Vector3(wp2.x - c.x, world.h(wp2.x, wp2.z) - c.y, wp2.z - c.z); wpn.rotation.y = face; root.add_child(wpn)
+		world.add_obstacle(wp2, 0.7)
 
 ## Zufallsstelle, an der eine Figur frei steht (nicht in Mauer, Turm oder Haus); sonst die letzte
 func _free_spot(gen: Callable) -> Vector3:

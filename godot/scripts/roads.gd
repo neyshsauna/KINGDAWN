@@ -24,6 +24,10 @@ func setup(w) -> void:
 	for pl in world.realm.places:   # Dorfstraßen und Gassen (realm._village_layout)
 		for st in pl.get("streets", []): _paint(st)
 		for ln in pl.get("lanes", []): _paint(ln, 1.7, 0.8)   # schmale, hellere Trampelpfade zu den Haustüren
+		if pl.has("yard"): _disc(pl["yard"][0], float(pl["yard"][1]), 0.32)   # Burghof: festgetretener Boden statt Rasen
+	for cp in world.creatures.camps:   # festgetretener Boden in Banditenlagern
+		var q: Vector3 = cp["pos"]
+		for k in 9: _paint([q + Vector3(cos(k * 0.7), 0, sin(k * 0.7)) * float(k) * 0.6, q + Vector3(cos(k * 0.7 + 2.0), 0, sin(k * 0.7 + 2.0)) * 5.5], 2.4, 0.75)
 	mask_tex = ImageTexture.create_from_image(mask)
 	world.clear_by_mask(mask, 0.35)   # keine Bäume/Steine mitten auf der Straße
 	print("Straßen: ", edges.size(), " in ", Time.get_ticks_msec() - t0, " ms")
@@ -146,6 +150,19 @@ func _paint(pts: Array, w := 2.6, vmax := 1.0) -> void:
 					if px < 0 or pz < 0 or px >= int(S) or pz >= int(S): continue
 					if mask.get_pixel(px, pz).r < v: mask.set_pixel(px, pz, Color(v, v, v))
 			if k % 2 == 0: world.no_grass_px(p, 1.8 * w / 2.6)   # entlang der ganzen Strecke, nicht nur an den Knicken
+
+## Fläche als Weg färben (weicher Rand, Stärke vmax), Gras dort weg
+func _disc(q: Vector3, r: float, vmax: float) -> void:
+	var S: float = world.SIZE
+	var ri := int(ceil(r)) + 2
+	for dz in range(-ri, ri + 1):
+		for dx in range(-ri, ri + 1):
+			var d := Vector2(dx, dz).length()
+			var v := clampf((r - d) / 3.0, 0.0, 1.0) * vmax
+			if v <= 0.0: continue
+			var px := int(q.x + S * 0.5) + dx; var pz := int(q.z + S * 0.5) + dz
+			if px < 0 or pz < 0 or px >= int(S) or pz >= int(S): continue
+			if mask.get_pixel(px, pz).r < v: mask.set_pixel(px, pz, Color(v, v, v))
 
 ## Route von a nach b über das Straßennetz (nächster Knoten → Knoten), danach direkt zum Ziel
 func route(a: Vector3, b: Vector3) -> Array:
