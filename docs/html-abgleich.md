@@ -8,6 +8,10 @@ Lehre: Bei jedem Thema zuerst in `public/index.html` nachsehen und übernehmen �
 - 3.61 Wachen wie im Web (`gPick`, `gFol`, `towG`, `wlG`, `uLv`). Garnisons-Wache kostenlos (Nutzer-Entscheid).
 - 3.62 Bewohner eigener Orte, Wanderer-Stärken, Wachen-Rüstung, Wegschicken, Soldaten einzeln führen, Säen-Menü, Kolonne + Schildkröte, Waffenstillstand, Wehrpflicht, Hundestufen, Bergmann + Geleitschutz, Abwerben, Truppenausbildung, Bittsteller-Folgen.
 - 3.63 Karawane für Ortswaren (`sendCar`), Abwerben mit Sichtlinie + Wachen jagen, Kürbis/Truthahn erst nach „Neue Welt“ (`nw`). Test `--pruefetest`.
+- 25.12. (Spielinhalt-Chat, `scripts/quests.gd`): **Aufträge** der Dorfältesten (Web `QT/qAct/qReward`), **Gefangene** in den Banditenlagern (Web `bcs/openCage`), **Fraktion beitreten** (Web `joinF`, in `diplomacy.gd`). Speicherfelder `qu` bzw. `dip.jf/jd` (fehlen in alten Ständen → Standard). Test `--auftragtest[=<bildpfad>]` → 19× OK.
+  - Abweichungen: Banditenlager haben hier alle einen Gefangenen; „Raubtiere“ sind Wölfe und Höhlenwölfe (kein Bär im Spiel); Festungen geben keine Aufträge, weil dort keine Bewohner stehen.
+  - Behobene Fehler: Heer-Menü brach immer nach der Überschrift ab (`icon_button` mit Array), „Krieg erklären“ fehlte bei Festungen mit schlechter Beziehung, Dorffrauen trugen Kronen.
+- 25.12. „Stimmige Welt“ (Test `--stimmigtest`, 12× OK): Feste nur bei Orten mit Beziehung ab 0; Bündnis und Waffenstillstand gelten im Reichskrieg gegen eigene Orte (Heer kehrt auch unterwegs um); Bittsteller nach Rang (Web `EVS.r`); Herzog-Sieg gibt 500 Münzen, 5 Goldbarren, 100 Ruhm statt des Königstitels (Web `a3Win`); +40 Münzen nach abgewehrter Belagerung (Web `sgCheck`); Arbeitsstädte rechnen mit 1200 s je Tag; Spieluhr wird gespeichert (Feld `clk`).
 
 ## Neu (Nutzer-Idee 21.12., nicht aus HTML): Schleichen & Entdecken – `scripts/stealth.gd`
 - Menschliche Gegner sehen nur im Kegel ±60° (Augenwinkel ±95° auf 35 % der Reichweite), nur mit freier Sichtlinie (Kollisionsschicht 1|2).

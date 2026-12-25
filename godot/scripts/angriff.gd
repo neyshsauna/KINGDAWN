@@ -71,10 +71,11 @@ func _process(dt: float) -> void:
 	if world == null or world.player == null: return
 	if not wave.is_empty():
 		wave["t"] = float(wave["t"]) - dt
-		var alive: int = world.creatures.list.filter(func(c): return c.raid and c.alive() and c.spec.get("ai", "") == "hostile").size()
+		var alive: int = world.creatures.list.filter(func(c): return c.raid and c.alive() and c.spec.get("ai", "") == "hostile" and not c.has_meta("bt")).size()   # ohne vorbeiziehende Feldzüge
 		if (float(wave["t"]) <= 0.0 or (alive <= 1 and float(wave["t"]) < 40.0)) and int(wave["n"]) < int(wave["of"]): _next()
 		elif int(wave["n"]) >= int(wave["of"]) and alive == 0:
-			world.toast("Der Angriff ist abgewehrt!"); wave = {}
+			wave = {}; world.surv.add("coin", 40)   # Web sgCheck
+			world.toast("Der Angriff ist abgewehrt! +40 Münzen Kriegsbeute.")
 	_carriers()
 	_climbers()
 	_machicolations(dt)

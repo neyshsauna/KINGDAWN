@@ -21,7 +21,8 @@ const RATE := 2.5            # je Bewohner gegenüber einem normalen Dorf (1 St�
 const ENEMY_WORKERS := 4     # Feind-Städte arbeiten mit 4 Leuten in ihr eigenes Lager
 const STOCK_CAP := 120       # mehr lagert eine Feind-Stadt nicht
 const GUARDS := 6            # + 1 Hauptmann
-const RESPAWN := 2.0 * 600.0 # neue Wachen 2 Tage nach dem Plündern (Tag ≈ 600 s, siehe world.clock)
+const DAY := 1200.0          # ein Spieltag in Sekunden (main.gd tod_speed)
+const RESPAWN := 2.0 * DAY   # neue Wachen 2 Tage nach dem Plündern
 const PAL_COST := {"wood": 160, "stone": 40, "coin": 120}
 const PAL_TIME := 900.0      # Sekunden Bauzeit (mit 1 Arbeiter ~10 Min, mit 4 ~7 Min) – bewusst aufwendig
 const PAL_R := 15.0
@@ -351,7 +352,7 @@ static func plunder(R, pl: Dictionary) -> void:
 	var coins := 30 + randi() % 41
 	world.surv.add("coin", coins)
 	world.toast("💰 Geplündert: %s, %d Münzen." % [_goods_txt(st) if not st.is_empty() else "kein Lager", coins])
-	pl["stock"] = {}; pl["pu"] = world.clock + 3.0 * 600.0
+	pl["stock"] = {}; pl["pu"] = world.clock + 3.0 * DAY
 	_rel_drop(R, pl, 15)
 	R.fame = maxi(0, R.fame - 3)
 
@@ -576,7 +577,7 @@ static func load_state(R, arr: Array) -> void:
 		var p: Dictionary = R.places[i]
 		var d = arr[i]
 		if not p.has("work") or typeof(d) != TYPE_DICTIONARY or (d as Dictionary).is_empty(): continue
-		p["stock"] = d.get("st", {}); p["pu"] = float(d.get("pu", -1.0)); p["wacc"] = d.get("wa", {})
+		p["stock"] = d.get("st", {}); p["pu"] = minf(float(d.get("pu", -1.0)), R.world.clock + 3.0 * DAY); p["wacc"] = d.get("wa", {})
 		p["pal"] = d.get("pal", {})
 		if not (p["pal"] as Dictionary).is_empty(): _pal_build(R, p)
 		if bool(d.get("b", false)):
@@ -584,4 +585,4 @@ static func load_state(R, arr: Array) -> void:
 		elif bool(d.get("o", false)) and not p["own"]:
 			for g in p.get("guards", []):
 				if is_instance_valid(g): R.world.creatures.remove(g)
-			p["guards"] = []; p["open"] = true; p["open_t"] = float(d.get("ot", 0.0))
+			p["guards"] = []; p["open"] = true; p["open_t"] = minf(float(d.get("ot", 0.0)), R.world.clock)   # alte Stände ohne gespeicherte Spieluhr

@@ -42,11 +42,9 @@ Erledigt und deshalb gestrichen: HLOD für ferne Häuser (3.66), Arbeitsstädte 
 - Verteidigung: Graben fehlt.
 
 ## 6. Spielinhalt
-- Krieg Teil 2/3: marschierende Gegnertruppen, Abfangen, Angriffe auf eigene Dörfer, Diplomatie.
+- Krieg: Marschierende Heere, Abfangen und Angriffe auf eigene Orte sind im Code vorhanden (geprüft 25.12. nur durch Lesen). Offen: Belohnung fürs Aufreiben eines Heers, Spieltest.
 - Bewohner eroberter Siedlungen arbeiten nur rechnerisch.
 - Balance: Siedler arbeiten durch Feierabend und Nachtruhe nur etwa die Hälfte der Zeit.
-- Akt 2 (See, Insel, Boote, Angeln, Nordmänner, Jarl): erst in `public/index.html` prüfen, ob es dort existiert.
-- Lernwissen und Quiz in der Forschung, falls in der HTML-Fassung vorhanden.
 
 ## 7. Speichern und Technik
 - Spielstände in der App: prüfen, dass Speichern und Laden zuverlässig klappen (die Cloud-Spielstände gab es nur im Browser).

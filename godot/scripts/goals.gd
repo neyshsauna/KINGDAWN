@@ -95,6 +95,9 @@ func setup(w) -> void:
 	qbox.add_child(lbl)
 	_show()
 	if world.story and world.story.lbl: add_story(world.story.lbl)
+	q_head = _head(UT, "_scroll", "Auftrag"); qbox.add_child(q_head)
+	q_lbl = Label.new(); q_lbl.add_theme_font_size_override("font_size", 16); q_lbl.add_theme_color_override("font_color", Color(0.98, 0.9, 0.7))
+	q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; q_lbl.custom_minimum_size.x = 320; qbox.add_child(q_lbl)
 	# Wegweiser: goldene Raute über dem nächsten passenden Ziel (am Bildrand, wenn außer Sicht)
 	mark = VBoxContainer.new(); mark.alignment = BoxContainer.ALIGNMENT_CENTER; mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ic := TextureRect.new(); ic.texture = UT.icon("_goal"); ic.custom_minimum_size = Vector2(30, 30)
@@ -105,6 +108,8 @@ func setup(w) -> void:
 	mark.add_child(mark_lbl); mark.size = Vector2(60, 50); mark.visible = false
 	cl.add_child(mark)
 
+var q_head: HBoxContainer   # laufender Auftrag (quests.gd)
+var q_lbl: Label
 var mark: VBoxContainer
 var mark_lbl: Label
 var _tgt := Vector3.INF
@@ -157,6 +162,8 @@ func _process(dt: float) -> void:
 	if world.story and world.story.lbl and world.story.lbl.has_meta("head"):
 		var empty: bool = world.story.lbl.text == ""
 		world.story.lbl.visible = not empty and not _small; world.story.lbl.get_meta("head").visible = not empty and not _small
+	var qtx: String = world.quests.text()
+	q_lbl.text = qtx; q_lbl.visible = qtx != "" and not _small; q_head.visible = q_lbl.visible
 	while idx < G.size() and G[idx][1].call():
 		var rew: int = G[idx][2]
 		world.surv.add("coin", rew)

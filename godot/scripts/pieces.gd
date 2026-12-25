@@ -407,6 +407,36 @@ static func woodpile(rng: RandomNumberGenerator) -> Node3D:
 	load("res://scripts/merge.gd").merge(n)
 	return n
 
+## Zelt aus Segeltuch: Dachprisma mit dunklem Eingang, Firststange, Stangen und Pflöcke; Farbe und Größe je Zelt anders
+static func tent(rng: RandomNumberGenerator) -> Node3D:
+	var n := Node3D.new()
+	var cols := [Color(0.72, 0.53, 0.3), Color(0.6, 0.43, 0.24), Color(0.76, 0.6, 0.38), Color(0.55, 0.37, 0.22), Color(0.66, 0.5, 0.32)]   # warmes, schmutziges Segeltuch
+	var m := StandardMaterial3D.new(); m.albedo_color = cols[rng.randi() % cols.size()]; m.roughness = 0.97
+	var w := rng.randf_range(2.3, 2.9); var h := rng.randf_range(1.5, 1.9); var d := rng.randf_range(2.8, 3.6)
+	var pm := PrismMesh.new(); pm.size = Vector3(w, h, d)
+	var t := MeshInstance3D.new(); t.mesh = pm; t.material_override = m; t.position = Vector3(0, h * 0.5, 0); n.add_child(t)
+	var dm := StandardMaterial3D.new(); dm.albedo_color = Color(0.07, 0.06, 0.05); dm.roughness = 1.0
+	var pe := PrismMesh.new(); pe.size = Vector3(w * 0.42, h * 0.6, 0.03)
+	var e := MeshInstance3D.new(); e.mesh = pe; e.material_override = dm; e.position = Vector3(0, h * 0.3, d * 0.5 + 0.015); n.add_child(e)
+	if rng.randf() < 0.6:   # Flicken in anderem Tuch
+		var fm := StandardMaterial3D.new(); fm.albedo_color = m.albedo_color.darkened(0.25); fm.roughness = 1.0
+		var sx := -1.0 if rng.randf() < 0.5 else 1.0
+		var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.02, 0.5, 0.6); f.mesh = fb; f.material_override = fm
+		f.position = Vector3(sx * w * 0.22, h * 0.48, rng.randf_range(-d * 0.3, d * 0.3)); f.rotation.z = sx * -atan2(h, w * 0.5) + sx * PI * 0.5; n.add_child(f)
+	n.add_child(_cyl(0.035, d + 0.5, "bark", Vector3(0, h + 0.02, 0), Vector3(PI / 2, 0, 0), 6))
+	for z in [-d * 0.5 - 0.15, d * 0.5 + 0.15]: n.add_child(_cyl(0.035, h + 0.15, "bark", Vector3(0, (h + 0.15) * 0.5, z), Vector3.ZERO, 6))
+	for sx in [-1.0, 1.0]:
+		for z in [-d * 0.5 + 0.3, d * 0.5 - 0.3]: n.add_child(_cyl(0.025, 0.3, "bark", Vector3(sx * (w * 0.5 + 0.35), 0.1, z), Vector3(0, 0, sx * 0.4), 5))
+	n.set_meta("size", Vector2(w, d))
+	return n
+
+## Sitzstamm am Feuer
+static func log_seat(len: float) -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_cyl(0.2, len, "bark", Vector3(0, 0.18, 0), Vector3(0, 0, PI / 2), 8))
+	for x in [-len * 0.5, len * 0.5]: n.add_child(_cyl(0.17, 0.02, "woodcut", Vector3(x, 0.18, 0), Vector3(0, 0, PI / 2), 8))
+	return n
+
 ## Spießfalle: angespitzte Pfähle im Boden
 static func spikes() -> Node3D:
 	var n := Node3D.new()

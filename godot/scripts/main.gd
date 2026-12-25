@@ -149,6 +149,7 @@ func _ready() -> void:
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
+	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	ld.finish()
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
@@ -270,6 +271,8 @@ func _ready() -> void:
 		if s.begins_with("--wachentest"): _wachentest(); return
 		if s.begins_with("--bewohnertest"): _bewohnertest(); return
 		if s.begins_with("--soldtest"): _soldtest(); return
+		if s.begins_with("--stimmigtest"): _stimmigtest(); return
+		if s.begins_with("--auftragtest"): _auftragtest(s.get_slice("=", 1) if "=" in s else ""); return
 		if s.begins_with("--restetest"): _restetest(); return
 		if s.begins_with("--schleichtest"): _schleichtest(); return
 		if s.begins_with("--drehbild="): _drehbild(s.substr(11)); return
@@ -929,6 +932,7 @@ const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 ang
 const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
 var research             # research.gd (Forschung, Zeitalter, Wissen + Quiz)
 var admin                # admin.gd (Admin-Modus zum Testen, F10 / Menü → Admin)
@@ -1061,7 +1065,9 @@ func target_text(tg: Dictionary) -> String:
 		"settler":
 			var s = tg["s"]
 			if s.villager == "_pet": return "E  Bittsteller anhören"
+			if s.villager == "_cap": return "E  %s befreien (gefangen)" % s.nm
 			if s.trader: return "E  Handeln mit %s" % s.nm
+			if quests.is_giver(s): return "E  %s – %s" % [s.nm, quests.state_text()]
 			if s.villager != "": return "E  Mit %s aus %s sprechen" % [s.nm, s.villager]
 			if not s.recruited:
 				var why: String = settlers.recruit_cost_ok()
@@ -1182,6 +1188,7 @@ func interact(pl) -> void:
 		"settler":
 			if tg["s"].villager == "_fair": events.fair_talk(tg["s"])
 			elif tg["s"].villager == "_pet": realm.petition(tg["s"])
+			elif tg["s"].villager == "_cap": quests.free_captive(tg["s"])
 			elif tg["s"].trader: realm.trade_open(tg["s"])
 			elif tg["s"].villager != "": realm.villager_talk(tg["s"])
 			elif not tg["s"].recruited: settlers.recruit_pick(tg["s"])
@@ -1270,9 +1277,10 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "seed": world_seed, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
+	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
@@ -1290,6 +1298,7 @@ func load_state(d: Dictionary) -> void:
 	creatures.load_state(d.get("cr", {}))
 	settlers.load_state(d.get("st", {}))
 	events.load_state(d.get("ev", {}))
+	quests.load_state(d.get("qu", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	if d.get("start", []).size() == 2: _set_start(Vector3(d["start"][0], 0, d["start"][1]))
 	for i in d.get("felled", []):
@@ -1935,7 +1944,38 @@ func _dorfshots(path: String) -> void:
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
-	for i in mini(vs.size(), 6):
+	if OS.get_environment("KD_LAGER") != "":   # Banditenlager und Burgen: von oben und schräg
+		var tg := []
+		for cp in creatures.camps: tg.append(["lager", cp["pos"]])
+		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6: tg.append(["burg", pl["pos"], pl])
+		for i in tg.size():
+			var q: Vector3 = tg[i][1]; var big: bool = tg[i][0] == "burg"
+			player.global_position = q + Vector3(0, 300, 0)
+			cam.global_position = q + Vector3(0.1, 55.0 if big else 26.0, 0); cam.look_at(q); env.fog_enabled = false
+			await get_tree().create_timer(1.5).timeout
+			_shot(path + "_%s%d_oben.png" % [tg[i][0], i])
+			var o := Vector3(1, 0, 0.6).normalized() * (34.0 if big else 11.0)
+			cam.global_position = q + o + Vector3(0, h(q.x + o.x, q.z + o.z) - q.y + (14.0 if big else 4.0), 0); cam.look_at(q + Vector3(0, 1.0, 0)); env.fog_enabled = true
+			await get_tree().create_timer(1.2).timeout
+			_shot(path + "_%s%d_schraeg.png" % [tg[i][0], i])
+			if big:   # im Burghof: vom Bergfried zum Tor
+				var dv: Vector3 = (tg[i][2]["door"] - q); dv.y = 0; dv = dv.normalized()
+				var cp2: Vector3 = q - dv * 4.0; cam.global_position = cp2 + Vector3(0, h(cp2.x, cp2.z) - q.y + 6.0, 0); cam.look_at(q + dv * 12.0 + Vector3(0, h(q.x, q.z) - q.y, 0))
+				await get_tree().create_timer(1.2).timeout
+				_shot(path + "_%s%d_hof.png" % [tg[i][0], i])
+		get_tree().quit(); return
+	if OS.get_environment("KD_MARKT") != "":   # Prüfung: keine Haustür und kein Haus am Marktstand
+		for pl in vs:
+			var c: Vector3 = pl["pos"]; var u := Vector3(cos(float(pl["a0"]) + PI / 10.0), 0, sin(float(pl["a0"]) + PI / 10.0)); var v := Vector3(-u.z, 0, u.x)
+			var md := 99.0; var mh := 99.0
+			for k in 2:
+				var sp: Vector3 = c - v * 3.7 + u * (2.7 if k == 0 else -2.7)
+				for ln in pl.get("lanes", []): md = minf(md, Vector2(ln[0].x - sp.x, ln[0].z - sp.z).length())
+				for hl in pl["hl"]:
+					if is_instance_valid(hl[0]): mh = minf(mh, Vector2(hl[0].global_position.x - sp.x, hl[0].global_position.z - sp.z).length())
+			print("MARKT ", pl["nm"], " Tür ", snappedf(md, 0.1), " m, Hausmitte ", snappedf(mh, 0.1), " m")
+		get_tree().quit(); return
+	for i in (0 if OS.get_environment("KD_LEBEN") != "" else mini(vs.size(), 6)):
 		var pl: Dictionary = vs[i]; var c: Vector3 = pl["pos"]
 		print("DORF %d %s Form %s Häuser %d Stufe %d Notplätze %d" % [i, pl["nm"], pl.get("layout", "?"), pl["houses"], pl["stage"], pl.get("layout_fb", 0)])
 		var st0: Array = pl.get("streets", [[]])[0]
@@ -1953,6 +1993,30 @@ func _dorfshots(path: String) -> void:
 		cam.global_position = gp; cam.look_at(c - uu * 10.0 + Vector3(0, h(c.x, c.z) - gp.y + 2.0, 0)); env.fog_enabled = true
 		await get_tree().create_timer(1.5).timeout
 		_shot(path + "_%d_boden.png" % i)
+		if i < 2:   # Nahaufnahme: Häuser auf Dachhöhe (Dächer, Schornsteine, Stufen)
+			for hi in mini(pl["hl"].size(), 2):
+				var hn: Node3D = pl["hl"][hi][0]
+				if not is_instance_valid(hn): continue
+				var hp: Vector3 = hn.global_position; var off := hn.global_transform.basis.z * 7.0 + hn.global_transform.basis.x * 5.0
+				cam.global_position = hp + off + Vector3(0, 4.0, 0); cam.look_at(hp + Vector3(0, 2.0, 0))
+				await get_tree().create_timer(1.0).timeout
+				_shot(path + "_%d_nah%d.png" % [i, hi])
+	if OS.get_environment("KD_LEBEN") != "":   # Dorfleben: Bewohner eine Weile arbeiten lassen, zählen, Bild vom Platz
+		var pl0: Dictionary = vs[0]; var c0: Vector3 = pl0["pos"]
+		player.global_position = c0 + Vector3(0, 0, 3); player.set_physics_process(false)
+		Engine.time_scale = 4.0
+		for k in 3:
+			await get_tree().create_timer(10.0 * Engine.time_scale).timeout
+			var cnt := {}
+			for n in pl0["npcs"]:
+				if is_instance_valid(n): var kk: String = String(n.vwork.get("k", "baum" if not n.vwork.is_empty() else "-")); cnt[kk] = cnt.get(kk, 0) + 1
+			print("LEBEN t=", k * 10, " ", cnt, " Plätze ", pl0.get("spots", []).size())
+			if k >= 1:
+				var uu := Vector3(cos(float(pl0["a0"]) + PI / 10.0), 0, sin(float(pl0["a0"]) + PI / 10.0))
+				var gp: Vector3 = c0 + uu * 9.0 + Vector3(0, h(c0.x, c0.z) - c0.y + 3.0, 0)
+				cam.global_position = gp; cam.look_at(c0 + Vector3(0, 1.0, 0))
+				Engine.time_scale = 1.0; await get_tree().create_timer(0.5).timeout
+				_shot(path + "_leben%d.png" % k); Engine.time_scale = 4.0
 	get_tree().quit()
 
 func _shots(path: String) -> void:
@@ -7073,3 +7137,165 @@ func _bugtest(m: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	var t = load("res://scripts/bugtest.gd").new(); add_child(t); await t.run(self, m)
 	get_tree().quit()
+
+## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]
+func _auftragtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var Q = quests; surv.god = true; tod = 0.35
+	var ok := func(n: String, v: bool): print("AUFTRAG %s: %s" % [n, "OK" if v else "FEHLER"])
+	var pl: Dictionary = realm.places.filter(func(p): return Q.giver(p) != null)[0]
+	var g = Q.giver(pl)
+	Q._marks()
+	ok.call("Auftraggeber mit Zeichen in jedem Dorf", realm.places.all(func(p): return p["t"] != "v" or p.has("work") or (Q.giver(p) != null and Q.giver(p).has_node("Auftrag"))))
+	# annehmen über das echte Gespräch
+	realm.villager_talk(g); await get_tree().process_frame
+	_click_row("Auftrag annehmen"); await get_tree().process_frame
+	ok.call("annehmen (%s)" % Q.text(), not Q.q.is_empty())
+	# bringen: zu wenig, dann genug
+	Q.q = {"ty": "bring", "k": "food", "n": 12}
+	for f in research.FOODS: surv.inv[f] = 0
+	surv.add("bread", 5, false); Q.hand_in()
+	ok.call("zu wenig wird nicht angenommen", not Q.q.is_empty() and surv.count("bread") == 5)
+	surv.add("cmeat", 8, false); var c0: int = surv.count("coin")
+	realm.villager_talk(g); await get_tree().process_frame
+	_click_row("Auftrag abgeben"); await get_tree().process_frame
+	ok.call("abgeben: +20 Münzen, 12 Nahrung weg", Q.q.is_empty() and surv.count("coin") == c0 + 20 and surv.count("bread") + surv.count("cmeat") == 1)
+	# besiegen
+	Q.q = Q._new("hunt"); creatures.kills["wolf"] = int(creatures.kills.get("wolf", 0)) + 2; c0 = surv.count("coin")
+	await get_tree().create_timer(1.2).timeout
+	ok.call("Raubtiere", Q.q.is_empty() and surv.count("coin") == c0 + 30)
+	Q.q = Q._new("band"); creatures.kills["bandit"] = int(creatures.kills.get("bandit", 0)) + 2
+	await get_tree().create_timer(1.2).timeout
+	ok.call("2 von 3 Banditen reichen nicht", not Q.q.is_empty())
+	# Karte, Ziel-Karte und Gespräch als Bild
+	Q.q = Q._new("free"); var cg: Dictionary = Q.cages[int(Q.q["id"])]
+	if path != "":
+		_place_player(g.position + Vector3(0, 0, 3.0)); player.yaw = 0.0
+		await get_tree().create_timer(2.0).timeout; await _shot(path + "_dorf.png")
+		realm.villager_talk(g); await get_tree().create_timer(0.5).timeout; await _shot(path + "_gespraech.png"); ui.close_window()
+		map.toggle(); await get_tree().create_timer(0.5).timeout; await _shot(path + "_karte.png"); map.toggle()
+	# Gefangener: erst Wachen, dann frei
+	var n0: int = settlers.settlers().size()
+	Q.free_captive(cg["npc"])
+	ok.call("Wachen zuerst", Q.freed.is_empty())
+	var ci: int = int(Q.q["id"])
+	for c in creatures.list.duplicate(): if c.position.distance_to(cg["pos"]) < 40.0: creatures.remove(c)
+	var out: Vector3 = (creatures.camps[ci]["pos"] - cg["pos"]).normalized()
+	if path != "":
+		_place_player(cg["pos"] + out * 2.0)
+		player.set_physics_process(false); player.visible = false
+		await get_tree().create_timer(1.5).timeout
+		await _shot_cam(path + "_kaefig_zu.png", cg["pos"] + out * 5.0 + Vector3(2.5, 2.4, 0), cg["pos"] + Vector3(0, 1.1, 0))
+		player.visible = true; player.set_physics_process(true)
+	Q.free_captive(cg["npc"]); await get_tree().process_frame
+	ok.call("befreit, Siedler +1, Auftrag erledigt", Q.freed.has(ci) and settlers.settlers().size() == n0 + 1 and Q.q.is_empty())
+	if path != "":
+		await get_tree().create_timer(1.5).timeout
+		await _shot_cam(path + "_kaefig_auf.png", cg["pos"] + out * 5.0 + Vector3(2.5, 2.4, 0), cg["pos"] + Vector3(0, 1.1, 0))
+	# erkunden
+	Q.q = Q._new("exp"); var tp: Vector3 = Q.target()
+	ok.call("Erkunden hat ein Ziel (%s)" % Q.text(), tp != Vector3.INF)
+	_place_player(tp + Vector3(3, 0, 3)); await get_tree().create_timer(1.3).timeout
+	ok.call("Erkunden erledigt", Q.q.is_empty())
+	# Festung
+	Q.q = Q._new("cap"); ok.call("Festung (%s)" % Q.text(), not Q.q.is_empty())
+	realm._conquer(realm.places[int(Q.q["id"])]); await get_tree().create_timer(1.3).timeout
+	ok.call("Festung erledigt", Q.q.is_empty())
+	# Beitritt
+	var i: int = realm.places.find(pl)
+	diplomacy.allied[i] = true; diplomacy.rel[i] = 79; diplomacy.join(i)
+	ok.call("Beitritt erst ab 80", diplomacy.jfac < 0)
+	diplomacy.rel[i] = 80; diplomacy.join(i); c0 = surv.count("coin")
+	var w0: int = int(settlers.stock().get("wood", 0))
+	diplomacy._member_tick(); var same: bool = surv.count("coin") == c0
+	creatures.day += 1; diplomacy._member_tick(); diplomacy._member_tick()
+	ok.call("Vorräte genau einmal am nächsten Morgen", same and surv.count("coin") == c0 + 5 and int(settlers.stock().get("wood", 0)) == w0 + 4)
+	# Menü: Krieg erklären bei schlechter Beziehung
+	var box := VBoxContainer.new(); ui.add_child(box)
+	var ff: Array = range(realm.places.size()).filter(func(k): return realm.places[k]["t"] == "f" and not realm.places[k]["own"] and int(diplomacy.rel[k]) < 0 and not diplomacy.war.has(k))
+	diplomacy.fill(box); await get_tree().process_frame
+	ok.call("Krieg erklären bei %d misstrauischen Festungen" % ff.size(), box.find_children("*", "Button", true, false).filter(func(b): return b.text == "Krieg erklären" and not b.is_queued_for_deletion()).size() >= ff.size() and ff.size() > 0)
+	var bts: Array = box.find_children("*", "Button", true, false).map(func(b): return b.text)
+	ok.call("Heer-Menü vollständig (Ausbildung, Anwerben, Befehle)", bts.any(func(t): return t.contains("Ausbildung")) and bts.filter(func(t): return t.contains("Anwerben")).size() >= 3 and bts.any(func(t): return t.contains("Hier halten")))
+	box.queue_free()
+	if path != "":
+		ui.toggle(); ui.tab = 5; ui._fill_panel()
+		await get_tree().create_timer(0.6).timeout; await _shot(path + "_reich.png"); ui.toggle()
+	# Speichern → Laden (JSON wie im echten Spielstand), alter Stand ohne Felder
+	Q.q = {"ty": "bring", "k": "wood", "n": 15}
+	var js = JSON.parse_string(JSON.stringify({"qu": Q.save_state(), "dip": diplomacy.save_state()}))
+	Q.q = {}; Q.freed = {}; diplomacy.jfac = -1
+	# der befreite Siedler ist normaler Siedler → Käfig-Figur vorher lösen, sonst würde Laden ihn löschen
+	cg["npc"] = settlers.spawn({"nm": "Test"}, cg["pos"])
+	Q.load_state(js["qu"]); diplomacy.load_state(js["dip"])
+	ok.call("Speichern/Laden", Q.q.get("k") == "wood" and Q.text().contains("15") and Q.freed.has(ci) and diplomacy.jfac == i)
+	Q.load_state({}); diplomacy.load_state({})
+	ok.call("alter Spielstand ohne Felder", Q.q.is_empty() and diplomacy.jfac == -1)
+	Q.load_state({"q": {"ty": "cap", "id": 999.0}}); ok.call("ungültiges Ziel verfällt", Q.q.is_empty())
+	print("AUFTRAG fertig"); get_tree().quit()
+
+## Test „Stimmige Welt“ (F-Liste vom 25.12.): --stimmigtest
+func _stimmigtest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	surv.god = true; tod = 0.35
+	var ok := func(n: String, v: bool): print("STIMMIG %s: %s" % [n, "OK" if v else "FEHLER"])
+	var D = diplomacy; var R = realm; var P: Array = R.places
+	# 1 Feste nur bei Orten, die nicht verärgert sind
+	for i in P.size(): D.rel[i] = -40
+	events.fair = {}; events._fair_start(); events.tourney = {}; events._tourney_start()
+	ok.call("1 verärgerte Dörfer laden nicht ein", events.fair.is_empty() and events.tourney.is_empty())
+	var vi: int = range(P.size()).filter(func(i): return P[i]["t"] == "v")[0]
+	D.rel[vi] = 10
+	for k in 5:
+		if events.fair.is_empty(): events._fair_start()
+	ok.call("1 normales Dorf lädt ein", not events.fair.is_empty() and events.fair["nm"] == P[vi]["nm"])
+	# 2 Bündnis und Waffenstillstand im Reichskrieg
+	var own: Dictionary = P[vi]; own["own"] = true; own["cq"] = -1e9
+	var caps: Array = P.map(func(p): return p.get("cap", false))
+	for p in P: p["cap"] = p != own   # nur dein Ort bleibt als Ziel (Königsburgen werden übersprungen)
+	var tries := func() -> int:
+		var n := 0
+		for k in 120:
+			R.camps = []; R._war_t = 0.0; R._realm_wars(0.1)
+			if not R.camps.is_empty() and int(R.camps[0]["ti"]) == vi: n += 1
+		R.camps = []; return n
+	var n0: int = tries.call()
+	for i in P.size(): if P[i]["t"] == "f": D.allied[i] = true
+	var n1: int = tries.call(); D.allied = {}
+	for i in P.size(): if P[i]["t"] == "f": D.truce[i] = creatures.day + 3
+	var n2: int = tries.call(); D.truce = {}
+	for i in P.size(): P[i]["cap"] = caps[i]
+	ok.call("2 Züge gegen dich: ohne Frieden %d, Bündnis %d, Waffenstillstand %d" % [n0, n1, n2], n0 > 0 and n1 == 0 and n2 == 0)
+	var fi: int = range(P.size()).filter(func(i): return P[i]["t"] == "f" and int(P[i]["realm"]) >= 0 and int(P[i]["realm"]) != int(own["realm"]))[0]
+	R.camps = [{"k": int(P[fi]["realm"]), "ti": vi, "p": P[fi]["pos"], "units": [], "n": 3, "src": fi}]
+	R._camps_tick(0.1); var still: int = R.camps.size()
+	D.truce[fi] = creatures.day + 3; R._camps_tick(0.1)
+	ok.call("2 Heer kehrt bei Waffenstillstand um", still == 1 and R.camps.is_empty()); D.truce = {}
+	# 3 Bittsteller nach Rang
+	var has := func(t: String) -> bool: return R._petitions().any(func(e): return e["t"] == t)
+	R.rank = 1; var a1: bool = has.call("Ein Baumeister") or has.call("Ein fahrender Ritter") or has.call("Ein Gesandter")
+	R.rank = 2; var a2: bool = has.call("Ein Baumeister") and has.call("Ein fahrender Ritter") and not has.call("Ein Gesandter")
+	R.rank = 3; ok.call("3 Rang für Baumeister, Ritter, Gesandter", not a1 and a2 and has.call("Ein Gesandter"))
+	R._pet_last = "Missernte"; ok.call("3 nicht zweimal derselbe", not has.call("Missernte"))
+	# 4 Herzog: Belohnung wie HTML, kein Titel
+	R.rank = 2; var c0: int = surv.count("coin"); var g0: int = surv.count("gbar"); var f0: int = R.fame
+	var hz = creatures.spawn("herzog", player.global_position + Vector3(20, 0, 0)); hz.set_meta("boss", "herzog"); hz.take_damage(99999.0, player)
+	ok.call("4 Herzog: Rang %d, +%d Münzen, +%d Barren, +%d Ruhm" % [R.rank, surv.count("coin") - c0, surv.count("gbar") - g0, R.fame - f0], R.rank == 2 and surv.count("coin") - c0 == 500 and surv.count("gbar") - g0 == 5 and R.fame - f0 == 100)
+	# 5 Kriegsbeute, auch wenn anderswo ein Feldzug läuft
+	for c in creatures.list.duplicate(): if c.raid: creatures.remove(c)
+	var far = creatures.spawn("soldat", player.global_position + Vector3(90, 0, 0)); R._mark_unit(far, own)
+	c0 = surv.count("coin"); angriff.wave = {"pl": P[fi], "n": 2, "of": 2, "t": 50.0, "e": 0}; angriff._process(0.1)
+	ok.call("5 abgewehrt: +40 Münzen", angriff.wave.is_empty() and surv.count("coin") - c0 == 40)
+	creatures.remove(far)
+	# 6 Tageslänge und Spieluhr
+	var WT = load("res://scripts/worktowns.gd")
+	ok.call("6 Tag = %d s" % int(WT.DAY), is_equal_approx(WT.DAY * tod_speed, 1.0))
+	var w: Dictionary = P.filter(func(p): return p.has("work"))[0]
+	clock = 5000.0; WT.plunder(R, w)
+	ok.call("6 geplündert für 3 Tage", is_equal_approx(float(w["pu"]) - clock, 3600.0))
+	var js = JSON.parse_string(JSON.stringify({"clk": clock, "wt": WT.save(R)}))
+	ok.call("7 Spieluhr im Spielstand", is_equal_approx(float(save_state()["clk"]), clock))
+	clock = float(js["clk"]); w["pu"] = -1.0; WT.load_state(R, js["wt"]); var p1: float = float(w["pu"]) - clock
+	clock = 0.0; WT.load_state(R, js["wt"]); var p2: float = float(w["pu"]) - clock
+	ok.call("7 Sperre nach Laden %d s, alter Stand höchstens %d s" % [int(p1), int(p2)], is_equal_approx(p1, 3600.0) and p2 <= 3600.0)
+	print("STIMMIG fertig"); get_tree().quit()

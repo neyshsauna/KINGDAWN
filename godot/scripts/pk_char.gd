@@ -43,7 +43,7 @@ static func from_look(o: Dictionary) -> Dictionary:
 	if not o.has("role"):   # Spieler: Figur aus der Charakter-Erstellung (alte Spielstände ohne „pk“ → Jäger)
 		var f: Array = PLAYER.filter(func(q): return q[0] == String(o.get("pk", "Hunter"))).front() if PLAYER.any(func(q): return q[0] == String(o.get("pk", "Hunter"))) else PLAYER[5]
 		p = {"pk": f[0], "sc": f[2], "hide": f[3]}
-	if p["pk"] == "Queen" and p["hide"] == "": p["hide"] = "Crown|Cape"
+	if p["pk"] == "Queen": p["hide"] = "Crown|Cape"   # auch wenn die Rolle „Hat“ versteckt – sonst trugen Bäuerinnen Krone
 	if p["pk"] == "Queen": p["sc"] = 1.12
 	if String(o.get("role", "")) in ["bauer", "gestrandet", "baeuerin_rot", "schmied"]:
 		p["hue"] = HUES.pick_random(); p["skin"] = [null, SK[0], SK[2], SK[3]].pick_random()

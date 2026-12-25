@@ -13,6 +13,8 @@ var caravan = null
 var ambush: Array = []
 var _war_t := 200.0
 var won := false
+var jfac := -1         # Mitglied dieses Orts (Web jfac), -1 = keiner
+var jday := 0          # Tag der letzten Vorräte
 
 func setup(w) -> void:
 	world = w
@@ -39,6 +41,13 @@ func on_attack_fortress(fi: int) -> void:
 func hostile(fi: int) -> bool:
 	if int(truce.get(fi, -1)) >= world.creatures.day: return false   # Waffenstillstand
 	return war.has(fi) or (not allied.has(fi) and int(rel.get(fi, 0)) < 0)
+
+## Bündnis oder Waffenstillstand: dieser Ort schickt kein Heer gegen dich
+func at_peace(i: int) -> bool: return allied.has(i) or int(truce.get(i, -1)) >= world.creatures.day
+
+## Lädt dieser Ort dich zu Turnier/Jahrmarkt ein? Start-Beziehung ist hier 10 (Web 50) → Grenze: nicht verärgert
+func welcome(pl: Dictionary) -> bool:
+	return pl["own"] or int(rel.get(world.realm.places.find(pl), 0)) >= 0
 
 # ---------- Aktionen ----------
 func gift(i: int) -> void:
@@ -71,6 +80,20 @@ func peace(i: int) -> void:
 	world.surv.inv["coin"] -= 120; world.surv.changed.emit()
 	war.erase(i); rel[i] = 0
 	world.toast("Frieden mit %s." % world.realm.places[i]["nm"])
+
+## Einer Fraktion beitreten (Web joinF): verbündet und Beziehung ab 80 → jeden Morgen Vorräte
+func join(i: int) -> void:
+	var nm: String = world.realm.places[i]["nm"]
+	if int(rel[i]) < 80: return world.toast("%s nimmt dich erst ab Beziehung 80 auf (Geschenke helfen)." % nm)
+	jfac = i; jday = world.creatures.day
+	world.toast("Du bist jetzt Mitglied von %s! Jeden Morgen schicken sie dir Vorräte, und als Verbündete helfen sie bei Belagerungen." % nm)
+
+func _member_tick() -> void:
+	if jfac < 0 or jday == world.creatures.day or not world.is_day(): return
+	jday = world.creatures.day
+	if not allied.has(jfac) or world.realm.places[jfac]["own"]: jfac = -1; return
+	world.settlers.put("ration", 6); world.settlers.put("wood", 4); world.surv.add("coin", 5, false)
+	world.toast("%s schickt dir als Mitglied Vorräte: +6 Nahrung, +4 Holz, +5 Münzen" % world.realm.places[jfac]["nm"])
 
 ## Verbündete schicken bei einer Belagerung je zwei Krieger
 func siege_help() -> void:
@@ -111,10 +134,14 @@ func fill(box: VBoxContainer) -> void:
 		var acts := [["Geschenk", "_coin", func(): gift(i); fill(box)]]
 		if war.has(i): acts.append(["Frieden", "_check", func(): peace(i); fill(box)])
 		if pl["t"] == "f" and (war.has(i) or int(rel[i]) < 0) and int(truce.get(i, -1)) < world.creatures.day: acts.append(["Waffenstillstand 60 M", "_check", func(): make_truce(i); fill(box)])
-		elif int(truce.get(i, -1)) >= world.creatures.day: v.add_child(ui.lbl("🕊 Waffenstillstand bis Tag %d" % (int(truce[i]) + 1), 13, UT.GREEN))
+		if int(truce.get(i, -1)) >= world.creatures.day: v.add_child(ui.lbl("🕊 Waffenstillstand bis Tag %d" % (int(truce[i]) + 1), 13, UT.GREEN))
 		else:
-			if not allied.has(i): acts.append(["Bündnis", "_realm", func(): ally(i); fill(box)])
-			if pl["t"] == "f": acts.append(["Krieg erklären", "_swords", func(): declare_war(i); fill(box)])
+			if not allied.has(i) and int(rel[i]) >= 0: acts.append(["Bündnis", "_realm", func(): ally(i); fill(box)])
+			if allied.has(i) and jfac != i: acts.append(["Beitreten", "_realm", func(): join(i); fill(box)])
+			if jfac == i:
+				v.add_child(ui.lbl("Du bist Mitglied – jeden Morgen Vorräte", 13, UT.GREEN))
+				acts.append(["Austreten", "_cancel", func(): jfac = -1; world.toast("Du bist aus %s ausgetreten." % pl["nm"]); fill(box)])
+			if pl["t"] == "f" and not war.has(i): acts.append(["Krieg erklären", "_swords", func(): declare_war(i); fill(box)])
 		for a in acts:
 			var b := Button.new(); b.text = a[0]; b.icon = UT.icon(a[1]); b.add_theme_constant_override("icon_max_width", 22)
 			b.custom_minimum_size = Vector2(150, 42); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; b.pressed.connect(a[2]); h.add_child(b)
@@ -126,6 +153,7 @@ func _forts() -> int: return world.realm.places.filter(func(p): return p["t"] ==
 # ---------- Karawanen ----------
 func _process(dt: float) -> void:
 	if world.title and world.title.mode != "": return
+	_member_tick()
 	_car_t -= dt
 	if caravan == null and _car_t <= 0.0:
 		_car_t = randf_range(300.0, 420.0)
@@ -242,7 +270,7 @@ func _war_tick(dt: float) -> void:
 	world.realm.warn_attack(world.realm.places[foes.pick_random()])
 
 func save_state() -> Dictionary:
-	return {"rel": rel, "allied": allied.keys(), "war": war.keys(), "follow": follow, "wm": war_mode, "won": won, "truce": truce}
+	return {"rel": rel, "allied": allied.keys(), "war": war.keys(), "follow": follow, "wm": war_mode, "won": won, "truce": truce, "jf": jfac, "jd": jday}
 
 func load_state(d: Dictionary) -> void:
 	for k in d.get("rel", {}): rel[int(k)] = int(d["rel"][k])
@@ -250,6 +278,8 @@ func load_state(d: Dictionary) -> void:
 	for k in d.get("allied", []): allied[int(k)] = true
 	war = {}
 	for k in d.get("war", []): war[int(k)] = true
+	jfac = int(d.get("jf", -1)); jday = int(d.get("jd", 0))
+	if jfac >= world.realm.places.size(): jfac = -1
 	truce = {}
 	for k in d.get("truce", {}): truce[int(k)] = int(d["truce"][k])
 	follow = bool(d.get("follow", false)); war_mode = bool(d.get("wm", false)); won = bool(d.get("won", false))
