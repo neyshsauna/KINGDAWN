@@ -27,7 +27,11 @@ func setup(w) -> void:
 		if pl.has("yard"): _disc(pl["yard"][0], float(pl["yard"][1]), 0.32)   # Burghof: festgetretener Boden statt Rasen
 	for cp in world.creatures.camps:   # festgetretener Boden in Banditenlagern
 		var q: Vector3 = cp["pos"]
-		for k in 9: _paint([q + Vector3(cos(k * 0.7), 0, sin(k * 0.7)) * float(k) * 0.6, q + Vector3(cos(k * 0.7 + 2.0), 0, sin(k * 0.7 + 2.0)) * 5.5], 2.4, 0.75)
+		_disc(q, 6.5, 0.75)   # Lagerplatz ums Feuer, dazu Pfade zu den Zelten (Zelte stehen bei ~8 m)
+		var nd = cp.get("node")
+		for tq in (nd.get_meta("tents", []) if is_instance_valid(nd) else []):   # Trampelpfad zu jedem Zelteingang, leicht geschwungen
+			var tv: Vector3 = tq
+			_paint([q, q.lerp(tv, 0.5) + (tv - q).cross(Vector3.UP).normalized() * 0.8, q.lerp(tv, 0.78)], 1.5, 0.5)
 	mask_tex = ImageTexture.create_from_image(mask)
 	world.clear_by_mask(mask, 0.35)   # keine Bäume/Steine mitten auf der Straße
 	print("Straßen: ", edges.size(), " in ", Time.get_ticks_msec() - t0, " ms")

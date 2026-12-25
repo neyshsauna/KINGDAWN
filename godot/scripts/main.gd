@@ -1947,15 +1947,15 @@ func _dorfshots(path: String) -> void:
 	if OS.get_environment("KD_LAGER") != "":   # Banditenlager und Burgen: von oben und schräg
 		var tg := []
 		for cp in creatures.camps: tg.append(["lager", cp["pos"]])
-		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6: tg.append(["burg", pl["pos"], pl])
+		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6 and OS.get_environment("KD_LAGER") != "lager": tg.append(["burg", pl["pos"], pl])
 		for i in tg.size():
 			var q: Vector3 = tg[i][1]; var big: bool = tg[i][0] == "burg"
 			player.global_position = q + Vector3(0, 300, 0)
-			cam.global_position = q + Vector3(0.1, 55.0 if big else 26.0, 0); cam.look_at(q); env.fog_enabled = false
+			cam.global_position = q + Vector3(0.1, 55.0 if big else 34.0, 0); cam.look_at(q); env.fog_enabled = false
 			await get_tree().create_timer(1.5).timeout
 			_shot(path + "_%s%d_oben.png" % [tg[i][0], i])
-			var o := Vector3(1, 0, 0.6).normalized() * (34.0 if big else 11.0)
-			cam.global_position = q + o + Vector3(0, h(q.x + o.x, q.z + o.z) - q.y + (14.0 if big else 4.0), 0); cam.look_at(q + Vector3(0, 1.0, 0)); env.fog_enabled = true
+			var o := Vector3(1, 0, 0.6).normalized() * (34.0 if big else 17.0)
+			cam.global_position = q + o + Vector3(0, h(q.x + o.x, q.z + o.z) - q.y + (14.0 if big else 5.5), 0); cam.look_at(q + Vector3(0, 1.0, 0)); env.fog_enabled = true
 			await get_tree().create_timer(1.2).timeout
 			_shot(path + "_%s%d_schraeg.png" % [tg[i][0], i])
 			if big:   # im Burghof: vom Bergfried zum Tor
