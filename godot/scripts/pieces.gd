@@ -407,27 +407,96 @@ static func woodpile(rng: RandomNumberGenerator) -> Node3D:
 	load("res://scripts/merge.gd").merge(n)
 	return n
 
-## Zelt aus Segeltuch: Dachprisma mit dunklem Eingang, Firststange, Stangen und Pflöcke; Farbe und Größe je Zelt anders
+## Zelt aus Segeltuch: zwei durchhängende Tuchbahnen über einer Firststange, geschlossene Rückwand, vorn offen mit
+## zurückgeschlagenen Planen, dunkler Innenraum, Stangen, Spannseile, Pflöcke. Farbe, Größe und Durchhang je Zelt anders.
+static var _canvas_tex: Array = []
+static func _canvas() -> Array:
+	if not _canvas_tex.is_empty(): return _canvas_tex
+	var nz := FastNoiseLite.new(); nz.noise_type = FastNoiseLite.TYPE_CELLULAR; nz.frequency = 0.035; nz.fractal_octaves = 3
+	var t := NoiseTexture2D.new(); t.width = 256; t.height = 256; t.seamless = true; t.noise = nz
+	var g := Gradient.new(); g.set_color(0, Color(0.78, 0.76, 0.72)); g.set_color(1, Color(1.0, 0.99, 0.96)); t.color_ramp = g
+	var nz2 := FastNoiseLite.new(); nz2.frequency = 0.09
+	var tn := NoiseTexture2D.new(); tn.width = 256; tn.height = 256; tn.seamless = true; tn.noise = nz2; tn.as_normal_map = true; tn.bump_strength = 2.0
+	_canvas_tex = [t, tn]; return _canvas_tex
+## Stab von a nach b (Seile, Äste)
+static func _rod(a: Vector3, b: Vector3, r: float, mat) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = r; cy.bottom_radius = r; cy.height = a.distance_to(b); cy.radial_segments = 5
+	mi.mesh = cy; mi.material_override = mat if mat is Material else _mat(String(mat))
+	var y := (b - a).normalized(); var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	mi.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+	return mi
+
 static func tent(rng: RandomNumberGenerator) -> Node3D:
 	var n := Node3D.new()
-	var cols := [Color(0.72, 0.53, 0.3), Color(0.6, 0.43, 0.24), Color(0.76, 0.6, 0.38), Color(0.55, 0.37, 0.22), Color(0.66, 0.5, 0.32)]   # warmes, schmutziges Segeltuch
-	var m := StandardMaterial3D.new(); m.albedo_color = cols[rng.randi() % cols.size()]; m.roughness = 0.97
-	var w := rng.randf_range(2.3, 2.9); var h := rng.randf_range(1.5, 1.9); var d := rng.randf_range(2.8, 3.6)
-	var pm := PrismMesh.new(); pm.size = Vector3(w, h, d)
-	var t := MeshInstance3D.new(); t.mesh = pm; t.material_override = m; t.position = Vector3(0, h * 0.5, 0); n.add_child(t)
-	var dm := StandardMaterial3D.new(); dm.albedo_color = Color(0.07, 0.06, 0.05); dm.roughness = 1.0
-	var pe := PrismMesh.new(); pe.size = Vector3(w * 0.42, h * 0.6, 0.03)
-	var e := MeshInstance3D.new(); e.mesh = pe; e.material_override = dm; e.position = Vector3(0, h * 0.3, d * 0.5 + 0.015); n.add_child(e)
-	if rng.randf() < 0.6:   # Flicken in anderem Tuch
-		var fm := StandardMaterial3D.new(); fm.albedo_color = m.albedo_color.darkened(0.25); fm.roughness = 1.0
-		var sx := -1.0 if rng.randf() < 0.5 else 1.0
-		var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.02, 0.5, 0.6); f.mesh = fb; f.material_override = fm
-		f.position = Vector3(sx * w * 0.22, h * 0.48, rng.randf_range(-d * 0.3, d * 0.3)); f.rotation.z = sx * -atan2(h, w * 0.5) + sx * PI * 0.5; n.add_child(f)
-	n.add_child(_cyl(0.035, d + 0.5, "bark", Vector3(0, h + 0.02, 0), Vector3(PI / 2, 0, 0), 6))
-	for z in [-d * 0.5 - 0.15, d * 0.5 + 0.15]: n.add_child(_cyl(0.035, h + 0.15, "bark", Vector3(0, (h + 0.15) * 0.5, z), Vector3.ZERO, 6))
+	var cols := [Color(0.72, 0.6, 0.42), Color(0.62, 0.5, 0.34), Color(0.78, 0.7, 0.54), Color(0.56, 0.44, 0.3), Color(0.68, 0.6, 0.48)]
+	var col: Color = cols[rng.randi() % cols.size()]
+	var m := StandardMaterial3D.new(); m.albedo_color = col; m.roughness = 0.97; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var tx := _canvas(); m.albedo_texture = tx[0]; m.normal_enabled = true; m.normal_texture = tx[1]; m.normal_scale = 0.6
+	m.vertex_color_use_as_albedo = true
+	var w := rng.randf_range(2.4, 3.0); var h := rng.randf_range(1.6, 2.0); var d := rng.randf_range(3.0, 3.8)
+	var sag := rng.randf_range(0.08, 0.16); var eave := 0.12
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var NU := 5; var NV := 8
+	var slope := func(sx: float, u: float, v: float) -> Vector3:   # u: First→Traufe, v: hinten→vorn
+		var x := sx * w * 0.5 * u
+		var y := lerpf(h, eave, u) - sag * sin(PI * u) * (0.55 + 0.45 * sin(PI * v))
+		y += 0.035 * sin(PI * v * 4.0) * u * u   # Traufe hängt zwischen den Pflöcken leicht durch
+		return Vector3(x, y, (v - 0.5) * d)
+	var tri := func(a: Vector3, b: Vector3, c: Vector3, ua: Vector2, ub: Vector2, uc: Vector2, sh: float) -> void:
+		for e in [[a, ua], [b, ub], [c, uc]]:
+			st.set_color(Color(sh, sh, sh)); st.set_uv(e[1]); st.add_vertex(e[0])
+	var sl := sqrt(w * w * 0.25 + h * h)
 	for sx in [-1.0, 1.0]:
-		for z in [-d * 0.5 + 0.3, d * 0.5 - 0.3]: n.add_child(_cyl(0.025, 0.3, "bark", Vector3(sx * (w * 0.5 + 0.35), 0.1, z), Vector3(0, 0, sx * 0.4), 5))
+		for iu in NU:
+			for iv in NV:
+				var u0 := float(iu) / NU; var u1 := float(iu + 1) / NU; var v0 := float(iv) / NV; var v1 := float(iv + 1) / NV
+				var p00: Vector3 = slope.call(sx, u0, v0); var p10: Vector3 = slope.call(sx, u1, v0)
+				var p11: Vector3 = slope.call(sx, u1, v1); var p01: Vector3 = slope.call(sx, u0, v1)
+				var t00 := Vector2(v0 * d, u0 * sl) * 0.6; var t10 := Vector2(v0 * d, u1 * sl) * 0.6
+				var t11 := Vector2(v1 * d, u1 * sl) * 0.6; var t01 := Vector2(v1 * d, u0 * sl) * 0.6
+				var shade := 1.0 - 0.12 * u0   # unten etwas schmutziger
+				if sx > 0: tri.call(p00, p10, p11, t00, t10, t11, shade); tri.call(p00, p11, p01, t00, t11, t01, shade)
+				else: tri.call(p00, p11, p10, t00, t11, t10, shade); tri.call(p00, p01, p11, t00, t01, t11, shade)
+	# Rückwand
+	var rb := Vector3(0, h, -d * 0.5)
+	tri.call(rb, Vector3(-w * 0.5, eave, -d * 0.5), Vector3(w * 0.5, eave, -d * 0.5), Vector2(0.9, 0), Vector2(0, 1.2), Vector2(1.8, 1.2), 0.9)
+	# vorn zurückgeschlagene Planen (Dreiecke nach außen geklappt)
+	var rf := Vector3(0, h, d * 0.5)
+	for sx in [-1.0, 1.0]:
+		var ef := Vector3(sx * w * 0.5, eave, d * 0.5)
+		var out := Vector3(sx * w * 0.62, 0.25, d * 0.5 + 0.35)
+		tri.call(rf.lerp(ef, 0.08), ef, out, Vector2(0, 0), Vector2(0, 1.2), Vector2(0.8, 1.0), 0.82)
+	st.generate_normals(); st.generate_tangents()
+	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = m; n.add_child(mi)
+	# dunkler Innenraum: Boden und eine schattige Innenhaut, damit man nicht durchs Zelt sieht
+	var dm := StandardMaterial3D.new(); dm.albedo_color = col.darkened(0.78); dm.roughness = 1.0; dm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var fl := MeshInstance3D.new(); var fp := PlaneMesh.new(); fp.size = Vector2(w * 0.92, d * 0.95); fl.mesh = fp; fl.material_override = dm; fl.position = Vector3(0, 0.03, 0); n.add_child(fl)
+	var inner := MeshInstance3D.new(); var ip := PrismMesh.new(); ip.size = Vector3(w * 0.86, (h - eave) * 0.86, d * 0.96)
+	inner.mesh = ip; inner.material_override = dm; inner.position = Vector3(0, eave + (h - eave) * 0.43 - sag * 0.6, -0.05); n.add_child(inner)
+	if rng.randf() < 0.4: n.add_child(bedroll()); n.get_child(n.get_child_count() - 1).position = Vector3(rng.randf_range(-0.3, 0.3), 0.04, -0.3)
+	# Stangen, Firststange, Spannseile, Pflöcke
+	for z in [-d * 0.5, d * 0.5]: n.add_child(_cyl(0.035, h + 0.18, "bark", Vector3(0, (h + 0.18) * 0.5, z), Vector3.ZERO, 6))
+	n.add_child(_cyl(0.03, d + 0.3, "bark", Vector3(0, h + 0.03, 0), Vector3(PI / 2, 0, 0), 6))
+	var rope := StandardMaterial3D.new(); rope.albedo_color = Color(0.55, 0.47, 0.36); rope.roughness = 1.0
+	for sx in [-1.0, 1.0]:
+		for z in [-d * 0.38, 0.0, d * 0.38]:
+			var a := Vector3(sx * w * 0.5, eave + 0.02, z); var b := Vector3(sx * (w * 0.5 + 0.65), 0.0, z)
+			n.add_child(_rod(a, b, 0.008, rope))
+			n.add_child(_cyl(0.022, 0.28, "bark", b + Vector3(0, 0.08, 0), Vector3(0, 0, sx * 0.35), 5))
+	for z in [-d * 0.5 - 0.6, d * 0.5 + 0.6]:   # vorn/hinten abgespannt
+		n.add_child(_rod(Vector3(0, h + 0.1, signf(z) * d * 0.5), Vector3(0, 0.0, z), 0.008, rope))
+		n.add_child(_cyl(0.022, 0.28, "bark", Vector3(0, 0.08, z), Vector3.ZERO, 5))
 	n.set_meta("size", Vector2(w, d))
+	return n
+
+## Kochstelle: Dreibein aus Ästen mit hängendem Topf über dem Feuer
+static func tripod() -> Node3D:
+	var n := Node3D.new()
+	for k in 3:
+		var a := k * TAU / 3.0
+		n.add_child(_rod(Vector3(cos(a) * 0.8, -0.05, sin(a) * 0.8), Vector3(-cos(a) * 0.08, 1.55, -sin(a) * 0.08), 0.03, "bark"))
+	n.add_child(_rod(Vector3(0, 1.45, 0), Vector3(0, 0.98, 0), 0.006, "iron"))
+	var pot: Node3D = fit(PR + "Pot_1.gltf", 0.42, 0.42); pot.position = Vector3(0, 0.62, 0); n.add_child(pot)
 	return n
 
 ## Sitzstamm am Feuer

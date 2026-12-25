@@ -208,8 +208,14 @@ func _camp_props(p: Vector3) -> Node3D:
 	root.position = p
 	var r := RandomNumberGenerator.new(); r.seed = hash(Vector2i(int(p.x), int(p.z)))
 	var fire: Node3D = Pieces.campfire(); root.add_child(fire)
+	if r.randf() < 0.7: root.add_child(Pieces.tripod())   # Kochtopf überm Feuer
 	world.clear_area(p, 13.0)
-	var ca := atan2(CAGE_SPOT.z, CAGE_SPOT.x)          # Richtung des Käfigs
+	# Käfigstelle genauso bestimmen wie quests._make_cage (erste begehbare von 8 Drehungen) und freihalten
+	var cq := CAGE_SPOT
+	for k in 8:
+		if world.walkable(p + cq): break
+		cq = CAGE_SPOT.rotated(Vector3.UP, TAU * k / 8.0)
+	var ca := atan2(cq.z, cq.x)                          # Richtung des Käfigs
 	var ea := ca + PI + r.randf_range(-0.6, 0.6)        # Zugang gegenüber
 	var free_dir := func(a: float, w: float) -> bool:   # Winkel weit genug weg von Käfig und Zugang
 		return absf(angle_difference(a, ca)) > w and absf(angle_difference(a, ea)) > w * 0.8

@@ -1946,7 +1946,7 @@ func _dorfshots(path: String) -> void:
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
 	if OS.get_environment("KD_LAGER") != "":   # Banditenlager und Burgen: von oben und schräg
 		var tg := []
-		for cp in creatures.camps: tg.append(["lager", cp["pos"]])
+		for cp in creatures.camps: tg.append(["lager", cp["pos"], cp])
 		for pl in realm.places: if pl["t"] == "f" and tg.size() < 6 and OS.get_environment("KD_LAGER") != "lager": tg.append(["burg", pl["pos"], pl])
 		for i in tg.size():
 			var q: Vector3 = tg[i][1]; var big: bool = tg[i][0] == "burg"
@@ -1958,6 +1958,13 @@ func _dorfshots(path: String) -> void:
 			cam.global_position = q + o + Vector3(0, h(q.x + o.x, q.z + o.z) - q.y + (14.0 if big else 5.5), 0); cam.look_at(q + Vector3(0, 1.0, 0)); env.fog_enabled = true
 			await get_tree().create_timer(1.2).timeout
 			_shot(path + "_%s%d_schraeg.png" % [tg[i][0], i])
+			if not big and is_instance_valid(tg[i][2]["node"]) and not tg[i][2]["node"].get_meta("tents", []).is_empty():   # Nahaufnahme Zelt und Feuer
+				var tq: Vector3 = tg[i][2]["node"].get_meta("tents")[0]
+				var dv2: Vector3 = (tq - q); dv2.y = 0; var sd2 := Vector3(-dv2.z, 0, dv2.x).normalized()
+				var cp3: Vector3 = q + dv2 * 0.35 + sd2 * 3.2
+				cam.global_position = cp3 + Vector3(0, h(cp3.x, cp3.z) - q.y + 1.7, 0); cam.look_at(tq + Vector3(0, 0.9, 0))
+				await get_tree().create_timer(1.2).timeout
+				_shot(path + "_%s%d_zelt.png" % [tg[i][0], i])
 			if big:   # im Burghof: vom Bergfried zum Tor
 				var dv: Vector3 = (tg[i][2]["door"] - q); dv.y = 0; dv = dv.normalized()
 				var cp2: Vector3 = q - dv * 4.0; cam.global_position = cp2 + Vector3(0, h(cp2.x, cp2.z) - q.y + 6.0, 0); cam.look_at(q + dv * 12.0 + Vector3(0, h(q.x, q.z) - q.y, 0))
