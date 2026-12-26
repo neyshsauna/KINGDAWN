@@ -26,7 +26,7 @@ func _pick_world() -> void:
 		SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
 		gob_pos = sv.get("world", {}).get("gob", {}).get("pos", [])
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
-		for p in sv.get("world", {}).get("tp", []): _pad_add(p.map(func(x): return float(x)))   # geebnete Stellen vor dem Geländebau ([x, z, r, h] oder mit eigenem Rand [.., rand])
+		late_pads = sv.get("world", {}).get("tp", []).map(func(p): return p.map(func(x): return float(x)))   # erst nach dem Weltaufbau (_apply_late_pads)
 	elif world_seed != 0:
 		terr = 1 if "--gelaende=1" in OS.get_cmdline_user_args() else 2   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
@@ -519,32 +519,66 @@ func apply_pad(p: Array) -> void:
 		(m[0] as MultiMesh).set_instance_transform(m[1], t)
 	_terrain_patch(c, e)
 
-func _terrain_patch(c: Vector3, e: float) -> void:
+## Geebnete Stellen aus dem Spielstand ([x, z, r, h] oder mit eigenem Rand). Erst wenn Wald, Orte und Lager stehen:
+## Die würfeln nach der Bodenhöhe, sonst käme nach jedem Hausbau beim Laden ein anderer Wald heraus.
+var late_pads := []
+func _apply_late_pads() -> void:
+	if late_pads.is_empty(): return
+	var moves := {}; var areas := []
+	for p in late_pads:
+		var c := Vector3(p[0], 0, p[1]); var e: float = p[2] + _pad_edge(p); areas.append([c, e])
+		var box := AABB(Vector3(c.x - e - 3.0, -100, c.z - e - 3.0), Vector3(e * 2 + 6.0, 400, e * 2 + 6.0))
+		for v in veg:
+			var mi: MultiMeshInstance3D = v[0]
+			if not is_instance_valid(mi) or not mi.get_aabb().intersects(box): continue
+			for i in mi.multimesh.instance_count:
+				var t := mi.multimesh.get_instance_transform(i)
+				var d := Vector2(t.origin.x - c.x, t.origin.z - c.z).length()
+				if d >= e + 0.3 or t.basis.get_scale().x <= 0.001: continue
+				var k := [mi.multimesh, i]; var hide: bool = d < float(p[2]) * 0.9 and bool(v[2])
+				if not moves.has(k): moves[k] = [t, h(t.origin.x, t.origin.z), hide]
+				elif hide: moves[k][2] = true
+	for p in late_pads: _pad_add(p)
+	for a in areas: _vq_drop(a[0].x - a[1], a[0].z - a[1], a[0].x + a[1], a[0].z + a[1])
+	for k in moves:
+		var t: Transform3D = moves[k][0]
+		if moves[k][2]: t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
+		else: t.origin.y += h(t.origin.x, t.origin.z) - float(moves[k][1])
+		(k[0] as MultiMesh).set_instance_transform(k[1], t)
+	_terrain_patches(areas)
+	late_pads = []
+
+func _terrain_patch(c: Vector3, e: float) -> void: _terrain_patches([[c, e]])
+
+## Gelände, Kollision und Höhenkarte um die Stellen [Mitte, Radius] neu aufbauen, jede Kachel nur einmal
+func _terrain_patches(areas: Array) -> void:
 	var half := SIZE * 0.5
-	_vq_drop(c.x - e, c.z - e, c.x + e, c.z + e)
+	for a in areas: _vq_drop(a[0].x - a[1], a[0].z - a[1], a[0].x + a[1], a[0].z + a[1])
 	for t in terrain_tiles:
 		var mi: MeshInstance3D = t[0]
-		if absf(mi.position.x - c.x) < 16.0 + e and absf(mi.position.z - c.z) < 16.0 + e:
+		if areas.any(func(a): return absf(mi.position.x - a[0].x) < 16.0 + a[1] and absf(mi.position.z - a[0].z) < 16.0 + a[1]):
 			mi.mesh = _vox_tile(mi.position.x, mi.position.z, int(t[1])) if vox else _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
-	if vox and _hshape:   # Kollision im Blockraster (Punkte auf den Blockmitten)
-		var nv := int(SIZE / VX); var dv := _hshape.map_data
-		var a0 := clampi(floori((c.x - e - 1.0 + half) / VX), 0, nv - 1); var a1 := clampi(ceili((c.x + e + 1.0 + half) / VX), 0, nv - 1)
-		var b0 := clampi(floori((c.z - e - 1.0 + half) / VX), 0, nv - 1); var b1 := clampi(ceili((c.z + e + 1.0 + half) / VX), 0, nv - 1)
-		for j in range(b0, b1 + 1):
-			for i in range(a0, a1 + 1): dv[j * nv + i] = vq(floori(-half / VX) + i, floori(-half / VX) + j)
-		_hshape.map_data = dv
-	var n := int(SIZE / RES) + 1
-	var i0 := clampi(floori((c.x - e - 1.0 + half) / RES), 0, n - 1); var i1 := clampi(ceili((c.x + e + 1.0 + half) / RES), 0, n - 1)
-	var j0 := clampi(floori((c.z - e - 1.0 + half) / RES), 0, n - 1); var j1 := clampi(ceili((c.z + e + 1.0 + half) / RES), 0, n - 1)
-	if _hshape and not vox:
-		var data := _hshape.map_data
-		for j in range(j0, j1 + 1):
-			for i in range(i0, i1 + 1): data[j * n + i] = h(-half + i * RES, -half + j * RES)
-		_hshape.map_data = data
-	if _himg:
-		for j in range(j0, j1 + 1):
-			for i in range(i0, i1 + 1): _himg.set_pixel(i, j, Color(h(-half + i * RES, -half + j * RES), 0, 0))
-		_htex.update(_himg)
+	# Kollision: im Würfelmodus Punkte auf den Blockmitten, sonst Höhenraster
+	var data: PackedFloat32Array = _hshape.map_data if _hshape else PackedFloat32Array()
+	for a in areas:
+		var c: Vector3 = a[0]; var e: float = a[1]
+		var n := int(SIZE / RES) + 1
+		var i0 := clampi(floori((c.x - e - 1.0 + half) / RES), 0, n - 1); var i1 := clampi(ceili((c.x + e + 1.0 + half) / RES), 0, n - 1)
+		var j0 := clampi(floori((c.z - e - 1.0 + half) / RES), 0, n - 1); var j1 := clampi(ceili((c.z + e + 1.0 + half) / RES), 0, n - 1)
+		if vox and _hshape:
+			var nv := int(SIZE / VX); var o := floori(-half / VX)
+			var a0 := clampi(floori((c.x - e - 1.0 + half) / VX), 0, nv - 1); var a1 := clampi(ceili((c.x + e + 1.0 + half) / VX), 0, nv - 1)
+			var b0 := clampi(floori((c.z - e - 1.0 + half) / VX), 0, nv - 1); var b1 := clampi(ceili((c.z + e + 1.0 + half) / VX), 0, nv - 1)
+			for j in range(b0, b1 + 1):
+				for i in range(a0, a1 + 1): data[j * nv + i] = vq(o + i, o + j)
+		elif _hshape:
+			for j in range(j0, j1 + 1):
+				for i in range(i0, i1 + 1): data[j * n + i] = h(-half + i * RES, -half + j * RES)
+		if _himg:
+			for j in range(j0, j1 + 1):
+				for i in range(i0, i1 + 1): _himg.set_pixel(i, j, Color(h(-half + i * RES, -half + j * RES), 0, 0))
+	if _hshape: _hshape.map_data = data
+	if _himg: _htex.update(_himg)
 
 func _noise_tex(freq: float, oct: int, normal: bool) -> NoiseTexture2D:
 	var t := NoiseTexture2D.new(); t.width = 512; t.height = 512; t.seamless = true; t.as_normal_map = normal
@@ -1406,9 +1440,9 @@ func on_equip(t: String) -> void:
 
 ## Spielstand der Welt
 func save_state() -> Dictionary:
-	var felled := []
+	var felled := []; var clr := []   # gefällt (Stumpf, wächst nach) / weggeräumt fürs Bauen (bleibt weg)
 	for i in trees.size():
-		if not trees[i]["alive"]: felled.append(i)
+		if not trees[i]["alive"]: (felled if trees[i].has("back") else clr).append(i)
 	var gone := []
 	for i in res.size():
 		if not res[i]["alive"] or res[i]["back"] > clock: gone.append([i, int(res[i]["alive"]), res[i]["back"] - clock, res[i]["hp"]])
@@ -1417,10 +1451,11 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
+	_apply_late_pads()
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
@@ -1444,13 +1479,15 @@ func load_state(d: Dictionary) -> void:
 	beute.load_state(d.get("lb", []))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	if d.get("start", []).size() == 2: _set_start(Vector3(d["start"][0], 0, d["start"][1]))
-	for i in d.get("felled", []):
-		if int(i) >= trees.size(): continue   # Spielstand aus 3.0 (andere Baumzahl): fremde Einträge überspringen
-		var tr: Dictionary = trees[int(i)]
+	var nf: int = d.get("felled", []).size(); var gone: Array = d.get("felled", []) + d.get("clr", [])
+	for gi in gone.size():
+		if int(gone[gi]) >= trees.size(): continue   # Spielstand aus 3.0 (andere Baumzahl): fremde Einträge überspringen
+		var tr: Dictionary = trees[int(gone[gi])]
+		if not tr["alive"]: continue   # schon vom Weltaufbau weggeräumt (Dorf, Weg, Lager): kein Stumpf, wächst nicht nach
 		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
 		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 		_imp_show(tr, false)
-		tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
+		if gi < nf: tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
 	for e in d.get("res", []):
 		if int(e[0]) >= res.size(): continue
 		var r: Dictionary = res[int(e[0])]
@@ -7322,7 +7359,12 @@ func _bugtest(m: String) -> void:
 func _lagerbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	if path == "speichern":   # Ladetest: Boden ebnen, speichern, dann mit --lagerbild=laden ohne --seed dieselbe Lage?
-		apply_pad([HUT_POS.x + 110.0, HUT_POS.z + 20.0, 14.0, 9.0]); surv.save_game()
+		var tf: Dictionary = trees.filter(func(t): return t["alive"])[0]   # genau ein gefällter Baum
+		tf["alive"] = false; tf["back"] = clock + 900.0; tf["stump"] = _stump(tf["t"])
+		for k in 25:
+			var pp := Vector3(cos(k * 2.4) * (30.0 + k * 8.0), 0, sin(k * 2.4) * (30.0 + k * 8.0))
+			if h(pp.x, pp.z) > WATER_H + 1.0: apply_pad([pp.x, pp.z, 6.0, snappedf(h(pp.x, pp.z) + 1.0, 0.5)])
+		surv.save_game()
 	surv.god = true; tod = 0.4; _apply_tod()
 	var all := []
 	for i in goblins.camps.size(): all.append(["goblin%d" % i, goblins.camps[i]])
@@ -7349,6 +7391,9 @@ func _lagerbild(path: String) -> void:
 			await _shot_cam("%s_%s_eingang.png" % [path, e[0]], wp + wz * 4.9 + Vector3(0, 1.7, 0) - wz.cross(Vector3.UP) * 1.6, wp + Vector3(0, 1.2, 0))
 			player.global_position = wp + wz * 0.9 + Vector3(0, 0.2, 0); player.yaw = atan2(wz.x, wz.z); player.velocity = Vector3.ZERO; ui.visible = true
 			await get_tree().create_timer(2.5).timeout; await _shot("%s_%s_innen.png" % [path, e[0]]); ui.visible = false
+	print("LAGER Prüfsumme Wald ", hash(trees.map(func(t): return Vector2i(roundi(t["t"].origin.x * 10), roundi(t["t"].origin.z * 10)))), " weg ", hash(range(trees.size()).filter(func(i): return not trees[i]["alive"])),
+		" Orte ", hash(realm.places.map(func(p): return Vector2i(p["pos"].x, p["pos"].z))), " Höhlen ", hash(caves.caves.map(func(c): return Vector2i(c["door"].x, c["door"].z))), " Boden ", hash(range(400).map(func(i): return roundi(h(cos(i) * i * 0.6, sin(i) * i * 0.6) * 100))))
+	print("LAGER Stümpfe in der Welt: ", trees.filter(func(t): return not t.get("stump", []).is_empty()).size(), " · Bäume weg: ", trees.filter(func(t): return not t["alive"]).size())
 	print("LAGER fertig"); get_tree().quit()
 
 ## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]
