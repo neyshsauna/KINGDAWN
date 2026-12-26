@@ -3,6 +3,7 @@
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
 **26.12. Würfelstil, Schritt 1 (Gelände):** Boden ist jetzt aus 0,5-m-Blöcken (`main.gd`: `vox`, `VX`, `vq()`, `_vox_tile()`, Shader `shaders/vox_ground.gdshader`). `h()` = weich verbundene Blockhöhen (Platzierung/Kollision passen zu den Blöcken), alte Höhenfunktion heißt `h_smooth()`. Kollision im 0,5-m-Raster. Weiche Grashalme sind im Würfelmodus aus. Offen: Bäume, Felsen, Häuser, Figuren, Berge am Horizont noch im alten Stil (Schritte 2–4); Leistung auf dem iPhone ungeprüft. Nahbild: `--seed=7 --gelaendebild=<pfad>` → `_nah.png`.
+**26.12. Würfelstil, Schritt 2a (Natur):** Bäume (Laub, Nadel, krumm, tot), Büsche, Felsen, Kiesel, Wegplatten, Blumen, Gras, Farne, Klee, Pilze kommen aus `scripts/vox.gd` (per Skript, beliebig viele Varianten), eingehängt in `Models.parts` (`Models.vox`), Shader `shaders/vox_obj.gdshader` (Wind, Herbst, Frühlingsblüte jeder ~3. Laubbaum, Winter kahl, Schnee oben). Fällen/Ressourcen/Impostoren unverändert. Übersicht: `godot --path . -s tools/voxel/naturbogen.gd -- <png>`. Noch alt: Horizont-Berge/-Wald, direkt geladene Felsen in `worktowns.gd`/`caves.gd` (P.fit/instantiate).
 
 ## Projekt
 - **Kingdawn** ist ein Survival- und Königreich-Spiel in **Godot 4.5.1**: Mittelalter bis Elektronik-Zeitalter, Siedler, Handel, Krieg, Schleichen.

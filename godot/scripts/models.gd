@@ -6,8 +6,12 @@ static var cache := {}
 static var leaf_shader: Shader = preload("res://shaders/leaves.gdshader")
 static var paint_shader: Shader = preload("res://shaders/paint.gdshader")
 
+static var vox := true   # Würfelstil (26.12.): Natur kommt aus Vox statt aus den Quaternius-Dateien
 static func parts(path: String) -> Array:
 	if cache.has(path): return cache[path]
+	if vox and path.begins_with("res://assets/nature/"):
+		var vp := Vox.nature(path)
+		if not vp.is_empty(): cache[path] = vp; return vp
 	var root: Node3D = load(path).instantiate()
 	var out := []
 	for m in root.find_children("*", "MeshInstance3D", true, false):

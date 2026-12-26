@@ -357,7 +357,7 @@ func _plains(x: float, z: float, v: float) -> float:
 ## Das Land besteht aus 0,5-m-Blöcken. h() liefert die Blockhöhe, zwischen den Blockmitten weich verbunden:
 ## so stehen Häuser, Bäume und Figuren genau auf den Blöcken, und Laufen/Kollision bleiben ohne Treppensprünge.
 const VX := 0.5
-var vox := true
+var vox := Models.vox
 var _vq := {}             # 32-m-Kachel (Weltraster ab 0) → 64×64 gerasterte Blockhöhen
 func _vq_tile(ti: int, tj: int) -> PackedFloat32Array:
 	var k := Vector2i(ti, tj)
