@@ -189,86 +189,92 @@ func _build_camps() -> void:
 		for o in camps:
 			if o["pos"].distance_to(p) < 70.0: ok = false
 		if not ok: continue
+		p = level_camp(p)
 		var node := _camp_props(p)
 		var cp := {"pos": p, "cleared": false, "node": node, "n": 0}
 		camps.append(cp)
 		for j in 3 + k % 2:
-			var bp := p + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
+			var bp := p + Vector3(0, 0, randf_range(3.2, 4.5)).rotated(Vector3.UP, randf() * TAU)   # ums Feuer, nicht hinein
 			if not world.walkable(bp): bp = p
 			var b = spawn("bandit", Vector3(bp.x, world.h(bp.x, bp.z), bp.z))
 			b.camp = camps.size() - 1
 			cp["n"] += 1
 
-## Banditenlager, je Lager anders (eigener Zufall aus der Lage, Weltaufbau bleibt gleich): Feuer mit Sitzstämmen,
-## 2–4 Zelte im Kreis, Schlafrollen, Beutehaufen, Waffenständer, Holz; manche mit Palisadenbogen oder Wachposten.
-## Frei bleibt: Platz für den Gefangenen-Käfig (quests._make_cage: 1 m links, 6,3 m hinter dem Feuer) und ein Zugang.
-const CAGE_SPOT := Vector3(-1.0, 0, -6.3)
-func _camp_props(p: Vector3) -> Node3D:
+## Lagerplatz einebnen: Mitte aufs Blockraster, ganze Fläche auf eine Blockhöhe – sonst schweben Stämme über den Stufen.
+## 6. Wert im Pad = vom Weltaufbau erzeugt, wird nicht gespeichert (entsteht beim Laden neu)
+const CAMP_R := 12.5
+func level_camp(p: Vector3) -> Vector3:
+	p = p.snapped(Vector3.ONE * 1.0)
+	var hh := 0.0
+	for k in 16: hh += world.h(p.x + cos(k * TAU / 16.0) * 6.0, p.z + sin(k * TAU / 16.0) * 6.0) / 16.0
+	hh = maxf(snappedf(hh, 0.5), world.WATER_H + 0.7)
+	world.apply_pad([p.x, p.z, CAMP_R, hh, world.pad_edge_for(p.x, p.z, CAMP_R, hh), 1.0])
+	p.y = world.h(p.x, p.z)
+	return p
+
+## Banditen- oder Goblinlager aus Würfelteilen (vox_camp.gd), je Lager anders (eigener Zufall aus der Lage).
+## Acht feste Plätze ums Feuer, damit nichts ineinander steht: hinten Käfig/Totem, vorn Zugang, links/rechts Beute und Waffen, schräg die Zelte.
+const CAGE_SPOT := Vector3(0, 0, -6.5)
+const Vc := preload("res://scripts/vox_camp.gd")
+func _camp_props(p: Vector3, gob := false) -> Node3D:
 	var root := Node3D.new(); add_child(root)
 	root.position = p
 	var r := RandomNumberGenerator.new(); r.seed = hash(Vector2i(int(p.x), int(p.z)))
-	var fire: Node3D = Pieces.campfire(); root.add_child(fire)
-	if r.randf() < 0.7: root.add_child(Pieces.tripod())   # Kochtopf überm Feuer
 	world.clear_area(p, 13.0)
-	# Käfigstelle genauso bestimmen wie quests._make_cage (erste begehbare von 8 Drehungen) und freihalten
-	var cq := CAGE_SPOT
+	root.add_child(Vc.fire())
+	if r.randf() < 0.7: root.add_child(Vc.piece("pot"))
+	# Käfigstelle genauso bestimmen wie quests._make_cage (erste begehbare von 8 Drehungen)
+	var turn := 0
 	for k in 8:
-		if world.walkable(p + cq): break
-		cq = CAGE_SPOT.rotated(Vector3.UP, TAU * k / 8.0)
-	var ca := atan2(cq.z, cq.x)                          # Richtung des Käfigs
-	var ea := ca + PI + r.randf_range(-0.6, 0.6)        # Zugang gegenüber
-	var free_dir := func(a: float, w: float) -> bool:   # Winkel weit genug weg von Käfig und Zugang
-		return absf(angle_difference(a, ca)) > w and absf(angle_difference(a, ea)) > w * 0.8
-	var put := func(n: Node3D, lp: Vector3, ry: float) -> void:
-		n.position = Vector3(lp.x, world.h(p.x + lp.x, p.z + lp.z) - p.y, lp.z); n.rotation.y = ry; root.add_child(n)
-	var ok_at := func(lp: Vector3, rr: float) -> bool:   # Platz frei und nicht im Wasser
-		return not world.in_lake(p + lp, rr) and world.walkable(p + lp)
-	# Sitzstämme ums Feuer
-	for k in 3:
-		var a := ea + PI * 0.5 + k * 1.15 + r.randf_range(-0.2, 0.2)
-		put.call(Pieces.log_seat(r.randf_range(1.2, 1.7)), Vector3(cos(a), 0, sin(a)) * 2.3, -a + PI * 0.5)
-	# Zelte, Eingang zum Feuer
-	var nt := 2 + r.randi() % 3; var placed := 0; var a0 := r.randf() * TAU
-	for k in 14:
-		if placed >= nt: break
-		var a := a0 + k * (TAU / 7.0) + r.randf_range(-0.15, 0.15)
-		if not free_dir.call(a, 0.8): continue
-		var rad := r.randf_range(7.2, 8.6)   # lockerer Bogen, viel Platz zwischen Feuer und Zelten
-		var tp := Vector3(cos(a), 0, sin(a)) * rad
-		if not ok_at.call(tp, 1.8): continue
-		put.call(Pieces.tent(r), tp, atan2(-tp.x, -tp.z))
-		world.add_obstacle(p + tp, 1.5); placed += 1
+		if world.walkable(p + CAGE_SPOT.rotated(Vector3.UP, TAU * k / 8.0)): turn = k; break
+	var at := func(slot: float, d: float) -> Vector3:   # Platz: 0 = Käfig, 4 = Zugang, dazwischen im Uhrzeigersinn; auf halbe Blöcke gerastet
+		return (Vector3(0, 0, -d).rotated(Vector3.UP, TAU * (turn + slot) / 8.0)).snapped(Vector3.ONE * 0.5)
+	var put := func(n: Node3D, lp: Vector3, ry := 0.0) -> bool:   # nur auf festem Boden
+		if world.in_lake(p + lp, 1.5): n.free(); return false
+		n.position = Vector3(lp.x, world.h(p.x + lp.x, p.z + lp.z) - p.y, lp.z); n.rotation.y = snappedf(ry, PI * 0.5); root.add_child(n); return true
+	var to_fire := func(lp: Vector3) -> float: return atan2(-lp.x, -lp.z)
+	# Sitzstämme an drei Seiten des Feuers, der Zugang bleibt frei
+	for k in [0, 2, 6]:
+		var sp: Vector3 = at.call(k, 2.5)
+		put.call(Vc.piece("log", r.randi() % 4), sp, to_fire.call(sp))
+	# Zelte schräg ums Feuer, Eingang zur Mitte
+	var slots := [1, 3, 5, 7]; var nt := 3 if gob else 2 + r.randi() % 3
+	for k in 4: slots.append(slots.pop_at(r.randi() % (4 - k)))
+	for sl in slots.slice(0, nt):
+		var tp: Vector3 = at.call(sl, 8.5)
+		var ry: float = to_fire.call(tp) + r.randf_range(-0.2, 0.2)
+		if not put.call(Vc.piece("hut" if gob else "tent", r.randi() % 6), tp, ry): continue
+		world.add_obstacle(p + tp, 1.6)
 		root.set_meta("tents", root.get_meta("tents", []) + [p + tp])
-		if r.randf() < 0.7:   # Schlafrolle vor dem Zelt
-			var bp := tp * ((rad - 2.4) / rad) + Vector3(-tp.z, 0, tp.x).normalized() * r.randf_range(-0.6, 0.6)
-			put.call(Pieces.bedroll(), bp, atan2(-tp.x, -tp.z) + r.randf_range(-0.4, 0.4))
-	# Beutehaufen: Kisten, Fässer, Säcke, Truhe
-	var la := ca + PI * 0.5 * (1.0 if r.randf() < 0.5 else -1.0)
-	var lp := Vector3(cos(la), 0, sin(la)) * 5.2
-	for f in ["Crate_Wooden.gltf", "Barrel.gltf", "Bag.gltf", "Crate_Wooden.gltf", "Bag.gltf"].slice(0, 3 + r.randi() % 3):
-		var m: Node3D = Pieces.fit(P + f, 0.7 if f != "Bag.gltf" else 0.5, 0.7 if f != "Bag.gltf" else 0.5)
-		put.call(m, lp + Vector3(r.randf_range(-1.1, 1.1), 0, r.randf_range(-1.1, 1.1)), r.randf() * TAU)
-	put.call(Pieces.chest(), lp + Vector3(0.0, 0, 0.0) - lp.normalized() * 1.0, atan2(-lp.x, -lp.z))
-	var cw := p + lp - lp.normalized(); cw.y = world.h(cw.x, cw.z); root.set_meta("chest", cw)   # goblins.gd: Truhe zum Öffnen
-	world.add_obstacle(p + lp, 1.2)
-	# Waffenständer und Feuerholz auf der anderen Seite
-	var wa := la + PI + r.randf_range(-0.4, 0.4)
-	if free_dir.call(wa, 0.5):
-		put.call(Pieces.fit(P + "WeaponStand.gltf", 1.2, 0.5), Vector3(cos(wa), 0, sin(wa)) * 4.8, -wa + PI * 0.5)
-		world.add_obstacle(p + Vector3(cos(wa), 0, sin(wa)) * 4.8, 0.6)
-	var wq := Vector3(cos(wa + 0.9), 0, sin(wa + 0.9)) * 6.0
-	if ok_at.call(wq, 1.0) and free_dir.call(wa + 0.9, 0.5): put.call(Pieces.woodpile(r), wq, -wa)
-	# Variante: Palisadenbogen hinten (Rücken zum Hang) oder ein Wachposten mit Fackel am Zugang
-	if r.randf() < 0.45:
-		var ps := 1.0 if r.randf() < 0.5 else -1.0
-		for k in 4:
-			var pa := ca + ps * (1.0 + k * 0.35)   # seitlich, nie direkt am Käfig
-			if not free_dir.call(pa, 0.6): continue
-			if ok_at.call(Vector3(cos(pa), 0, sin(pa)) * 11.5, 1.0): put.call(Pieces.palisade(), Vector3(cos(pa), 0, sin(pa)) * 11.5, -pa + PI * 0.5)
-	else:
-		for sx in [-1.0, 1.0]:
-			var tq := Vector3(cos(ea + sx * 0.3), 0, sin(ea + sx * 0.3)) * 10.0
-			put.call(Pieces.torch(false), tq, 0.0)
+	for sl in slots.slice(nt): put.call(Vc.piece("fur", r.randi() % 3), at.call(sl, 5.0), r.randf() * TAU)
+	# Beute: Truhe vorn, Kisten, Fässer und Säcke dahinter
+	var side := 2 if r.randf() < 0.5 else 6
+	var lp: Vector3 = at.call(side, 6.5); var cp: Vector3 = at.call(side, 5.0)
+	put.call(Vc.piece("chest"), cp, to_fire.call(cp))
+	var cw := p + cp; cw.y = world.h(cw.x, cw.z); root.set_meta("chest", cw)   # goblins.gd: Truhe zum Öffnen
+	var q := lp.cross(Vector3.UP).normalized()
+	for k in 3:
+		var kind: String = ["crate", "barrel", "sack"][(k + r.randi() % 2) % 3]
+		var kp: Vector3 = (lp + q * (k - 1) * 1.0).snapped(Vector3.ONE * 0.5)
+		if put.call(Vc.piece(kind, r.randi() % 3), kp) and kind == "crate" and r.randf() < 0.5:
+			var top := Vc.piece("sack", r.randi() % 3); top.position = root.get_child(-1).position + Vector3(0, 0.75, 0); root.add_child(top)
+	world.add_obstacle(p + lp, 1.3)
+	# Waffen und Feuerholz gegenüber
+	var wp: Vector3 = at.call(8 - side, 5.0)
+	if put.call(Vc.piece("rack"), wp, to_fire.call(wp)): world.add_obstacle(p + wp, 0.7)
+	var hp: Vector3 = at.call(8 - side, 7.5)
+	if put.call(Vc.piece("pile"), hp, to_fire.call(hp)): world.add_obstacle(p + hp, 1.0)
+	# Rücken: Palisade; Zugang: Fackeln (Banditen) oder Schädelpfähle (Goblins)
+	var w := at.call(2, 1.0).normalized() as Vector3
+	if gob or r.randf() < 0.5:
+		for k in [-1, 1]:
+			var pp: Vector3 = at.call(0, 11.0) + (w * 1.5 * k)
+			put.call(Vc.piece("stakes", r.randi() % 3), pp, to_fire.call(at.call(0, 11.0)))
+	for k in [-1, 1]: put.call(Vc.piece("spike", 0) if gob else Vc.torch(), (at.call(4, 10.5) + w * 2.0 * k).snapped(Vector3.ONE * 0.5), to_fire.call(at.call(0, 9.0)))
+	if gob:
+		var tq: Vector3 = at.call(0, 6.0); put.call(Vc.piece("totem"), tq, to_fire.call(tq)); world.add_obstacle(p + tq, 0.7)
+		put.call(Vc.piece("bones", r.randi() % 3), at.call(0.6, 4.0), r.randf() * TAU)
+		for k in [-1, 1]: put.call(Vc.torch(), (tq + w * 2.0 * k).snapped(Vector3.ONE * 0.5))
 	world.add_obstacle(p, 1.0)
 	load("res://scripts/merge.gd").merge(root)
 	for m in root.find_children("*", "GeometryInstance3D", true, false): (m as GeometryInstance3D).visibility_range_end = 180.0

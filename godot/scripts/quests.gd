@@ -227,31 +227,18 @@ func _marks() -> void:
 # ---------------- Gefangene ----------------
 func _make_cage(i: int) -> void:
 	var cp: Vector3 = world.creatures.camps[i]["pos"]
-	# Web: 5 m links, 4 m vor dem Feuer; dort steht hier ein Zelt → gleiche Entfernung auf der freien Seite
-	var p := cp + Vector3(-1.0, 0, -6.3)
+	var spot: Vector3 = world.creatures.CAGE_SPOT
+	var p := cp + spot
 	for k in 8:
 		if world.walkable(p): break
-		p = cp + Vector3(-1.0, 0, -6.3).rotated(Vector3.UP, TAU * k / 8.0)
+		p = cp + spot.rotated(Vector3.UP, TAU * k / 8.0)
 	p.y = world.h(p.x, p.z)
 	var n := Node3D.new(); n.position = p; add_child(n)
-	n.rotation.y = atan2(cp.x - p.x, cp.z - p.z)   # Tür zeigt zum Feuer
-	var fix := Node3D.new(); n.add_child(fix)
+	n.rotation.y = snappedf(atan2(cp.x - p.x, cp.z - p.z), PI * 0.5)   # Tür zeigt zum Feuer
+	var cm: Array = preload("res://scripts/vox_camp.gd").cage()
+	var fix := MeshInstance3D.new(); fix.mesh = cm[0]; n.add_child(fix)
 	var door := Node3D.new(); door.name = "Tuer"; door.position = Vector3(-1.0, 0, 1.05); n.add_child(door)
-	for x in [-1.05, 1.05]:
-		for z in [-1.05, 1.05]: fix.add_child(Pieces._cyl(0.09, 3.1, "bark", Vector3(x, 0.85, z)))   # Pfosten 70 cm tief, damit am Hang nichts schwebt
-	for y in [0.35, 2.2]:
-		fix.add_child(Pieces._box(Vector3(2.1, 0.1, 0.1), "plank", Vector3(0, y, -1.05)))
-		for x in [-1.05, 1.05]: fix.add_child(Pieces._box(Vector3(0.1, 0.1, 2.1), "plank", Vector3(x, y, 0)))
-		door.add_child(Pieces._box(Vector3(1.9, 0.1, 0.08), "plank", Vector3(1.0, y, 0)))
-	fix.add_child(Pieces._box(Vector3(2.1, 0.1, 0.1), "plank", Vector3(0, 2.36, 1.05)))
-	for k in 5:
-		var o := -0.7 + k * 0.35
-		fix.add_child(Pieces._cyl(0.045, 2.2, "bark", Vector3(o, 1.2, -1.05)))
-		for x in [-1.05, 1.05]: fix.add_child(Pieces._cyl(0.045, 2.2, "bark", Vector3(x, 1.2, o)))
-		fix.add_child(Pieces._box(Vector3(0.12, 0.06, 2.3), "plank", Vector3(o, 2.42, 0)))
-		door.add_child(Pieces._cyl(0.045, 2.1, "bark", Vector3(1.0 + o, 1.2, 0)))
-	var Merge = load("res://scripts/merge.gd")
-	Merge.merge(fix); Merge.merge(door)
+	var dm := MeshInstance3D.new(); dm.mesh = cm[1]; door.add_child(dm)
 	for m in n.find_children("*", "GeometryInstance3D", true, false): (m as GeometryInstance3D).visibility_range_end = 180.0
 	var sb := StaticBody3D.new(); sb.name = "Koll"; n.add_child(sb)
 	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(2.2, 2.4, 2.2); cs.shape = bx; cs.position.y = 1.2; sb.add_child(cs)
