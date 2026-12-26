@@ -5,11 +5,11 @@ extends Node3D
 
 const Pieces := preload("res://scripts/pieces.gd")
 const UT := preload("res://scripts/ui_theme.gd")
-const COIN := {"bring": 20, "hunt": 30, "band": 35, "free": 40, "exp": 25, "cap": 80}
+const COIN := {"bring": 20, "hunt": 30, "band": 35, "free": 40, "exp": 25, "cap": 80, "gob": 40}
 const BRING := {"wood": 15, "stone": 12, "hide": 4, "food": 12}
 const CRAFT := {"ibar": [3, [8, 16]], "cloth": [3, [31]], "leather": [3, [32]], "brick": [8, [47]], "steel": [2, [48]]}   # Ware → [Menge, Werkstätten]: nur wenn du sie herstellen kannst
 const CRAFT_COIN := 45
-const REL := {"bring": 5, "exp": 5, "hunt": 8, "band": 8, "free": 10, "cap": 15}   # Beziehung zum Dorf des Auftraggebers
+const REL := {"bring": 5, "exp": 5, "hunt": 8, "band": 8, "free": 10, "cap": 15, "gob": 10}   # Beziehung zum Dorf des Auftraggebers
 const GOODS := {"wood": 15, "stone": 12, "ore": 6, "ration": 12, "hide": 4}
 const BEASTS := ["wolf", "hoehlenwolf"]
 const FOES := ["bandit", "soldat", "ritter", "berittener", "soeldner", "nordmann", "kraehe", "jarl", "herzog"]
@@ -46,6 +46,7 @@ func _pois() -> Array:
 	var out := []
 	for i in world.realm.places.size(): out.append(["p%d" % i, world.realm.places[i]["pos"], world.realm.places[i]["nm"]])
 	for i in world.caves.caves.size(): out.append(["c%d" % i, world.caves.caves[i]["door"], "Höhle"])
+	for i in world.goblins.camps.size(): out.append(["g%d" % i, world.goblins.camps[i]["pos"], "Goblin-Lager"])
 	out.append(["ruin", world.story.ruin, "Alte Ruine"])
 	if world.surv.owns("boat"): out.append(["nord", world.story.island, "Nordmänner-Insel"])
 	return out
@@ -70,6 +71,10 @@ func _new(ty: String) -> Dictionary:
 			var own := func(id: String) -> bool: return id.begins_with("p") and world.realm.places[int(id.substr(1))]["own"]
 			var c := _pois().filter(func(o): return not vis.has(o[0]) and not own.call(o[0]))
 			if not c.is_empty(): return {"ty": ty, "id": c.pick_random()[0]}
+		"gob":
+			var gc: Array = world.goblins.camps
+			var l := range(gc.size()).filter(func(i): return gc[i]["cl"] < 0)
+			if not l.is_empty(): return {"ty": ty, "id": l.pick_random()}
 		"cap":
 			for i in world.realm.places.size():
 				var pl: Dictionary = world.realm.places[i]
@@ -93,6 +98,7 @@ func _reached(e: Dictionary) -> bool:
 	match e["ty"]:
 		"free": return freed.has(int(e["id"]))
 		"exp": return vis.has(e["id"])
+		"gob": return world.goblins.camps[int(e["id"])]["cl"] >= 0
 		"cap": return world.realm.places[int(e["id"])]["own"]
 	return false
 
@@ -120,6 +126,7 @@ func describe(e: Dictionary) -> String:
 		"band": return tr("Besiege 3 Banditen oder feindliche Wachen")
 		"free": return tr("Befreie den Gefangenen im Banditenlager")
 		"exp": return tr("Erkunde: %s") % tr(String(_poi(e["id"])[2]))
+		"gob": return tr("Hebe das Goblin-Lager aus")
 		"cap": return tr("Nimm die Festung %s ein") % world.realm.places[int(e["id"])]["nm"]
 	return ""
 
@@ -131,6 +138,7 @@ func target() -> Vector3:
 	match q["ty"]:
 		"free": return cages[int(q["id"])]["pos"]
 		"exp": return _poi(q["id"])[1]
+		"gob": return world.goblins.camps[int(q["id"])]["pos"]
 		"cap": return world.realm.places[int(q["id"])]["pos"]
 	return Vector3.INF
 

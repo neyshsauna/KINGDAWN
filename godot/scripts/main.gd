@@ -154,6 +154,7 @@ func _ready() -> void:
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
+	goblins = load("res://scripts/goblins.gd").new(); goblins.name = "Goblins"; add_child(goblins); goblins.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	begegnung = load("res://scripts/begegnung.gd").new(); begegnung.name = "Begegnung"; add_child(begegnung); begegnung.setup(self)
 	ld.finish()
@@ -1057,6 +1058,7 @@ const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 ang
 const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
 var begegnung            # begegnung.gd (fahrender Händler, verletzter Reisender)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
@@ -1105,6 +1107,7 @@ func _res_show(r: Dictionary, on: bool) -> void:
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if harbor and harbor.near_ship(pos): return {"k": "ship"}
+	if goblins and goblins.chest_at(pos) >= 0: return {"k": "gob_chest", "i": goblins.chest_at(pos)}
 	if caves:
 		if caves.current >= 0:
 			if caves.near_exit(pos): return {"k": "cave_exit"}
@@ -1174,6 +1177,7 @@ func target_text(tg: Dictionary) -> String:
 		"cave": return "E  Höhle betreten" + ("" if surv.owns("torch") else "  (dunkel – eine Fackel hilft)")
 		"cave_exit": return "E  Höhle verlassen"
 		"cave_chest": return "E  Schatztruhe öffnen"
+		"gob_chest": return "E  Goblin-Truhe öffnen"
 		"vein": return caves.vein_text(tg["i"])
 		"fruit": return orchard.prompt(tg["i"])
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
@@ -1263,6 +1267,7 @@ func interact(pl) -> void:
 		"cave": caves.enter(tg["i"])
 		"cave_exit": caves.leave()
 		"cave_chest": caves.open_chest()
+		"gob_chest": goblins.open_chest(tg["i"])
 		"vein":
 			if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("ore", tg["i"], caves.vein_xf(tg["i"]))
@@ -1406,7 +1411,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bg": begegnung.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -1429,6 +1434,7 @@ func load_state(d: Dictionary) -> void:
 	events.load_state(d.get("ev", {}))
 	quests.load_state(d.get("qu", {}))
 	begegnung.load_state(d.get("bg", {}))
+	goblins.load_state(d.get("gob", {}))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	if d.get("start", []).size() == 2: _set_start(Vector3(d["start"][0], 0, d["start"][1]))
 	for i in d.get("felled", []):
@@ -7444,6 +7450,31 @@ func _auftragtest(path: String) -> void:
 		realm.rank = 0
 	B.day = creatures.day; var d0: int = creatures.day
 	await get_tree().create_timer(1.2).timeout; ok.call("höchstens eine Begegnung je Tag", B.day == d0)
+	# Goblin-Lager
+	var L = goblins; await get_tree().create_timer(2.2).timeout
+	ok.call("Goblin-Lager besetzt (%d)" % L.camps.size(), L.camps.size() >= 2 and range(L.camps.size()).all(func(i): return L.alive(i) >= 5))
+	ok.call("Lager weit weg von Orten und Start", L.camps.all(func(c): return c["pos"].distance_to(HUT_POS) > 70.0 and realm.places.all(func(p): return p["pos"].distance_to(c["pos"]) > 45.0)))
+	var gd: float = L.camps.map(func(c): return settlers.base().distance_to(c["pos"])).min()
+	var rf: Vector3 = L.raid_from(settlers.base()); ok.call("Überfall kommt aus Richtung des Lagers", rf != Vector3.INF and rf.distance_to(settlers.base()) < 75.0 and L.camps.any(func(c): return c["pos"].distance_to(rf) < gd))
+	if path != "":
+		var lp3: Vector3 = L.camps[0]["pos"]; player.global_position = lp3 + Vector3(26, 0, 26); player.global_position.y = h(lp3.x + 26, lp3.z + 26) + 0.3
+		await get_tree().create_timer(3.0).timeout; await _shot_cam(path + "_goblins.png", lp3 + Vector3(9, 6, 11), lp3 + Vector3(0, 0.6, 0))
+	Q.q = {"ty": "gob", "id": 0, "p": gi}; var rl: int = diplomacy.rel[gi]
+	ok.call("Truhe: nur in Reichweite, einmal", L.chest_at(L.camps[0]["pos"] + Vector3(0, 0, 40)) == -1 and L.chest_at(L.camps[0]["chest"]) == 0)
+	c0 = surv.count("coin"); L.open_chest(0); ok.call("Truhe gibt Beute und ist dann leer", surv.count("coin") > c0 and L.chest_at(L.camps[0]["chest"]) == -1)
+	for gk in L.camps.size():
+		c0 = surv.count("coin")
+		for o in creatures.list.duplicate():
+			if int(o.get_meta("gob", -1)) == gk: o.take_damage(9999.0, player)
+		if gk == 1: ok.call("Ausheben: 40 Münzen", L.camps[1]["cl"] == creatures.day and surv.count("coin") >= c0 + 40)
+	await get_tree().create_timer(1.3).timeout
+	ok.call("Auftrag Goblin-Lager erfüllt, Beziehung +10", Q.q.is_empty() and int(diplomacy.rel[gi]) == rl + 10)
+	ok.call("alle Lager leer: kein Überfall", not L.any() and L.raid_from(settlers.base()) == Vector3.INF and Q._new("gob").is_empty())
+	var gs = JSON.parse_string(JSON.stringify(L.save_state())); L.camps[0]["cl"] = -1; L.load_state(gs)
+	ok.call("Lager überstehen Speichern/Laden", L.camps[0]["cl"] == creatures.day and L.camps[0]["open"])
+	player.global_position = HUT_POS + Vector3(0, 1, 6)
+	creatures.day += 9; await get_tree().create_timer(2.2).timeout; ok.call("nach 9 Tagen noch leer", not L.any())
+	creatures.day += 1; tod = 0.4; await get_tree().create_timer(2.2).timeout; ok.call("nach 10 Tagen neue Bande, Truhe voll", L.any() and L.alive(0) >= 5 and not L.camps[0]["open"])
 	print("AUFTRAG fertig"); get_tree().quit()
 
 ## Test „Stimmige Welt“ (F-Liste vom 25.12.): --stimmigtest

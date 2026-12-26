@@ -249,6 +249,7 @@ func _camp_props(p: Vector3) -> Node3D:
 		var m: Node3D = Pieces.fit(P + f, 0.7 if f != "Bag.gltf" else 0.5, 0.7 if f != "Bag.gltf" else 0.5)
 		put.call(m, lp + Vector3(r.randf_range(-1.1, 1.1), 0, r.randf_range(-1.1, 1.1)), r.randf() * TAU)
 	put.call(Pieces.chest(), lp + Vector3(0.0, 0, 0.0) - lp.normalized() * 1.0, atan2(-lp.x, -lp.z))
+	var cw := p + lp - lp.normalized(); cw.y = world.h(cw.x, cw.z); root.set_meta("chest", cw)   # goblins.gd: Truhe zum Öffnen
 	world.add_obstacle(p + lp, 1.2)
 	# Waffenständer und Feuerholz auf der anderen Seite
 	var wa := la + PI + r.randf_range(-0.4, 0.4)
@@ -319,7 +320,7 @@ func _spawner() -> void:
 	# Goblin-Überfall: ab Tag 4, nachts, alle 2 Nächte
 	if not is_day and day >= 4 and day % 2 == 0 and not _raid_done.has(day) and world.surv.dif() > 0:   # Friedlich: keine Überfälle
 		_raid_done[day] = true
-		var p := _rand_spot(55.0, 75.0, world.HUT_POS)
+		var p: Vector3 = world.goblins.raid_from(raid_goal(self))   # kein besetztes Lager mehr = kein Überfall
 		if p != Vector3.INF:
 			for i in mini(2 + day / 3, 6):
 				var g = spawn("goblin", p + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
@@ -420,6 +421,7 @@ func died(c, by) -> void:
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1
 		if world.skills: world.skills.gain("kill", clampi(int(c.max_hp / 4.0), 2, 60))
+	if c.has_meta("gob"): world.goblins.died(int(c.get_meta("gob")))
 	if c.camp >= 0 and c.camp < camps.size():
 		var cp: Dictionary = camps[c.camp]
 		var alive_n := 0

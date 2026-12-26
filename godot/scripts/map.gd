@@ -113,6 +113,8 @@ func _draw() -> void:
 		mark.call(pc["p"], "_swords", world.realm.my_col().lightened(0.3), tr("Dein Heer"), 12.0)
 	for c in world.creatures.camps:
 		if not c["cleared"]: mark.call(c["pos"], "_swords", UT.RED, "Banditenlager", 11.0)
+	for c in world.goblins.camps:
+		if c["cl"] < 0: mark.call(c["pos"], "_skull", Color(0.55, 0.75, 0.3), "Goblin-Lager", 11.0)
 	for sw in world.settlers.wanderers():
 		var m2 := _w2m(sw.position, r); draw_circle(m2, 4.5, Color(0.1, 0.07, 0.05)); draw_circle(m2, 3.0, Color(0.98, 0.95, 0.88))
 	for cv in world.caves.caves: mark.call(cv["door"], "_lock", Color(0.6, 0.55, 0.5), "Höhle", 10.0)
