@@ -40,10 +40,10 @@ void fragment(){
 	float road = texture(road_mask, (cell.xz * VX + VX * 0.5 + world_size * 0.5) / world_size).r;
 	road = step(0.45, road + (bj - 0.5) * 0.25);              // Weg blockweise, Rand leicht ausgefranst
 	// Grundfarben (sRGB)
-	vec3 grass = mix(vec3(0.36, 0.55, 0.20), vec3(0.47, 0.62, 0.24), n) * mix(0.9, 1.08, bj);
+	vec3 grass = mix(vec3(0.36, 0.55, 0.20), vec3(0.47, 0.62, 0.24), n) * mix(0.97, 1.03, bj);
 	grass = mix(grass, grass * vec3(1.12, 1.0, 0.7), season_summer * 0.5);
 	grass = mix(grass, vec3(0.62, 0.48, 0.18) * mix(0.85, 1.1, n2), season_autumn * 0.6);
-	vec3 dirt = vec3(0.47, 0.34, 0.22) * mix(0.88, 1.08, bj);
+	vec3 dirt = vec3(0.47, 0.34, 0.22) * mix(0.96, 1.04, bj);
 	vec3 stone = vec3(0.50, 0.50, 0.50) * mix(0.85, 1.1, bj);
 	vec3 sandc = vec3(0.86, 0.78, 0.55) * mix(0.92, 1.05, bj);
 	vec3 path = vec3(0.58, 0.46, 0.31) * mix(0.9, 1.06, bj);
@@ -60,7 +60,9 @@ void fragment(){
 		base = d > 2.0 + bj * 1.5 ? stone : dirt;
 		if (sand > 0.5) base = sandc * 0.95;
 		bool grassy = sand < 0.5 && steep < 0.5 && road < 0.5;
-		if (grassy && d < 1.0 && floor(d * 8.0) < 1.0 + floor(pj * 2.5)) base = grass * 0.95;   // grüner Überhang, gezackt
+		// 1-Block-Stufen ganz grün (sonst zieht jede Stufe eine braune Linie übers Land), höhere Kanten mit gezacktem Grasüberhang
+		if (grassy && info.x <= 1.01) base = grass * mix(0.9, 0.97, pj);
+		else if (grassy && d < 1.0 && floor(d * 8.0) < 1.0 + floor(pj * 2.5)) base = grass * 0.95;
 		base *= mix(0.86, 1.06, pj);
 	}
 	// Schnee: oben weiß, an den Seiten ein Schneerand
@@ -68,9 +70,7 @@ void fragment(){
 	vec3 snc = vec3(0.86, 0.89, 0.94) * mix(0.94, 1.03, pj);
 	if (top) base = mix(base, snc, snow * (road > 0.5 ? 0.6 : 1.0));
 	else if (info.y < 0.25) base = mix(base, snc, snow);
-	// Blockkanten leicht dunkler: Würfel lesbar, ohne Gitterlinien
-	vec2 e = min(pin, 1.0 - pin);
-	base *= mix(0.9, 1.0, smoothstep(0.0, 0.13, min(e.x, e.y)));
+	// keine Kantenabdunklung: Flächen gehen nahtlos ineinander über (27.12. Besitzer: Umrandung stört), Stufen liest man über Licht/Schatten
 	base = mix(vec3(dot(base, vec3(0.333))), base, gsat) * gbri * gtint;
 	ALBEDO = pow(max(base, vec3(0.0)), vec3(2.2));
 	ROUGHNESS = 0.95 - snow * 0.25; SPECULAR = 0.25;

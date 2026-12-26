@@ -892,7 +892,7 @@ func _terrain_normal(x: float, z: float) -> Vector3:
 	return Vector3(h(x - 0.5, z) - h(x + 0.5, z), 1.0, h(x, z - 0.5) - h(x, z + 0.5)).normalized()
 
 ## Würfel-Kachel 32 m: Stufe 0 = 0,5-m-Blöcke, 1 = 1 m, 2 = 2 m. Oberseiten gierig zu Rechtecken zusammengefasst,
-## Seitenwände nur wo der Nachbar tiefer liegt. UV2: x = Absturz zum tiefsten Nachbarn (Blöcke), y = Tiefe unter der Kante.
+## Seitenwände nur wo der Nachbar tiefer liegt. UV2: x = oben Absturz zum tiefsten Nachbarn, an Seiten echte Stufenhöhe (Blöcke); y = Tiefe unter der Kante.
 func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
 	var cs: float = VX * (1 << li)
 	var k := int(32.0 / cs)
@@ -940,14 +940,15 @@ func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
 				var ni: int = i + [1, -1, 0, 0][d]; var nj: int = j + [0, 0, 1, -1][d]
 				var ny: float = at.call(ni, nj)
 				var edge := ni < 0 or nj < 0 or ni >= k or nj >= k
+				var rd := maxf(0.0, y - ny) / VX   # echte Stufenhöhe (ohne Schürze) für die Farbe
 				if edge: ny = minf(ny, y) - 1.5
 				if ny >= y: continue
 				var dep := (y - ny) / VX
 				match d:
-					0: quad.call(Vector3(bx, y, bz), Vector3(bx, y, az), Vector3(bx, ny, az), Vector3(bx, ny, bz), Vector3.RIGHT, Vector2(0, 0), Vector2(0, dep))
-					1: quad.call(Vector3(ax, y, az), Vector3(ax, y, bz), Vector3(ax, ny, bz), Vector3(ax, ny, az), Vector3.LEFT, Vector2(0, 0), Vector2(0, dep))
-					2: quad.call(Vector3(ax, y, bz), Vector3(bx, y, bz), Vector3(bx, ny, bz), Vector3(ax, ny, bz), Vector3.BACK, Vector2(0, 0), Vector2(0, dep))
-					3: quad.call(Vector3(bx, y, az), Vector3(ax, y, az), Vector3(ax, ny, az), Vector3(bx, ny, az), Vector3.FORWARD, Vector2(0, 0), Vector2(0, dep))
+					0: quad.call(Vector3(bx, y, bz), Vector3(bx, y, az), Vector3(bx, ny, az), Vector3(bx, ny, bz), Vector3.RIGHT, Vector2(rd, 0), Vector2(rd, dep))
+					1: quad.call(Vector3(ax, y, az), Vector3(ax, y, bz), Vector3(ax, ny, bz), Vector3(ax, ny, az), Vector3.LEFT, Vector2(rd, 0), Vector2(rd, dep))
+					2: quad.call(Vector3(ax, y, bz), Vector3(bx, y, bz), Vector3(bx, ny, bz), Vector3(ax, ny, bz), Vector3.BACK, Vector2(rd, 0), Vector2(rd, dep))
+					3: quad.call(Vector3(bx, y, az), Vector3(ax, y, az), Vector3(ax, ny, az), Vector3(bx, ny, az), Vector3.FORWARD, Vector2(rd, 0), Vector2(rd, dep))
 	return st.commit()
 
 func _terrain_tile(cx: float, cz: float, tc: float, step: float) -> ArrayMesh:
