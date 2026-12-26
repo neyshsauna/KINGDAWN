@@ -99,7 +99,7 @@ func _free(p: Vector3, r: float) -> bool:
 		for pl in world.realm.places:
 			if (pl["pos"] as Vector3).distance_to(p) < r + 25.0: return false
 	if world.creatures:
-		for c in world.creatures.camps:
+		for c in world.creatures.camps + (world.goblins.camps if world.goblins else []):
 			if (c["pos"] as Vector3).distance_to(p) < r: return false
 	if world.caves:
 		for cv in world.caves.caves:

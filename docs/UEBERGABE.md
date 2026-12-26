@@ -64,6 +64,8 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
   - Lerninhalte entfernt, Herbsternte +25 %, Belagerungen seltener (Normal alle 2 Tage, Hart täglich).
   - Fehler behoben: Handelsfenster wurde nach einem Kauf nicht aktualisiert, Münzen konnten ins Minus gehen.
   - Tests: `--seed=7 --auftragtest` 34× OK, `--seed=7 --stimmigtest` 17× OK. **Vor jedem Test Spielstände löschen**, sonst schlagen sie zufällig fehl.
+- **26.12. Goblin-Lager (`scripts/goblins.gd`, aus HTML `GCS`), noch ohne Versionsnummer:** 3 Lager (riesige Welt 5) mit Häuptling, 4–7 Goblins und Truhe zum Öffnen. Ausheben: 40 Münzen. Nächtliche Überfälle kommen nur noch aus Richtung eines besetzten Lagers, alle leer = Ruhe, nach 10 Tagen neue Bande. Neuer Auftrag „Hebe das Goblin-Lager aus“. Spielstand-Feld `gob`. Test: `--seed=7 --auftragtest` 45× OK.
+  - **Für den Grafik-Chat:** Die Lager benutzen noch die Einrichtung der Banditenlager (`creatures._camp_props`). Eigenes Würfel-Goblinlager (Vorlage HTML: 3 Kegelzelte aus Fell, Totempfahl mit Schädel, Feuer, Knochen) bitte in `goblins.gd setup()` einsetzen, die Meta `chest` (Lage der Truhe) muss gesetzt bleiben.
 - **3.65:** iPhone quer zeigt das Titelmenü. Web-Look ist nicht mehr milchig (Nebel und Belichtung für `gl_compatibility`).
 - **Charaktersystem** (`charaktersystem/`, eigene README):
   - Fertig: modulare Figuren aus Blender-Export und Godot-Assembler/Generator (19 Archetypen, Fraktionsfarben, Seeds, 1 Draw-Call pro Figur).
