@@ -25,7 +25,7 @@ func setup(w) -> void:
 		for st in pl.get("streets", []): _paint(st)
 		for ln in pl.get("lanes", []): _paint(ln, 1.7, 0.8)   # schmale, hellere Trampelpfade zu den Haustüren
 		if pl.has("yard"): _disc(pl["yard"][0], float(pl["yard"][1]), 0.32)   # Burghof: festgetretener Boden statt Rasen
-	for cp in world.creatures.camps:   # festgetretener Boden in Banditenlagern
+	for cp in world.creatures.camps + world.goblins.camps:   # festgetretener Boden in Banditen- und Goblinlagern
 		var q: Vector3 = cp["pos"]
 		_disc(q, 6.5, 0.75)   # Lagerplatz ums Feuer, dazu Pfade zu den Zelten (Zelte stehen bei ~8 m)
 		var nd = cp.get("node")

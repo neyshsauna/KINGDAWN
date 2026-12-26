@@ -15,18 +15,23 @@ func setup(w) -> void:
 	var C = world.creatures
 	C.rng_fixed.seed = 911 + world.world_seed   # feste Lage je Welt
 	var want := roundi(2.0 * sqrt(world.area_f()))   # normal 3, riesig 5
-	for i in 600:
+	var old: Array = world.gob_pos   # gespeicherte Lage: sonst verschieben sich Lager, wenn der Spieler inzwischen Boden geebnet hat
+	for q in old: _add(C, Vector3(float(q[0]), 0, float(q[1])))
+	for i in (0 if not old.is_empty() else 1500):
 		if camps.size() >= want: break
 		var p: Vector3 = C._rand_spot(90.0, world.SIZE * 0.46, world.HUT_POS, 1, true)
 		if p == Vector3.INF or not _ok(p): continue
-		# shortcut: gleiche Einrichtung wie die Banditenlager, bis der Dorf-Chat Würfel-Goblinlager baut (nur diese Zeile ersetzen, Meta "chest" muss bleiben)
-		var node: Node3D = C._camp_props(p)
-		camps.append({"pos": p, "node": node, "chest": node.get_meta("chest"), "cl": -1, "open": false, "up": false})
+		_add(C, p)
+
+func _add(C, p: Vector3) -> void:
+	p = C.level_camp(p)
+	var node: Node3D = C._camp_props(p, true)
+	camps.append({"pos": p, "node": node, "chest": node.get_meta("chest"), "cl": -1, "open": false, "up": false})
 
 func _ok(p: Vector3) -> bool:
 	var near := func(q: Vector3, d: float) -> bool: return Vector2(q.x - p.x, q.z - p.z).length() < d
 	return world.realm._flat_ok(p, 9.0, 3.5) \
-		and not world.realm.places.any(func(o): return near.call(o["pos"], 60.0)) \
+		and not world.realm.places.any(func(o): return near.call(o["pos"], 85.0 if o["t"] == "f" else 60.0)) \
 		and not world.creatures.camps.any(func(o): return near.call(o["pos"], 45.0)) \
 		and not world.caves.caves.any(func(o): return near.call(o["door"], 30.0)) \
 		and not near.call(world.story.ruin, 35.0) \
@@ -105,7 +110,7 @@ func open_chest(i: int) -> void:
 	world.sound.play("coin")
 	world.toast(tr("Goblin-Truhe: %s") % ", ".join(t)); s.save_game()
 
-func save_state() -> Dictionary: return {"cl": camps.map(func(c): return c["cl"]), "op": camps.map(func(c): return c["open"])}
+func save_state() -> Dictionary: return {"pos": camps.map(func(c): return [c["pos"].x, c["pos"].z]), "cl": camps.map(func(c): return c["cl"]), "op": camps.map(func(c): return c["open"])}
 
 func load_state(d: Dictionary) -> void:
 	var cl: Array = d.get("cl", []); var op: Array = d.get("op", [])

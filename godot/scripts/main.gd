@@ -24,6 +24,7 @@ func _pick_world() -> void:
 		if a0.begins_with("--seed="): world_seed = int(a0.substr(7)); sv = null   # Test: neue Zufallswelt erzwingen
 	if sv != null:
 		SIZE = float(sv.get("world", {}).get("size", 320.0))   # alte Stände behalten ihre Größe
+		gob_pos = sv.get("world", {}).get("gob", {}).get("pos", [])
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		for p in sv.get("world", {}).get("tp", []): _pad_add(p.map(func(x): return float(x)))   # geebnete Stellen vor dem Geländebau ([x, z, r, h] oder mit eigenem Rand [.., rand])
 	elif world_seed != 0:
@@ -247,6 +248,7 @@ func _ready() -> void:
 		if s.begins_with("--housetest="): _housetest(s.substr(12)); return
 		if s.begins_with("--tooltest="): _tooltest(s.substr(11)); return
 		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
+		if s.begins_with("--lagerbild="): _lagerbild(s.substr(12)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
@@ -1058,6 +1060,7 @@ const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 ang
 const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var gob_pos := []        # Lage der Goblin-Lager aus dem Spielstand (leer = neu suchen)
 var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
 var begegnung            # begegnung.gd (fahrender Händler, verletzter Reisender)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
@@ -1411,7 +1414,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads, "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -7310,6 +7313,32 @@ func _bugtest(m: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	var t = load("res://scripts/bugtest.gd").new(); add_child(t); await t.run(self, m)
 	get_tree().quit()
+
+## Bilder aller Lager (schräg und auf Augenhöhe) und Prüfung, ob Teile schweben: --lagerbild=<pfad>
+func _lagerbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	if path == "speichern":   # Ladetest: Boden ebnen, speichern, dann mit --lagerbild=laden ohne --seed dieselbe Lage?
+		apply_pad([HUT_POS.x + 110.0, HUT_POS.z + 20.0, 14.0, 9.0]); surv.save_game()
+	surv.god = true; tod = 0.4; _apply_tod()
+	var all := []
+	for i in goblins.camps.size(): all.append(["goblin%d" % i, goblins.camps[i]])
+	for i in creatures.camps.size(): all.append(["bandit%d" % i, creatures.camps[i]])
+	for e in all:
+		var c: Vector3 = e[1]["pos"]; var bad := 0
+		for n in e[1]["node"].get_children():
+			if n is Node3D and n.position.y < 0.6 and absf(h(c.x + n.position.x, c.z + n.position.z) - c.y - n.position.y) > 0.05: bad += 1
+		var hs := []
+		for k in 48: hs.append(h(c.x + cos(k * TAU / 16.0) * (3.0 + k / 16 * 4.0), c.z + sin(k * TAU / 16.0) * (3.0 + k / 16 * 4.0)))
+		print("LAGER %s bei %s · Teile daneben %d · Boden uneben %.2f m" % [e[0], c, bad, hs.max() - hs.min()])
+	if DisplayServer.get_name() != "headless":
+		ui.visible = false
+		for e in all.slice(0, 2) + all.slice(goblins.camps.size(), goblins.camps.size() + 2):
+			var c: Vector3 = e[1]["pos"]; var d := Vector3(0, 0, 1)
+			player.global_position = c + Vector3(20, 0, 0); player.global_position.y = h(c.x + 20, c.z) + 0.3
+			await get_tree().create_timer(3.0).timeout
+			await _shot_cam("%s_%s_schraeg.png" % [path, e[0]], c + d * 15.0 + Vector3(6, 9, 0), c + Vector3(0, 0.5, 0))
+			await _shot_cam("%s_%s_auge.png" % [path, e[0]], c + d * 10.0 + Vector3(1.0, 1.9, 0), c + Vector3(0, 1.0, 0))
+	print("LAGER fertig"); get_tree().quit()
 
 ## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]
 func _auftragtest(path: String) -> void:
