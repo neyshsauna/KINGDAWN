@@ -111,12 +111,21 @@ static func _common(rng: RandomNumberGenerator, num: int) -> Array:
 	var col := _leafcol(rng, base, 0)
 	var top := float(hgt) - 1.0
 	var cr := (top - th) * 0.5
-	_blob(lf, rng, Vector3(0, th + cr, 0), Vector3(cr * 1.05, cr * 0.95, cr * 1.05), col)
-	for k in 5 + num % 3:   # Nebenbüschel → keine perfekte Kugel
-		var a := k * TAU / 6.0 + rng.randf_range(-0.4, 0.4); var rr := cr * rng.randf_range(0.6, 0.9)
-		var c := Vector3(cos(a) * rr, th + cr * rng.randf_range(0.35, 1.3), sin(a) * rr)
-		_blob(lf, rng, c, Vector3.ONE * cr * rng.randf_range(0.5, 0.65), col)
-		if rng.randf() < 0.6: _line(wood, Vector3(0, th + 1, 0), Vector3(c.x * 0.6, c.y - 1.0, c.z * 0.6), 1, BARK, rng)
+	var cc := Vector3(rng.randf_range(-1, 1), th + cr * 1.05, rng.randf_range(-1, 1))
+	_blob(lf, rng, cc, Vector3(cr * 0.6, cr * 0.55, cr * 0.6), col)   # kleiner Kern, die Form machen die Büschel
+	var n := 9 + num % 4
+	for k in n:   # Büschel auf einer unregelmäßigen Hülle: Beulen, Lücken, flachere Unterseite
+		var a := k * TAU / n + rng.randf_range(-0.35, 0.35)
+		var e := rng.randf_range(-0.35, 0.9)   # Höhe auf der Hülle (unten weniger)
+		var rr := cr * rng.randf_range(0.6, 0.95) * sqrt(1.0 - e * e * 0.5)
+		var c := cc + Vector3(cos(a) * rr, e * cr * 0.75, sin(a) * rr)
+		var r := cr * rng.randf_range(0.34, 0.52)
+		_blob(lf, rng, c, Vector3(r * 1.1, r * 0.8, r * 1.1), col, 0.9)
+		if rng.randf() < 0.75: _line(wood, Vector3(0, th + 1, 0), Vector3(c.x * 0.7, c.y - r * 0.6, c.z * 0.7), 1, BARK, rng)
+	var tp := cc + Vector3(rng.randf_range(-1.5, 1.5), cr * 0.8, rng.randf_range(-1.5, 1.5))
+	_blob(lf, rng, tp, Vector3(cr * 0.42, cr * 0.35, cr * 0.42), col, 0.9)
+	for k in lf.keys():   # vereinzelte Löcher am Rand: Licht fällt durch, Äste blitzen
+		if rng.randf() < 0.06 and not (lf.has(k + Vector3i(1, 0, 0)) and lf.has(k - Vector3i(1, 0, 0)) and lf.has(k + Vector3i(0, 0, 1)) and lf.has(k - Vector3i(0, 0, 1))): lf.erase(k)
 	for k in wood.keys(): lf.erase(k)
 	return [_part(wood, T, mat()), _part(lf, T, mat(1.0, 1.0, 2.0))]
 
@@ -245,7 +254,7 @@ static func _grass(rng: RandomNumberGenerator, tall: bool, wispy: bool) -> Array
 		var hh := rng.randi_range(4, 7) * (2 if tall else 1)
 		var dx := rng.randi_range(-1, 1)
 		for y in hh: v[o + Vector3i(dx * (y * 2 / hh), y, 0)] = _j(rng, base.darkened(0.25 * (1.0 - float(y) / hh)), 0.05)
-	return [_part(v, F, mat(1.0, 0.5, 0.0, 0.04))]
+	return [_part(v, F, mat(1.0, 0.5, 1.0, 0.04))]   # im Schnee weg
 
 static func _fern(rng: RandomNumberGenerator, big: bool) -> Array:
 	var v := {}
