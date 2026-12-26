@@ -29,52 +29,64 @@ static func skull(v: Dictionary, r: RandomNumberGenerator, o: Vector3i, big := f
 	v[o + Vector3i(0, 2, 2)] = Color(0.2, 0.15, 0.12)
 	for x in range(-w + 2, w, 2): v[o + Vector3i(x, 0, 2)] = Color(0.3, 0.24, 0.18)   # Zahnlücken
 
-## Fellzelt der Goblins: runder Kegel aus geflickten Häuten, Stangen oben heraus, Schädel über dem Eingang
+const Z := 0.1875   # Zelte: gröbere Würfel (weniger Flächen, näher an den Blöcken)
+## Fellzelt der Goblins, begehbar (4,5 m breit, 3,5 m hoch): Kegel aus geflickten Häuten, Stangen oben heraus, Schädel überm Eingang
 static func _hut(r: RandomNumberGenerator) -> Dictionary:
-	var v := {}; var hh := 23; var rad := 13.0; var turn := r.randf() * TAU
-	for y in hh:
-		var ro := rad * (1.0 - y / 25.0) + 0.6
-		for x in range(-15, 16):
-			for z in range(-15, 16):
+	var v := {}; var turn := r.randf() * TAU
+	for y in 19:
+		var ro := 12.0 * (1.0 - y / 21.0) + 0.6
+		for x in range(-13, 14):
+			for z in range(-13, 14):
 				var d := Vector2(x, z).length()
-				if d > ro or d < ro - 1.9: continue
-				if z > 0 and absf(x) <= 4.0 * (1.0 - y / 15.0) and y < 12: continue   # Eingang
+				if d > ro or d < ro - 1.7: continue
+				if z > 0 and absi(x) <= (3 if y < 10 else 2) and y < 12: continue   # Eingang 1,3 m breit
 				var a := fposmod(atan2(z, x) + turn, TAU) / TAU
-				var row := y / 6; var cell := int(a * (9 - row * 2) + row * 0.5)
-				var c: Color = HIDES[hash(Vector2i(cell, row)) % 4]
-				if y % 6 == 0 and y > 0 and (x + z) % 2 == 0: c = Color(0.16, 0.12, 0.09)   # Naht
-				elif y < 2: c = c.darkened(0.25)
+				var row := y / 5; var c: Color = HIDES[hash(Vector2i(int(a * (9 - row * 2) + row * 0.5), row)) % 4]
+				if y % 5 == 0 and y > 0 and (x + z) % 2 == 0: c = Color(0.16, 0.12, 0.09)   # Naht
+				elif y < 1: c = c.darkened(0.25)
 				v[Vector3i(x, y, z)] = Vox._j(r, c, 0.07)
 	for k in 5:
 		var a := k * TAU / 5.0 + 0.3
-		Vox._line(v, Vector3(cos(a) * 1.5, 20, sin(a) * 1.5), Vector3(cos(a) * 4.0, 28, sin(a) * 4.0), 1, WOOD, r)
-	for x in range(-11, 12):
-		for z in range(-11, 12):
-			if Vector2(x, z).length() < 11.0: v[Vector3i(x, 0, z)] = Vox._j(r, Color(0.26, 0.18, 0.12), 0.12)
-	skull(v, r, Vector3i(0, 12, 6))
+		Vox._line(v, Vector3(cos(a), 17, sin(a)), Vector3(cos(a) * 3.0, 23, sin(a) * 3.0), 1, WOOD, r)
+	_box(v, r, Vector3i(-1, 13, 5), Vector3i(1, 15, 6), BONE); v.erase(Vector3i(-1, 13, 6)); v.erase(Vector3i(1, 13, 6))   # kleiner Schädel
+	for x in [-1, 1]: v[Vector3i(x, 14, 6)] = Color(0.08, 0.06, 0.05)
 	return v
 
-## Firstzelt der Banditen: zwei Tuchbahnen, hinten zu, vorn aufgeschlagen
+## Firstzelt der Banditen, begehbar (4,5 m breit, 5 m lang, 3,2 m hoch): hinten zu, vorn weit offen
 static func _tent(r: RandomNumberGenerator) -> Dictionary:
-	var v := {}; var hh := 17; var len := 11
+	var v := {}; var hh := 17; var l := 13
 	var col: Color = [Color(0.72, 0.66, 0.54), Color(0.62, 0.56, 0.45), Color(0.60, 0.44, 0.36), Color(0.52, 0.54, 0.43)][r.randi() % 4]
 	for y in hh:
-		var hw := roundi(10.0 * (1.0 - y / float(hh)))
-		for z in range(-len, len + 1):
+		var hw := roundi(12.0 * (1.0 - y / float(hh)))
+		for z in range(-l, l + 1):
 			for x in range(-hw, hw + 1):
-				var side := absi(x) >= hw - 1
-				var back := z == -len
-				var flap := z == len and absi(x) > hw * 0.55
-				if not (side or back or flap): continue
-				var c := col.darkened(0.10) if posmod(z, 6) < 1 else col
-				if y < 2: c = c.lerp(Color(0.30, 0.22, 0.14), 0.45)   # Matsch am Saum
+				if not (absi(x) >= hw - 1 or z == -l or (z == l and absi(x) > hw * 0.72)): continue
+				var c := col.darkened(0.10) if posmod(z, 5) < 1 else col
+				if y < 1: c = c.lerp(Color(0.30, 0.22, 0.14), 0.45)   # Matsch am Saum
 				if hash(Vector3i(floori(x / 4.0), y / 4, floori(z / 4.0))) % 23 == 0: c = c.darkened(0.22)   # Flicken
 				v[Vector3i(x, y, z)] = Vox._j(r, c, 0.04)
-	_box(v, r, Vector3i(-8, 0, -len + 1), Vector3i(8, 0, len - 1), Color(0.28, 0.20, 0.13), 0.12)
-	_box(v, r, Vector3i(0, 0, len + 1), Vector3i(0, hh + 1, len + 1), WOOD)
-	_box(v, r, Vector3i(0, 0, -len - 1), Vector3i(0, hh + 1, -len - 1), WOOD)
-	_box(v, r, Vector3i(0, hh, -len - 2), Vector3i(0, hh, len + 2), WOOD.lightened(0.06))
+	for z in [-l - 1, l + 1]:   # Stangenkreuz an beiden Enden, die Mitte bleibt frei
+		for sx in [-1, 1]: Vox._line(v, Vector3(sx * 12, 0, z), Vector3(-sx * 1.5, hh + 2, z), 1, WOOD, r)
+	_box(v, r, Vector3i(0, hh, -l - 2), Vector3i(0, hh, l + 2), WOOD.lightened(0.06))
 	return v
+
+## Schräge Wände als Körper (Ebene 1: Spieler stößt an, Kamera schaltet auf Innenansicht). Eingang (+z) bleibt frei.
+static func walls(k: String) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	var add := func(size: Vector3, t: Transform3D):
+		var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = size; cs.shape = bx; cs.transform = t; b.add_child(cs)
+	if k == "tent":
+		var lean := atan2(2.25, 3.2); var ln := Vector2(2.25, 3.2).length()
+		for sx in [-1.0, 1.0]: add.call(Vector3(0.3, ln, 5.0), Transform3D(Basis(Vector3.BACK, sx * lean), Vector3(sx * 1.05, 1.6, 0)))
+		add.call(Vector3(4.2, 3.0, 0.25), Transform3D(Basis(), Vector3(0, 1.5, -2.45)))
+	else:
+		var lean := atan2(2.25, 3.9)
+		for sx in [-1.0, 1.0]:   # Pfosten neben dem Eingang senkrecht, sonst ist er in Kopfhöhe zu eng
+			add.call(Vector3(0.9, 2.0, 0.3), Transform3D(Basis(Vector3.UP, sx * TAU / 10.0), Vector3(sx * 1.2, 1.0, 1.55)))
+		for i in range(2, 9):   # sieben schräge Seiten
+			var a := i * TAU / 10.0
+			add.call(Vector3(1.5, 4.4, 0.3), Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, -lean), Vector3(sin(a), 0, cos(a)) * 1.05 + Vector3(0, 1.95, 0)))
+	return b
 
 static func _log(r: RandomNumberGenerator) -> Dictionary:
 	var v := {}; var l := r.randi_range(6, 8)
@@ -96,6 +108,26 @@ static func _chest(r: RandomNumberGenerator) -> Dictionary:
 		for z in range(-3, 3): for x in [-3, 3]: v[Vector3i(x, y, z)] = Vox._j(r, IRON, 0.04)
 	for x in range(-4, 5): v[Vector3i(x, 3, 2)] = Vox._j(r, WOOD.darkened(0.35), 0.03)
 	_box(v, r, Vector3i(0, 2, 3), Vector3i(0, 3, 3), Color(0.86, 0.66, 0.22), 0.03)
+	return v
+
+static func _chest_auf(r: RandomNumberGenerator) -> Dictionary:   # Deckel hochgeklappt, leer
+	var v := {}
+	for x in range(-4, 5): for y in 4: for z in range(-3, 3):
+		if y > 0 and absi(x) < 4 and z in [-2, -1, 0, 1]: continue
+		v[Vector3i(x, y, z)] = Vox._j(r, IRON if x in [-3, 3] else (Color(0.12, 0.09, 0.07) if y == 0 and absi(x) < 4 and z in [-2, -1, 0, 1] else PLANK.darkened(0.12)), 0.05)
+	for x in range(-4, 5): for y in range(4, 9): v[Vector3i(x, y, -4)] = Vox._j(r, IRON if x in [-3, 3] else PLANK.darkened(0.12), 0.05)
+	return v
+
+static func _crate_auf(r: RandomNumberGenerator) -> Dictionary:
+	var v := _crate(r)
+	for x in range(1, 5): for z in range(1, 5): v.erase(Vector3i(x - 3, 5, z - 3)); v[Vector3i(x - 3, 0, z - 3)] = Color(0.12, 0.09, 0.07)
+	_box(v, r, Vector3i(4, 0, -3), Vector3i(4, 5, 2), PLANK)   # Deckel lehnt daneben
+	return v
+
+static func _sack_auf(r: RandomNumberGenerator) -> Dictionary:
+	var v := {}
+	for x in range(-3, 4): for z in range(-2, 3):
+		if Vector2(x, z * 1.3).length() < 3.4: v[Vector3i(x, 0, z)] = Vox._j(r, Color(0.60, 0.50, 0.33), 0.1)
 	return v
 
 static func _crate(r: RandomNumberGenerator) -> Dictionary:
@@ -143,6 +175,13 @@ static func _pile(r: RandomNumberGenerator) -> Dictionary:   # Holzstapel: Stirn
 				if x in [0, 3] and y in [0, 3]: continue
 				var end: bool = z in [-5, 4]
 				v[Vector3i(x0 + x, row * 4 + y, z)] = Vox._j(r, (Color(0.72, 0.60, 0.43) if x in [1, 2] and y in [1, 2] else Color(0.62, 0.50, 0.35)) if end else WOOD, 0.07)
+	return v
+
+static func _floor(r: RandomNumberGenerator, round_: bool) -> Dictionary:   # Zeltboden aus Fellen und Stroh, wird flach gelegt
+	var v := {}
+	for x in range(-11, 12): for z in range(-12, 13):
+		if round_ and Vector2(x, z).length() > 11.0: continue
+		v[Vector3i(x, 0, z)] = Vox._j(r, Color(0.50, 0.41, 0.28) if hash(Vector2i(floori(x / 5.0), floori(z / 6.0))) % 3 else Color(0.40, 0.33, 0.24), 0.12)
 	return v
 
 static func _fur(r: RandomNumberGenerator) -> Dictionary:
@@ -208,7 +247,7 @@ static func _pot(r: RandomNumberGenerator) -> Dictionary:   # Dreibein mit Kesse
 		if d < (2.4 if y == 7 else 3.3) and (y < 10 or d > 2.2): v[Vector3i(x, y, z)] = Vox._j(r, IRON.darkened(0.3) if d > 2.2 or y == 7 else Color(0.50, 0.36, 0.16), 0.06)
 	return v
 
-const MAKE := ["hut", "tent", "log", "chest", "crate", "barrel", "sack", "rack", "pile", "fur", "stakes", "totem", "bones", "spike", "torch", "firepit", "pot"]
+const MAKE := ["hut", "tent", "log", "chest", "chest_auf", "crate", "crate_auf", "sack_auf", "barrel", "sack", "rack", "pile", "fur", "stakes", "totem", "bones", "spike", "torch", "firepit", "pot"]
 ## Fertiges Teil: k aus MAKE, n = Variante (gleiche Variante = gleiches Netz)
 static func piece(k: String, n := 0) -> MeshInstance3D:
 	var key := "%s%d" % [k, n]
@@ -220,11 +259,16 @@ static func piece(k: String, n := 0) -> MeshInstance3D:
 			"log": v = _log(r)
 			"chest": v = _chest(r)
 			"crate": v = _crate(r)
+			"chest_auf": v = _chest_auf(r)
+			"crate_auf": v = _crate_auf(r)
+			"sack_auf": v = _sack_auf(r)
 			"barrel": v = _barrel(r)
 			"sack": v = _sack(r)
 			"rack": v = _rack(r)
 			"pile": v = _pile(r)
 			"fur": v = _fur(r)
+			"floor_hut": v = _floor(r, true)
+			"floor_tent": v = _floor(r, false)
 			"stakes": v = _stakes(r)
 			"totem": v = _totem(r)
 			"bones": v = _bones(r)
@@ -232,7 +276,7 @@ static func piece(k: String, n := 0) -> MeshInstance3D:
 			"torch": v = _torch(r)
 			"firepit": v = _firepit(r)
 			"pot": v = _pot(r)
-		_cache[key] = Vox.mesh_from(v, S, Vox.mat())
+		_cache[key] = Vox.mesh_from(v, Z if k in ["hut", "tent", "floor_hut", "floor_tent"] else S, Vox.mat())
 	var mi := MeshInstance3D.new(); mi.mesh = _cache[key]; return mi
 
 static func _glow() -> StandardMaterial3D:

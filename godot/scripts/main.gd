@@ -156,6 +156,7 @@ func _ready() -> void:
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
 	goblins = load("res://scripts/goblins.gd").new(); goblins.name = "Goblins"; add_child(goblins); goblins.setup(self)
+	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	begegnung = load("res://scripts/begegnung.gd").new(); begegnung.name = "Begegnung"; add_child(begegnung); begegnung.setup(self)
 	ld.finish()
@@ -1060,6 +1061,7 @@ const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 ang
 const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var beute                # lagerbeute.gd (Truhen, Kisten, Säcke in den Lagern)
 var gob_pos := []        # Lage der Goblin-Lager aus dem Spielstand (leer = neu suchen)
 var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
 var begegnung            # begegnung.gd (fahrender Händler, verletzter Reisender)
@@ -1110,7 +1112,8 @@ func _res_show(r: Dictionary, on: bool) -> void:
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if harbor and harbor.near_ship(pos): return {"k": "ship"}
-	if goblins and goblins.chest_at(pos) >= 0: return {"k": "gob_chest", "i": goblins.chest_at(pos)}
+	var bi: int = beute.near(pos) if beute else -1
+	if bi >= 0: return {"k": "beute", "i": bi}
 	if caves:
 		if caves.current >= 0:
 			if caves.near_exit(pos): return {"k": "cave_exit"}
@@ -1180,7 +1183,7 @@ func target_text(tg: Dictionary) -> String:
 		"cave": return "E  Höhle betreten" + ("" if surv.owns("torch") else "  (dunkel – eine Fackel hilft)")
 		"cave_exit": return "E  Höhle verlassen"
 		"cave_chest": return "E  Schatztruhe öffnen"
-		"gob_chest": return "E  Goblin-Truhe öffnen"
+		"beute": return beute.prompt(tg["i"])
 		"vein": return caves.vein_text(tg["i"])
 		"fruit": return orchard.prompt(tg["i"])
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
@@ -1270,7 +1273,7 @@ func interact(pl) -> void:
 		"cave": caves.enter(tg["i"])
 		"cave_exit": caves.leave()
 		"cave_chest": caves.open_chest()
-		"gob_chest": goblins.open_chest(tg["i"])
+		"beute": beute.open(tg["i"])
 		"vein":
 			if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("ore", tg["i"], caves.vein_xf(tg["i"]))
@@ -1414,7 +1417,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -1438,6 +1441,7 @@ func load_state(d: Dictionary) -> void:
 	quests.load_state(d.get("qu", {}))
 	begegnung.load_state(d.get("bg", {}))
 	goblins.load_state(d.get("gob", {}))
+	beute.load_state(d.get("lb", []))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	if d.get("start", []).size() == 2: _set_start(Vector3(d["start"][0], 0, d["start"][1]))
 	for i in d.get("felled", []):
@@ -7329,7 +7333,9 @@ func _lagerbild(path: String) -> void:
 			if n is Node3D and n.position.y < 0.6 and absf(h(c.x + n.position.x, c.z + n.position.z) - c.y - n.position.y) > 0.05: bad += 1
 		var hs := []
 		for k in 48: hs.append(h(c.x + cos(k * TAU / 16.0) * (3.0 + k / 16 * 4.0), c.z + sin(k * TAU / 16.0) * (3.0 + k / 16 * 4.0)))
-		print("LAGER %s bei %s · Teile daneben %d · Boden uneben %.2f m" % [e[0], c, bad, hs.max() - hs.min()])
+		var tri := 0
+		for m in e[1]["node"].find_children("*", "MeshInstance3D", true, false): if m.mesh: tri += m.mesh.get_faces().size() / 3
+		print("LAGER %s bei %s · Teile daneben %d · Boden uneben %.2f m · %d Dreiecke" % [e[0], c, bad, hs.max() - hs.min(), tri])
 	if DisplayServer.get_name() != "headless":
 		ui.visible = false
 		for e in all.slice(0, 2) + all.slice(goblins.camps.size(), goblins.camps.size() + 2):
@@ -7338,6 +7344,11 @@ func _lagerbild(path: String) -> void:
 			await get_tree().create_timer(3.0).timeout
 			await _shot_cam("%s_%s_schraeg.png" % [path, e[0]], c + d * 15.0 + Vector3(6, 9, 0), c + Vector3(0, 0.5, 0))
 			await _shot_cam("%s_%s_auge.png" % [path, e[0]], c + d * 10.0 + Vector3(1.0, 1.9, 0), c + Vector3(0, 1.0, 0))
+		for e in [all[0], all[goblins.camps.size()]]:
+			var wb: StaticBody3D = e[1]["node"].get_children().filter(func(n): return n is StaticBody3D)[0]; var wz: Vector3 = wb.global_basis.z; var wp := wb.global_position
+			await _shot_cam("%s_%s_eingang.png" % [path, e[0]], wp + wz * 4.9 + Vector3(0, 1.7, 0) - wz.cross(Vector3.UP) * 1.6, wp + Vector3(0, 1.2, 0))
+			player.global_position = wp + wz * 0.9 + Vector3(0, 0.2, 0); player.yaw = atan2(wz.x, wz.z); player.velocity = Vector3.ZERO; ui.visible = true
+			await get_tree().create_timer(2.5).timeout; await _shot("%s_%s_innen.png" % [path, e[0]]); ui.visible = false
 	print("LAGER fertig"); get_tree().quit()
 
 ## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]
@@ -7451,6 +7462,9 @@ func _auftragtest(path: String) -> void:
 	Q.load_state({"q": {"ty": "cap", "id": 999.0}}); ok.call("ungültiges Ziel verfällt", Q.q.is_empty())
 	# Begegnungen
 	var B = begegnung
+	B.day = creatures.day   # sonst würfelt der neue Tag mitten im Test eine Begegnung
+	if B.hurt: B._remove(B.hurt); B.hurt = null
+	if B.trader: B._remove(B.trader); B.trader = null
 	B.merchant(); ok.call("Händler braucht eine Siedlung", B.trader == null)
 	build.placed.append({"id": 2, "pos": player.global_position, "start": 0})
 	B.merchant(); build.placed.pop_back(); ok.call("fahrender Händler da", B.trader != null and B.marks().size() == 1)
@@ -7489,8 +7503,24 @@ func _auftragtest(path: String) -> void:
 		var lp3: Vector3 = L.camps[0]["pos"]; player.global_position = lp3 + Vector3(26, 0, 26); player.global_position.y = h(lp3.x + 26, lp3.z + 26) + 0.3
 		await get_tree().create_timer(3.0).timeout; await _shot_cam(path + "_goblins.png", lp3 + Vector3(9, 6, 11), lp3 + Vector3(0, 0.6, 0))
 	Q.q = {"ty": "gob", "id": 0, "p": gi}; var rl: int = diplomacy.rel[gi]
-	ok.call("Truhe: nur in Reichweite, einmal", L.chest_at(L.camps[0]["pos"] + Vector3(0, 0, 40)) == -1 and L.chest_at(L.camps[0]["chest"]) == 0)
-	c0 = surv.count("coin"); L.open_chest(0); ok.call("Truhe gibt Beute und ist dann leer", surv.count("coin") > c0 and L.chest_at(L.camps[0]["chest"]) == -1)
+	var Bt = beute; var gi0: Array = Bt.items.filter(func(it): return it["id"].begins_with("g0_"))
+	ok.call("Beute in jedem Lager (%d Stellen)" % Bt.items.size(), gi0.size() >= 3 and creatures.camps.size() + L.camps.size() < Bt.items.size())
+	var it0: Dictionary = gi0.filter(func(it): return it["kind"] != "big")[0]; var nd0: Node3D = it0["node"]; var ix: int = Bt.items.find(it0)
+	var fr: Vector3 = nd0.global_basis.z   # vom Zelt nach draußen
+	await get_tree().physics_frame
+	ok.call("Beute im Zelt: von drinnen ja, durch die Rückwand nein", Bt.near(nd0.global_position + fr * 1.2) == ix and Bt.near(nd0.global_position - fr * 1.9) != ix)
+	var inv0: int = surv.inv.values().reduce(func(a, b): return a + b, 0); Bt.open(ix)
+	ok.call("Beute genommen, danach leer", surv.inv.values().reduce(func(a, b): return a + b, 0) > inv0 and Bt.near(nd0.global_position + fr * 1.2) != ix)
+	var lbs = JSON.parse_string(JSON.stringify(Bt.save_state())); Bt.refill("g0"); Bt.load_state(lbs); ok.call("geleerte Beute übersteht Laden", it0["open"])
+	# Zelt betreten: von draußen durch den Eingang bis vor die Beute laufen, die Wand hält
+	var tb: StaticBody3D = L.camps[0]["node"].get_children().filter(func(n): return n is StaticBody3D)[0]
+	var tz: Vector3 = tb.global_basis.z; var go := func(from: Vector3, dir: Vector3) -> Vector3:
+		var sp := PhysicsShapeQueryParameters3D.new(); var cp := CapsuleShape3D.new(); cp.radius = 0.35; cp.height = 1.7; sp.shape = cp; sp.collision_mask = 1; sp.exclude = [player.get_rid()]
+		sp.transform = Transform3D(Basis(), from + Vector3(0, 1.0, 0)); sp.motion = dir * 3.6
+		return from + dir * 3.6 * get_world_3d().direct_space_state.cast_motion(sp)[0]
+	var tc := tb.global_position
+	ok.call("Zelt begehbar durch den Eingang", go.call(tc + tz * 4.0, -tz).distance_to(tc) < 0.8)
+	ok.call("Zeltwand hält von der Seite", go.call(tc + tz.cross(Vector3.UP) * 4.0, -tz.cross(Vector3.UP)).distance_to(tc) > 1.2)
 	for gk in L.camps.size():
 		c0 = surv.count("coin")
 		for o in creatures.list.duplicate():
@@ -7500,10 +7530,10 @@ func _auftragtest(path: String) -> void:
 	ok.call("Auftrag Goblin-Lager erfüllt, Beziehung +10", Q.q.is_empty() and int(diplomacy.rel[gi]) == rl + 10)
 	ok.call("alle Lager leer: kein Überfall", not L.any() and L.raid_from(settlers.base()) == Vector3.INF and Q._new("gob").is_empty())
 	var gs = JSON.parse_string(JSON.stringify(L.save_state())); L.camps[0]["cl"] = -1; L.load_state(gs)
-	ok.call("Lager überstehen Speichern/Laden", L.camps[0]["cl"] == creatures.day and L.camps[0]["open"])
+	ok.call("Lager überstehen Speichern/Laden", L.camps[0]["cl"] == creatures.day)
 	player.global_position = HUT_POS + Vector3(0, 1, 6)
 	creatures.day += 9; await get_tree().create_timer(2.2).timeout; ok.call("nach 9 Tagen noch leer", not L.any())
-	creatures.day += 1; tod = 0.4; await get_tree().create_timer(2.2).timeout; ok.call("nach 10 Tagen neue Bande, Truhe voll", L.any() and L.alive(0) >= 5 and not L.camps[0]["open"])
+	creatures.day += 1; tod = 0.4; await get_tree().create_timer(2.2).timeout; ok.call("nach 10 Tagen neue Bande, Truhe voll", L.any() and L.alive(0) >= 5 and not it0["open"])
 	print("AUFTRAG fertig"); get_tree().quit()
 
 ## Test „Stimmige Welt“ (F-Liste vom 25.12.): --stimmigtest
