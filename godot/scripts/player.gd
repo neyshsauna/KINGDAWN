@@ -523,7 +523,7 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 ## Ärmel der Ego-Hand passend zur Kleidung: Mantel, Eisen (glänzt), Leder, sonst die Hemdfarbe der Figur
 func _sleeve() -> Array:
 	var sv = get_parent().surv if get_parent() else null
-	if sv and sv.coat_on(): return [Wear.COAT * 0.82, 0.0, 0.88]   # etwas dunkler: Standard-Material wirkt heller als der Mantel-Shader am Körper   # [Farbe, Metall, Ärmellänge ab Schulter]
+	if sv and sv.coat_on(): return [Wear.COAT, 0.0, 0.88]   # [Farbe, Metall, Ärmellänge ab Schulter]
 	if sv and sv.arm_e() == "arm2": return [Color(0.56, 0.58, 0.62), 0.55, 0.88]
 	if sv and sv.arm_e() == "arm": return [Color(0.4, 0.26, 0.15), 0.0, 0.88]
 	var c := Wear.sleeve_col(model, VM_CLOTH)

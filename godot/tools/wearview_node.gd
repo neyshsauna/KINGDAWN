@@ -22,7 +22,7 @@ func _ready() -> void:
 				"shb": "shield2" if "shb" in sdef else "", "c1": realm.my_col(), "c2": Color(0.9, 0.8, 0.4), "crest": crest}
 			W.apply(c, st)
 			for v in [Vector3(0.35, 0.18, 1), Vector3(-0.6, 0.2, -1)]:
-				cam.position = Vector3(0, 0.95, 0) + v.normalized() * 4.6; cam.look_at(Vector3(0, 0.9, 0))
+				cam.position = Vector3(0, 0.95, 0) + v.normalized() * float(args.get("dist", "4.6")); cam.look_at(Vector3(0, 0.9, 0))
 				await get_tree().process_frame; await get_tree().process_frame; await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png("%s_%d.png" % [args.get("out", "/tmp/wv"), i]); i += 1
 			c.queue_free()

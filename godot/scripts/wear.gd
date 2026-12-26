@@ -1,9 +1,11 @@
 extends RefCounted
 ## Kleidung an den Comic-Figuren (PkChar) wie im Original (HTML pkArmTex/tabAtt/hatMesh/pkWear/shBack), ausgearbeitet:
-## - Rüstung: Kleidung der Figur in Leder- bzw. Eisenton umgefärbt (wie Web), dazu Wappenrock mit deinem Wappen,
-##   Gürtel mit Schnalle, Schulterstücke (Leder mit Naht bzw. zwei Eisenplatten mit Nieten), Eisen: Halsberge.
+## Alle Teile sind Hüllen über dem Körper (Körperfläche im Bereich kopiert, nach außen geschoben, Saum geschlossen)
+## und damit für jede Figur passend; frei hängender Stoff (Schöße) schwingt mit Becken und Beinen.
+## - Rüstung: Kleidung der Figur in Leder- bzw. Eisenton umgefärbt (wie Web), darüber Wams bzw. Brustpanzer,
+##   Schulterstücke (Leder: Kappe + Armschützer, Eisen: zwei gestaffelte Platten), Wappenrock mit deinem Wappen und Schößen, Gürtel mit Goldschnalle.
 ## - Strohhut: Kopf, Band und hängende Krempe, auf die Kopfform der Figur angepasst (Helm/Krone/Mütze werden ausgeblendet).
-## - Wollmantel: langer Mantel (Färbung von Schulter bis unters Knie wie Web) mit Fellkragen und Knöpfen.
+## - Wollmantel: Oberteil mit Ärmeln und Umschlag bis zum Handgelenk, Schöße bis unters Knie (vorn Schlitz), Gürtel, Fellkragen, Knöpfe.
 ## - Wanderstiefel: Füße lederbraun mit umgeschlagenem Schaft.
 ## - Schild auf dem Rücken, wenn er gerade nicht in der Hand ist.
 ## Maße kommen aus dem Modell selbst (Ruhepose), deshalb sitzt alles bei jeder Figur und Größe.
@@ -11,7 +13,7 @@ extends RefCounted
 
 const Armor := preload("res://scripts/armor.gd")
 const ARMM := {"arm": [26.0, 0.52, 0.7], "arm2": [212.0, 0.06, 1.02]}   # Web: Farbton, Sättigung, Helligkeit der Umfärbung
-const COAT := Color(0.47, 0.35, 0.25)
+const COAT := Color(0.38, 0.25, 0.16)   # Wollmantel: kräftiges Walnussbraun (heller wirkt im Licht wie Pappe)
 const BOOT := Color(0.3, 0.2, 0.13)
 const LEATHER := Color(0.4, 0.25, 0.14)
 const HEADWEAR := ["Hat", "Helmet", "Crown"]
@@ -32,14 +34,12 @@ static func apply(ch, st: Dictionary) -> void:
 	_body(ch, st, fit)
 	for mi in ch.skel.find_children("*", "MeshInstance3D", false, false):   # Strohhut ersetzt Helm, Krone, Mütze
 		if String(mi.name) in HEADWEAR: (mi as MeshInstance3D).visible = not st.get("hat", false)
-	if st.get("hat", false): _hat(ch, fit)
 	var arm: String = st.get("arm", "")
-	if arm != "":
-		_tabard(ch, fit, st)
-		_shoulders(ch, fit, arm)
-		if arm == "arm2": _gorget(ch, fit)
-	if st.get("coat", false): _coat_parts(ch, fit)
-	if st.get("boot", false): _cuffs(ch, fit)
+	if st.get("boot", false): _boots(ch, fit)
+	if st.get("coat", false) and arm == "": _coat(ch, fit)
+	if arm != "": _armor(ch, fit, st, arm)
+	# Mantel und Rüstung zusammen: die Rüstung bestimmt das Bild (wie Web, dort färbt die Rüstung alles um) – der Mantel wärmt darunter
+	if st.get("hat", false): _hat(ch, fit)
 	if String(st.get("shb", "")) != "": _shield_back(ch, fit, st)
 
 # --- Maße aus dem Modell -------------------------------------------------------
@@ -71,6 +71,7 @@ static func _fit(ch) -> Dictionary:
 	f["el"] = absf(_bone(sk, "forearmL").x)
 	f["wr"] = absf(_bone(sk, "handL").x) + 0.03   # Handgelenk (Bündchen liegt knapp hinter dem Handknochen): Ärmel enden hier, die Hand bleibt Haut
 	f["ua"] = _bone(sk, "upper_armL")
+	f["zc"] = _bone(sk, "spine003").z   # Mitte des Rumpfs von vorn nach hinten
 	# Rumpfbreite unter den Armen (Arme liegen in der T-Pose waagrecht auf Schulterhöhe)
 	var arm_y: float = f["ua"].y
 	var hw := 0.0
@@ -147,110 +148,24 @@ static func _edge_v(f: Dictionary, y: float, x: float, s: float) -> float:
 	return 0.12 * s
 
 # --- Körperfarbe (Rüstung, Mantel, Stiefel) -----------------------------------
-static func _body(ch, st: Dictionary, f: Dictionary) -> void:
+static func _body(ch, st: Dictionary, _f: Dictionary) -> void:
 	var p: Dictionary = ch.get_meta("pk_p")
 	var arm: String = st.get("arm", "")
-	var mask: bool = st.get("coat", false) or st.get("boot", false)
 	for mi in ch.skel.find_children("*", "MeshInstance3D", false, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null or String(m.get_meta("kind", "")) == "hair" or String(m.name).begins_with("Wear") or m.is_queued_for_deletion(): continue
-		if not m.has_meta("w_mesh0"): m.set_meta("w_mesh0", m.mesh); m.set_meta("w_mat0", m.material_override)
-		var mesh0: Mesh = m.get_meta("w_mesh0"); var mat0: StandardMaterial3D = m.get_meta("w_mat0")
+		if not m.has_meta("w_mat0"): m.set_meta("w_mat0", m.material_override)
+		var mat0: StandardMaterial3D = m.get_meta("w_mat0")
 		if mat0 == null: continue
-		var sm0 := mesh0.surface_get_material(0) as StandardMaterial3D
-		var tex: Texture2D = mat0.albedo_texture
-		var src: Texture2D = sm0.albedo_texture if sm0 and sm0.albedo_texture else tex   # Original-Textur (ohne Umfärbung), sonst die aktuelle
-		if arm != "" and src: tex = PkChar._tex(src, {"hue": 0, "skin": p.get("skin"), "sat": p.get("sat"), "mono": ARMM[arm]})
-		if not mask:
-			m.mesh = mesh0
-			if arm == "": m.material_override = mat0
-			else:
-				var mm := mat0.duplicate() as StandardMaterial3D; mm.albedo_texture = tex
-				if arm == "arm2": mm.metallic = 0.35; mm.roughness = 0.5   # Eisen glänzt leicht, Leder bleibt matt
-				m.material_override = mm
-			continue
-		m.mesh = _masked(mesh0, f, st, src)
-		var sm := ShaderMaterial.new(); sm.shader = _wear_shader()
-		sm.set_shader_parameter("tex", tex); sm.set_shader_parameter("tint", Vector3(mat0.albedo_color.r, mat0.albedo_color.g, mat0.albedo_color.b))
-		sm.set_shader_parameter("metal", 0.35 if arm == "arm2" else 0.0)
-		m.material_override = sm
-
-## Kopie des Netzes mit Farbmaske je Ecke (Web pkWear: Mantel von unterm Knie bis zum Hals innerhalb der Ellbogen, Stiefel unten)
-## Hemdfarbe am Unterarm der Figur (Ruhepose, Oberseite zwischen Ellbogen und Handgelenk) für den Ego-Ärmel
-static func sleeve_col(ch, fallback: Color) -> Color:
-	if ch == null or ch.skel == null: return fallback
-	var sk: Skeleton3D = ch.skel
-	var q: Vector3 = (_bone(sk, "forearmL") * 0.7 + _bone(sk, "handL") * 0.3) + Vector3(0, 0.06, 0)
-	for mi in sk.find_children("*", "MeshInstance3D", false, false):
-		var m := mi as MeshInstance3D
-		if m.mesh == null or String(m.name) != "Body": continue
-		var mesh0: Mesh = m.get_meta("w_mesh0") if m.has_meta("w_mesh0") else m.mesh
-		var mat := (m.get_meta("w_mat0") if m.has_meta("w_mat0") else m.material_override) as StandardMaterial3D   # umgefärbte Figur, ohne Rüstung
-		if mat == null or mat.albedo_texture == null: return fallback
-		var arr: Array = mesh0.surface_get_arrays(0)
-		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
-		var best := 0; var bd := 1e9
-		for i in v.size():
-			var d := v[i].distance_squared_to(q)
-			if d < bd: bd = d; best = i
-		var img := mat.albedo_texture.get_image()
-		if img == null: return fallback
-		if img.is_compressed(): img.decompress()
-		var t := uv[best]
-		return img.get_pixel(clampi(int(t.x * img.get_width()), 0, img.get_width() - 1), clampi(int(t.y * img.get_height()), 0, img.get_height() - 1))
-	return fallback
-
-static func _skin(img: Image, t: Vector2) -> bool:
-	var c := img.get_pixel(clampi(int(t.x * img.get_width()), 0, img.get_width() - 1), clampi(int(t.y * img.get_height()), 0, img.get_height() - 1))
-	return c.h > 0.015 and c.h < 0.12 and c.s > 0.18 and c.s < 0.7 and c.v > 0.55
-
-static func _masked(mesh0: Mesh, f: Dictionary, st: Dictionary, src: Texture2D = null) -> Mesh:
-	var key := "wm_%s_%s" % [st.get("coat", false), st.get("boot", false)]
-	if mesh0.has_meta(key): return mesh0.get_meta(key)
-	var arr: Array = mesh0.surface_get_arrays(0)
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var cols := PackedColorArray(); cols.resize(v.size())
-	var kn: float = f["kn"]; var ne: float = f["ne"]; var el: float = f["wr"]; var elb: float = f["el"]
-	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
-	var img: Image = src.get_image() if src else null
-	if img and img.is_compressed(): img.decompress()
-	var top: float = minf(ne - 0.005, float(f["sh"]) + 0.03)
-	var hw: float = float(f["hw"]) * 1.15; var atop: float = float(f["ua"].y) + 0.15   # Arme (T-Pose) und Schulterdach ganz einfärben (Bart/Kinn vorn bleiben frei), auch wenn sie höher als die Schultern liegen   # Kinn/Bart bleiben frei (Comic-Köpfe sitzen tief)
-	for i in v.size():
-		var q := v[i]
-		var c := Color(0, 0, 0, 0)
-		if st.get("boot", false) and q.y < kn * 0.55: c = Color(BOOT.r, BOOT.g, BOOT.b, 0.88)
-		elif st.get("coat", false) and q.y > kn * 0.8 and q.y < (atop if absf(q.x) > hw or (absf(q.x) > hw * 0.5 and q.z < 0.06) else top) and absf(q.x) < el and not (absf(q.x) > elb and img and _skin(img, uv[i])):
-			c = Color(COAT.r, COAT.g, COAT.b, 0.88)   # Ärmel bis zum Handgelenk, Hände bleiben Haut
-		cols[i] = c
-	arr[Mesh.ARRAY_COLOR] = cols
-	var am := ArrayMesh.new()
-	var fmt: int = (mesh0 as ArrayMesh).surface_get_format(0)
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, (fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | Mesh.ARRAY_FORMAT_COLOR)
-	am.surface_set_material(0, mesh0.surface_get_material(0))
-	mesh0.set_meta(key, am)
-	return am
-
-static func _wear_shader() -> Shader:
-	if _shader: return _shader
-	_shader = Shader.new()
-	_shader.code = """shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
-uniform vec3 tint = vec3(0.84, 0.83, 0.8);
-uniform float metal = 0.0;
-void fragment() {
-	vec4 a = texture(tex, UV);
-	float l = dot(pow(a.rgb, vec3(1.0 / 2.2)), vec3(0.333));
-	vec3 w = pow(COLOR.rgb * (0.62 + 0.55 * l), vec3(2.2));   // Web pkWear (sRGB): Stoff in Mantel-/Stiefelfarbe, Muster bleibt als Helligkeit
-	ALBEDO = mix(a.rgb, w, COLOR.a) * tint;
-	METALLIC = metal * (1.0 - COLOR.a);
-	ROUGHNESS = mix(1.0, 0.5, metal * (1.0 - COLOR.a));
-	SPECULAR = 0.2;
-	RIM = 0.35; RIM_TINT = 0.6;
-}
-"""
-	return _shader
+		if arm == "": m.material_override = mat0; continue
+		var sm0 := m.mesh.surface_get_material(0) as StandardMaterial3D
+		var src: Texture2D = sm0.albedo_texture if sm0 and sm0.albedo_texture else mat0.albedo_texture   # Original-Textur (ohne Umfärbung)
+		if src == null: continue
+		# Web pkArmTex: übrige Kleidung (Ärmel, Hose) im Ton der Rüstung – Leder braun, Eisen als Kettenhemd-Grau
+		var mm := mat0.duplicate() as StandardMaterial3D
+		mm.albedo_texture = PkChar._tex(src, {"hue": 0, "skin": p.get("skin"), "sat": p.get("sat"), "mono": ARMM[arm]})
+		if arm == "arm2": mm.metallic = 0.2; mm.roughness = 0.6   # Kettenhemd: nur leichter Glanz, sonst spiegelt der helle Himmel weiß
+		m.material_override = mm
 
 # --- Anhängen an Knochen ---------------------------------------------------------
 ## Netz (im Skelettraum gebaut) an die Figur hängen: jede Ecke übernimmt die Knochen-Gewichte der nächsten Körperstelle
@@ -351,112 +266,340 @@ static func _box(st: SurfaceTool, c: Vector3, s: Vector3) -> void:
 		for j in [0, 1, 2, 0, 2, 3]:
 			st.set_uv(Vector2(float(j % 2), float(j / 2) * 0.5)); st.add_vertex(c + P[fc[j]])
 
-# --- Wappenrock (Web tabAtt) -------------------------------------------------------
-const TXS := [-1.0, -0.5, 0.0, 0.5, 1.0]
-static func _tabard(ch, f: Dictionary, st: Dictionary) -> void:
-	var W: float = float(f["hw"]) * 0.84
-	var top: float = float(f["sh"]) + 0.005
-	var belt: float = float(f["belt"])
-	var g := 0.014
-	var rows_f := []; var rows_b := []
-	var N := 7
-	for i in N:
-		var y := lerpf(top, belt, float(i) / (N - 1))
-		var wf := W * (0.86 if i == 0 else 1.0)
-		var rf := []; var rb := []
-		for t in TXS:
-			var x: float = t * wf
-			rf.append(Vector3(x, y, _edge(f, y, x, 1.0) + g))
-			rb.append(Vector3(x * 0.92, y, _edge(f, y, x * 0.92, -1.0) - g * 1.4))
-		rows_f.append(rf); rows_b.append(rb)
-	var crest: Texture2D = st.get("crest")
-	var c1: Color = st.get("c1", Color(0.55, 0.12, 0.1)); var c2: Color = st.get("c2", Color(0.9, 0.8, 0.4))
-	var mf := _mat(Color.WHITE, 0.88, 0.0, false); mf.albedo_texture = crest
-	if crest == null: mf.albedo_color = c1
-	var mb := _mat(c1.darkened(0.15), 0.9, 0.0, false)
-	var s1 := _st(); _grid(s1, rows_f, 0.0, 0.7, true); _attach(ch, "spine003", _done(s1), mf, "Rock")
-	var s2 := _st(); _grid(s2, rows_b, 0.0, 1.0); _attach(ch, "spine003", _done(s2), mb, "RockHinten")
-	# Schulterstege verbinden vorn und hinten
-	var s3 := _st()
-	for sx in [-1.0, 1.0]:
-		var zf: float = rows_f[0][2].z; var zb: float = rows_b[0][2].z
-		_box(s3, Vector3(sx * W * 0.62, top + 0.012, (zf + zb) * 0.5), Vector3(W * 0.34, 0.024, zf - zb + 0.01))
-	_attach(ch, "spine003", _done(s3), mb, "Steg")
-	# Gürtel vorn und hinten mit Goldschnalle
-	var lf: Array = rows_f[N - 1]; var lb: Array = rows_b[N - 1]
-	var sb := _st()
-	var zf2: float = lf[2].z + 0.012; var zb2: float = lb[2].z - 0.012
-	var hwb: float = float(f["hw"]) * 1.06
-	var rowsF := []; var rowsB := []
-	for dy in [0.025, -0.025]:
-		var a := []; var b := []
-		for k in 9:
-			var x := lerpf(-hwb, hwb, k / 8.0)
-			a.append(Vector3(x, belt + dy, maxf(_edge(f, belt + dy, x, 1.0), zf2 - 0.01) + 0.012))
-			b.append(Vector3(x, belt + dy, minf(_edge(f, belt + dy, x, -1.0), zb2 + 0.01) - 0.012))
-		rowsF.append(a); rowsB.append(b)
-	_grid(sb, rowsF, 0.0, 1.0, true); _grid(sb, rowsB, 0.0, 1.0)
-	_attach(ch, "spine001", _done(sb), _mat(Color(0.29, 0.18, 0.11), 0.75, 0.0, false), "Guertel")
-	var sg := _st(); _box(sg, Vector3(0, belt, zf2 + 0.016), Vector3(0.06, 0.055, 0.012))
-	var sg2 := _st(); _box(sg2, Vector3(0, belt, zf2 + 0.022), Vector3(0.032, 0.028, 0.006))
-	_attach(ch, "spine001", _done(sg), Armor.gold(), "Schnalle")
-	_attach(ch, "spine001", _done(sg2), _mat(Color(0.29, 0.18, 0.11), 0.7), "SchnalleMitte")
-	# Rockteil am Becken: hängt gerade, unten leicht ausgestellt, endet über dem Knie
-	var bottom: float = float(f["kn"]) + 0.05
-	var R := []; var RB := []
-	for d in [0.0, 0.33, 0.66, 1.0]:
-		var y := lerpf(belt - 0.02, bottom, d)
-		var w: float = W * (1.0 + d * 0.14)
-		var a := []; var b := []
-		for t in TXS:
-			a.append(Vector3(t * w, y, zf2 - 0.004 + d * (belt - bottom) * 0.12))
-			b.append(Vector3(t * w * 0.92, y, zb2 + 0.004 - d * (belt - bottom) * 0.12))
-		R.append(a); RB.append(b)
-	var s4 := _st(); _grid(s4, R, 0.7, 1.0, true); _attach(ch, "spine", _done(s4), mf, "Rockteil")
-	var s5 := _st(); _grid(s5, RB, 0.0, 1.0); _attach(ch, "spine", _done(s5), mb, "RockteilHinten")
-	# goldene Borte unten am Saum
-	var s6 := _st()
-	var hem := [[], []]
-	for t in TXS:
-		hem[0].append(R[3][TXS.find(t)] + Vector3(0, 0.022, 0.002)); hem[1].append(R[3][TXS.find(t)] + Vector3(0, -0.002, 0.002))
-	_grid(s6, hem, 0.0, 1.0, true)
-	_attach(ch, "spine", _done(s6), _mat(c2.lerp(Color(0.85, 0.66, 0.29), 0.6), 0.6, 0.3, false), "Borte")
+## Hemdfarbe am Unterarm der Figur (Ruhepose, Oberseite zwischen Ellbogen und Handgelenk) für den Ego-Ärmel
+static func sleeve_col(ch, fallback: Color) -> Color:
+	if ch == null or ch.skel == null: return fallback
+	var sk: Skeleton3D = ch.skel
+	var q: Vector3 = (_bone(sk, "forearmL") * 0.7 + _bone(sk, "handL") * 0.3) + Vector3(0, 0.06, 0)
+	for mi in sk.find_children("*", "MeshInstance3D", false, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or String(m.name) != "Body": continue
+		var mat := (m.get_meta("w_mat0") if m.has_meta("w_mat0") else m.material_override) as StandardMaterial3D
+		if mat == null or mat.albedo_texture == null: return fallback
+		var arr: Array = m.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+		var best := 0; var bd := 1e9
+		for i in v.size():
+			var d := v[i].distance_squared_to(q)
+			if d < bd: bd = d; best = i
+		var img := mat.albedo_texture.get_image()
+		if img == null: return fallback
+		if img.is_compressed(): img.decompress()
+		var t := uv[best]
+		return img.get_pixel(clampi(int(t.x * img.get_width()), 0, img.get_width() - 1), clampi(int(t.y * img.get_height()), 0, img.get_height() - 1))
+	return fallback
 
-# --- Schulterstücke ----------------------------------------------------------------
-static func _shoulders(ch, f: Dictionary, arm: String) -> void:
-	var ua: Vector3 = f["ua"]; var r: float = float(f["ar"]) * 1.02
-	for sx in [1.0, -1.0]:
-		var c := Vector3(ua.x * sx + sx * r * 0.15, ua.y + r * 0.12, ua.z)
-		var bone := "upper_armL" if sx > 0 else "upper_armR"
-		if arm == "arm":
-			var st := _st()
-			Armor.ellip(st, c, Vector3(r * 1.05, r * 0.82, r * 1.02), 0.0, 90.0, -180.0, 180.0, 16, 6)
-			var m := _mat(LEATHER, 0.82); _attach(ch, bone, _done(st), m, "Schulter")
-			var rim := _st()   # dunkle Naht am Rand
-			Armor.ellip(rim, c + Vector3(0, -0.004, 0), Vector3(r * 1.09, r * 0.2, r * 1.06), 0.0, 25.0, -180.0, 180.0, 16, 1)
-			_attach(ch, bone, _done(rim), _mat(LEATHER.darkened(0.45), 0.9), "Naht")
-		else:
-			var m := Armor.metal(Color(0.82, 0.84, 0.88))
-			for k in 2:   # zwei überlappende Platten
-				var st := _st()
-				var rr := r * (1.12 - k * 0.0) ; var cc := c + Vector3(sx * k * r * 0.18, -k * r * 0.42, 0)
-				Armor.ellip(st, cc, Vector3(rr * (1.0 + k * 0.06), rr * 0.78, rr * (1.04 + k * 0.04)), 0.0 if k == 0 else -10.0, 90.0 if k == 0 else 55.0, -180.0, 180.0, 18, 6)
-				_attach(ch, bone, _done(st), m, "Platte%d" % k)
-			var rv := _st()   # Nieten
-			for a in [-60.0, 0.0, 60.0]:
-				var b := deg_to_rad(a)
-				var p := c + Vector3(sx * sin(b) * r * 0.5, r * 0.72, cos(b) * r * 0.45)
-				Armor.ellip(rv, p, Vector3.ONE * 0.012, -90.0, 90.0, -180.0, 180.0, 6, 3)
-			_attach(ch, bone, _done(rv), Armor.gold(), "Nieten")
+# --- Kleidung als Hülle über dem Körper ---------------------------------------------------
+## Statt aufgesetzter Platten: die Körperoberfläche wird im gewünschten Bereich kopiert, ein Stück nach außen geschoben
+## und mit Saum (sichtbare Stoff-/Lederdicke) geschlossen. Dadurch sitzt jedes Teil wie angezogen, bei jeder Figur.
+static var _dtex := {}
+static func _tex_d(k: String) -> Texture2D:
+	if not _dtex.has(k): _dtex[k] = load("res://assets/materials/D_%s_Normal.png" % k)
+	return _dtex[k]
 
-## Eisenrüstung: Halsberge (Kettenkragen) um den Halsansatz
-static func _gorget(ch, f: Dictionary) -> void:
-	var y: float = float(f["sh"]) + 0.01; var hw: float = float(f["hw"])
-	var zf := _edge(f, y - 0.03, 0.0, 1.0); var zb := _edge(f, y - 0.03, 0.0, -1.0)
-	var zc := (zf + zb) * 0.5; var rz := (zf - zb) * 0.5
+## Körper (Ruhepose) verschweißt und einmal unterteilt, mit glatten Normalen – Grundlage aller Hüllen
+static func _surf(ch) -> Dictionary:
+	if ch.has_meta("w_surf"): return ch.get_meta("w_surf")
+	var P := PackedVector3Array(); var T := PackedInt32Array(); var idx := {}
+	for mi in ch.skel.find_children("*", "MeshInstance3D", false, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or String(m.get_meta("kind", "")) == "hair" or String(m.name) in HEADWEAR or String(m.name) == "Cape" or String(m.name).begins_with("Wear"): continue
+		var arr: Array = m.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ix = arr[Mesh.ARRAY_INDEX]
+		var loc := PackedInt32Array(); loc.resize(v.size())
+		for i in v.size():
+			var q := m.transform * v[i]
+			var k := Vector3i(roundi(q.x * 800.0), roundi(q.y * 800.0), roundi(q.z * 800.0))
+			if not idx.has(k): idx[k] = P.size(); P.append(q)
+			loc[i] = idx[k]
+		var n: int = ix.size() if ix != null and ix.size() > 0 else v.size()
+		for i in range(0, n, 3):
+			var a: int = loc[ix[i] if ix != null and ix.size() > 0 else i]
+			var b: int = loc[ix[i + 1] if ix != null and ix.size() > 0 else i + 1]
+			var c: int = loc[ix[i + 2] if ix != null and ix.size() > 0 else i + 2]
+			if a != b and b != c and a != c: T.append_array([a, b, c])
+	# eine Unterteilung (jedes Dreieck → 4): feinere, rundere Kanten an Saum und Gürtel
+	var mid := {}; var T2 := PackedInt32Array()
+	var em := func(a: int, b: int) -> int:
+		var k := Vector2i(mini(a, b), maxi(a, b))
+		if not mid.has(k): mid[k] = P.size(); P.append((P[a] + P[b]) * 0.5)
+		return mid[k]
+	for i in range(0, T.size(), 3):
+		var a := T[i]; var b := T[i + 1]; var c := T[i + 2]
+		var ab: int = em.call(a, b); var bc: int = em.call(b, c); var ca: int = em.call(c, a)
+		T2.append_array([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca])
+	var N := PackedVector3Array(); N.resize(P.size())
+	for i in range(0, T2.size(), 3):
+		var fn := (P[T2[i + 1]] - P[T2[i]]).cross(P[T2[i + 2]] - P[T2[i]])
+		for j in 3: N[T2[i + j]] += fn
+	for i in N.size(): N[i] = N[i].normalized() if N[i].length() > 1e-9 else Vector3.UP
+	# Normalen zeigen nach außen? (Wicklung des Modells) – sonst umdrehen
+	var c0 := Vector3.ZERO
+	for q in P: c0 += q
+	c0 /= maxf(1.0, P.size())
+	var out := 0.0
+	for i in range(0, P.size(), 7): out += N[i].dot(P[i] - c0)
+	var S := {"p": P, "t": T2, "n": N, "flip": out < 0.0}
+	if out < 0.0:
+		for i in N.size(): N[i] = -N[i]
+		S["n"] = N
+	ch.set_meta("w_surf", S)
+	return S
+
+## Hülle: Dreiecke, deren Mitte pred(Mitte) erfüllt, um d nach außen; Saum an allen offenen Kanten.
+## uvf(Punkt, Normale) → UV; rim = Helligkeit des Saums (Vertex-Farbe)
+static func _shell(ch, pred: Callable, d: float, uvf: Callable, rim := 0.55, dfn := Callable()) -> ArrayMesh:
+	var S := _surf(ch)
+	var P: PackedVector3Array = S["p"]; var T: PackedInt32Array = S["t"]; var N: PackedVector3Array = S["n"]
+	var flip: bool = S["flip"]
+	var sel := PackedInt32Array(); var ec := {}
+	var ins := {}   # Ecke → liegt im Bereich?
+	var isin := func(v: int) -> bool:
+		if not ins.has(v): ins[v] = pred.call(P[v])
+		return ins[v]
+	for i in range(0, T.size(), 3):
+		var n_in := int(isin.call(T[i])) + int(isin.call(T[i + 1])) + int(isin.call(T[i + 2]))
+		if n_in == 0: continue
+		sel.append(i)
+		for j in 3:
+			var a := T[i + j]; var b := T[i + (j + 1) % 3]
+			var k := Vector2i(mini(a, b), maxi(a, b))
+			ec[k] = int(ec.get(k, 0)) + 1
+	# Ecken außerhalb auf die Bereichsgrenze ziehen (Halbierung entlang der Kanten) → glatte, gerade Säume statt Zacken
+	var Q := {}; var QN := {}
+	var acc := {}
+	for k in ec:
+		var a: int = k.x; var b: int = k.y
+		var ia: bool = isin.call(a); var ib: bool = isin.call(b)
+		if ia == ib: continue
+		var o := b if ia else a; var iv := a if ia else b
+		var lo := 0.0; var hi := 1.0   # 0 = innen, 1 = außen
+		for it in 7:
+			var m := (lo + hi) * 0.5
+			if pred.call(P[iv].lerp(P[o], m)): lo = m
+			else: hi = m
+		if not acc.has(o): acc[o] = [Vector3.ZERO, Vector3.ZERO, 0]
+		acc[o][0] += P[iv].lerp(P[o], lo); acc[o][1] += N[iv].lerp(N[o], lo); acc[o][2] += 1
+	for o in acc:
+		Q[o] = acc[o][0] / float(acc[o][2]); QN[o] = (acc[o][1] as Vector3).normalized()
+	if sel.is_empty(): return null
 	var st := _st()
-	Armor.tube(st, [[y - 0.03, hw * 0.78, rz * 0.98 + 0.012, rz * 0.98 + 0.012, zc], [y + 0.02, hw * 0.66, rz * 0.86 + 0.012, rz * 0.86 + 0.012, zc], [y + 0.05, hw * 0.5, rz * 0.66, rz * 0.66, zc]], 20)
-	_attach(ch, "spine003", _done(st), Armor.metal(Color(0.7, 0.72, 0.76)), "Halsberge")
+	var pos := func(i: int) -> Vector3: return Q[i] if Q.has(i) else P[i]
+	var nor := func(i: int) -> Vector3: return QN[i] if QN.has(i) else N[i]
+	var off := func(i: int) -> Vector3: return pos.call(i) + nor.call(i) * (dfn.call(P[i]) if dfn.is_valid() else d)
+	var order := [0, 1, 2] if flip else [0, 2, 1]   # Godot: Vorderseite im Uhrzeigersinn
+	for i in sel:
+		for j in order:
+			var vi := T[i + j]; var o: Vector3 = off.call(vi); var nn: Vector3 = nor.call(vi)
+			st.set_color(Color.WHITE); st.set_normal(nn); st.set_uv(uvf.call(o, nn)); st.add_vertex(o)
+	# Saum: von der Außenhaut zurück auf den Körper → man sieht die Dicke, nirgends schaut Körper durch einen Spalt
+	var rc := Color(rim, rim, rim)
+	for i in sel:
+		for j in 3:
+			var a := T[i + j]; var b := T[i + (j + 1) % 3]
+			if int(ec[Vector2i(mini(a, b), maxi(a, b))]) != 1: continue
+			var oa: Vector3 = off.call(a); var ob: Vector3 = off.call(b)
+			var na: Vector3 = nor.call(a); var nb: Vector3 = nor.call(b)
+			var ia: Vector3 = pos.call(a) + na * d * 0.05; var ib: Vector3 = pos.call(b) + nb * d * 0.05
+			var en := ((na + nb) * 0.5).normalized()
+			var q := [oa, ob, ib, ia]
+			for k in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:   # beidseitig
+				st.set_color(rc); st.set_normal(en); st.set_uv(uvf.call(q[k], en)); st.add_vertex(q[k])
+	st.generate_tangents()
+	return st.commit()
+
+## UV für kachelnde Stoff-/Leder-/Metallstruktur: Projektion entlang der Hauptrichtung der Normale
+static func _uv_tile(q: Vector3, n: Vector3, k := 3.0) -> Vector2:
+	var a := n.abs()
+	if a.x >= a.y and a.x >= a.z: return Vector2(q.z, -q.y) * k
+	if a.z >= a.y: return Vector2(q.x, -q.y) * k
+	return Vector2(q.x, q.z) * k
+
+static func _cloth(c: Color, kind: String, rough := 0.9, metal := 0.0, ns := 0.7) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.albedo_color = c; m.vertex_color_use_as_albedo = true
+	m.roughness = rough; m.metallic = metal; m.metallic_specular = 0.4
+	m.normal_enabled = true; m.normal_texture = _tex_d(kind); m.normal_scale = ns
+	m.rim_enabled = true; m.rim = 0.25; m.rim_tint = 0.6
+	if kind == "Metall": m.roughness_texture = load("res://assets/materials/D_Metall_Rauheit.png"); m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	return m
+
+static func _put(ch, mesh: ArrayMesh, mat: Material, nm: String) -> void:
+	if mesh: _attach(ch, "", mesh, mat, nm)
+
+## Für frei hängenden Stoff (Schöße, Rockteile): oben fest am Becken, nach unten zunehmend am Oberschenkel der jeweiligen Seite
+## → schwingt beim Gehen mit dem Bein mit, statt sich an zufällig nächste Körperstellen zu heften.
+static func _put_hang(ch, mesh: ArrayMesh, mat: Material, nm: String, y0: float, y1: float) -> void:
+	if mesh == null: return
+	var W: Dictionary = ch.get_meta("w_weights")
+	var skin: Skin = W["skin"]
+	var bi := {}
+	for k in skin.get_bind_count(): bi[String(skin.get_bind_name(k))] = k
+	var hip: int = bi.get("spine", 0); var tl: int = bi.get("thighL", hip); var tr_: int = bi.get("thighR", hip)
+	var arr: Array = mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones := PackedInt32Array(); bones.resize(v.size() * 4)
+	var wts := PackedFloat32Array(); wts.resize(v.size() * 4)
+	for i in v.size():
+		var t := clampf((y0 - v[i].y) / maxf(0.01, y0 - y1), 0.0, 1.0)
+		var side := clampf(absf(v[i].x) / 0.08, 0.0, 1.0)   # in der Mitte beide Beine halb, außen ganz das eigene
+		var leg := t * 0.75
+		var own := leg * (0.5 + 0.5 * side); var other := leg * 0.5 * (1.0 - side)
+		bones[i * 4] = hip; wts[i * 4] = 1.0 - own - other
+		bones[i * 4 + 1] = tl if v[i].x > 0 else tr_; wts[i * 4 + 1] = own
+		bones[i * 4 + 2] = tr_ if v[i].x > 0 else tl; wts[i * 4 + 2] = other
+		bones[i * 4 + 3] = hip; wts[i * 4 + 3] = 0.0
+	arr[Mesh.ARRAY_BONES] = bones; arr[Mesh.ARRAY_WEIGHTS] = wts
+	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var m := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D; m.cull_mode = BaseMaterial3D.CULL_DISABLED   # Innenseite sichtbar, eine Fläche
+	var mi := MeshInstance3D.new(); mi.name = "Wear" + nm; mi.mesh = am; mi.material_override = m; mi.skin = skin
+	ch.skel.add_child(mi); mi.skeleton = NodePath("..")
+
+## Bereiche am Körper (Ruhepose, Figur schaut nach +Z, Arme waagrecht)
+static func _torso_top(f: Dictionary, c: Vector3) -> float:
+	var hw: float = f["hw"]
+	# seitlich steigt die Kleidung bis über die Schulter, vorn in der Mitte bleibt Kinn/Bart frei
+	return float(f["ua"].y) + 0.07 if absf(c.x) > hw * 0.5 and c.z < float(f["zc"]) + 0.06 else float(f["sh"]) + 0.03
+
+static func _in_torso(f: Dictionary, c: Vector3, y0: float) -> bool:
+	if c.y <= y0 or c.y >= _torso_top(f, c): return false
+	# unter der Achsel ist der Rumpf breiter als in der Mitte gemessen – dort liegen keine Arme (T-Pose)
+	var lim: float = float(f["hw"]) * (1.6 if c.y < float(f["ua"].y) - float(f["ar"]) * 1.1 else 1.07)
+	return absf(c.x) < lim
+
+static func _in_arm(f: Dictionary, c: Vector3, x1: float) -> bool:
+	return absf(c.x) >= float(f["hw"]) * 1.0 and absf(c.x) < x1 and absf(c.y - float(f["ua"].y)) < 0.16
+
+# --- Rüstung (Web pkArmTex + tabAtt), ausgearbeitet ---------------------------------------
+static func _armor(ch, f: Dictionary, st: Dictionary, arm: String) -> void:
+	var belt: float = f["belt"]; var hw: float = f["hw"]; var ua: Vector3 = f["ua"]; var ar: float = f["ar"]
+	var iron := arm == "arm2"
+	# Stahl dunkler und matter: im Spiel spiegelt der Himmel stark, sonst wirkt es weiß
+	var mat_a := _cloth(Color(0.4, 0.41, 0.44), "Metall", 0.5, 0.55, 0.35) if iron else _cloth(Color(0.42, 0.26, 0.15), "Leder", 0.72, 0.0, 0.8)
+	var uvt := func(q: Vector3, n: Vector3) -> Vector2: return _uv_tile(q, n, 2.5)
+	# Brustpanzer bzw. Lederwams: Rumpf vom Becken bis über die Schultern
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return _in_torso(f, c, belt - 0.1), 0.016, uvt, 0.5), mat_a, "Wams")
+	# Schulterstücke: zwei gestaffelte Lagen über dem Schultergelenk
+	for k in (2 if iron else 1):   # Eisen: zwei gestaffelte Platten; Leder: eine flache Kappe
+		var R := ar * ((2.6 - k * 0.7) if iron else 1.9); var dd := (0.03 + k * 0.024) if iron else 0.022
+		var pred := func(c: Vector3) -> bool:
+			var sp := Vector3(signf(c.x) * (ua.x + 0.02 + k * 0.03), ua.y + ar * 0.25, ua.z)
+			return absf(c.x) > hw * 0.55 and c.distance_to(sp) < R and c.y > ua.y - ar * (0.55 - k * 0.3)
+		_put(ch, _shell(ch, pred, dd, uvt, 0.42), mat_a, "Schulter%d" % k)
+	if not iron:   # Lederwams: Armschützer am Unterarm
+		_put(ch, _shell(ch, func(c: Vector3) -> bool: return _in_arm(f, c, float(f["wr"]) - 0.005) and absf(c.x) > float(f["el"]) + 0.04, 0.014, uvt, 0.45), mat_a, "Armschutz")
+	# Wappenrock: vorn mit deinem Wappen, hinten in deiner Farbe, über Brustpanzer/Wams
+	var top: float = float(f["sh"]) + 0.03; var W := hw * 0.72; var bot: float = float(f["kn"]) + 0.06
+	var crest: Texture2D = st.get("crest")
+	var c1: Color = st.get("c1", Color(0.55, 0.12, 0.1))
+	var zc: float = f["zc"]
+	var front := func(c: Vector3) -> bool: return c.z > zc and absf(c.x) < W and c.y > belt - 0.08 and c.y < _torso_top(f, c)
+	var back := func(c: Vector3) -> bool: return c.z <= zc and absf(c.x) < W * 0.95 and c.y > belt - 0.08 and c.y < _torso_top(f, c)
+	var uvc := func(q: Vector3, _n: Vector3) -> Vector2: return Vector2(clampf((q.x + W) / (2.0 * W), 0.0, 1.0), clampf((top - q.y) / (top - bot), 0.0, 1.0))
+	var mf := _cloth(Color.WHITE, "Stoff", 0.92, 0.0, 0.9); mf.albedo_texture = crest
+	if crest == null: mf.albedo_color = c1
+	mf.uv1_scale = Vector3.ONE
+	var mb := _cloth(c1.darkened(0.12), "Stoff", 0.92, 0.0, 0.9)
+	_put(ch, _shell(ch, front, 0.034, uvc, 0.55), mf, "Rock")
+	_put(ch, _shell(ch, back, 0.034, uvt, 0.55), mb, "RockHinten")
+	_flaps(ch, f, W, top, bot, mf, mb)
+	# Gürtel mit Schnalle über dem Rock
+	var mbelt := _cloth(Color(0.24, 0.15, 0.09), "Leder", 0.6, 0.0, 0.8)
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return absf(c.y - belt) < 0.026 and absf(c.x) < hw * 1.1, 0.045, uvt, 0.4), mbelt, "Guertel")
+	var zf := _edge(f, belt, 0.0, 1.0) + 0.05
+	var sg := _st(); Armor.ellip(sg, Vector3(0, belt, zf), Vector3(0.034, 0.03, 0.01), -90.0, 90.0, -180.0, 180.0, 12, 5)
+	_put(ch, _done(sg), Armor.gold(), "Schnalle")
+
+## Rockschöße des Wappenrocks: hängen vorn und hinten vom Gürtel bis übers Knie, leicht gewölbt und ausgestellt
+static func _flaps(ch, f: Dictionary, W: float, top: float, bot: float, mf: Material, mb: Material) -> void:
+	var belt: float = f["belt"]
+	for side in [1.0, -1.0]:
+		var rows := []
+		for i in 5:
+			var t := i / 4.0
+			var y := lerpf(belt - 0.05, bot, t)
+			var row := []
+			for k in 7:
+				var u := lerpf(-1.0, 1.0, k / 6.0)
+				var w := W * (0.95 + t * 0.12) * (1.0 if side > 0 else 0.92)
+				var x := u * w
+				var z := _edge(f, minf(y, belt - 0.05), x, side) if t == 0.0 else _edge(f, belt - 0.05, x, side)
+				z += side * (0.036 + t * 0.03 - (u * u) * 0.012)   # in der Mitte etwas vorgewölbt, unten ausgestellt
+				row.append(Vector3(x, y, z))
+			rows.append(row)
+		var s := _st()
+		var v0 := (top - (belt - 0.05)) / (top - bot)
+		for i in rows.size() - 1:
+			for k in 6:
+				var q := [rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]]
+				var uv := [Vector2(k / 6.0, lerpf(v0, 1.0, i / 4.0)), Vector2((k + 1) / 6.0, lerpf(v0, 1.0, i / 4.0)), Vector2((k + 1) / 6.0, lerpf(v0, 1.0, (i + 1) / 4.0)), Vector2(k / 6.0, lerpf(v0, 1.0, (i + 1) / 4.0))]
+				for j in ([0, 2, 1, 0, 3, 2] if side > 0 else [0, 1, 2, 0, 2, 3]):
+					s.set_uv(uv[j]); s.add_vertex(q[j])
+		s.generate_normals(); s.generate_tangents()
+		_put_hang(ch, s.commit(), mf if side > 0 else mb, "Schoss" if side > 0 else "SchossHinten", belt - 0.05, bot)
+
+# --- Wollmantel ----------------------------------------------------------------------------
+static func _coat(ch, f: Dictionary) -> void:
+	var belt: float = f["belt"]; var hw: float = f["hw"]
+	var wool := _cloth(COAT, "Stoff", 1.0, 0.0, 1.0)
+	var uvt := func(q: Vector3, n: Vector3) -> Vector2: return _uv_tile(q, n, 3.0)
+	var dd := 0.018
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return _in_torso(f, c, belt - 0.12), dd, uvt, 0.5), wool, "Mantel")
+	# Ärmel bis zum Handgelenk mit Umschlag
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return _in_arm(f, c, float(f["wr"]) - 0.005), dd, uvt, 0.5), wool, "Aermel")
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return _in_arm(f, c, float(f["wr"]) - 0.005) and absf(c.x) > float(f["wr"]) - 0.06, 0.034, uvt, 0.45), _cloth(COAT.darkened(0.2), "Stoff", 1.0, 0.0, 1.0), "Umschlag")
+	# Schöße: vom Gürtel bis unters Knie, hinten länger
+	_skirt(ch, f, wool, 0.03)
+	# Pelzkragen um Hals und Schultern
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return c.y > float(f["sh"]) - 0.05 and c.y < _torso_top(f, c) + 0.01 and absf(c.x) < hw * 1.12, 0.045, func(q: Vector3, n: Vector3) -> Vector2: return _uv_tile(q, n, 6.0), 0.75), Armor.fur(Color(0.86, 0.8, 0.68)), "Kragen")
+	# Ledergürtel über dem Mantel (fasst Oberteil und Schöße zusammen)
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return absf(c.y - belt) < 0.024 and absf(c.x) < hw * 1.6 and c.y < float(f["ua"].y) - 0.1, 0.04, uvt, 0.4), _cloth(Color(0.2, 0.13, 0.08), "Leder", 0.6, 0.0, 0.8), "Guertel")
+	# Holzknöpfe vorn
+	var bt := _st()
+	for k in 3:
+		var by := lerpf(float(f["sh"]) - 0.07, belt + 0.03, k / 2.0)
+		Armor.ellip(bt, Vector3(0, by, _edge(f, by, 0.0, 1.0) + dd + 0.004), Vector3(0.014, 0.014, 0.007), -90.0, 90.0, -180.0, 180.0, 8, 4)
+	_put(ch, _done(bt), _cloth(Color(0.2, 0.13, 0.08), "Leder", 0.6), "Knoepfe")
+
+## Mantelschöße: offener Rock um Hüfte und Oberschenkel (vorn ein Schlitz zum Laufen)
+static func _skirt(ch, f: Dictionary, mat: Material, g: float) -> void:
+	var belt: float = f["belt"]; var kn: float = f["kn"]
+	var y0 := belt - 0.04; var y1 := kn - 0.02
+	var zc: float = f["zc"]
+	var rx0 := 0.0; var rz0 := 0.0
+	for p in f["body"]:
+		if absf(p.y - y0) < 0.04 or (p.y < y0 and p.y > kn + 0.05):
+			rx0 = maxf(rx0, absf(p.x)); rz0 = maxf(rz0, absf(p.z - zc))
+	var rows := []
+	var SEG := 24
+	for i in 5:
+		var t := i / 4.0
+		var row := []
+		for k in SEG + 1:
+			var a := lerpf(0.12, TAU - 0.12, float(k) / SEG)   # Schlitz vorn (a=0 zeigt nach +Z)
+			var fl := 1.0 + t * 0.16
+			var y := lerpf(y0, y1 - (0.04 * (1.0 - cos(a)) * 0.5 if true else 0.0), t)   # hinten etwas länger
+			row.append(Vector3(sin(a) * (rx0 + g) * fl, y, zc + cos(a) * (rz0 + g) * fl))
+		rows.append(row)
+	var s := _st()
+	for i in 4:
+		for k in SEG:
+			var q := [rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]]
+			var uv := [Vector2(k, i), Vector2(k + 1, i), Vector2(k + 1, i + 1), Vector2(k, i + 1)]
+			for j in [0, 2, 1, 0, 3, 2]:
+				s.set_uv(uv[j] * Vector2(0.35, 0.5)); s.add_vertex(q[j])
+	s.generate_normals(); s.generate_tangents()
+	_put_hang(ch, s.commit(), mat, "Schoesse", y0, y1)
+
+# --- Wanderstiefel -------------------------------------------------------------------------
+static func _boots(ch, f: Dictionary) -> void:
+	var kn: float = f["kn"]
+	var mat := _cloth(Color(0.3, 0.19, 0.11), "Leder", 0.62, 0.0, 0.9)
+	var uvt := func(q: Vector3, n: Vector3) -> Vector2: return _uv_tile(q, n, 4.0)
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return c.y < kn * 0.62, 0.014, uvt, 0.4), mat, "Stiefel")
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return c.y > kn * 0.47 and c.y < kn * 0.62, 0.032, uvt, 0.4), _cloth(Color(0.36, 0.24, 0.14), "Leder", 0.7, 0.0, 0.9), "Schaft")
+	_put(ch, _shell(ch, func(c: Vector3) -> bool: return c.y < 0.02, 0.022, uvt, 0.3), _cloth(Color(0.14, 0.1, 0.07), "Leder", 0.8), "Sohle")
+
 
 # --- Strohhut (Web hatMesh, an die Kopfform angepasst) --------------------------------
 static func _hat(ch, f: Dictionary) -> void:
@@ -503,29 +646,6 @@ static func _straw_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.albedo_texture = _canvas[0]; m.normal_enabled = true; m.normal_texture = _canvas[1]; m.normal_scale = 0.8
 	m.roughness = 0.95; m.uv1_scale = Vector3(4, 4, 1)
 	return m
-
-# --- Wollmantel: Fellkragen, Knöpfe ---------------------------------------------------
-static func _coat_parts(ch, f: Dictionary) -> void:
-	var y: float = float(f["sh"]); var hw: float = float(f["hw"])
-	var zf := _edge(f, y - 0.03, 0.0, 1.0); var zb := _edge(f, y - 0.03, 0.0, -1.0)
-	var zc := (zf + zb) * 0.5; var rz := (zf - zb) * 0.5
-	var st := _st()
-	Armor.tube(st, [[y - 0.045, hw * 0.92, rz + 0.02, rz + 0.02, zc], [y + 0.0, hw * 0.88, rz + 0.035, rz + 0.03, zc], [y + 0.045, hw * 0.7, rz * 0.82 + 0.02, rz * 0.82 + 0.02, zc]], 22)
-	_attach(ch, "spine003", _done(st), Armor.fur(Color(0.84, 0.78, 0.66)), "Kragen")
-	var bt := _st()
-	for k in 3:
-		var by := lerpf(y - 0.09, float(f["belt"]) + 0.02, k / 2.0)
-		Armor.ellip(bt, Vector3(0, by, _edge(f, by, 0.0, 1.0) + 0.006), Vector3(0.016, 0.016, 0.008), -90.0, 90.0, -180.0, 180.0, 8, 4)
-	_attach(ch, "spine003", _done(bt), _mat(Color(0.18, 0.12, 0.08), 0.6), "Knoepfe")
-
-# --- Wanderstiefel: umgeschlagener Schaft ------------------------------------------------
-static func _cuffs(ch, f: Dictionary) -> void:
-	var y: float = float(f["kn"]) * 0.55; var r: float = float(f["sr"])
-	for b in ["shinL", "shinR"]:
-		var sp := _bone(ch.skel, b)
-		var st := _st()
-		Armor.tube(st, [[y - 0.03, r * 1.12, r * 1.12, r * 1.12, sp.z], [y + 0.012, r * 1.16, r * 1.16, r * 1.16, sp.z]], 16, -180.0, 180.0, Color.WHITE, 0.86, Vector3(sp.x, 0, 0))
-		_attach(ch, b, _done(st), _mat(BOOT.darkened(0.15), 0.8), "Schaft")
 
 # --- Schild auf dem Rücken (Web shBack) ------------------------------------------------
 static func _shield_back(ch, f: Dictionary, st: Dictionary) -> void:
