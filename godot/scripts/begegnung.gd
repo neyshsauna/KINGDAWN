@@ -35,7 +35,9 @@ func morning(r: float) -> void:
 # ---------------- Fahrender Händler ----------------
 func merchant() -> void:
 	if trader != null or not world.build.find_any(2): return   # ohne Feuerstelle gibt es noch keine Siedlung
-	var p: Vector3 = world.creatures._rand_spot(5.0, 9.0, world.settlers.base())
+	var p := Vector3.INF
+	for far in [9.0, 16.0, 30.0]:   # Siedlung am See oder eng bebaut: weiter außen suchen
+		if p == Vector3.INF: p = world.creatures._rand_spot(5.0, far, world.settlers.base())
 	if p == Vector3.INF: return
 	left = {}
 	for k in RARE: if randf() < 0.55: left[k] = RARE[k][1]
@@ -61,7 +63,7 @@ func _remove(s) -> void:
 # ---------------- Verletzter Reisender ----------------
 func traveler() -> void:
 	if hurt != null: return
-	for i in 20:   # eben genug zum Liegen, sonst ragt er aus dem Hang
+	for i in 150:   # eben genug zum Liegen, sonst ragt er aus dem Hang
 		var p: Vector3 = world.creatures._rand_spot(30.0, 44.0, world.player.global_position)
 		if p == Vector3.INF or not world.events._flat(p, 1.2, 0.35): continue
 		var male := randf() < 0.5

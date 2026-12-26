@@ -8,6 +8,7 @@ func _initialize() -> void:
 	var w := Node3D.new(); root.add_child(w)
 	var list := [["Hunter", {}], ["Blacksmith", {}], ["Queen", {}], ["Hunter", {"hat": true, "boot": true}], ["Knight", {}], ["Knight_01", {}],
 		["King", {}], ["Thug", {}], ["Army_Footman_Red", {}], ["Wizard", {}], ["Elf_Archer", {}], ["Dwarf_Warrior", {}], ["Hunter", {"arm": "arm2", "c1": Color(0.2, 0.35, 0.65), "c2": Color(0.95, 0.85, 0.3), "shb": "shield2"}], ["Necromancer", {}]]
+	if "gegner" in args: list = [["Basic_Goblin", {}], ["Goblin_Warrior", {}], ["Goblin_Archer", {}], ["Skeleton", {}], ["Skeleton_Archer", {}], ["Skeleton_Lich", {}], ["Rock_Golem", {}]]   # … -- <png> Idle gegner
 	var x := -float(list.size() - 1) * 0.55
 	var chars := []
 	for i in list.size():

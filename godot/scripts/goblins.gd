@@ -7,7 +7,7 @@ const BACK := 10          # Tage, bis eine neue Bande kommt
 const COINS := 40
 
 var world
-var camps := []           # je Lager: pos, node, chest (Lage), cl (Tag des Aushebens, −1 = besetzt), open (Truhe geleert), up (Bande steht)
+var camps := []           # je Lager: pos, node, cl (Tag des Aushebens, −1 = besetzt), up (Bande steht)
 var _t := 0.0
 
 func setup(w) -> void:
@@ -26,7 +26,7 @@ func setup(w) -> void:
 func _add(C, p: Vector3) -> void:
 	p = C.level_camp(p)
 	var node: Node3D = C._camp_props(p, true)
-	camps.append({"pos": p, "node": node, "chest": node.get_meta("chest"), "cl": -1, "open": false, "up": false})
+	camps.append({"pos": p, "node": node, "cl": -1, "up": false})
 
 func _ok(p: Vector3) -> bool:
 	var near := func(q: Vector3, d: float) -> bool: return Vector2(q.x - p.x, q.z - p.z).length() < d
@@ -48,7 +48,7 @@ func _process(dt: float) -> void:
 			if world.creatures.day - c["cl"] < BACK or not world.is_day(): continue
 			var pp: Vector3 = world.player.global_position
 			if pp.distance_to(c["pos"]) < 60.0 or _built(c["pos"]): continue   # nicht vor deiner Nase, nicht in deiner Siedlung
-			c["cl"] = -1; c["open"] = false
+			c["cl"] = -1; world.beute.refill("g%d" % i)
 			world.toast("Goblins haben ein verlassenes Lager neu besetzt!")
 		_spawn(i)
 
@@ -94,24 +94,8 @@ func raid_from(base: Vector3) -> Vector3:
 		if world.walkable(p) and not world.in_lake(p, 4.0): p.y = world.h(p.x, p.z); return p
 	return Vector3.INF
 
-# ---------------- Truhe (Web lootAt) ----------------
-func chest_at(pos: Vector3) -> int:
-	for i in camps.size():
-		if not camps[i]["open"] and camps[i]["chest"].distance_to(pos) < 2.2: return i
-	return -1
-
-func open_chest(i: int) -> void:
-	camps[i]["open"] = true
-	var s = world.surv; var t := []
-	for g in [["wood", randi_range(10, 21)], ["stone", randi_range(8, 17)], ["ore", randi_range(3, 8)], ["ration", randi_range(4, 9)], ["coin", randi_range(10, 34)]]:
-		if randf() < 0.75 or g[0] == "coin": s.add(g[0], g[1], false); t.append("+%d %s" % [g[1], tr(String(s.NM[g[0]]))])
-	var gear := ["bow", "sword"].filter(func(k): return not s.owns(k))
-	if not gear.is_empty() and randf() < 0.35: s.give_tool(gear[0]); t.append(tr(String(s.NM[gear[0]])) + "!")
-	world.sound.play("coin")
-	world.toast(tr("Goblin-Truhe: %s") % ", ".join(t)); s.save_game()
-
-func save_state() -> Dictionary: return {"pos": camps.map(func(c): return [c["pos"].x, c["pos"].z]), "cl": camps.map(func(c): return c["cl"]), "op": camps.map(func(c): return c["open"])}
+func save_state() -> Dictionary: return {"pos": camps.map(func(c): return [c["pos"].x, c["pos"].z]), "cl": camps.map(func(c): return c["cl"])}
 
 func load_state(d: Dictionary) -> void:
-	var cl: Array = d.get("cl", []); var op: Array = d.get("op", [])
-	for i in mini(cl.size(), camps.size()): camps[i]["cl"] = int(cl[i]); camps[i]["open"] = bool(op[i])
+	var cl: Array = d.get("cl", [])
+	for i in mini(cl.size(), camps.size()): camps[i]["cl"] = int(cl[i])

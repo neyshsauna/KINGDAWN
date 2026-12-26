@@ -202,7 +202,7 @@ func _build_camps() -> void:
 
 ## Lagerplatz einebnen: Mitte aufs Blockraster, ganze Fläche auf eine Blockhöhe – sonst schweben Stämme über den Stufen.
 ## 6. Wert im Pad = vom Weltaufbau erzeugt, wird nicht gespeichert (entsteht beim Laden neu)
-const CAMP_R := 12.5
+const CAMP_R := 14.0
 func level_camp(p: Vector3) -> Vector3:
 	p = p.snapped(Vector3.ONE * 1.0)
 	var hh := 0.0
@@ -220,7 +220,7 @@ func _camp_props(p: Vector3, gob := false) -> Node3D:
 	var root := Node3D.new(); add_child(root)
 	root.position = p
 	var r := RandomNumberGenerator.new(); r.seed = hash(Vector2i(int(p.x), int(p.z)))
-	world.clear_area(p, 13.0)
+	world.clear_area(p, 15.0)
 	root.add_child(Vc.fire())
 	if r.randf() < 0.7: root.add_child(Vc.piece("pot"))
 	# Käfigstelle genauso bestimmen wie quests._make_cage (erste begehbare von 8 Drehungen)
@@ -240,18 +240,38 @@ func _camp_props(p: Vector3, gob := false) -> Node3D:
 	# Zelte schräg ums Feuer, Eingang zur Mitte
 	var slots := [1, 3, 5, 7]; var nt := 3 if gob else 2 + r.randi() % 3
 	for k in 4: slots.append(slots.pop_at(r.randi() % (4 - k)))
+	var loot := []   # [Art, Knoten] für lagerbeute.gd
+	var loot_put := func(k: String, lp: Vector3, ry: float, kind := "") -> void:
+		var n := Vc.piece(k); n.set_meta("nomerge", true)
+		n.position = Vector3(lp.x, world.h(p.x + lp.x, p.z + lp.z) - p.y, lp.z); n.rotation.y = snappedf(ry, PI * 0.5); root.add_child(n)
+		var sb := StaticBody3D.new(); sb.collision_layer = 2; sb.collision_mask = 0; var cs := CollisionShape3D.new(); var bx := BoxShape3D.new()
+		bx.size = Vector3(0.9, 0.7, 0.7); cs.shape = bx; cs.position.y = 0.35; sb.add_child(cs); n.add_child(sb)
+		loot.append([kind if kind != "" else k, n])
 	for sl in slots.slice(0, nt):
-		var tp: Vector3 = at.call(sl, 8.5)
-		var ry: float = to_fire.call(tp) + r.randf_range(-0.2, 0.2)
-		if not put.call(Vc.piece("hut" if gob else "tent", r.randi() % 6), tp, ry): continue
-		world.add_obstacle(p + tp, 1.6)
+		var tp: Vector3 = at.call(sl, 9.5)
+		var ry := snappedf(to_fire.call(tp) + r.randf_range(-0.2, 0.2), PI * 0.5)
+		var tk := "hut" if gob else "tent"
+		if world.in_lake(p + tp, 2.5): continue
+		put.call(Vc.piece(tk, r.randi() % 4), tp, ry)
+		var fl := Vc.piece("floor_" + tk); fl.scale.y = 0.15; put.call(fl, tp, ry)
+		var wl := Vc.walls(tk); wl.position = Vector3(tp.x, world.h(p.x + tp.x, p.z + tp.z) - p.y, tp.z); wl.rotation.y = ry; root.add_child(wl)
+		var loc := func(x: float, z: float) -> Vector3: return tp + Vector3(x, 0, z).rotated(Vector3.UP, ry)
+		if gob:
+			for a in range(1, 9): world.add_obstacle(p + loc.call(sin(a * TAU / 9.0) * 2.0, cos(a * TAU / 9.0) * 2.0), 0.55)   # Figuren gehen außen herum oder durch den Eingang
+		else:
+			for z in [-2.0, -0.7, 0.7, 2.0]: for sx in [-1, 1]: world.add_obstacle(p + loc.call(sx * 2.0, z), 0.6)
+			world.add_obstacle(p + loc.call(0.0, -2.4), 0.8)
+		var ls := 1.0 if r.randf() < 0.5 else -1.0
+		put.call(Vc.piece("fur", r.randi() % 3), loc.call(ls * 0.95, -0.2), ry)
+		if not gob: put.call(Vc.piece("fur", r.randi() % 3), loc.call(-ls * 0.95, 0.7), ry)
+		loot_put.call(["chest", "crate", "sack"][r.randi() % 3], loc.call(-ls * 0.45, -1.45 if not gob else -1.15), ry)
 		root.set_meta("tents", root.get_meta("tents", []) + [p + tp])
 	for sl in slots.slice(nt): put.call(Vc.piece("fur", r.randi() % 3), at.call(sl, 5.0), r.randf() * TAU)
 	# Beute: Truhe vorn, Kisten, Fässer und Säcke dahinter
 	var side := 2 if r.randf() < 0.5 else 6
 	var lp: Vector3 = at.call(side, 6.5); var cp: Vector3 = at.call(side, 5.0)
-	put.call(Vc.piece("chest"), cp, to_fire.call(cp))
-	var cw := p + cp; cw.y = world.h(cw.x, cw.z); root.set_meta("chest", cw)   # goblins.gd: Truhe zum Öffnen
+	loot_put.call("chest", cp, to_fire.call(cp), "big" if gob else "chest")
+	root.set_meta("loot", loot)
 	var q := lp.cross(Vector3.UP).normalized()
 	for k in 3:
 		var kind: String = ["crate", "barrel", "sack"][(k + r.randi() % 2) % 3]

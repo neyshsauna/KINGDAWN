@@ -66,6 +66,18 @@ static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
 			o["hat"] = "spitz" if pk == "Wizard" else "kapuze"; o["beard"] = pk == "Wizard"; o["hair"] = Color(0.75, 0.75, 0.75) if pk == "Wizard" else o["hair"]
 		"Dwarf_Warrior":
 			o["armor"] = "kette"; o["helm"] = "nasal"; o["beard"] = true; o["short"] = true; o["hair"] = Color(0.62, 0.28, 0.14)
+		"Basic_Goblin", "Goblin_Warrior", "Goblin_Archer":
+			o["kind"] = "goblin"; o["skin"] = [Color(0.42, 0.58, 0.24), Color(0.36, 0.52, 0.26), Color(0.50, 0.60, 0.27)][rng.randi() % 3]
+			o["shirt"] = Color(0.42, 0.33, 0.22); o["vest"] = Color(0.33, 0.23, 0.14); o["pants"] = Color(0.34, 0.27, 0.19); o["sleeve"] = false
+			if pk == "Goblin_Warrior": o["armor"] = "leder"; o["helm"] = "nasal"
+			if pk == "Goblin_Archer": o["hat"] = "kapuze"; o["hoodc"] = Color(0.36, 0.27, 0.17)
+		"Skeleton", "Skeleton_Archer", "Skeleton_Lich":
+			o["kind"] = "skelett"; o["skin"] = Color(0.80, 0.77, 0.66)
+			if pk == "Skeleton_Archer": o["hat"] = "kapuze"; o["hoodc"] = Color(0.24, 0.21, 0.19)
+			if pk == "Skeleton_Lich": o["robe"] = Color(0.17, 0.12, 0.22); o["trim"] = Color(0.45, 0.24, 0.58); o["hat"] = "krone"; o["cape"] = Color(0.13, 0.09, 0.17)
+		"Rock_Golem", "Earth_Golem", "Iron_Golem":
+			o["kind"] = "golem"; o["skin"] = {"Rock_Golem": Color(0.50, 0.49, 0.47), "Earth_Golem": Color(0.44, 0.34, 0.24), "Iron_Golem": Color(0.46, 0.48, 0.52)}[pk]
+	if o.has("kind"): o["beard"] = false; o["hairst"] = "keins"
 	if rng.randf() < 0.25 and o["vest"] == null and pk in ["Hunter", "Blacksmith"]: o["vest"] = Color(0.4, 0.27, 0.16)
 	# Ausrüstung des Spielers/Bewohners (Wear-Zustand)
 	var arm := String(st.get("arm", ""))
@@ -167,8 +179,8 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 	# Hals + Kopf: y 20..29 (spine006), x −5..4, z −5..4
 	_put(v, -2, 1, 20, 20, -1, 1, _j(rng, skin.darkened(0.08)), "spine006")
 	_put(v, -5, 4, 21, 30, -5, 4, func(x, y, z): return _j(rng, skin, 0.015), "spine006")
-	_face(v, o, rng)
-	_hair(v, o, rng)
+	if o.has("kind"): _monster(v, o, rng)
+	else: _face(v, o, rng); _hair(v, o, rng)
 	_head_gear(v, o, rng)
 	if o.get("shield", "") != "":   # Schild auf dem Rücken
 		var sc: Color = Color(0.5, 0.34, 0.2) if o["shield"] == "shield" else (o["tabard"] if o["tabard"] != null else Color(0.55, 0.15, 0.14))
@@ -199,6 +211,58 @@ static func _face(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 	if o["mask"] != null:
 		for x in range(-5, 5):
 			for y in range(21, 24): v[Vector3i(x, y, z)] = [_j(rng, o["mask"], 0.04), "spine006"]
+
+## Goblins, Skelette, Golems: Körper umformen und eigenes Gesicht
+static func _monster(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
+	var sk: Color = o["skin"]; var dark := Color(0.07, 0.06, 0.06); var z := 4
+	var head := func(x: int, y: int, zz: int, c: Color) -> void: v[Vector3i(x, y, zz)] = [c, "spine006"]
+	match String(o["kind"]):
+		"goblin":
+			for e in [[-3, -2], [2, 1]]:   # gelbe Augen, dunkle Brauen
+				head.call(e[0], 25, z, Color(0.95, 0.82, 0.25)); head.call(e[1], 25, z, Color(0.55, 0.12, 0.08))
+				for xx in e: head.call(xx, 26, z, sk.darkened(0.45))
+			for zz in range(5, 8): head.call(-1, 24 - int(zz > 6), zz, sk.darkened(0.08)); head.call(0, 24 - int(zz > 6), zz, sk.darkened(0.05))   # lange Nase
+			for x in range(-3, 3): head.call(x, 22, z, dark)
+			head.call(-3, 23, z + 1, Color(0.90, 0.87, 0.74)); head.call(2, 23, z + 1, Color(0.90, 0.87, 0.74))   # Hauer
+			for k in 5:   # spitze, waagrechte Ohren
+				for y in range(24, 27 - k / 2):
+					for zz in [-1, 0]: head.call(5 + k, y + k / 2, zz, _j(rng, sk, 0.04)); head.call(-6 - k, y + k / 2, zz, _j(rng, sk, 0.04))
+		"skelett":
+			var robe: bool = o["robe"] != null
+			for k in v.keys():
+				var b: String = v[k][1]
+				if b == "spine006":
+					if k.y == 20 and (absi(k.x * 2 + 1) > 1): v.erase(k)
+					continue
+				var on := true
+				if b.begins_with("upper_arm") or b.begins_with("forearm"): on = robe or (k.y in [16, 17] and k.z in [-1, 0])
+				elif b.begins_with("hand"): on = k.y in [16, 17]
+				elif b.begins_with("thigh") or b.begins_with("shin"): on = (k.x in [1, 2, -3, -2]) and k.z in [-1, 0]
+				elif not robe:   # Rumpf: Wirbelsäule, Rippen, Becken
+					var spine: bool = k.x in [-1, 0] and k.z in [-2, -1]
+					on = spine or (k.y >= 13 and k.y % 2 == 1 and (absi(k.x * 2 + 1) >= 5 or k.z in [-2, 1])) or (k.y in [9, 10] and absi(k.x * 2 + 1) <= 5) or k.y == 19
+				if not on: v.erase(k); continue
+				if not robe or b.begins_with("hand"): v[k][0] = _j(rng, sk.darkened(0.12 if b.begins_with("spine") else 0.0), 0.05)
+			var glow := Color(0.35, 0.95, 0.45) if robe else dark
+			for e in [[-3, -2], [1, 2]]:
+				for xx in e: head.call(xx, 25, z, glow); head.call(xx, 26, z, dark)
+			for xx in [-1, 0]: head.call(xx, 24, z, dark)
+			for x in range(-3, 3): head.call(x, 22, z, sk.darkened(0.1) if posmod(x, 2) else dark)   # Zähne
+			for s in [4, -5]:   # schmaler Kiefer
+				for zz in range(-5, 5): v.erase(Vector3i(s, 21, zz)); v.erase(Vector3i(s, 22, zz))
+		"golem":
+			for side in [1, -1]:   # breite Schultern und Fäuste
+				var s := "L" if side == 1 else "R"
+				_put(v, 3 if side == 1 else -9, 8 if side == 1 else -4, 14, 21, -4, 3, sk, "upper_arm" + s)
+				_put(v, 11 if side == 1 else -15, 14 if side == 1 else -12, 13, 19, -3, 3, sk, "hand" + s)
+			_put(v, -6, 5, 11, 20, -4, 3, sk, "spine003")
+			for k in v.keys():
+				var crack := hash(Vector3i(floori(k.x / 3.0), floori(k.y / 3.0), floori(k.z / 3.0)))
+				var c := sk.darkened(0.16) if crack % 4 == 0 else (sk.lightened(0.07) if crack % 4 == 1 else sk)
+				if k.y > 17 and crack % 5 == 0: c = Color(0.33, 0.43, 0.20)   # Moos
+				v[k][0] = _j(rng, c, 0.05)
+			for xx in [-3, -2, 1, 2]: head.call(xx, 25, z, Color(1.0, 0.62, 0.15)); head.call(xx, 26, z + 1, sk.darkened(0.3))
+			for x in range(-3, 3): head.call(x, 22, z, dark)
 
 static func _hair(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: String = o["hairst"]
