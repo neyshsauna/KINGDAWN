@@ -2,6 +2,8 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
+**26.12. Würfelstil, Schritt 1 (Gelände):** Boden ist jetzt aus 0,5-m-Blöcken (`main.gd`: `vox`, `VX`, `vq()`, `_vox_tile()`, Shader `shaders/vox_ground.gdshader`). `h()` = weich verbundene Blockhöhen (Platzierung/Kollision passen zu den Blöcken), alte Höhenfunktion heißt `h_smooth()`. Kollision im 0,5-m-Raster. Weiche Grashalme sind im Würfelmodus aus. Offen: Bäume, Felsen, Häuser, Figuren, Berge am Horizont noch im alten Stil (Schritte 2–4); Leistung auf dem iPhone ungeprüft. Nahbild: `--seed=7 --gelaendebild=<pfad>` → `_nah.png`.
+
 ## Projekt
 - **Kingdawn** ist ein Survival- und Königreich-Spiel in **Godot 4.5.1**: Mittelalter bis Elektronik-Zeitalter, Siedler, Handel, Krieg, Schleichen.
 - Ziel: **iPhone-App** (seit 25.12. nur noch App, Web abgeschaltet) und Windows-.exe. Der Besitzer installiert die IPA mit Sideloadly (kostenlose Apple-ID, 7 Tage gültig, automatische Erneuerung in Sideloadly).

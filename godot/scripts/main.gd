@@ -353,7 +353,36 @@ func _plains(x: float, z: float, v: float) -> float:
 	var b := noise.get_noise_2d(x * 0.3, z * 0.3) * 8.0 + smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.2 + 99.0, z * 0.2) * 0.35 + 0.6) - 0.3
 	return lerpf(v, 0.3 + (b + sqrt(b * b + 4.0)) * 0.5 - 0.5 + detail.get_noise_2d(x, z) * 0.12, m)
 
+# ---------- Würfelgelände (26.12., Entscheidung Würfelstil) ----------
+## Das Land besteht aus 0,5-m-Blöcken. h() liefert die Blockhöhe, zwischen den Blockmitten weich verbunden:
+## so stehen Häuser, Bäume und Figuren genau auf den Blöcken, und Laufen/Kollision bleiben ohne Treppensprünge.
+const VX := 0.5
+var vox := true
+var _vq := {}             # 32-m-Kachel (Weltraster ab 0) → 64×64 gerasterte Blockhöhen
+func _vq_tile(ti: int, tj: int) -> PackedFloat32Array:
+	var k := Vector2i(ti, tj)
+	if _vq.has(k): return _vq[k]
+	var a := PackedFloat32Array(); a.resize(4096)
+	for j in 64:
+		for i in 64:
+			a[j * 64 + i] = roundf(h_smooth(ti * 32.0 + (i + 0.5) * VX, tj * 32.0 + (j + 0.5) * VX) / VX) * VX
+	_vq[k] = a
+	return a
+## Höhe der Blockoberkante in Zelle (ix, iz) = floor(x / VX)
+func vq(ix: int, iz: int) -> float:
+	var ti := floori(ix / 64.0); var tj := floori(iz / 64.0)
+	return _vq_tile(ti, tj)[(iz - tj * 64) * 64 + (ix - ti * 64)]
+func _vq_drop(x0: float, z0: float, x1: float, z1: float) -> void:   # nach Ebnen/Bauen: betroffene Kacheln neu rastern
+	for tj in range(floori(z0 / 32.0) - 1, floori(z1 / 32.0) + 2):
+		for ti in range(floori(x0 / 32.0) - 1, floori(x1 / 32.0) + 2): _vq.erase(Vector2i(ti, tj))
+
 func h(x: float, z: float) -> float:
+	if not vox: return h_smooth(x, z)
+	var gx := x / VX - 0.5; var gz := z / VX - 0.5
+	var i0 := floori(gx); var j0 := floori(gz); var fx := gx - i0; var fz := gz - j0
+	return lerpf(lerpf(vq(i0, j0), vq(i0 + 1, j0), fx), lerpf(vq(i0, j0 + 1), vq(i0 + 1, j0 + 1), fx), fz)
+
+func h_smooth(x: float, z: float) -> float:
 	var v := noise.get_noise_2d(x, z) * 11.0 + detail.get_noise_2d(x, z) * 0.8
 	v += smoothstep(60.0, 150.0, Vector2(x, z).length()) * 14.0 * (noise.get_noise_2d(x * 0.5 + 99.0, z * 0.5) * 0.5 + 0.7)
 	if terr >= 2: v = _plains(x, z, v)
@@ -420,6 +449,7 @@ func village_level(x: float, z: float, hh: float) -> float:
 func _pad_add(p: Array) -> void:
 	pads.append(p)
 	var e: float = p[2] + _pad_edge(p)
+	_vq_drop(p[0] - e, p[1] - e, p[0] + e, p[1] + e)
 	for gz in range(floori((p[1] - e) / 16.0), floori((p[1] + e) / 16.0) + 1):
 		for gx in range(floori((p[0] - e) / 16.0), floori((p[0] + e) / 16.0) + 1):
 			var k := Vector2i(gx, gz)
@@ -487,14 +517,22 @@ func apply_pad(p: Array) -> void:
 
 func _terrain_patch(c: Vector3, e: float) -> void:
 	var half := SIZE * 0.5
+	_vq_drop(c.x - e, c.z - e, c.x + e, c.z + e)
 	for t in terrain_tiles:
 		var mi: MeshInstance3D = t[0]
 		if absf(mi.position.x - c.x) < 16.0 + e and absf(mi.position.z - c.z) < 16.0 + e:
-			mi.mesh = _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
+			mi.mesh = _vox_tile(mi.position.x, mi.position.z, int(t[1])) if vox else _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
+	if vox and _hshape:   # Kollision im Blockraster (Punkte auf den Blockmitten)
+		var nv := int(SIZE / VX); var dv := _hshape.map_data
+		var a0 := clampi(floori((c.x - e - 1.0 + half) / VX), 0, nv - 1); var a1 := clampi(ceili((c.x + e + 1.0 + half) / VX), 0, nv - 1)
+		var b0 := clampi(floori((c.z - e - 1.0 + half) / VX), 0, nv - 1); var b1 := clampi(ceili((c.z + e + 1.0 + half) / VX), 0, nv - 1)
+		for j in range(b0, b1 + 1):
+			for i in range(a0, a1 + 1): dv[j * nv + i] = vq(floori(-half / VX) + i, floori(-half / VX) + j)
+		_hshape.map_data = dv
 	var n := int(SIZE / RES) + 1
 	var i0 := clampi(floori((c.x - e - 1.0 + half) / RES), 0, n - 1); var i1 := clampi(ceili((c.x + e + 1.0 + half) / RES), 0, n - 1)
 	var j0 := clampi(floori((c.z - e - 1.0 + half) / RES), 0, n - 1); var j1 := clampi(ceili((c.z + e + 1.0 + half) / RES), 0, n - 1)
-	if _hshape:
+	if _hshape and not vox:
 		var data := _hshape.map_data
 		for j in range(j0, j1 + 1):
 			for i in range(i0, i1 + 1): data[j * n + i] = h(-half + i * RES, -half + j * RES)
@@ -724,19 +762,20 @@ void fragment() { vec3 c = pow(mix(col, haze, amt), vec3(2.2)); ALBEDO = c; EMIS
 func _build_terrain() -> void:
 	var n := int(SIZE / RES) + 1
 	var half := SIZE * 0.5
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/terrain.gdshader"); terrain_mat = m
+	_vq.clear()
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/vox_ground.gdshader" if vox else "res://shaders/terrain.gdshader"); terrain_mat = m
 	# Nur die gebrauchten Texturen einbauen: WebGL/iPad-Browser erlauben 16 je Shader – mit allen 19 blieb der Boden unsichtbar
 	var lite := OS.has_feature("web") or OS.get_environment("LITE") == "1"
-	if paint_ground or lite:
+	if (paint_ground or lite) and not vox:
 		var sh := Shader.new()
 		sh.code = m.shader.code.replace("shader_type spatial;", "shader_type spatial;" + ("\n#define PAINT" if paint_ground else "") + ("\n#define LITE" if lite else ""))
 		m.shader = sh
-	if not paint_ground:
+	if not paint_ground and not vox:
 		for k in ["grass", "dirt", "rock"]:
 			m.set_shader_parameter(k + "_d", load("res://tex/%s_d.jpg" % k))
 			m.set_shader_parameter(k + "_n", load("res://tex/%s_n.jpg" % k))
 	m.set_shader_parameter("patch_noise", patch_tex); m.set_shader_parameter("water_h", WATER_H); m.set_shader_parameter("detail", 0.0 if comic else 1.0)
-	if paint_ground:
+	if paint_ground and not vox:
 		m.set_shader_parameter("paint", 1.0)
 		for k in [["pg", "grass"], ["pm", "meadow"], ["pd", "dirt"], ["pp", "path"], ["pr", "rock"]]:
 			m.set_shader_parameter(k[0] + "_d", load("res://tex/p_%s_d.jpg" % k[1]))
@@ -756,6 +795,16 @@ func _build_terrain() -> void:
 	_terrain_ranges()
 	_terrain_stream(true)
 	# Kollision
+	if vox:   # Blockraster: Punkte auf den Blockmitten, Form auf 0,5 m skaliert
+		var nv := int(SIZE / VX)
+		var hv := HeightMapShape3D.new(); hv.map_width = nv; hv.map_depth = nv; _hshape = hv
+		var dv := PackedFloat32Array(); dv.resize(nv * nv)
+		var o := floori(-half / VX)   # Blockmitte = genau die Blockhöhe (h() ist dort vq)
+		for j in nv:
+			for i in nv: dv[j * nv + i] = vq(o + i, o + j)
+		hv.map_data = dv
+		var sbv := StaticBody3D.new(); var csv := CollisionShape3D.new(); csv.shape = hv; csv.scale = Vector3(VX, 1.0, VX); sbv.add_child(csv); add_child(sbv)
+		return
 	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n; _hshape = hs
 	var data := PackedFloat32Array(); data.resize(n * n)
 	for j in n:
@@ -768,10 +817,11 @@ var terrain_tiles: Array = []
 var _tfine := {}          # Vector2i Kachel → [LOD0-Knoten, LOD1-Knoten]
 var _tstream_t := 0.0
 func _terrain_add(cx: float, cz: float, li: int) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
+	var mi := MeshInstance3D.new(); mi.mesh = _vox_tile(cx, cz, li) if vox else _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
 	mi.material_override = terrain_mat
+	if vox: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.position = Vector3(cx, 0, cz)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not vox or li > 0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Würfelkanten werfen nah Schatten (Stufen lesbar)
 	terrain_tiles.append([mi, li])
 	add_child(mi)
 	return mi
@@ -837,6 +887,65 @@ func h_lod(x: float, z: float, step: float) -> float:
 
 func _terrain_normal(x: float, z: float) -> Vector3:
 	return Vector3(h(x - 0.5, z) - h(x + 0.5, z), 1.0, h(x, z - 0.5) - h(x, z + 0.5)).normalized()
+
+## Würfel-Kachel 32 m: Stufe 0 = 0,5-m-Blöcke, 1 = 1 m, 2 = 2 m. Oberseiten gierig zu Rechtecken zusammengefasst,
+## Seitenwände nur wo der Nachbar tiefer liegt. UV2: x = Absturz zum tiefsten Nachbarn (Blöcke), y = Tiefe unter der Kante.
+func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
+	var cs: float = VX * (1 << li)
+	var k := int(32.0 / cs)
+	var x0 := cx - 16.0; var z0 := cz - 16.0
+	var m := int(cs / VX)
+	var hb := func(i: int, j: int) -> float:   # Blockhöhe der groben Zelle (i, j) relativ zur Kachel, auch außerhalb
+		return vq(floori((x0 + (i + 0.5) * cs) / VX), floori((z0 + (j + 0.5) * cs) / VX))
+	var H := PackedFloat32Array(); H.resize((k + 2) * (k + 2))
+	for j in range(-1, k + 1):
+		for i in range(-1, k + 1): H[(j + 1) * (k + 2) + i + 1] = hb.call(i, j)
+	var at := func(i: int, j: int) -> float: return H[(j + 1) * (k + 2) + i + 1]
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, u2: Vector2, u2b: Vector2) -> void:
+		st.set_normal(n)
+		for q in [[a, u2], [b, u2], [c, u2b], [a, u2], [c, u2b], [d, u2b]]:
+			st.set_uv2(q[1]); st.add_vertex(q[0])
+	# Oberseiten: gierig zusammenfassen (gleiche Höhe, gleicher Absturz-Typ)
+	var drop := PackedFloat32Array(); drop.resize(k * k)
+	for j in k:
+		for i in k:
+			var y: float = at.call(i, j)
+			drop[j * k + i] = minf(4.0, (y - minf(minf(at.call(i - 1, j), at.call(i + 1, j)), minf(at.call(i, j - 1), at.call(i, j + 1)))) / VX)
+	var used := PackedByteArray(); used.resize(k * k)
+	for j in k:
+		for i in k:
+			if used[j * k + i]: continue
+			var y: float = at.call(i, j); var dr := minf(drop[j * k + i], 3.0)
+			var w := 1
+			while i + w < k and not used[j * k + i + w] and at.call(i + w, j) == y and minf(drop[j * k + i + w], 3.0) == dr: w += 1
+			var hh := 1; var ok := true
+			while j + hh < k and ok:
+				for q in w:
+					if used[(j + hh) * k + i + q] or at.call(i + q, j + hh) != y or minf(drop[(j + hh) * k + i + q], 3.0) != dr: ok = false; break
+				if ok: hh += 1
+			for b in hh:
+				for q in w: used[(j + b) * k + i + q] = 1
+			var ax := i * cs - 16.0; var az := j * cs - 16.0; var bx := (i + w) * cs - 16.0; var bz := (j + hh) * cs - 16.0
+			quad.call(Vector3(ax, y, az), Vector3(bx, y, az), Vector3(bx, y, bz), Vector3(ax, y, bz), Vector3.UP, Vector2(dr, 0.0), Vector2(dr, 0.0))
+	# Seitenwände (an den Kachelrändern zusätzlich 1,5 m tiefer als Schürze gegen Lücken zwischen Detailstufen)
+	for j in k:
+		for i in k:
+			var y: float = at.call(i, j)
+			var ax := i * cs - 16.0; var az := j * cs - 16.0; var bx := ax + cs; var bz := az + cs
+			for d in 4:
+				var ni: int = i + [1, -1, 0, 0][d]; var nj: int = j + [0, 0, 1, -1][d]
+				var ny: float = at.call(ni, nj)
+				var edge := ni < 0 or nj < 0 or ni >= k or nj >= k
+				if edge: ny = minf(ny, y) - 1.5
+				if ny >= y: continue
+				var dep := (y - ny) / VX
+				match d:
+					0: quad.call(Vector3(bx, y, bz), Vector3(bx, y, az), Vector3(bx, ny, az), Vector3(bx, ny, bz), Vector3.RIGHT, Vector2(0, 0), Vector2(0, dep))
+					1: quad.call(Vector3(ax, y, az), Vector3(ax, y, bz), Vector3(ax, ny, bz), Vector3(ax, ny, az), Vector3.LEFT, Vector2(0, 0), Vector2(0, dep))
+					2: quad.call(Vector3(ax, y, bz), Vector3(bx, y, bz), Vector3(bx, ny, bz), Vector3(ax, ny, bz), Vector3.BACK, Vector2(0, 0), Vector2(0, dep))
+					3: quad.call(Vector3(bx, y, az), Vector3(ax, y, az), Vector3(ax, ny, az), Vector3(bx, ny, az), Vector3.FORWARD, Vector2(0, 0), Vector2(0, dep))
+	return st.commit()
 
 func _terrain_tile(cx: float, cz: float, tc: float, step: float) -> ArrayMesh:
 	var k := int(tc / step) + 1
@@ -1588,6 +1697,7 @@ func warmup() -> void:
 func _build_lawn(tier := 1) -> void:
 	for l in lawns: (l[0] as Node3D).queue_free()
 	lawns.clear(); _lawn_tier = tier
+	if vox: return   # Würfelstil: keine weichen Halme (Würfel-Grasbüschel folgen eigens)
 	var n := int(SIZE / RES) + 1; var half := SIZE * 0.5
 	var img := Image.create(n, n, false, Image.FORMAT_RF)
 	for j in n:
@@ -7463,6 +7573,16 @@ func _gelaendebild(path: String) -> void:
 	player.global_position = Vector3(a.x, h(a.x, a.z) + 0.2, a.z)
 	await get_tree().create_timer(2.5).timeout
 	await _shot_cam(path + "_bild.png", a, b)
+	if vox:   # Nahbild: steilste Stelle in der Nähe, aus Augenhöhe – Blöcke, Grasrand, Pixel
+		var sp := a; var sm := 0.0
+		for x in range(-40, 41, 4):
+			for z in range(-40, 41, 4):
+				var q := a + Vector3(x, 0, z); var hq := h(q.x, q.z)
+				if hq < WATER_H + 0.3: continue
+				var d := absf(h(q.x + 3.0, q.z) - hq) + absf(h(q.x, q.z + 3.0) - hq)
+				if d > sm: sm = d; sp = Vector3(q.x, hq, q.z)
+		var cf := sp + Vector3(7.0, 0.0, 5.0); cf.y = maxf(h(cf.x, cf.z), WATER_H) + 2.2
+		await _shot_cam(path + "_nah.png", cf, sp)
 	env.fog_enabled = false
 	for m in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false): (m as Node3D).visible = false
 	await _shot_cam(path + "_kahl.png", a + Vector3(0, 12, 0) - dir * 12.0, b)
