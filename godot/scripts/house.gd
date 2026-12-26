@@ -36,6 +36,15 @@ static func snow_roofs(tree: SceneTree, on: bool) -> void:
 			if icn: (hn as Node).add_child(icn)
 		elif not on and ic: ic.queue_free()
 
+static func _snow_on() -> bool:
+	return float(RenderingServer.global_shader_parameter_get("season_snow")) > 0.3
+static func snow_roofs_one(hn: Node3D, on: bool) -> void:
+	var top: float = (hn.get_meta("half") as Vector3).y - 1.8
+	for g in hn.find_children("*", "GeometryInstance3D", true, false):
+		if g is GPUParticles3D or g is CPUParticles3D: continue
+		(g as GeometryInstance3D).material_overlay = _snow if on else null
+		if on: (g as GeometryInstance3D).set_instance_shader_parameter("min_h", top)
+
 ## Eiszapfen an beiden Traufen (Dach fällt zu den Langseiten ±X ab): eine MultiMesh je Haus, nur aus der Nähe
 static var _ice_mesh: CylinderMesh
 static func _icicles(hn) -> MultiMeshInstance3D:
@@ -78,54 +87,58 @@ func build(kind: String) -> void:
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
 	stone.normal_enabled = true; stone.normal_texture = load("res://assets/village/T_RockTrim_Normal.png")
 	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.5, 0.5, 0.5); stone.roughness = 0.9
-	var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w + 0.5, 3.6, d + 0.5)   # tief genug für Hanglagen
-	bm.material = stone; base.mesh = bm; base.position = Vector3(0, -1.12, 0); add_child(base)
-	base.position.y = -1.815   # Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
+	var vx := Models.vox and style != "fabrik"   # Würfelstil: Außenhülle kommt aus vox_house.gd (in _vary, mit Standort-Zufall)
 	var floor_k := "Floor_WoodDark" if style == "plaster" else "Floor_UnevenBrick"
-	for ix in w / 2:
-		for iz in d / 2:
-			_put(floor_k, Vector3(-w / 2.0 + 1 + ix * 2, 0.02, -d / 2.0 + 1 + iz * 2), 0)
+	if not vx:
+		var base := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(w + 0.5, 3.6, d + 0.5)   # tief genug für Hanglagen
+		bm.material = stone; base.mesh = bm; base.position = Vector3(0, -1.12, 0); add_child(base)
+		base.position.y = -1.815   # Sockel-Oberkante (bisher +3 cm) unter die Dielen, sonst scheint Stein durch den Holzboden
+		for ix in w / 2:
+			for iz in d / 2:
+				_put(floor_k, Vector3(-w / 2.0 + 1 + ix * 2, 0.02, -d / 2.0 + 1 + iz * 2), 0)
 	var wall := "Wall_Plaster_" if style == "plaster" else "Wall_UnevenBrick_"
 	var corner := "Corner_Exterior_Wood" if style == "plaster" else "Corner_Exterior_Brick"
 	# Seiten: [Mitte der Seite, Drehung, Länge]
 	var sides := [[Vector3(0, 0, d / 2.0), 0.0, w], [Vector3(0, 0, -d / 2.0), 180.0, w], [Vector3(-w / 2.0, 0, 0), -90.0, d], [Vector3(w / 2.0, 0, 0), 90.0, d]]
 	for lv in floors + 1:
 		var y0 := lv * WALL_H
-		for si in sides.size():
-			var c: Vector3 = sides[si][0] + Vector3(0, y0, 0); var ry: float = sides[si][1]; var L: int = sides[si][2]
-			var along := Basis(Vector3.UP, deg_to_rad(ry)) * Vector3.RIGHT
-			var n := L / 2
-			for k in n:
-				var off := -L / 2.0 + 1 + k * 2
-				var part := wall + "Straight"
-				if si == 0 and k == 0: part = wall + "Door_Flat" if lv == 0 else wall + "Window_Wide_Flat"
-				elif si >= 2 and k == n / 2: part = wall + "Window_Wide_Flat"
-				elif si == 1 and style == "plaster" and k == n - 1: part = "Wall_Plaster_WoodGrid"
-				elif lv > 0 and si == 0 and k == n - 1: part = wall + "Window_Wide_Flat"
-				_put(part, c + along * off, ry)
-				if part.ends_with("Window_Wide_Flat"):
-					_put("Window_Wide_Flat1", c + along * off, ry)
-					if style != "fabrik": _put("WindowShutters_Wide_Flat_Open", c + along * off, ry)   # Fabrik: Stahlfenster ohne Läden
-					var gq := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(1.02, 1.26); gq.mesh = qm
-					gq.material_override = glow(); gq.position = c + along * off + Basis(Vector3.UP, deg_to_rad(ry)) * Vector3(0, 1.73, -0.12)
-					gq.rotation_degrees.y = ry; gq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(gq)
-		for x in [-w / 2.0, w / 2.0]:
-			for z in [-d / 2.0, d / 2.0]:
-				_put(corner, Vector3(x, y0, z), 0)
+		if not vx:
+			for si in sides.size():
+				var c: Vector3 = sides[si][0] + Vector3(0, y0, 0); var ry: float = sides[si][1]; var L: int = sides[si][2]
+				var along := Basis(Vector3.UP, deg_to_rad(ry)) * Vector3.RIGHT
+				var n := L / 2
+				for k in n:
+					var off := -L / 2.0 + 1 + k * 2
+					var part := wall + "Straight"
+					if si == 0 and k == 0: part = wall + "Door_Flat" if lv == 0 else wall + "Window_Wide_Flat"
+					elif si >= 2 and k == n / 2: part = wall + "Window_Wide_Flat"
+					elif si == 1 and style == "plaster" and k == n - 1: part = "Wall_Plaster_WoodGrid"
+					elif lv > 0 and si == 0 and k == n - 1: part = wall + "Window_Wide_Flat"
+					_put(part, c + along * off, ry)
+					if part.ends_with("Window_Wide_Flat"):
+						_put("Window_Wide_Flat1", c + along * off, ry)
+						if style != "fabrik": _put("WindowShutters_Wide_Flat_Open", c + along * off, ry)   # Fabrik: Stahlfenster ohne Läden
+						var gq := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(1.02, 1.26); gq.mesh = qm
+						gq.material_override = glow(); gq.position = c + along * off + Basis(Vector3.UP, deg_to_rad(ry)) * Vector3(0, 1.73, -0.12)
+						gq.rotation_degrees.y = ry; gq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(gq)
+			for x in [-w / 2.0, w / 2.0]:
+				for z in [-d / 2.0, d / 2.0]:
+					_put(corner, Vector3(x, y0, z), 0)
 		if lv > 0: _upper_floor(y0, floor_k)
 	var top := (floors + 1) * WALL_H
-	var roof := "Roof_RoundTiles_%dx%d" % [w, d]
-	if style == "fabrik": _shed_roof(top, stone)   # Werke der Industriezeit: Flachdach mit Sheds statt Ziegeldach
-	elif ResourceLoader.exists(V % roof): _put(roof, Vector3(0, top, 0), 0)
-	else:   # lange Halle: mehrere quadratische Dachstücke hintereinander
-		for i in d / w: _put("Roof_RoundTiles_%dx%d" % [w, w], Vector3(0, top, -d / 2.0 + w * (i + 0.5)), 0)
-	if style != "fabrik":
-		var gable := "Roof_Front_Brick%d" % w
-		_put(gable, Vector3(0, top, d / 2.0), 0)
-		_put(gable, Vector3(0, top, -d / 2.0), 180)
-		_put("Prop_Chimney", Vector3(w / 2.0 - 0.9, top - 0.4, -d / 2.0 + 0.9), 0)
-	var door := _put("Door_1_Flat", Vector3(-w / 2.0 + 0.36, 0, d / 2.0), -100)
-	door.scale = Vector3(1.14, 1, 1)
+	if not vx:
+		var roof := "Roof_RoundTiles_%dx%d" % [w, d]
+		if style == "fabrik": _shed_roof(top, stone)   # Werke der Industriezeit: Flachdach mit Sheds statt Ziegeldach
+		elif ResourceLoader.exists(V % roof): _put(roof, Vector3(0, top, 0), 0)
+		else:   # lange Halle: mehrere quadratische Dachstücke hintereinander
+			for i in d / w: _put("Roof_RoundTiles_%dx%d" % [w, w], Vector3(0, top, -d / 2.0 + w * (i + 0.5)), 0)
+		if style != "fabrik":
+			var gable := "Roof_Front_Brick%d" % w
+			_put(gable, Vector3(0, top, d / 2.0), 0)
+			_put(gable, Vector3(0, top, -d / 2.0), 180)
+			_put("Prop_Chimney", Vector3(w / 2.0 - 0.9, top - 0.4, -d / 2.0 + 0.9), 0)
+		var door := _put("Door_1_Flat", Vector3(-w / 2.0 + 0.36, 0, d / 2.0), -100)
+		door.scale = Vector3(1.14, 1, 1)
 	_collision()
 	add_to_group("dach"); set_meta("half", Vector3(w / 2.0, (floors + 1) * WALL_H + 1.5, d / 2.0))
 	_interior(kind)
@@ -194,6 +207,20 @@ func add_ramp(drop: float) -> void:
 	# Steinstufen vor der Tür (statt einer langen Rampe); begehbar bleibt eine unsichtbare Schräge
 	drop = maxf(drop, 0.05)
 	var dc := -w / 2.0 + 1.0
+	if Models.vox:   # Würfelstufen (0,25 m) statt glatter Steinblöcke
+		var v := {}; var nst := maxi(1, int(ceil(drop / 0.25)))
+		for k in nst:
+			for i in range(-3, 3):
+				for y in range(-nst - 2, -k):
+					v[Vector3i(i, y, k)] = Color(0.6, 0.58, 0.54).darkened(0.1 if (i + y + k) % 3 == 0 else 0.0)
+		var vm := MeshInstance3D.new(); vm.mesh = Vox.mesh_from(v, 0.25, Vox.mat())
+		vm.position = Vector3(dc, 0.0, d / 2.0 + 0.125)
+		add_child(vm)
+		var sb0 := StaticBody3D.new(); add_child(sb0)
+		var L0 := 0.25 * nst + 0.1; var ang0 := atan2(drop, L0)
+		var cs0 := CollisionShape3D.new(); var bs0 := BoxShape3D.new(); bs0.size = Vector3(1.5, 0.3, sqrt(L0 * L0 + drop * drop)); cs0.shape = bs0
+		cs0.position = Vector3(dc, -drop * 0.5 - 0.17, d / 2.0 + 0.125 + L0 * 0.5); cs0.rotation.x = ang0; sb0.add_child(cs0)
+		return
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png")
 	stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.9, 0.9, 0.9); stone.roughness = 0.95; stone.albedo_color = Color(0.82, 0.79, 0.74)
 	var n := clampi(int(ceil(drop / 0.2)), 1, 8)
@@ -683,6 +710,10 @@ func _vary() -> void:
 	_varied = true
 	var o := global_position
 	var hsh := absi(int(floor(o.x * 3.1)) * 73856093 ^ int(floor(o.z * 3.1)) * 19349663)
+	if Models.vox:
+		load("res://scripts/vox_house.gd").build(self, hsh)
+		if _snow != null and _snow_on(): snow_roofs_one(self, true)   # Winter schon aktiv → Schnee auch auf die neue Hülle
+		return
 	var roof_m: Material = _roof_mat(hsh % 10)
 	var tints := {"Plaster": PLASTER_T[hsh % 5], "RoundTiles": ROOF_T[(hsh / 5) % 4], "WoodTrim": WOOD_T[(hsh / 20) % 3], "Brick": STONE_T[(hsh / 60) % 3], "RockTrim": STONE_T[(hsh / 60) % 3]}
 	for mi in find_children("*", "MeshInstance3D", true, false):

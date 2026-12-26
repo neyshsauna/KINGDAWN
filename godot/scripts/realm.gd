@@ -159,6 +159,39 @@ func _flat_ok(p: Vector3, r: float, dmax := 4.5) -> bool:
 	return hs.max() - hs.min() < dmax
 
 # ---------------- Dörfer ----------------
+## Würfelstil: Pflaster aus 0,125-m-Steinen genau auf den Geländeblöcken, an Stufen Steinkanten nach unten, Randsteine eine Lage höher
+func _plaza_vox(root: Node3D, c: Vector3, r: float) -> void:
+	var B := 0.125; var v := {}
+	var rng := RandomNumberGenerator.new(); rng.seed = hash(c)
+	var rad := func(q: Vector3) -> float:
+		var a := atan2(q.z - c.z, q.x - c.x)
+		return r * (1.0 + 0.1 * sin(a * 3.0 + c.x) + 0.06 * sin(a * 5.0 + c.z))
+	var inside := func(ix: int, iz: int) -> bool:
+		var q := Vector3((ix + 0.5) * 0.5, 0, (iz + 0.5) * 0.5)
+		return Vector2(q.x - c.x, q.z - c.z).length() <= rad.call(q)
+	var cols := [Color(0.6, 0.58, 0.54), Color(0.54, 0.52, 0.49), Color(0.66, 0.62, 0.56), Color(0.5, 0.49, 0.47)]
+	for ix in range(floori((c.x - r * 1.3) / 0.5), ceili((c.x + r * 1.3) / 0.5)):
+		for iz in range(floori((c.z - r * 1.3) / 0.5), ceili((c.z + r * 1.3) / 0.5)):
+			if not inside.call(ix, iz): continue
+			var top: float = world.vq(ix, iz); var ty := int(round(top / B))
+			var edge: bool = not (inside.call(ix + 1, iz) and inside.call(ix - 1, iz) and inside.call(ix, iz + 1) and inside.call(ix, iz - 1))
+			for sx in 4:
+				for sz in 4:
+					var stn := ((ix * 4 + sx) / 2 + (iz * 4 + sz) % 2 * 0) % 2   # versetzte Steine
+					var col: Color = cols[(hash(Vector2i((ix * 4 + sx) / 2, (iz * 4 + sz + ((ix * 4 + sx) / 2) % 2) / 2)) & 0x7fffffff) % 4]
+					if (sx + sz * 3 + stn) % 5 == 0: col = col.darkened(0.12)
+					v[Vector3i(ix * 4 + sx, ty, iz * 4 + sz)] = col
+					if edge: v[Vector3i(ix * 4 + sx, ty + 1, iz * 4 + sz)] = Color(0.7, 0.68, 0.63).darkened(rng.randf() * 0.08)
+			for e in [[1, 0], [-1, 0], [0, 1], [0, -1]]:   # Stufe zum tieferen Nachbarn: Steinkante bis hinunter
+				var nt: float = world.vq(ix + e[0], iz + e[1])
+				if nt >= top: continue
+				for y in range(int(round(nt / B)) + 1, ty):
+					for t in 4:
+						var sx: int = (3 if e[0] == 1 else 0) if e[0] != 0 else t
+						var sz: int = (3 if e[1] == 1 else 0) if e[1] != 0 else t
+						v[Vector3i(ix * 4 + sx, y, iz * 4 + sz)] = cols[(y + t) % 4].darkened(0.08)
+	var mi := MeshInstance3D.new(); mi.mesh = Vox.mesh_from(v, B, Vox.mat()); mi.position = -c; mi.set_meta("nomerge", true); root.add_child(mi)
+
 ## Dorf: Häuser im Kreis um den Dorfplatz, Brunnen, Marktstand, ab Stufe 1 Schmiede (Rauch) und Mühle (dreht sich),
 ## ab Stufe 2 Taverne. Mauer: Stufe 1 Palisade, Stufe 2 Steinmauer mit Türmen. Dörfer wachsen mit den Tagen.
 func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: RandomNumberGenerator) -> void:
@@ -293,6 +326,7 @@ func _village_trees(pl: Dictionary) -> void:
 
 ## Dorfplatz: gepflasterte Scheibe, die dem Gelände folgt, mit Randsteinen und einem Steinsockel unter dem Brunnen
 func _plaza(root: Node3D, c: Vector3, r: float) -> void:
+	if world.vox: _plaza_vox(root, c, r); return
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load("res://assets/village/T_UnevenBrick_BaseColor.png"); mat.normal_enabled = true
 	mat.normal_texture = load("res://assets/village/T_UnevenBrick_Normal.png"); mat.roughness = 0.95; mat.albedo_color = Color(0.78, 0.74, 0.68)
@@ -638,6 +672,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		var q: Vector3 = kp + Vector3(sin(face), 0, cos(face)) * (kw * 0.5 + float(o)); kd = maxf(kd, world.h(q.x, q.z) - ky + 0.2)
 	var keep := Castle.keep(kw, 17.0 if kind == "cap" else 13.0, col, kd); keep.position = Vector3(kp.x, ky - 0.2, kp.z) - c; keep.rotation.y = face
 	root.add_child(keep)
+	if world.vox: load("res://scripts/voxelize.gd").run(world, root, [keep])   # Würfelstil
 	var kb := BoxShape3D.new(); kb.size = Vector3(kw + 1.0, 18.0, kw + 1.0)
 	Castle._body(root, kb, Vector3(kp.x, ky + 9.0, kp.z) - c, face)
 	world.add_obstacle(kp, kw * 0.72)

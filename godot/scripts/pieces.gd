@@ -300,6 +300,7 @@ static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 ## Brunnen: Steinring, Dach auf zwei Pfosten, Kurbel, Eimer
 static func well() -> Node3D:
 	var n := Node3D.new()
+	if Models.vox: return _well_vox(n)
 	n.add_child(_cyl(0.85, 0.85, "masonry", Vector3(0, 0.42, 0), Vector3.ZERO, 14))
 	var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.1, 0.2, 0.3); wm.metallic = 0.3; wm.roughness = 0.1
 	var water := CylinderMesh.new(); water.top_radius = 0.62; water.bottom_radius = 0.62; water.height = 0.02; water.material = wm
@@ -309,6 +310,38 @@ static func well() -> Node3D:
 	n.add_child(_box(Vector3(1.9, 0.08, 1.2), "plank", Vector3(0, 2.45, -0.32), Vector3(-0.5, 0, 0)))
 	n.add_child(_cyl(0.06, 1.6, "woodcut", Vector3(0, 1.85, 0), Vector3(0, 0, PI / 2)))
 	var b: Node3D = (load(PR + "Bucket_Wooden_1.gltf") as PackedScene).instantiate(); b.position = Vector3(0.95, 0.85, 0.2); n.add_child(b)
+	return n
+
+## Brunnen im Würfelstil (0,125 m): runder Steinkranz mit Sockelstufe, Wasser, zwei Pfosten, Satteldach, Kurbel, Eimer
+static func _well_vox(n: Node3D) -> Node3D:
+	var v := {}; var wv := {}
+	var rng := RandomNumberGenerator.new(); rng.seed = 77
+	var st := func(c: Color) -> Color: return c.darkened(rng.randf() * 0.12)
+	for x in range(-9, 9):
+		for z in range(-9, 9):
+			var d := Vector2(x + 0.5, z + 0.5).length()
+			if d < 9.0: v[Vector3i(x, 0, z)] = st.call(Color(0.6, 0.58, 0.54))   # Sockelstufe
+			for y in range(1, 7):
+				if d < 7.0 and d >= 5.0: v[Vector3i(x, y, z)] = st.call(Color(0.62, 0.6, 0.55) if y < 6 else Color(0.7, 0.68, 0.63))
+			if d < 5.0: wv[Vector3i(x, 4, z)] = Color(0.16, 0.3, 0.38).lightened(rng.randf() * 0.06)
+	var wood := Color(0.45, 0.32, 0.2)
+	for x in [-7, 6]:
+		for y in range(7, 20):
+			for z in [-1, 0]: v[Vector3i(x, y, z)] = wood.darkened(0.08 if y % 3 == 0 else 0.0)
+	for k in 6:   # Dach: gestuft nach ±z
+		for x in range(-9, 9):
+			for z in [-6 + k, 5 - k]:
+				v[Vector3i(x, 19 + k, z)] = Color(0.5, 0.36, 0.24).darkened(0.1 if k % 2 == 0 else 0.0)
+				v[Vector3i(x, 19 + k, z + (1 if z < 0 else -1))] = Color(0.5, 0.36, 0.24)
+	for x in range(-6, 6): v[Vector3i(x, 14, 0)] = Color(0.4, 0.3, 0.2)   # Welle
+	for y in range(11, 14): v[Vector3i(0, y, 0)] = Color(0.3, 0.3, 0.32)   # Seil
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for y in range(8, 11): v[Vector3i(x, y, z)] = Color(0.5, 0.36, 0.22) if y < 10 else Color(0.35, 0.35, 0.37)   # Eimer
+	for y in range(12, 15): v[Vector3i(7, y, 0)] = Color(0.35, 0.35, 0.37)   # Kurbel
+	var mi := MeshInstance3D.new(); mi.mesh = Vox.mesh_from(v, 0.125, Vox.mat()); n.add_child(mi)
+	var wi := MeshInstance3D.new(); var wm := StandardMaterial3D.new(); wm.vertex_color_use_as_albedo = true; wm.vertex_color_is_srgb = true; wm.metallic = 0.3; wm.roughness = 0.1
+	wi.mesh = Vox.mesh_from(wv, 0.125, wm); wi.material_override = wm; n.add_child(wi)
 	return n
 
 ## Mühle: Steinturm, Holzkappe, Flügel (Name „Fluegel“, dreht sich)

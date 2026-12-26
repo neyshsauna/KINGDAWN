@@ -138,6 +138,7 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 	var gp := []
 	walk = []
 	var T := 2.0
+	var n0 := root.get_child_count()
 	var pts := []
 	for i in sides:
 		var a := a0 + TAU * i / sides
@@ -228,6 +229,7 @@ static func ring(world, root: Node3D, c: Vector3, R: float, sides: int, style: S
 			var post := _cyl(0.28, 3.4, "wall", Vector3(p.x, world.h(p.x, p.z) + 1.5, p.z) - root.global_position, 0.2, 8)
 			post.material_override = Pieces._mat("bark"); root.add_child(post)
 	# Fackeln an den Toren (nur Flammen, Licht kostet auf dem iPad zu viel)
+	if Models.vox: load("res://scripts/voxelize.gd").run(world, root, root.get_children().slice(n0))   # Würfelstil
 	return gp
 
 ## Rauch aus Schornstein/Esse (stark = Schmiede/Werk); dazu ein kleiner Kamin auf dem Dach
