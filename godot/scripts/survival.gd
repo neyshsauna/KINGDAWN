@@ -58,7 +58,7 @@ const NM := {"wsk2": "Großer Wasserschlauch", "meal": "Eintopf", "scar": "Dampf
 	"cake": "Kürbiskuchen", "pumpkin": "Kürbis", "honey": "Honig", "met": "Met", "bone": "Knochen",
 	"hand": "Hand", "axe": "Steinaxt", "pick": "Steinspitzhacke", "ham": "Hammer", "knife": "Jagdmesser", "rod": "Angel",
 	"coin": "Münzen", "patr": "Patronen", "pulver": "Schwarzpulver", "cloth": "Tuch", "leather": "Leder", "garb": "Kleidung",
-	"arm": "Lederrüstung", "arm2": "Eisenrüstung", "shield": "Holzschild", "shield2": "Eisenschild", "hat": "Strohhut", "coat": "Wollmantel",
+	"arm": "Lederrüstung", "arm2": "Eisenrüstung", "shield": "Holzschild", "shield2": "Eisenschild", "hat": "Strohhut", "coat": "Wollmantel", "boot": "Wanderstiefel", "amu": "Glücksamulett",
 	"bnd": "Verband", "wsk": "Wasserschlauch", "spear": "Speer", "sword2": "Obsidianschwert", "gsword": "Zweihänder", "whammer": "Kriegshammer",
 	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",
 	"boat": "Ruderboot", "plank": "Bretter", "brick": "Ziegel", "steel": "Stahl", "spice": "Gewürze", "glass": "Glas", "musket": "Muskete", "rifle": "Gewehr", "repeat": "Repetiergewehr",
@@ -111,7 +111,21 @@ var sta := 100.0
 var _tick := 0.0
 var buff_t := 0.0          # Braten: +50 % Schaden
 ## Ausrüstung, die nicht in die Werkzeugleiste gehört
-const NOHOT := ["arm", "arm2", "shield", "shield2", "hat", "coat", "wsk", "wsk2", "saddle", "boat"]
+const NOHOT := ["arm", "arm2", "shield", "shield2", "hat", "coat", "wsk", "wsk2", "saddle", "boat", "boot", "amu"]
+## Angelegte Kleidung wie im Original (S.armE/hatX/coatX/shX/bootX): Rüstung zum Durchschalten, Rest an/ab
+var eq := {"armE": "", "hatX": false, "coatX": false, "shX": false, "bootX": false}
+func arm_e() -> String: return String(eq["armE"]) if owns(String(eq["armE"])) else ""
+func hat_on() -> bool: return owns("hat") and not eq["hatX"]
+func coat_on() -> bool: return owns("coat") and not eq["coatX"]
+func boot_on() -> bool: return owns("boot") and not eq["bootX"]
+func shield_k() -> String: return ("shield2" if owns("shield2") else "shield") if (owns("shield") or owns("shield2")) and not eq["shX"] else ""
+## Schadensfaktor der angelegten Rüstung (Eisen 0.35, Leder 0.55)
+func arm_f() -> float: return {"arm2": 0.35, "arm": 0.55}.get(arm_e(), 1.0)
+## Glücksamulett: +15 % Holz, Stein & Erz (Rest als Zufall wie im Original gB)
+func amu(n: int) -> int:
+	if not owns("amu"): return n
+	var v := n * 1.15
+	return int(v) + (1 if randf() < fmod(v, 1.0) else 0)
 var _save_t := 0.0
 var world   # main.gd
 
@@ -152,7 +166,7 @@ func _tick10() -> void:
 			if int(inv.get(k, 0)) > 0:
 				eat(k, true); break
 	var summer: bool = world != null and world.seasons != null and world.seasons.index() == 1 and world.is_day()
-	thr = maxf(0.0, thr - 2.2 * ((0.7 if owns("hat") else 1.3) if summer else 1.0))   # Sommerhitze: mehr Durst, Strohhut schützt
+	thr = maxf(0.0, thr - 2.2 * ((0.7 if hat_on() else 1.3) if summer else 1.0))   # Sommerhitze: mehr Durst, Strohhut schützt
 	if thr < 35.0:   # Wasserschlauch: automatisch ein Schluck
 		for k in ["wsk2", "wsk"]:
 			if owns(k) and int(sips.get(k, 0)) > 0:
@@ -257,6 +271,7 @@ func repair(t: String) -> void:
 
 func give_tool(t: String) -> void:
 	tools[t] = DUR.get(t, 0); tier.erase(t)
+	if t in ["arm", "arm2"] and (arm_e() == "" or t == "arm2"): eq["armE"] = t   # neue (bessere) Rüstung gleich anlegen
 	if SIPS.has(t): sips[t] = SIPS[t]
 	if t == "bnd":
 		tools.erase(t); hp = minf(max_hp(), hp + 35.0); _msg("Verband angelegt: +35 Leben."); changed.emit(); return
@@ -355,7 +370,7 @@ func _msg(t: String) -> void:
 # ---------- Speichern / Laden ----------
 func save_game() -> void:
 	if not world: return
-	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "tier": tier, "sips": sips, "hotbar": hotbar, "sel": sel, "hp": hp, "hun": hun, "thr": thr,
+	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "tier": tier, "sips": sips, "hotbar": hotbar, "sel": sel, "eq": eq, "hp": hp, "hun": hun, "thr": thr,
 		"world": world.save_state(), "look": world.player_look, "ts": int(Time.get_unix_time_from_system())}
 	var js := JSON.stringify(d)
 	if not write_save(js): _msg("Speichern fehlgeschlagen – ist der Speicher voll?")
@@ -391,6 +406,10 @@ func load_game() -> bool:
 	for k in inv: inv[k] = int(inv[k])
 	for k in tools: tools[k] = int(tools[k])
 	tier = d.get("tier", {}); sips = d.get("sips", {})
+	eq = {"armE": "", "hatX": false, "coatX": false, "shX": false, "bootX": false}
+	var e: Dictionary = d.get("eq", {})
+	for k in e: if eq.has(k): eq[k] = e[k]
+	if not e.has("armE"): eq["armE"] = "arm2" if owns("arm2") else ("arm" if owns("arm") else "")   # alte Stände: beste Rüstung angelegt
 	sel = int(d.get("sel", 0)); hp = float(d.get("hp", 100)); hun = float(d.get("hun", 100)); thr = float(d.get("thr", 100))
 	if world: world.load_state(d.get("world", {}))
 	if hp <= 0.0 and world:   # im Todesmenü gespeichert und App geschlossen: am Bett bzw. Startplatz aufwachen

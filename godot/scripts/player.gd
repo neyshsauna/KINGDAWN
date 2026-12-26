@@ -408,6 +408,34 @@ const GRIP := {"wsword": 0.14, "sword": 0.15, "sword2": 0.16, "sword3": 0.17, "g
 const AxeScript := preload("res://scripts/axe.gd")
 const Weapons := preload("res://scripts/weapons.gd")
 
+## Schild in der Nebenhand (Original shOK): nicht weggesteckt, nicht mit Bogen/Zweihänder/Gewehr, nicht zu Pferd
+const TWO_HAND := ["bow", "gsword", "xbow", "musket", "rifle", "repeat"]
+func sh_ok() -> String:
+	var wd := get_parent()
+	if wd == null or wd.surv == null or tool_kind in TWO_HAND or (wd.ride and wd.ride.riding): return ""
+	return wd.surv.shield_k()
+
+## Sichtbare Kleidung (wear.gd) nach dem Stand im Inventar: Rüstung + Wappenrock, Strohhut, Mantel, Stiefel, Schild auf dem Rücken
+const Wear := preload("res://scripts/wear.gd")
+func dress() -> void:
+	var wd := get_parent()
+	if wd == null or wd.surv == null or model == null: return
+	var sv = wd.surv
+	var back := ""
+	if (sv.owns("shield") or sv.owns("shield2")) and not sv.eq["shX"] and sh_ok() == "": back = "shield2" if sv.owns("shield2") else "shield"
+	var st := {"arm": sv.arm_e(), "hat": sv.hat_on(), "coat": sv.coat_on(), "boot": sv.boot_on(), "shb": back}
+	var arms: Dictionary = wd.realm.arms if wd.realm else {}
+	var key := str(st) + str(arms)
+	if key == _dress_k and model.has_meta("wear_key"): return   # jedes Bild nur vergleichen, neu bauen nur bei Änderung
+	_dress_k = key
+	if st["arm"] != "" and wd.realm:
+		st["c1"] = wd.realm.my_col(); st["c2"] = wd.realm.ARMS_COL[int(arms.get("c2", 8)) % wd.realm.ARMS_COL.size()]; st["crest"] = wd.realm.arms_tex()
+	st["k"] = key
+	Wear.apply(model, st)
+	model.set_meta("wear_st", st)   # für die Inventar-Vorschau (equip_ui.gd)
+	if first_person: set_first_person(true)   # neue Teile nur als Schatten zeigen, Ärmel der Ego-Hand neu einfärben
+var _dress_k := ""
+
 ## Schild am linken Unterarm zeigen, sobald einer im Inventar ist (Eisenschild vor Holzschild)
 func _show_shield(k: String) -> void:
 	_shield_k = k
@@ -441,6 +469,7 @@ var _vm_arm: MeshInstance3D
 var _vm_slv: MeshInstance3D
 var _vm_hr := Vector3(-0.12, 0.0, 0.0)   # Grundhaltung (HRX, y, HRZ)
 var _vm_mel := false
+var _vm_part := 0.5
 var _vm_rng := false
 const VM_POS := Vector3(0.3, -0.36, -0.65)    # Original: hold.position
 const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten rechts außerhalb des Bilds
@@ -459,7 +488,8 @@ func _vm_build() -> void:
 	_vm.position = VM_POS; cam.add_child(_vm)
 	_vm_rng = _vm.get_meta("rng"); _vm_mel = _vm.get_meta("mel"); _vm_hr = _vm.get_meta("hr")
 	if _vm.get_meta("arm"):
-		var rods := vm_arm_meshes()
+		var slv := _sleeve(); _vm_part = float(slv[2])
+		var rods := vm_arm_meshes(slv)
 		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
 		_vm.tree_exiting.connect(func(): if is_instance_valid(_vm_arm): _vm_arm.queue_free(); if is_instance_valid(_vm_slv): _vm_slv.queue_free())
 	_vm_tick(0.0, 0.0)
@@ -490,9 +520,19 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 	for mi in h.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return h
 
-static func vm_arm_meshes() -> Array:
+## Ärmel der Ego-Hand passend zur Kleidung: Mantel, Eisen (glänzt), Leder, sonst die Hemdfarbe der Figur
+func _sleeve() -> Array:
+	var sv = get_parent().surv if get_parent() else null
+	if sv and sv.coat_on(): return [Wear.COAT * 0.82, 0.0, 0.88]   # etwas dunkler: Standard-Material wirkt heller als der Mantel-Shader am Körper   # [Farbe, Metall, Ärmellänge ab Schulter]
+	if sv and sv.arm_e() == "arm2": return [Color(0.56, 0.58, 0.62), 0.55, 0.88]
+	if sv and sv.arm_e() == "arm": return [Color(0.4, 0.26, 0.15), 0.0, 0.88]
+	var c := Wear.sleeve_col(model, VM_CLOTH)
+	var skin := c.h > 0.015 and c.h < 0.12 and c.s > 0.18 and c.s < 0.7 and c.v > 0.55
+	return [c, 0.0, 0.5 if skin else 0.85]   # Figur mit langen Ärmeln: Stoff bis kurz vor die Faust
+
+static func vm_arm_meshes(slv := [VM_CLOTH, 0.0]) -> Array:
 	var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
-	var cloth := StandardMaterial3D.new(); cloth.albedo_color = VM_CLOTH; cloth.roughness = 0.95
+	var cloth := StandardMaterial3D.new(); cloth.albedo_color = slv[0]; cloth.metallic = slv[1]; cloth.roughness = 0.95 - 0.5 * float(slv[1])
 	var a := MeshInstance3D.new(); var am := CylinderMesh.new(); am.top_radius = 0.042; am.bottom_radius = 0.05; am.height = 1.0; am.radial_segments = 8
 	a.mesh = am; a.material_override = skin
 	var sl := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.06; sm.bottom_radius = 0.066; sm.height = 1.0; sm.radial_segments = 8
@@ -526,7 +566,7 @@ func _vm_tick(dt: float, hs: float) -> void:
 	if _vm_arm:
 		var fist: Vector3 = _vm.transform * Vector3(0, 0.03, 0)
 		_vm_rod(_vm_arm, VM_SHOULDER, fist, 1.0)
-		_vm_rod(_vm_slv, VM_SHOULDER, fist, 0.5)
+		_vm_rod(_vm_slv, VM_SHOULDER, fist, _vm_part)
 
 
 func _physics_process(dt: float) -> void:
@@ -542,11 +582,12 @@ func _physics_process(dt: float) -> void:
 	if reload_t > 0.0:
 		reload_t -= dt
 	if atk_t >= 0.0: _attack_tick(dt)
-	blocking = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and (wd.surv.owns("shield") or wd.surv.owns("shield2")) and wd.build.ghost == null and not wd.ui.open
-	if wd.pad and wd.pad.active: blocking = wd.pad.block and (wd.surv.owns("shield") or wd.surv.owns("shield2")) and wd.build.ghost == null and not wd.ui.open
-	if wd.touch and wd.touch.on: blocking = wd.touch.block and (wd.surv.owns("shield") or wd.surv.owns("shield2"))
-	var shw := "shield2" if wd.surv.owns("shield2") else ("shield" if wd.surv.owns("shield") else "")
+	var shw := sh_ok()
+	blocking = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and shw != "" and wd.build.ghost == null and not wd.ui.open
+	if wd.pad and wd.pad.active: blocking = wd.pad.block and shw != "" and wd.build.ghost == null and not wd.ui.open
+	if wd.touch and wd.touch.on: blocking = wd.touch.block and shw != ""
 	if shw != _shield_k: _show_shield(shw)
+	dress()
 	# Bewegung relativ zur Blickrichtung der Kamera
 	var inp := Input.get_vector("move_l", "move_r", "move_f", "move_b")
 	if wd.pad and wd.pad.active: inp = (inp + wd.pad.move).limit_length(1.0)
@@ -572,7 +613,7 @@ func _physics_process(dt: float) -> void:
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
 	elif w.stealth and w.stealth.sneak: spd = WALK * 0.85
 	if on_horse: spd = rd.speed(sprinting)
-	elif sv: spd *= sv.load_factor()   # zu schwer beladen → langsamer
+	elif sv: spd *= sv.load_factor() * (1.1 if sv.boot_on() else 1.0)   # zu schwer beladen → langsamer; Wanderstiefel +10 %
 	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
 	if atk_t >= 0.0 or blocking: spd *= 0.35
 	if gather_t > 0.0:

@@ -73,7 +73,7 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam and s == 3: flakes.global_position = cam.global_position + Vector3(0, 7, 0) - cam.global_transform.basis.z * 6.0
 	# Kälte im Winter: ohne Wollmantel und fern vom Feuer frierst du (mehr Hunger)
-	cold = s == 3 and not world.surv.owns("coat") and not _near_fire()
+	cold = s == 3 and not world.surv.coat_on() and not _near_fire()
 
 func _near_fire() -> bool:
 	var pp: Vector3 = world.player.global_position

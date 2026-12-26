@@ -56,6 +56,7 @@ static func from_look(o: Dictionary) -> Dictionary:
 func build(o: Dictionary) -> void:
 	opts = o
 	var p: Dictionary = o if o.has("pk") and o.has("sc") else from_look(o)   # fertige Web-Optionen (Gegner) oder Look (Spieler, Siedler)
+	set_meta("pk_p", p)   # für wear.gd (Umfärbung mit gleichem Hautton/Farbton)
 	var name_: String = String(p["pk"])
 	var sc: PackedScene = load(PK_DIR + name_ + ".scn")
 	if sc == null: sc = load(PK_DIR + "Hero.scn")
@@ -99,6 +100,7 @@ static func _tex(src: Texture2D, k: Dictionary) -> Texture2D:
 	var im := src.get_image(); im.decompress()
 	if im.get_width() > 256: im.resize(256, 256, Image.INTERPOLATE_NEAREST)
 	var sk = k.get("skin"); var hr = k.get("hair"); var hue = k.get("hue"); var sat := float(k.get("sat", 1.0) if k.get("sat") != null else 1.0)
+	var mono = k.get("mono")   # Rüstung (Web pkTex mono): Kleidung einfarbig in Leder/Eisen, Muster bleibt als Helligkeit
 	for y in im.get_height():
 		for x in im.get_width():
 			var c := im.get_pixel(x, y)
@@ -110,6 +112,8 @@ static func _tex(src: Texture2D, k: Dictionary) -> Texture2D:
 				if sk != null:
 					var f := v / 0.99
 					out = Color(minf(1, (sk as Color).r * f * c.r / 0.99), minf(1, (sk as Color).g * f * c.g / 0.67 * 0.98), minf(1, (sk as Color).b * f * c.b / 0.42 * 0.96))
+			elif mono != null and s > 0.2 and v > 0.12 and (h < 12 or h > 48):
+				out = Color.from_hsv(float(mono[0]) / 360.0, float(mono[1]), minf(1.0, v * float(mono[2])))
 			elif hue != null and s > 0.2 and v > 0.45 and (h < 12 or h > 48):   # dunkle Töne (Haare, Bärte, Leder) bleiben
 				out = Color.from_hsv(fposmod(h + float(hue), 360.0) / 360.0, minf(1.0, s * sat), v * (0.88 if sat > 1.0 else 1.0))
 			if out != null: im.set_pixel(x, y, Color(out.r, out.g, out.b, c.a))

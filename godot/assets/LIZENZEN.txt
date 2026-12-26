@@ -17,3 +17,4 @@ Donner (assets/sound/thunder1.ogg, thunder2.ogg): „Rain + Long Thunder“ von 
 Gemalter Boden (tex/p_grass, p_meadow, p_dirt, p_path, p_field, je _d und _n): „Tileable Grass Textures – Set 1“ und „Tileable Dirt Textures“ von Cethiel, OpenGameArt.org, CC0.
 Gemalter Fels (tex/p_rock_d, p_rock_n): selbst erzeugt (Facetten-Steine, Pinselrauschen), CC0.
 Inventar-Icons (assets/ui/icons, ohne _-Dateien): selbst gerendert aus 3D-Modellen. Modelle: Quaternius „Ultimate RPG Items Pack“, „Ultimate Food Pack“, „Medieval Weapons Pack“, „Survival Pack“ (alle CC0, OpenGameArt.org) sowie Modelle aus dem Spiel (Quaternius CC0); einige Formen selbst gebaut (CC0).
+Symbole boot/amu (assets/ui/icons): selbst gerendert (tools/iconrender.gd) – Stiefel aus Quaternius „Modular Character Outfits – Fantasy“ (Ranger, CC0), Amulett aus Grundformen (CC0).

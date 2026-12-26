@@ -30,3 +30,8 @@ Lehre: Bei jedem Thema zuerst in `public/index.html` nachsehen und übernehmen �
 
 ## Fehlt noch
 - Nichts aus der bekannten Liste. Bei neuen Hinweisen wieder zuerst `public/index.html` durchsuchen.
+
+## Kleidung & Ausrüstung (26.12.)
+- Übernommen aus HTML: armE (Rüstung durchschalten), hatX/coatX/shX, shOK (kein Schild mit Bogen/Zweihänder/Gewehr/zu Pferd), Schild auf dem Rücken, Wappenrock mit Wappen, Strohhut, Wollmantel + Stiefel als Einfärbung, Ausrüstungs-Plätze im Inventar mit drehbarer Figur, Werte-Zeile, Wanderstiefel (+10 % Tempo, ab Spielerstufe 15) und Glücksamulett (+15 % Holz/Stein/Erz, nach 10 Forschungen).
+- Mehr als HTML: Kleidung skinned (biegt sich mit), Schulterstücke, Kragen, Pelzkragen, Knöpfe, Stiefelstulpen, Ärmel bis zum Handgelenk, Strohhut über Haaren/Kapuze, kein Hut über Helm-Köpfen (Ritter, Paladin), Ego-Ärmel in Kleidungsfarbe.
+- Offen: Siedler/NPCs tragen die Kleidung noch nicht; Erfolge/Seltene Beute (giveRare aus HTML) gibt es in Godot noch nicht – Stiefel/Amulett kommen deshalb direkt über Stufe/Forschung.

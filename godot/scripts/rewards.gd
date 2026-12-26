@@ -86,6 +86,7 @@ func _process(dt: float) -> void:
 	_t = 0.0
 	if not _daily_done and world.clock > 3.0:
 		_daily_done = true; _daily()
+	_rare()
 	for a in ACH:
 		if got.has(a[0]): continue
 		if _cond(a[0]):
@@ -93,6 +94,14 @@ func _process(dt: float) -> void:
 			if int(a[3]) > 0: world.surv.add("coin", int(a[3]), false)
 			world.ui.achievement_pop(a[1], a[2], int(a[3]))
 			return
+
+## Seltene Ausrüstung wie im Original-Hinweis: Wanderstiefel ab Spielerstufe 15, Glücksamulett nach 10 Forschungen
+func _rare() -> void:
+	var sv = world.surv
+	if not sv.owns("boot") and world.skills and world.skills.level >= 15:
+		sv.give_tool("boot"); world.toast(tr("✨ 🥾 Wanderstiefel – +10 % Laufgeschwindigkeit")); world.sound.play("coin")
+	if not sv.owns("amu") and world.research and world.research.done.size() >= 10:
+		sv.give_tool("amu"); world.toast(tr("✨ 🍀 Glücksamulett – +15 % Holz, Stein & Erz")); world.sound.play("coin")
 
 ## Tagesbelohnung: einmal pro echtem Kalendertag
 func _daily(force := false) -> void:

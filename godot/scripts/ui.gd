@@ -141,6 +141,7 @@ func _build_panel() -> void:
 		var inner := VBoxContainer.new(); inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; inner.add_theme_constant_override("separation", 8); sc.add_child(inner)
 	var p0: VBoxContainer = pages[0].get_child(0)
 	_detail = PanelContainer.new(); _detail.theme_type_variation = "Card"; _detail.visible = false; p0.add_child(_detail)
+	equip = preload("res://scripts/equip_ui.gd").new(); equip.name = "Equip"; p0.add_child(equip); equip.setup(self)
 	var wr := HBoxContainer.new(); wr.name = "Gewicht"; wr.add_theme_constant_override("separation", 12); p0.add_child(wr)
 	wr.add_child(icon_rect("_bag", 30))
 	var wl := lbl("", 17, UT.TEXT); wl.name = "L"; wl.custom_minimum_size.x = 330; wr.add_child(wl)
@@ -156,6 +157,7 @@ func _build_panel() -> void:
 	extra_box = pages[3].get_child(0)
 
 var extra_box: VBoxContainer
+var equip   # equip_ui.gd: Ausrüstungs-Plätze mit Figur-Vorschau
 var _detail: PanelContainer   # Touch: Infokarte zum angetippten Gegenstand (statt Maus-Tooltip)
 
 ## Infokarte: Symbol, Name, Anzahl/Zustand, Wirkung und die passende Aktion als großer Knopf
@@ -474,6 +476,7 @@ func _fill_panel() -> void:
 		5: if surv.world.diplomacy: surv.world.diplomacy.fill(pages[5].get_child(0))
 
 func _fill_inv() -> void:
+	if equip: equip.fill()
 	for c in inv_box.get_children(): c.queue_free()
 	var wr: Node = pages[0].get_child(0).get_node("Gewicht")
 	var kg: float = surv.load_kg(); var cp: float = surv.cap()

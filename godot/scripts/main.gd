@@ -1259,7 +1259,7 @@ func rock_hit(i: int, from: Vector3, npc = null) -> void:
 	if sound: sound.play("chop", r["t"].origin, -3.0 if npc == null else -9.0, 1.5)
 	r["hp"] -= 1
 	if npc == null:
-		surv.add("stone", (1 if r["hp"] > 0 else 2) * (2 if research.has("iron") else 1) + (1 if skills.roll("stein") else 0))
+		surv.add("stone", surv.amu((1 if r["hp"] > 0 else 2) * (2 if research.has("iron") else 1) + (1 if skills.roll("stein") else 0)))
 		skills.gain("rock")
 	_chips(r["t"].origin + Vector3(0, 0.5, 0), from, 10, Color(0.6, 0.58, 0.55))
 	if r["hp"] <= 0:
@@ -1965,6 +1965,29 @@ func _dorfshots(path: String) -> void:
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
+	if OS.get_environment("KD_WEAR") != "":   # Kleidung am Spieler: von vorn/hinten, Inventar mit Ausrüstung, Ego-Ärmel
+		player.set_physics_process(true); player.set_first_person(false)   # am Startplatz (frei, kein Haus im Bild)
+		for t in ["arm", "arm2", "hat", "coat", "shield", "boot", "amu", "wsk", "sword"]: surv.give_tool(t)
+		player.set_tool("sword")
+		for i in 2:
+			await get_tree().create_timer(1.5).timeout
+			player.set_physics_process(false)
+			var mp: Vector3 = player.global_position + Vector3(0, 1.0, 0)
+			var dir := Vector3(-sin(player.model_yaw), 0, -cos(player.model_yaw)) * (1.0 if i == 0 else -1.0)
+			cam.global_position = mp + dir * 3.2 + Vector3(0, 0.5, 0); cam.look_at(mp)
+			await get_tree().create_timer(0.5).timeout
+			_shot(path + "_wear_%d.png" % i)
+			player.set_physics_process(true)
+			if i == 0: player.set_tool("bow")   # Bogen: Schild wandert auf den Rücken
+		player.set_tool("sword")
+		ui.visible = true; ui.tab = 0; ui.toggle()
+		await get_tree().create_timer(1.5).timeout
+		_shot(path + "_wear_inv.png")
+		ui.toggle(); ui.visible = false
+		player.set_first_person(true); hud.visible = true
+		await get_tree().create_timer(1.2).timeout
+		_shot(path + "_wear_ego.png")
+		get_tree().quit(); return
 	if OS.get_environment("KD_EGO") != "":   # Ego-Sicht: Arm mit verschiedenen Werkzeugen
 		hud.visible = true
 		var c0: Vector3 = vs[0]["pos"] + Vector3(6, 0, 6); c0.y = h(c0.x, c0.z)
@@ -2219,7 +2242,7 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 		if to_player and surv.tier_of("axe") >= 2: n *= 2   # Eisen-/Obsidianaxt: doppelt Holz
 		if to_player:
 			n += skills.wood_bonus(); skills.gain("tree")
-			surv.add("wood", n))
+			surv.add("wood", surv.amu(n)))
 	tw.tween_interval(2.0)
 	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.tween_callback(pivot.queue_free)
@@ -2608,13 +2631,12 @@ func damage_player(dmg: float, from) -> void:
 	if player_dead: return
 	dmg *= [0.5, 1.0, 1.4][surv.dif()]   # Schwierigkeit
 	var f := 1.0
-	if surv.owns("arm2"): f *= 0.35
-	elif surv.owns("arm"): f *= 0.55
+	f *= surv.arm_f()
 	if player.blocking and from and is_instance_valid(from):
 		var to_from: Vector3 = (from.global_position - player.global_position); to_from.y = 0
 		var fwd := Vector3(-sin(player.model_yaw), 0, -cos(player.model_yaw))
 		if to_from.normalized().dot(fwd) > 0.2:
-			f *= 0.2 if surv.owns("shield2") else 0.4
+			f *= {"shield2": 0.2, "shield": 0.4}.get(surv.shield_k(), 1.0)
 			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
 	if from and is_instance_valid(from) and from.has_meta("duel") and surv.hp - dmg * f < 15.0:
 		return events.duel_end(false)   # Turnier: kurz vor dem Ende ausgeschieden, niemand stirbt
