@@ -26,6 +26,7 @@ static func apply(ch, st: Dictionary) -> void:
 	var key := String(st.get("k", "")) if st.has("k") else str(st)
 	if ch.has_meta("wear_key") and String(ch.get_meta("wear_key")) == key: return
 	ch.set_meta("wear_key", key)
+	if Models.vox: VoxChar.make(ch.skel, ch.get_meta("pk_p"), st); return   # Würfelstil: Ausrüstung als Würfel-Schichten
 	for n in ch.skel.get_children():
 		if String(n.name).begins_with("Wear"): ch.skel.remove_child(n); n.queue_free()
 	if String(ch.get_meta("pk_p")["pk"]) in HELM_HEADS: st = st.duplicate(); st["hat"] = false

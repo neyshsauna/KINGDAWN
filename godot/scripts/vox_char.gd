@@ -1,0 +1,327 @@
+extends RefCounted
+class_name VoxChar
+## Würfelfiguren (26.12.): Körper aus Würfeln (0,055 m), jeder Würfel fest an einem Knochen des vorhandenen PK-Skeletts.
+## Alle Animationen (Laufen, Hacken, Schwert, Bogen, Reiten …) und Werkzeug-Knochen bleiben, nur das Aussehen ist neu.
+## Raster: x = links(+)/rechts(−), y = hoch, z = vorn(+). Füße bei y = 0, Kopf oben bei ~1,65 m (vor Größe sc).
+
+const PX := 0.055
+const SKIN := [Color(0.95, 0.78, 0.62), Color(0.88, 0.68, 0.52), Color(0.76, 0.55, 0.38), Color(0.56, 0.38, 0.25), Color(0.38, 0.25, 0.17)]
+const HAIRC := [Color(0.12, 0.09, 0.07), Color(0.26, 0.16, 0.1), Color(0.45, 0.28, 0.15), Color(0.72, 0.56, 0.3), Color(0.62, 0.28, 0.14), Color(0.6, 0.6, 0.6)]
+const STEEL := Color(0.62, 0.64, 0.68)
+const CHAIN := Color(0.5, 0.52, 0.55)
+static var _mat: StandardMaterial3D
+
+## Figur bauen bzw. neu einkleiden. p = PK-Optionen (pk, sc, hue, skin, hair, seed), st = Ausrüstung (arm, hat, coat, boot, shb, c1, c2)
+static func make(skel: Skeleton3D, p: Dictionary, st := {}) -> MeshInstance3D:
+	for n in skel.get_children():
+		if String(n.name) == "VoxBody": skel.remove_child(n); n.queue_free()
+	var o := _outfit(p, st)
+	var v := {}   # Vector3i → [Farbe, Knochenname]
+	_body(v, o)
+	var mi := MeshInstance3D.new(); mi.name = "VoxBody"
+	var skin := Skin.new(); var binds := {}
+	mi.mesh = _mesh(v, skel, skin, binds)
+	mi.skin = skin
+	if _mat == null:
+		_mat = StandardMaterial3D.new(); _mat.vertex_color_use_as_albedo = true; _mat.vertex_color_is_srgb = true; _mat.roughness = 0.9
+	mi.material_override = _mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	skel.add_child(mi); mi.skeleton = NodePath("..")
+	return mi
+
+# ---------- Aussehen aus Rolle/Modell + Ausrüstung ----------
+static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new(); rng.seed = int(p.get("seed", 1))
+	var pk := String(p.get("pk", "Hunter"))
+	var hue := 0.0 if p.get("hue") == null else float(p["hue"]) / 360.0
+	var tint := func(c: Color) -> Color: return Color.from_hsv(fposmod(c.h + hue, 1.0), c.s, c.v) if hue != 0.0 else c
+	var o := {"skin": SKIN[rng.randi() % 3] if p.get("skin") == null else (p["skin"] as Color),
+		"hair": HAIRC[rng.randi() % HAIRC.size()] if p.get("hair") == null else (p["hair"] as Color),
+		"hairst": ["kurz", "kurz", "seite", "lang", "glatze"][rng.randi() % 5], "beard": rng.randf() < 0.45 and pk != "Queen" and pk != "Elf_Archer",
+		"shirt": tint.call(Color(0.78, 0.71, 0.56)), "vest": null, "pants": tint.call(Color(0.36, 0.33, 0.24)), "boot": Color(0.33, 0.22, 0.14),
+		"belt": Color(0.24, 0.15, 0.09), "sleeve": true, "skirt": null, "apron": null, "hat": "", "helm": "", "armor": "", "tabard": null, "tab2": null,
+		"robe": null, "trim": null, "mask": null, "ears": false, "short": false, "cape": null}
+	match pk:
+		"Hunter", "Elf_Archer":
+			o["shirt"] = tint.call(Color(0.32, 0.45, 0.24)); o["pants"] = Color(0.38, 0.29, 0.18); o["vest"] = Color(0.42, 0.28, 0.16)
+			if pk == "Elf_Archer": o["ears"] = true; o["hat"] = "kapuze"; o["hoodc"] = Color(0.24, 0.36, 0.2); o["hairst"] = "lang"; o["hair"] = Color(0.82, 0.7, 0.42)
+		"Blacksmith":
+			o["shirt"] = tint.call(Color(0.62, 0.52, 0.4)); o["apron"] = Color(0.3, 0.2, 0.13); o["sleeve"] = false; o["beard"] = true
+		"Queen":
+			o["skirt"] = tint.call(Color(0.62, 0.22, 0.2)); o["shirt"] = Color(0.88, 0.84, 0.74); o["vest"] = tint.call(Color(0.5, 0.16, 0.15)); o["hairst"] = "zopf"; o["beard"] = false
+		"Knight":   # Wache: Kettenhemd, Wappenrock, Eisenhut
+			o["armor"] = "kette"; o["tabard"] = Color(0.2, 0.3, 0.6); o["tab2"] = Color(0.9, 0.78, 0.3); o["helm"] = "eisenhut"
+		"Knight_01", "Knight_03", "Paladin":
+			o["armor"] = "platte"; o["tabard"] = Color(0.6, 0.15, 0.13) if pk != "Paladin" else Color(0.92, 0.9, 0.84); o["tab2"] = Color(0.92, 0.8, 0.3); o["helm"] = "topfhelm"
+		"Knight_02":
+			o["armor"] = "platte"; o["helm"] = "topfhelm"; o["tabard"] = null
+		"King":
+			o["robe"] = Color(0.55, 0.1, 0.12); o["trim"] = Color(0.95, 0.93, 0.88); o["hat"] = "krone"; o["beard"] = true; o["cape"] = Color(0.55, 0.1, 0.12)
+		"Poacher", "Scavenger", "Thug":
+			o["shirt"] = tint.call(Color(0.28, 0.25, 0.22)); o["pants"] = Color(0.22, 0.2, 0.18); o["vest"] = Color(0.32, 0.22, 0.14); o["mask"] = Color(0.18, 0.16, 0.15); o["hat"] = "kapuze" if rng.randf() < 0.5 else ""
+		"Army_Footman_Red", "Army_Knight_Red", "Army_Captain_Red":
+			o["armor"] = "kette"; o["tabard"] = Color(0.66, 0.14, 0.12); o["tab2"] = Color(0.95, 0.95, 0.9); o["helm"] = "nasal"; o["beard"] = true
+		"Wizard", "Necromancer":
+			o["robe"] = Color(0.2, 0.28, 0.55) if pk == "Wizard" else Color(0.14, 0.12, 0.16); o["trim"] = Color(0.85, 0.72, 0.3) if pk == "Wizard" else Color(0.45, 0.2, 0.55)
+			o["hat"] = "spitz" if pk == "Wizard" else "kapuze"; o["beard"] = pk == "Wizard"; o["hair"] = Color(0.75, 0.75, 0.75) if pk == "Wizard" else o["hair"]
+		"Dwarf_Warrior":
+			o["armor"] = "kette"; o["helm"] = "nasal"; o["beard"] = true; o["short"] = true; o["hair"] = Color(0.62, 0.28, 0.14)
+	if rng.randf() < 0.25 and o["vest"] == null and pk in ["Hunter", "Blacksmith"]: o["vest"] = Color(0.4, 0.27, 0.16)
+	# Ausrüstung des Spielers/Bewohners (Wear-Zustand)
+	var arm := String(st.get("arm", ""))
+	if arm == "arm": o["armor"] = "leder"
+	elif arm == "arm2": o["armor"] = "kette" if o["armor"] != "platte" else "platte"; o["helm"] = o["helm"] if o["helm"] != "" else "eisenhut"
+	if arm != "" and st.has("c1"): o["tabard"] = st["c1"]; o["tab2"] = st.get("c2", Color(0.9, 0.8, 0.3))
+	if st.get("coat", false) and arm == "": o["vest"] = Color(0.38, 0.25, 0.16); o["coat"] = true
+	if st.get("hat", false): o["hat"] = "stroh"; o["helm"] = ""
+	if st.get("boot", false): o["boot"] = Color(0.26, 0.17, 0.1); o["tallboot"] = true
+	if String(st.get("shb", "")) != "": o["shield"] = String(st["shb"])
+	o["rng"] = rng
+	return o
+
+# ---------- Körper ----------
+static func _put(v: Dictionary, x0: int, x1: int, y0: int, y1: int, z0: int, z1: int, col, bone: String) -> void:
+	for x in range(x0, x1 + 1):
+		for y in range(y0, y1 + 1):
+			for z in range(z0, z1 + 1): v[Vector3i(x, y, z)] = [col.call(x, y, z) if col is Callable else col, bone]
+
+static func _j(rng: RandomNumberGenerator, c: Color, a := 0.04) -> Color:
+	var k := 1.0 + rng.randf_range(-a, a); return Color(c.r * k, c.g * k, c.b * k)
+
+static func _body(v: Dictionary, o: Dictionary) -> void:
+	var rng: RandomNumberGenerator = o["rng"]
+	var skin: Color = o["skin"]; var hair: Color = o["hair"]
+	var armor: String = o["armor"]
+	var cloth := func(c: Color) -> Callable:   # Stoff mit leichter Körnung, Kette mit Ringmuster, Platte mit Glanzkanten
+		return func(x: int, y: int, z: int) -> Color:
+			if armor == "kette": return CHAIN.lightened(0.12) if (x + y + z) % 2 == 0 else CHAIN.darkened(0.08)
+			if armor == "platte": return STEEL.lightened(0.15) if (y % 4 == 0) else _j(rng, STEEL, 0.03)
+			if armor == "leder": return _j(rng, Color(0.45, 0.29, 0.16), 0.05).darkened(0.1 if y % 3 == 0 else 0.0)
+			return _j(rng, c, 0.04)
+	var shirt: Color = o["shirt"]; var pants: Color = o["pants"]; var boot: Color = o["boot"]
+	var tall: bool = o.get("tallboot", false)
+	var robe = o["robe"]
+	var bh := 3 if tall else 2   # Stiefelhöhe
+	# Beine: Schienbein y 0..4, Oberschenkel 5..8; links x 0..3, rechts −4..−1, Fuß ragt vorn 1 Würfel vor
+	for side in [[0, 3, "L"], [-4, -1, "R"]]:
+		var pc := func(x: int, y: int, z: int) -> Color:
+			if y < bh: return _j(rng, boot, 0.03).lightened(0.1 if y == bh - 1 and tall else 0.0)
+			if armor == "platte": return STEEL.lightened(0.12) if y == 5 else _j(rng, STEEL.darkened(0.05), 0.03)
+			if robe != null: return _j(rng, robe as Color, 0.03)
+			return _j(rng, pants, 0.04)
+		_put(v, side[0], side[1], 0, 4, -2, 1, pc, "shin" + side[2])
+		_put(v, side[0], side[1], 5, 8, -2, 1, pc, "thigh" + side[2])
+		_put(v, side[0], side[1], 0, 0, 2, 2, _j(rng, boot.darkened(0.05)), "foot" + side[2])
+	# Rumpf: unten y 9..13 (spine001), oben 14..19 (spine003); x −4..3, z −2..1
+	var top: Callable = cloth.call(shirt if robe == null else robe as Color)
+	_put(v, -4, 3, 9, 13, -2, 1, top, "spine001")
+	_put(v, -4, 3, 14, 19, -2, 1, top, "spine003")
+	if o["vest"] != null and armor == "":   # Weste/Mantel vorn offen, Hemd in der Mitte sichtbar
+		var vc := func(x: int, y: int, z: int) -> Color: return _j(rng, o["shirt"], 0.03) if (z == 1 and x >= -1 and x <= 0) else _j(rng, o["vest"], 0.04)
+		_put(v, -4, 3, 10, 13, -2, 1, vc, "spine001"); _put(v, -4, 3, 14, 19, -2, 1, vc, "spine003")
+	if o["apron"] != null:
+		_put(v, -3, 2, 6, 17, 2, 2, func(x, y, z): return _j(rng, o["apron"], 0.04), "spine001")
+		for k in v.keys():
+			if k.z == 2 and k.y >= 14 and v[k][1] == "spine001": v[k][1] = "spine003"
+	if o["skirt"] != null:   # Rock an der Hüfte bis übers Knie
+		_put(v, -5, 4, 4, 10, -3, 2, func(x, y, z): return _j(rng, o["skirt"], 0.04).darkened(0.12 if x % 3 == 0 else 0.0), "spine")
+		for k in v.keys():
+			if v[k][1].begins_with("thigh") and absi(k.x) < 5 and k.z > -3 and k.z < 2 and k.x > -5 and k.x < 4 and k.y >= 4: v.erase(k)
+	if robe != null:   # Gewand bis zu den Knöcheln, Saum in Akzentfarbe
+		_put(v, -5, 4, 1, 9, -3, 2, func(x, y, z): return (o["trim"] as Color) if y == 1 else _j(rng, robe, 0.03).darkened(0.1 if x % 3 == 0 else 0.0), "spine")
+		_put(v, -1, 0, 9, 19, 2, 2, o["trim"], "spine003")
+		for k in v.keys():
+			if (v[k][1].begins_with("thigh") or v[k][1].begins_with("shin")) and k.y >= 1: v.erase(k)   # Beine im Gewand
+	if o["tabard"] != null:   # Wappenrock vorn/hinten mit Kreuz in der Zweitfarbe
+		var tc: Color = o["tabard"]; var t2: Color = o["tab2"]
+		var tb := func(x: int, y: int, z: int) -> Color:
+			if x >= -1 and x <= 0 and y >= 9: return t2
+			if y >= 14 and y <= 15: return t2
+			return _j(rng, tc, 0.03)
+		for z in [2, -3]:
+			_put(v, -3, 2, 6, 13, z, z, tb, "spine001"); _put(v, -3, 2, 14, 18, z, z, tb, "spine003")
+	# Gürtel mit Schnalle
+	_put(v, -4, 3, 10, 10, -2, 1, func(x, y, z): return Color(0.85, 0.7, 0.3) if (z == 1 and x == 0) else o["belt"], "spine001")
+	# Arme: Oberarm x 4..8 (upper_arm), Unterarm 9..11 (forearm), Hand 12..13 (hand); y 15..18, z −2..1
+	for side in [1, -1]:
+		var s := "L" if side == 1 else "R"
+		var ac := func(x: int, y: int, z: int) -> Color:
+			var ax := absi(x if side == 1 else -x - 1)
+			if ax >= 12: return _j(rng, skin, 0.02) if armor != "platte" else STEEL.darkened(0.1)   # Hand / Handschuh
+			if armor == "platte": return STEEL.lightened(0.15) if ax == 4 or ax == 9 else _j(rng, STEEL, 0.03)
+			if armor == "kette": return CHAIN.lightened(0.12) if (x + y + z) % 2 == 0 else CHAIN.darkened(0.08)
+			if robe != null: return (o["trim"] as Color) if ax == 11 else _j(rng, robe as Color, 0.03)
+			if not o["sleeve"] and ax >= 6: return _j(rng, skin, 0.02)
+			if ax >= 10 and not o.get("coat", false): return _j(rng, skin, 0.02)   # Ärmel bis über den Ellbogen
+			if o.get("coat", false) or (o["vest"] != null and false): return _j(rng, o["vest"], 0.03)
+			if armor == "leder": return _j(rng, Color(0.45, 0.29, 0.16), 0.05)
+			return _j(rng, shirt, 0.04)
+		var a0 := 4 if side == 1 else -9; var a1 := 8 if side == 1 else -5
+		var f0 := 9 if side == 1 else -12; var f1 := 11 if side == 1 else -10
+		var h0 := 12 if side == 1 else -14; var h1 := 13 if side == 1 else -13
+		_put(v, a0, a1, 15, 18, -2, 1, ac, "upper_arm" + s)
+		_put(v, f0, f1, 15, 18, -2, 1, ac, "forearm" + s)
+		_put(v, h0, h1, 15, 18, -1, 1, ac, "hand" + s)
+		if armor == "platte":   # Schulterplatte
+			_put(v, a0 - (0 if side == 1 else 1), a1 - (2 if side == 1 else 1), 19, 19, -3, 2, STEEL.lightened(0.1), "upper_arm" + s)
+	# Hals + Kopf: y 20..29 (spine006), x −5..4, z −5..4
+	_put(v, -2, 1, 20, 20, -1, 1, _j(rng, skin.darkened(0.08)), "spine006")
+	_put(v, -5, 4, 21, 30, -5, 4, func(x, y, z): return _j(rng, skin, 0.015), "spine006")
+	_face(v, o, rng)
+	_hair(v, o, rng)
+	_head_gear(v, o, rng)
+	if o.get("shield", "") != "":   # Schild auf dem Rücken
+		var sc: Color = Color(0.5, 0.34, 0.2) if o["shield"] == "shield" else (o["tabard"] if o["tabard"] != null else Color(0.55, 0.15, 0.14))
+		_put(v, -4, 3, 10, 18, -4, -4, func(x, y, z): return Color(0.4, 0.4, 0.42) if (x == -4 or x == 3 or y == 10 or y == 18) else _j(rng, sc, 0.04), "spine003")
+	if o["cape"] != null:
+		_put(v, -5, 4, 6, 19, -3, -3, func(x, y, z): return _j(rng, o["cape"], 0.03).darkened(0.1 if x % 3 == 0 else 0.0), "spine003")
+	if o["short"]:   # Zwerg: Beine kürzer wirken lassen (Stiefel höher, Bauch breiter)
+		_put(v, -5, 4, 11, 16, -3, 2, top, "spine001")
+
+static func _face(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
+	var z := 4   # Gesichtsseite
+	var eye: Color = [Color(0.25, 0.35, 0.55), Color(0.3, 0.22, 0.14), Color(0.3, 0.45, 0.3)][rng.randi() % 3]
+	for e in [[-3, -2], [2, 1]]:   # Augen: außen weiß, innen Iris
+		v[Vector3i(e[0], 25, z)] = [Color(0.95, 0.95, 0.93), "spine006"]; v[Vector3i(e[1], 25, z)] = [eye, "spine006"]
+		for xx in e: v[Vector3i(xx, 26, z)] = [(o["hair"] as Color).darkened(0.2), "spine006"]   # Brauen
+	v[Vector3i(-1, 24, z + 1)] = [(o["skin"] as Color).darkened(0.1), "spine006"]; v[Vector3i(0, 24, z + 1)] = [(o["skin"] as Color).darkened(0.06), "spine006"]   # Nase
+	for x in range(-1, 1): v[Vector3i(x, 22, z)] = [(o["skin"] as Color).darkened(0.35).lerp(Color(0.55, 0.2, 0.2), 0.4), "spine006"]   # Mund
+	if o["ears"]:
+		for s in [5, -6]: v[Vector3i(s, 25, 0)] = [o["skin"], "spine006"]; v[Vector3i(s, 26, -1)] = [o["skin"], "spine006"]
+	if o["beard"]:
+		var bc := (o["hair"] as Color).darkened(0.05)
+		for x in range(-5, 5):
+			for y in range(21, 24):
+				if y == 22 and (x == -1 or x == 0): continue   # Mund frei
+				if y == 23 and x > -3 and x < 2: continue
+				v[Vector3i(x, y, z)] = [_j(rng, bc, 0.05), "spine006"]
+		for x in range(-3, 3): v[Vector3i(x, 20, z)] = [_j(rng, bc, 0.05), "spine006"]
+	if o["mask"] != null:
+		for x in range(-5, 5):
+			for y in range(21, 24): v[Vector3i(x, y, z)] = [_j(rng, o["mask"], 0.04), "spine006"]
+
+static func _hair(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
+	var st: String = o["hairst"]
+	if o["helm"] in ["topfhelm"]: return
+	var hc: Color = o["hair"]
+	if st == "glatze":   # Haarkranz hinten und an den Seiten
+		for x in range(-5, 5):
+			for y in range(24, 28): v[Vector3i(x, y, -6)] = [_j(rng, hc, 0.06), "spine006"]
+		for s in [5, -6]:
+			for z in range(-5, 1):
+				for y in range(24, 28): v[Vector3i(s, y, z)] = [_j(rng, hc, 0.06), "spine006"]
+		return
+	var cap := 31 if (o["helm"] == "" and o["hat"] in ["", "krone"]) else 27   # unter Hut/Helm kein Haar über der Krempe
+	var h := func(x: int, y: int, z: int) -> void: if y <= cap: v[Vector3i(x, y, z)] = [_j(rng, hc, 0.06), "spine006"]
+	for x in range(-5, 5):
+		for z in range(-5, 5): h.call(x, 31, z)   # Oberkopf eine Lage drauf
+		for y in range(24 if st != "kurz" else 26, 31): h.call(x, y, -6)   # Hinterkopf
+	for x in range(-5, 5): h.call(x, 30, 4); h.call(x, 30, 5) if rng.randf() < 0.4 else null   # Stirnfransen
+	for s in [5, -6]:
+		for z in range(-5, 3):
+			for y in range(26 if st == "kurz" else 22, 31): h.call(s, y, z)
+	if st == "seite":
+		for x in range(-5, -1): h.call(x, 29, 4)
+	if st == "lang" or st == "zopf":
+		for x in range(-5, 5):
+			for y in range(18, 24): h.call(x, y, -6)
+	if st == "zopf":
+		for y in range(13, 18): h.call(-1, y, -7); h.call(0, y, -7)
+
+static func _head_gear(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
+	var put := func(x: int, y: int, z: int, c: Color) -> void: v[Vector3i(x, y, z)] = [c, "spine006"]
+	match String(o["helm"]):
+		"eisenhut":   # Kesselhut mit breiter Krempe
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					put.call(x, 29, z, STEEL.darkened(0.12))
+					if x >= -5 and x <= 4 and z >= -5 and z <= 4: put.call(x, 30, z, STEEL); put.call(x, 31, z, STEEL.lightened(0.08))
+			for x in range(-7, 7):
+				for z in [-7, 6]: put.call(x, 28, z, STEEL.darkened(0.2))
+			for z in range(-7, 7):
+				for x in [-7, 6]: put.call(x, 28, z, STEEL.darkened(0.2))
+		"nasal":   # Spangenhelm mit Nasenschutz
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					for y in range(27, 32):
+						if absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11 or y == 31: put.call(x, y, z, STEEL if y != 27 else STEEL.darkened(0.2))
+			put.call(-1, 26, 5, STEEL); put.call(0, 26, 5, STEEL); put.call(-1, 25, 5, STEEL); put.call(0, 25, 5, STEEL)
+		"topfhelm":   # geschlossener Helm mit Sehschlitz und Atemlöchern
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					for y in range(20, 32):
+						if absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11 or y == 31:
+							var c := STEEL.lightened(0.1) if y == 31 else _j(rng, STEEL, 0.03)
+							if z == 5 and y == 25 and x != -1 and x != 0: c = Color(0.06, 0.06, 0.07)   # Sehschlitz
+							if z == 5 and x >= -1 and x <= 0 and y >= 21: c = STEEL.lightened(0.2)   # Mittelgrat
+							if z == 5 and y == 22 and (x == -3 or x == 2): c = Color(0.08, 0.08, 0.09)
+							put.call(x, y, z, c)
+	match String(o["hat"]):
+		"stroh":
+			var sc := Color(0.86, 0.74, 0.42)
+			for x in range(-8, 8):
+				for z in range(-8, 8):
+					if Vector2(x + 0.5, z + 0.5).length() < 8.0: put.call(x, 30, z, _j(rng, sc, 0.06))
+			for x in range(-5, 5):
+				for z in range(-5, 5):
+					put.call(x, 31, z, _j(rng, sc, 0.05)); put.call(x, 32, z, _j(rng, sc.darkened(0.05), 0.05))
+			for x in range(-5, 5): put.call(x, 31, 5, Color(0.55, 0.22, 0.16))   # Hutband
+		"kapuze":
+			var kc: Color = o.get("hoodc", o["robe"] if o["robe"] != null else (o["vest"] if o["vest"] != null else o["shirt"]))
+			for x in range(-6, 6):
+				for z in range(-6, 5):
+					for y in range(20, 33):
+						var shell := absi(x * 2 + 1) >= 11 or z == -6 or y == 32
+						if shell and not (z >= 3 and y < 29 and absi(x * 2 + 1) < 11): put.call(x, y, z, _j(rng, kc, 0.04).darkened(0.05))
+			for x in range(-5, 5): put.call(x, 31, 5, _j(rng, kc, 0.04))   # Kapuzenrand über der Stirn
+		"krone":
+			var gc := Color(0.95, 0.78, 0.28)
+			for x in range(-5, 5):
+				for z in range(-5, 5):
+					if absi(x * 2 + 1) >= 9 or absi(z * 2 + 1) >= 9:
+						put.call(x, 31, z, gc)
+						if (x + z) % 3 == 0: put.call(x, 32, z, gc); put.call(x, 33, z, gc.lightened(0.1))
+			put.call(-1, 31, 5, Color(0.75, 0.1, 0.15)); put.call(0, 31, 5, Color(0.15, 0.3, 0.75))
+		"spitz":
+			var wc: Color = o["robe"]
+			for y in range(30, 42):
+				var r := int(round(7.0 * (1.0 - (y - 30) / 12.0))) + (2 if y == 30 else 0)
+				for x in range(-r, r):
+					for z in range(-r, r):
+						if Vector2(x + 0.5, z + 0.5 - (y - 30) * 0.15).length() < r: put.call(x, y, z - int((y - 30) * 0.15), _j(rng, wc if y != 31 else (o["trim"] as Color), 0.04))
+
+# ---------- Netz mit Skin (jeder Würfel 1 Knochen) ----------
+## Knochen-Ruhelage der Vorlage (Hunter), für die das Raster gezeichnet ist; andere Modelle (König, Zwerg …) haben Arme/Kopf woanders → Teile mitschieben
+const REF := {"thighL": Vector3(0.15, 0.49, -0.01), "shinL": Vector3(0.15, 0.26, 0.02), "footL": Vector3(0.15, 0.06, -0.01), "thighR": Vector3(-0.15, 0.49, -0.01), "shinR": Vector3(-0.15, 0.26, 0.02), "footR": Vector3(-0.15, 0.06, -0.01),
+	"spine": Vector3(0, 0.45, -0.04), "spine001": Vector3(0, 0.63, -0.01), "spine003": Vector3(0, 0.92, 0), "spine006": Vector3(0, 1.1, 0.02),
+	"upper_armL": Vector3(0.23, 0.97, -0.02), "forearmL": Vector3(0.49, 0.95, -0.06), "handL": Vector3(0.64, 0.94, -0.03), "upper_armR": Vector3(-0.23, 0.97, -0.02), "forearmR": Vector3(-0.49, 0.95, -0.06), "handR": Vector3(-0.64, 0.94, -0.03)}
+const DIRS := [Vector3i(1,0,0), Vector3i(-1,0,0), Vector3i(0,1,0), Vector3i(0,-1,0), Vector3i(0,0,1), Vector3i(0,0,-1)]
+const SHADE := [0.9, 0.9, 1.0, 0.7, 0.96, 0.84]
+static func _mesh(v: Dictionary, skel: Skeleton3D, skin: Skin, binds: Dictionary) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p in v:
+		var e: Array = v[p]; var c: Color = e[0]; var bn: String = e[1]
+		if not binds.has(bn):
+			var bi := skel.find_bone(bn)
+			if bi < 0: bi = skel.find_bone("spine")
+			binds[bn] = skin.get_bind_count()
+			skin.add_named_bind(skel.get_bone_name(bi), skel.get_bone_global_rest(bi).affine_inverse())
+		var b: int = binds[bn]
+		var off: Vector3 = (skel.get_bone_global_rest(skel.find_bone(bn)).origin - REF[bn]) if REF.has(bn) and skel.find_bone(bn) >= 0 else Vector3.ZERO
+		if bn.begins_with("thigh") or bn.begins_with("shin") or bn.begins_with("foot"): off.y = 0.0   # Füße bleiben am Boden
+		for d in 6:
+			var q: Vector3i = p + DIRS[d]
+			if v.has(q) and v[q][1] == bn: continue   # Fläche zu anderem Knochen bleibt: keine Löcher an Gelenken
+			var n := Vector3(DIRS[d])
+			var a: Vector3; var bb: Vector3
+			if d < 2: a = Vector3(0, 1, 0); bb = Vector3(0, 0, 1)
+			elif d < 4: a = Vector3(0, 0, 1); bb = Vector3(1, 0, 0)
+			else: a = Vector3(1, 0, 0); bb = Vector3(0, 1, 0)
+			var ctr := (Vector3(p) + Vector3(0.5, 0.5, 0.5) + n * 0.5) * PX
+			var qs := [ctr + (-a - bb) * PX * 0.5, ctr + (a - bb) * PX * 0.5, ctr + (a + bb) * PX * 0.5, ctr + (-a + bb) * PX * 0.5]
+			if n.dot((qs[1] - qs[0]).cross(qs[2] - qs[0])) > 0: qs.reverse()
+			for i in [0, 1, 2, 0, 2, 3]:
+				st.set_color(Color(c.r * SHADE[d], c.g * SHADE[d], c.b * SHADE[d])); st.set_normal(n)
+				st.set_bones(PackedInt32Array([b, 0, 0, 0])); st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+				st.add_vertex(qs[i] + off)
+	return st.commit()

@@ -58,7 +58,7 @@ func build(o: Dictionary) -> void:
 	var p: Dictionary = o if o.has("pk") and o.has("sc") else from_look(o)   # fertige Web-Optionen (Gegner) oder Look (Spieler, Siedler)
 	set_meta("pk_p", p)   # für wear.gd (Umfärbung mit gleichem Hautton/Farbton)
 	var name_: String = String(p["pk"])
-	var sc: PackedScene = load(PK_DIR + name_ + ".scn")
+	var sc: PackedScene = load(PK_DIR + ("Hunter" if Models.vox else name_) + ".scn")   # Würfelstil: alle auf dem Hunter-Skelett (Würfelraster passt genau), Aussehen kommt aus VoxChar
 	if sc == null: sc = load(PK_DIR + "Hero.scn")
 	var body: Node3D = sc.instantiate(); add_child(body)
 	skel = body.find_child("Skeleton3D", true, false)
@@ -89,6 +89,10 @@ func build(o: Dictionary) -> void:
 		var rest := Transform3D(skel.get_bone_global_rest(par).basis.inverse() * Basis(e[2] as Quaternion), Vector3.ZERO)
 		if e[0] == "hand_r": rest.basis = rest.basis * Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3.ONE * 1.3)   # Web-Hände ohne Handgelenk-Knick: Griff quer zum Unterarm (getestet), Werkzeug etwas kräftiger wie im Web
 		skel.set_bone_rest(i, rest); skel.set_bone_pose(i, rest)
+	if Models.vox:   # Würfelstil: Comic-Körper weg, Würfelkörper an dieselben Knochen
+		if not p.has("seed"): p = p.duplicate(); p["seed"] = randi(); set_meta("pk_p", p)
+		for mi in skel.find_children("*", "MeshInstance3D", false, false): mi.queue_free()
+		VoxChar.make(skel, p)
 	play("Idle", 0.0)
 	anim.seek(randf() * 2.0, true)
 
