@@ -6505,9 +6505,10 @@ func _keyart(path: String) -> void:
 		var shore := sea + dir * 13.0
 		while h(shore.x, shore.z) < WATER_H + 0.2 and shore.distance_to(HUT_POS) > 3.0: shore += dir   # trockener Sand
 		var sd := dir.cross(Vector3.UP)
+		clear_area(shore + dir * 4.0 + sd * 2.0, 7.0)   # keine Baumkrone vor der Kamera
 		await go.call(shore, sea)
 		await pose.call("Idle", "hand")
-		await _ka(path + "_strand.png", gnd.call(shore + dir * 3.2 + sd * 1.6) + Vector3(0, 1.5, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 3.5, 42.0)
+		await _ka(path + "_strand.png", gnd.call(shore + dir * 5.6 + sd * 2.4) + Vector3(0, 2.1, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 6.0, 42.0)   # Würfelfiguren: weiter weg, Held ganz im Bild
 		free.call()
 	# 2 Heer vor der Burg im Abendlicht, Held vorn
 	if not fs.is_empty() and only in ["", "kampf", "heer"]:
@@ -6571,16 +6572,17 @@ func _keyart(path: String) -> void:
 		clear_area(b + Vector3(0, 0, -7), 8.0)
 		var d = creatures.spawn("hirsch", gnd.call(b + Vector3(1.5, 0, -14))); d.rotation.y = PI * 0.5
 		if creatures.has_method("set_process"): creatures.set_process(false)
-		var jc := b + Vector3(-3.2, 0, 2.6)   # von links hinten: Bogenarm und Bogen sichtbar
+		var jc := b + Vector3(-4.6, 0, 4.6)   # von links hinten: Bogenarm und Bogen sichtbar (Würfelfigur ganz im Bild)
 		clear_veg_rect(jc + Vector3(1.0, 0, -1.5), 0.0, 3.0, 3.0)
 		for k in 6: clear_area(jc.lerp(b + Vector3(1.5, 0, -14), k / 5.0), 3.5)   # freie Sicht Kamera → Hirsch
+		clear_area(b, 5.0); clear_area(jc, 5.0)   # keine Krone über dem Helden
 		await pose.call("Bow_Draw", "bow")
 		await get_tree().create_timer(0.6).timeout
 		var jap := _ka_manual([player.model])
 		(player.model.anim as AnimationPlayer).seek(0.0, true)
 		_ka_step = func(_k: int): for ap in jap: (ap as AnimationPlayer).advance(1.0 / 40.0)   # Sehne wird langsam gezogen
 		if OS.get_environment("KAMOV") != "1": (player.model.anim as AnimationPlayer).advance(0.9)   # Standbild: Bogen gespannt
-		await _ka(path + "_jagd.png", gnd.call(jc) + Vector3(0, 1.7, 0), gnd.call(b + Vector3(1.6, 0, -9)) + Vector3(0, 1.1, 0), 13.0, 42.0, 1.6)   # Held rechts im Bild, Hirsch links dahinter
+		await _ka(path + "_jagd.png", gnd.call(jc) + Vector3(0, 2.0, 0), gnd.call(b + Vector3(1.6, 0, -9)) + Vector3(0, 1.1, 0), 13.0, 42.0, 1.6)   # Held rechts im Bild, Hirsch links dahinter
 		_ka_step = Callable()   # über die Schulter: Held links, Hirsch frei
 		creatures.set_process(true)
 		free.call()
