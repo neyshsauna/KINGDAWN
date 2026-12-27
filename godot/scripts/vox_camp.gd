@@ -277,6 +277,7 @@ static func piece(k: String, n := 0) -> MeshInstance3D:
 			"firepit": v = _firepit(r)
 			"pot": v = _pot(r)
 		_cache[key] = Vox.mesh_from(v, Z if k in ["hut", "tent", "floor_hut", "floor_tent"] else S, Vox.mat())
+		_cache[key].set_meta("vox", true)   # geteiltes Netz (merge.gd bündelt es nur)
 	var mi := MeshInstance3D.new(); mi.mesh = _cache[key]; return mi
 
 static func _glow() -> StandardMaterial3D:

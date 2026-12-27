@@ -8,18 +8,29 @@ const VOR := 45.0      # so weit vor der Sichtgrenze wird gebaut
 const WEG := 90.0      # erst so weit dahinter wieder freigeben (kein Hin und Her an der Grenze)
 const SOFORT := 55.0   # Schnellreise/Laden: was so nah ist, darf nicht fehlen → sofort fertigbauen
 const FAEDEN := 2
+static var aktiv := false   # setzt main.gd am Anfang des Weltaufbaus
 static var _alle: Array = []   # {mi: Array[MeshInstance3D], mk: Callable → Array[Mesh], task, out, da, r}
 var _t := 0.0
 
 static func add(mis: Array, mk: Callable, r := 0.0) -> void:   # r = Umkreis des Netzes (große Mauern)
 	for m in mis: m.set_meta("nah", true)
-	_alle.append({"mi": mis, "mk": mk, "task": -1, "out": [], "da": false, "r": r})
+	var m0: Node3D = mis[0]
+	# Sofort bauen: außerhalb des Spiels (Werkzeuge), eigene Vorschaufenster und Umkleiden direkt vor der Kamera
+	var jetzt := not aktiv
+	if aktiv and m0.is_inside_tree():
+		var vp := m0.get_viewport(); var cam := vp.get_camera_3d()
+		jetzt = vp != m0.get_tree().root or (cam != null and cam.global_position.distance_to(m0.global_position) - r < SOFORT)
+	if jetzt:
+		var netze: Array = mk.call()
+		for i in mis.size(): mis[i].mesh = netze[i]
+		if not aktiv or m0.get_viewport() != m0.get_tree().root: return   # bleibt für immer, wird nicht verwaltet
+	_alle.append({"mi": mis, "mk": mk, "task": -1, "out": [], "da": jetzt, "r": r})
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS   # auch bei Pause und im Titelbild
 
 func _exit_tree() -> void:   # Weltwechsel: laufende Aufgaben abwarten, Liste leeren
 	for e in _alle: if e["task"] >= 0: WorkerThreadPool.wait_for_task_completion(e["task"])
-	_alle.clear()
+	_alle.clear(); aktiv = false
 
 func _process(dt: float) -> void:
 	_t -= dt
@@ -50,8 +61,9 @@ func tick() -> void:
 		rest.append(e)
 		if not (m as Node3D).is_inside_tree(): continue
 		var gp: Vector3 = (m.get_parent() as Node3D).global_position
+		if m.get_viewport() != get_viewport(): gp = cp   # Vorschaufenster: immer da
 		var d := Vector2(gp.x - cp.x, gp.z - cp.z).length() - float(e["r"])
-		var sicht: float = m.visibility_range_end if m.visibility_range_end > 0.0 else 260.0
+		var sicht: float = m.get_meta("sicht") if m.has_meta("sicht") else (m.visibility_range_end if m.visibility_range_end > 0.0 else 260.0)
 		if e["da"]:
 			if d > sicht + WEG:
 				for x in e["mi"]: x.mesh = null

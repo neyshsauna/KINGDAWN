@@ -161,6 +161,14 @@ func _flat_ok(p: Vector3, r: float, dmax := 4.5) -> bool:
 # ---------------- Dörfer ----------------
 ## Würfelstil: Pflaster aus 0,125-m-Steinen genau auf den Geländeblöcken, an Stufen Steinkanten nach unten, Randsteine eine Lage höher
 func _plaza_vox(root: Node3D, c: Vector3, r: float) -> void:
+	var hoehe := {}
+	for ix in range(floori((c.x - r * 1.3) / 0.5) - 1, ceili((c.x + r * 1.3) / 0.5) + 1):
+		for iz in range(floori((c.z - r * 1.3) / 0.5) - 1, ceili((c.z + r * 1.3) / 0.5) + 1): hoehe[Vector2i(ix, iz)] = world.vq(ix, iz)
+	var mi := MeshInstance3D.new(); mi.position = -c; mi.set_meta("nomerge", true); root.add_child(mi)
+	Nah.add([mi], _plaza_netz.bind(c, r, hoehe, Vox.mat()), r)
+
+## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
+static func _plaza_netz(c: Vector3, r: float, hoehe: Dictionary, mat: Material) -> Array:
 	var B := 0.125; var v := {}
 	var rng := RandomNumberGenerator.new(); rng.seed = hash(c)
 	var rad := func(q: Vector3) -> float:
@@ -173,7 +181,7 @@ func _plaza_vox(root: Node3D, c: Vector3, r: float) -> void:
 	for ix in range(floori((c.x - r * 1.3) / 0.5), ceili((c.x + r * 1.3) / 0.5)):
 		for iz in range(floori((c.z - r * 1.3) / 0.5), ceili((c.z + r * 1.3) / 0.5)):
 			if not inside.call(ix, iz): continue
-			var top: float = world.vq(ix, iz); var ty := int(round(top / B))
+			var top: float = hoehe[Vector2i(ix, iz)]; var ty := int(round(top / B))
 			var edge: bool = not (inside.call(ix + 1, iz) and inside.call(ix - 1, iz) and inside.call(ix, iz + 1) and inside.call(ix, iz - 1))
 			for sx in 4:
 				for sz in 4:
@@ -183,14 +191,14 @@ func _plaza_vox(root: Node3D, c: Vector3, r: float) -> void:
 					v[Vector3i(ix * 4 + sx, ty, iz * 4 + sz)] = col
 					if edge: v[Vector3i(ix * 4 + sx, ty + 1, iz * 4 + sz)] = Color(0.7, 0.68, 0.63).darkened(rng.randf() * 0.08)
 			for e in [[1, 0], [-1, 0], [0, 1], [0, -1]]:   # Stufe zum tieferen Nachbarn: Steinkante bis hinunter
-				var nt: float = world.vq(ix + e[0], iz + e[1])
+				var nt: float = hoehe[Vector2i(ix + e[0], iz + e[1])]
 				if nt >= top: continue
 				for y in range(int(round(nt / B)) + 1, ty):
 					for t in 4:
 						var sx: int = (3 if e[0] == 1 else 0) if e[0] != 0 else t
 						var sz: int = (3 if e[1] == 1 else 0) if e[1] != 0 else t
 						v[Vector3i(ix * 4 + sx, y, iz * 4 + sz)] = cols[(y + t) % 4].darkened(0.08)
-	var mi := MeshInstance3D.new(); mi.mesh = Vox.mesh_from(v, B, Vox.mat()); mi.position = -c; mi.set_meta("nomerge", true); root.add_child(mi)
+	return [Vox.mesh_from(v, B, mat)]
 
 ## Dorf: Häuser im Kreis um den Dorfplatz, Brunnen, Marktstand, ab Stufe 1 Schmiede (Rauch) und Mühle (dreht sich),
 ## ab Stufe 2 Taverne. Mauer: Stufe 1 Palisade, Stufe 2 Steinmauer mit Türmen. Dörfer wachsen mit den Tagen.
@@ -550,6 +558,7 @@ func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
 	for m in hn.find_children("*", "GeometryInstance3D", true, false):
 		view_range(m, 210.0); (m as GeometryInstance3D).visibility_range_end_margin = 10.0
 	var hd := float(OS.get_environment("KD_HLOD")) if OS.has_environment("KD_HLOD") else HLOD_DIST   # Test: Umschaltweite überschreiben
+	if world.vox: return   # Würfelhülle ist schon ein einziges Netz bis 210 m, eine zweite Fern-Fassung wäre doppelt
 	var hl: MeshInstance3D = load("res://scripts/merge.gd").hlod(hn, hd)   # ab 45 m: 1 Zeichenaufruf statt ~40
 	if hl: hl.visibility_range_end = 210.0
 
