@@ -976,7 +976,8 @@ func settle_world() -> void:
 			if settle_whole(a): moved += 1
 			for b in a.get_children():
 				if not (b is Node3D) or b is CharacterBody3D or b is CollisionObject3D or b is MultiMeshInstance3D or b.has_meta("nah"): continue
-				if settle_whole(b): moved += 1
+				# Häuser nicht: Höhe stimmt schon (House.ground_top), der 3 m tiefe Sockel ist in der Ferne nur noch nicht geladen
+				if not b.has_method("add_ramp") and settle_whole(b): moved += 1
 				if b.has_method("add_ramp"):   # Haus: Bank, Fass, Kisten draußen stehen auf dem Gelände, nicht auf Bodenhöhe des Hauses
 					for c in b.get_children():
 						if c is Node3D and not (c is CollisionObject3D or c is MultiMeshInstance3D) and c.has_meta("aussen") and settle_aussen(c): moved += 1

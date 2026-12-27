@@ -315,7 +315,7 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 	if node.has_meta("drape"): return
 	node.set_meta("drape", true)
 	for c in node.get_children():
-		if String(c.name) != "Pflanzen": c.queue_free()
+		if String(c.name) != "Pflanzen": c.visible = false; c.queue_free()   # gleich unsichtbar: merge.gd läuft noch im selben Bild und würde die alte Kiste mit einbacken
 	var gt := node.global_transform; var gi := gt.affine_inverse()
 	var hx := 2.0 * gt.basis.get_scale().x; var hz := 2.0 * gt.basis.get_scale().z
 	var cen := gt.origin; var rr := maxf(hx, hz) * 1.5

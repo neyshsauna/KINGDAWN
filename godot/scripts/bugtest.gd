@@ -1,5 +1,7 @@
 extends Node
-## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues
+## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu
+## Hinweis: ohne Grafik (--headless) stürzt Godot beim Weltaufbau großer Welten etwa bei jedem 8. Lauf ab (Netze auf mehreren Threads, nur im Dummy-Treiber; mit Vulkan 0×). Dann einfach neu starten.
+## dauer: 5-fache Zeit durch alle Orte und Jahreszeiten (Lecks, verlorene Figuren) · fuellen, dann neu im selben Spielstandordner: Spielstand vor/nach dem Laden vergleichen
 ## place: Gelände im Haus, Überschneidungen, Bäume in Häusern · spalt: Lücke neben Burgtoren (muss leer sein)
 ## tang: Modelle mit kaputten Tangenten (weiße Striche) · menues: drückt jeden Knopf aller Reiter (danach auf SCRIPT ERROR achten)
 var w
@@ -37,6 +39,12 @@ func place() -> void:
 			if a[2].distance_to(b[2]) > 14.0: continue
 			if _ov(a, b): print("UEBERSCHNEIDUNG ", a[0], " ", a[1], " / ", b[1], " ", Vector3i(a[2]), " Abstand %.1f" % a[2].distance_to(b[2]))
 	print("Häuser geprüft: ", rows.size())
+	for pl in w.realm.places:   # zusammengefasste Netze dürfen nicht über den Ort hinausreichen (falsche Koordinaten)
+		for m in (pl["node"] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			if m.mesh == null: continue
+			var ab: AABB = m.global_transform * m.get_aabb(); var c: Vector3 = pl["pos"]
+			var weit := maxf(maxf(absf(ab.position.x - c.x), absf(ab.end.x - c.x)), maxf(absf(ab.position.z - c.z), absf(ab.end.z - c.z)))
+			if weit > 75.0: print("NETZ WEIT WEG ", pl["nm"], " ", m.name, " %d m" % weit)
 	var ps: Array = w.realm.places
 	for i in ps.size():
 		for j in range(i + 1, ps.size()):
@@ -172,3 +180,46 @@ func menues() -> void:   # alle Reiter öffnen und jeden Knopf einmal drücken
 	for i in 60: w.tod = 0.25; w.weather._left = 0.0; w.weather._process(0.01); hit[w.weather.state] = 1
 	print("Wetterzustände durchlaufen: ", hit.keys())
 
+func dauer() -> void:
+	w.surv.god = true; Engine.time_scale = 5.0
+	var ps: Array = w.realm.places; var i := 0; var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 230000:
+		var pl: Dictionary = ps[(i * 7) % ps.size()]; i += 1
+		w._place_player(pl["pos"] + Vector3(6, 0, 6)); w.creatures.day += 1   # Jahreszeiten schnell durchlaufen
+		w.tod = [0.4, 0.75, 0.98, 0.2][i % 4]
+		for k in 3:
+			await wait(8.0)
+			var a := randf() * TAU; w._place_player(pl["pos"] + Vector3(cos(a), 0, sin(a)) * randf_range(5, 45))
+		for q in w.settlers.list + w.creatures.list:
+			if is_instance_valid(q) and (not q.position.is_finite() or absf(q.position.x) > w.SIZE * 0.5 + 5.0 or absf(q.position.z) > w.SIZE * 0.5 + 5.0 or q.position.y < w.h(q.position.x, q.position.z) - 3.0): print("DAUER verlorene Figur ", q.name, " ", q.position)
+		if i % 6 == 0: print("DAUER Orte ", i, " Tag ", w.creatures.day, " Kreaturen ", w.creatures.list.size(), " Siedler ", w.settlers.list.size(), " Knoten ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " Waisen ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), " MB ", int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0))
+
+func fuellen() -> void:
+	var s = w.surv
+	for k in ["wood", "stone", "ibar", "coin", "bread", "arw"]: s.add(k, 50, false)
+	for t in ["axe", "pick", "ham", "sword", "bow", "knife"]: s.give_tool(t)
+	var b: Vector3 = w.player.global_position + Vector3(12, 0, 12); var i := 0
+	for id in [2, 14, 16, 18, 3, 20, 21, 55, 30, 34, 45, 5, 12, 27]:
+		var q := b + Vector3((i % 4) * 12.0, 0, (i / 4) * 12.0); q.y = w.h(q.x, q.z); i += 1; w.build.add(id, q, PI * 0.5 * (i % 4))
+	for k in 4:
+		var sp = w.settlers.spawn({"nm": "S%d" % k, "male": k > 1, "rec": true}, b + Vector3(k * 2, 0, -5)); sp.recruited = true; sp.set_job([1, 3, 5, 4][k])
+	for pl in w.realm.places:
+		if pl["t"] == "f": w.realm._conquer(pl); pl["wh"] = {"wood": 12, "bread": 9}; w.realm.send_goods(pl); w.realm.hire_garr(pl, "gd"); break
+	w.quests.q = w.quests._new("hunt"); w.realm.fame = 33
+	await wait(3.0); s.save_game(); DirAccess.copy_absolute(s.path(), "user://A.json")
+func neu() -> void:
+	w.surv.save_game(); var A = JSON.parse_string(FileAccess.get_file_as_string("user://A.json")); var B = JSON.parse_string(FileAccess.get_file_as_string(w.surv.path())); _vgl(A, B, "")
+func _vgl(a, b, p: String) -> void:
+	if a is Dictionary and b is Dictionary:
+		for k in a: if not b.has(k): print("NEU fehlt ", p, "/", k, " = ", str(a[k]).left(80))
+		for k in b:
+			if not a.has(k): print("NEU dazu ", p, "/", k, " = ", str(b[k]).left(80))
+			else: _vgl(a[k], b[k], p + "/" + str(k))
+	elif a is Array and b is Array:
+		if a.size() != b.size(): print("NEU Länge ", p, " ", a.size(), " → ", b.size(), " ", str(a).left(90), " → ", str(b).left(90))
+		else: for i in a.size(): _vgl(a[i], b[i], p + "[%d]" % i)
+	elif a is float and b is float:
+		if absf(a - b) > maxf(8.0, absf(a) * 0.1): print("NEU Zahl ", p, " ", a, " → ", b)
+	elif a != b: print("NEU anders ", p, " ", str(a).left(60), " → ", str(b).left(60))
+
+func nix() -> void: pass   # nur Weltaufbau, zum Suchen seltener Abstürze beim Laden
