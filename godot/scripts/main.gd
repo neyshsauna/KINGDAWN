@@ -8062,11 +8062,17 @@ func _biomtest(path: String) -> void:
 	surv.god = true
 	if path != "" and DisplayServer.get_name() != "headless":
 		while imp and not imp.done and imp.baking: await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
-		for k in 4:
+		for k in (0 if path.ends_with("tiere") else 4):   # …=<pfad>tiere: nur das Tierbild
 			var p := _biom_platz(k, mitte[k]); player.global_position = p + Vector3(0, 0.5, 0)
 			for e in [["nah", 16.0, 4.0], ["weit", 60.0, 30.0]]:
 				var von: Vector3 = p + Vector3(-1, 0, 0.6).normalized() * float(e[1]); von.y = maxf(maxf(h(von.x, von.z), WATER_H), maxf(h((von.x + p.x) * 0.5, (von.z + p.z) * 0.5), p.y)) + float(e[2])
 				await _look_shot("%s_%d_%s.png" % [path, k, e[0]], von, p + Vector3(0, 2.5, 0))
+		var tp := _biom_platz(2, mitte[2]); player.global_position = tp + Vector3(0, 0.5, 30)   # Tiere nebeneinander: Original und Biome-Art
+		var i := 0
+		for t in ["fuchs", "polarfuchs", "kitfuchs", "wolf", "polarwolf"]:
+			var q := tp + Vector3(i * 1.1 - 2.2, 0, 0); q.y = h(q.x, q.z); i += 1
+			var c = creatures.spawn(t, q); creatures.list.erase(c); c.rotation.y = 1.2; c.model.visible = true
+		await _look_shot(path + "_tiere.png", Vector3(tp.x, h(tp.x, tp.z + 3.2) + 1.3, tp.z + 3.2), tp + Vector3(0, 0.3, 0))
 		map._make_tex(); map.tex.get_image().save_png(path + "_karte.png")
 	print("BIOM fertig"); get_tree().quit()
 

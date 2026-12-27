@@ -13,7 +13,7 @@ var SPEC := {
 	"hirsch": {"nm": "Hirsch", "models": [A + "Doe.glb", A + "Stag.glb"], "scale": 0.28, "rot": 0.0, "height": 1.4, "hp": 30, "ai": "passive",
 		"walk": 1.3, "run": 8.5, "walk_anim": 0.35, "flee_r": 15.0, "roam": 26.0, "carcass": true,
 		"loot": {"meat": [2, 3], "hide": [1, 2], "bone": [0, 1]}, "anims": {"walk": "Run", "run": "Run"}},
-	"fuchs": {"nm": "Fuchs", "model": A + "Fox.glb", "scale": 0.17, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive",
+	"fuchs": {"nm": "Fuchs", "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.17, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive",
 		"walk": 1.2, "run": 7.0, "flee_r": 10.0, "roam": 20.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
 	"huhn": {"nm": "Wildhuhn", "model": A + "Chicken.glb", "scale": 0.045, "rot": 0.0, "height": 0.45, "hp": 5, "ai": "passive",
 		"walk": 0.7, "run": 3.6, "flee_r": 5.0, "roam": 10.0, "carcass": true, "loot": {"meat": 1, "fiber": [0, 1]}},
@@ -27,12 +27,12 @@ var SPEC := {
 		"leash": 45.0, "roam": 24.0, "carcass": true, "hunts": ["hirsch", "huhn", "wildschaf"], "loot": {"hide": 2, "meat": 1, "bone": [0, 1]},
 		"anims": {"attack": "Walking"}},
 	# Tiere der Biome (Namen aus der HTML-Fassung); shortcut: umgefärbte Fuchs-/Wolf-Modelle, bis es Würfeltiere gibt
-	"polarfuchs": {"nm": "Polarfuchs", "biom": 1, "model": A + "Fox.glb", "scale": 0.16, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive", "tint": Color(1.25, 1.28, 1.34),
+	"polarfuchs": {"nm": "Polarfuchs", "biom": 1, "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.16, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive", "fell": "polar",
 		"walk": 1.2, "run": 7.0, "flee_r": 10.0, "roam": 20.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
-	"polarwolf": {"nm": "Polarwolf", "biom": 1, "model": A + "Wolf.glb", "scale": 0.11, "rot": 90.0, "height": 0.85, "hp": 40, "ai": "hostile", "tint": Color(1.2, 1.24, 1.32),
+	"polarwolf": {"nm": "Polarwolf", "biom": 1, "model": A + "Wolf.glb", "scale": 0.11, "rot": 90.0, "height": 0.85, "hp": 40, "ai": "hostile", "fell": "polar",
 		"walk": 1.6, "run": 6.8, "run_anim": 1.8, "dmg": 9, "reach": 1.5, "atk_cd": 1.3, "atk_len": 0.6, "hit_at": 0.25, "aggro_r": 13.0,
 		"leash": 45.0, "roam": 24.0, "carcass": true, "hunts": ["polarfuchs", "wildschaf"], "loot": {"hide": 2, "meat": 1, "bone": [0, 1]}, "anims": {"attack": "Walking"}},
-	"kitfuchs": {"nm": "Kitfuchs", "biom": 2, "model": A + "Fox.glb", "scale": 0.13, "rot": 0.0, "height": 0.4, "hp": 10, "ai": "passive", "tint": Color(1.1, 0.86, 0.56),
+	"kitfuchs": {"nm": "Kitfuchs", "biom": 2, "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.13, "rot": 0.0, "height": 0.4, "hp": 10, "ai": "passive", "fell": "sand",
 		"walk": 1.2, "run": 7.4, "flee_r": 11.0, "roam": 22.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
 	"bandit": {"nm": "Bandit", "role": "bandit", "arms": ["club", "knife", "baxe", "bsword", "spear"], "shields": ["", "", "", "round"], "shield_col": Color(0.4, 0.3, 0.2), "height": 1.8, "hp": 45,
 		"ai": "hostile", "walk": 1.6, "run": 4.6, "dmg": 8, "reach": 1.7, "atk_cd": 1.9, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0,
@@ -139,6 +139,7 @@ func spawn(kind: String, pos: Vector3, opts := {}) -> Node3D:
 	if not opts.is_empty(): sp = sp.duplicate(); sp.merge(opts, true)
 	c.setup(world, self, kind, sp, pos)
 	if SPEC[kind].has("tint"): _tint(c.model, SPEC[kind]["tint"])
+	if SPEC[kind].has("fell"): _fell(c.model, SPEC[kind]["fell"])
 	if SPEC[kind].get("burn", false): c.burn = true
 	# ferne Figuren sind nur noch Punkte → nicht zeichnen (spart viele Zeichenaufrufe, v. a. Nordmänner über dem See)
 	var vr: float = 140.0 if SPEC[kind].get("boss", false) else 80.0
@@ -146,6 +147,28 @@ func spawn(kind: String, pos: Vector3, opts := {}) -> Node3D:
 		(m as GeometryInstance3D).visibility_range_end = vr; (m as GeometryInstance3D).visibility_range_end_margin = 8.0
 	list.append(c)
 	return c
+
+## Fell der Biome-Tiere: Würfelfarben umfärben, Helligkeitsstufen bleiben, sehr dunkle Würfel (Augen, Nase) auch
+static var _fell_cache := {}
+func _fell(n: Node3D, art: String) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null: continue
+		var key := [mi.mesh, art]
+		if not _fell_cache.has(key):
+			var neu := ArrayMesh.new()
+			for si in mi.mesh.get_surface_count():
+				var a: Array = mi.mesh.surface_get_arrays(si)
+				if a[Mesh.ARRAY_COLOR] == null: neu = null; break   # kein Würfelnetz → Original lassen
+				var cs: PackedColorArray = a[Mesh.ARRAY_COLOR]
+				for i in cs.size():
+					var v := cs[i].get_luminance()
+					if v < 0.1: continue
+					var t := smoothstep(0.12, 0.6, v)
+					cs[i] = Color(0.62, 0.66, 0.72).lerp(Color(0.88, 0.90, 0.93), t) if art == "polar" else Color(0.62, 0.46, 0.28).lerp(Color(0.86, 0.74, 0.52), t)
+				a[Mesh.ARRAY_COLOR] = cs
+				neu.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); neu.surface_set_material(si, mi.mesh.surface_get_material(si))
+			_fell_cache[key] = neu
+		if _fell_cache[key]: mi.mesh = _fell_cache[key]
 
 func _tint(n: Node3D, col: Color) -> void:
 	for mi in n.find_children("*", "MeshInstance3D", true, false):

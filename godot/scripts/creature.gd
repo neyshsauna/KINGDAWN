@@ -111,13 +111,16 @@ func _build_model() -> void:
 		if path.ends_with("Chicken.glb"):   # Modell enthält einen Hilfszylinder ohne Material → weißer Klotz am Huhn
 			var stray := model.find_child("Cylinder", true, false)
 			if stray: stray.free()
+		base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
+		model.scale = Vector3.ONE * base_scale   # vor dem Einfügen: danach richtet sich die Würfelgröße (sonst zehnmal zu fein)
 		add_child(model)
 		ap = model.find_child("AnimationPlayer", true, false)
 		_map_anims()
 		if spec.has("skin_fix"): _recolor_skin()
 	world.animlod.register(ap, self)
-	base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
+	if spec.has("role") or spec.has("pk"): base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
 	model.scale = Vector3.ONE * base_scale
+	model.position.y = float(spec.get("fuss", 0.0)) * base_scale   # Modelle, deren Füße unter dem Nullpunkt liegen (Fuchs steckte im Boden)
 	model.rotation.y = deg_to_rad(float(spec.get("rot", 0.0)))
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
