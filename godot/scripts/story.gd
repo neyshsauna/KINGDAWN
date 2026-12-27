@@ -139,6 +139,8 @@ func _build_island() -> void:
 		for o in [Vector3(-2, 0, -4), Vector3(2, 0, -4), Vector3(-2, 0, 4), Vector3(2, 0, 4)]:
 			var q := _iso(lp + Basis(Vector3.UP, hd[1]) * o); top = maxf(top, q.y)
 		_iput(lh, lp, hd[1]); lh.global_position.y = top + 0.1
+		if world.vox:   # Würfelstil: Boden unter dem Langhaus auf eine Blockhöhe ebnen statt über dem tiefen Hangteil zu schweben
+			var lc := _iso(lp); lh.global_position.y = world.level_here(lc.x, lc.z, maxf(hd[2], hd[3]) * 0.5 + 0.8)
 		var wc := _iso(lp)
 		world.no_grass(wc, Vector2(hd[3] / 2 + 0.6, hd[2] / 2 + 0.6), _ib.get_euler().y + hd[1])
 		var ax: Vector3 = (_ib * Basis(Vector3.UP, hd[1])) * Vector3(0, 0, 1)

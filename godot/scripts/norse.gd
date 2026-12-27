@@ -164,6 +164,7 @@ static func longhouse(L: float, W: float, hall := false) -> Node3D:
 		n.add_child(_box(Vector3(0.9, 0.45, L - 2.5), "dark", Vector3(x, 0.35, -0.3)))
 	if hall:
 		var th: Node3D = Pieces.throne(); th.position = Vector3(0, 0.15, -L / 2 + 1.3); n.add_child(th)
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.125)   # Würfelstil im eigenen Raster (Farbe aus Material/Textur)
 	return n
 
 ## Langschiff (Bug zeigt nach +Z): geschwungener Rumpf aus Planken, Drachensteven, Mast mit gestreiftem Segel, Schilde, Riemen
@@ -219,6 +220,7 @@ static func longship(sail_up := true) -> Node3D:
 			n.add_child(sh)
 			if z % 2 == 0:
 				n.add_child(_box(Vector3(3.4, 0.07, 0.1), "wood", Vector3(sgn * (w + 1.4), 0.7, float(z) + 0.5), Vector3(0, 0, sgn * -0.35)))
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.1)   # Würfelstil im eigenen Raster (Farbe aus Material/Textur)
 	return n
 
 ## Runenstein: hoher, unregelmäßiger Stein mit rotem Runenband
@@ -228,6 +230,7 @@ static func runestone() -> Node3D:
 	n.add_child(_box(Vector3(0.9, 0.12, 0.52), "rune", Vector3(0, 1.9, 0), Vector3(0, 0, 0.05)))
 	n.add_child(_box(Vector3(0.12, 1.4, 0.52), "rune", Vector3(0.3, 1.1, 0), Vector3(0, 0, 0.05)))
 	n.add_child(_box(Vector3(1.6, 0.25, 1.0), "stone", Vector3(0, 0.0, 0)))
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.0625)   # Würfelstil im eigenen Raster (Farbe aus Material/Textur)
 	return n
 
 ## Trockengestell mit Fellen und Fisch
@@ -244,6 +247,7 @@ static func drying_rack() -> Node3D:
 	for i in 4:
 		var c := CapsuleMesh.new(); c.radius = 0.07; c.height = 0.5; c.material = fishm
 		var mi := MeshInstance3D.new(); mi.mesh = c; mi.position = Vector3(0.75 + i * 0.18, 1.7, 0); n.add_child(mi)
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.05)   # Würfelstil im eigenen Raster (Farbe aus Material/Textur)
 	return n
 
 ## Waffenständer mit Speeren und Äxten
@@ -256,4 +260,5 @@ static func weapon_rack() -> Node3D:
 		n.add_child(_cyl(0.03, 2.2, "wood", Vector3(x, 1.1, 0.05), Vector3(0.12, 0, 0), 6))
 		var tip := PrismMesh.new(); tip.size = Vector3(0.1, 0.28, 0.03)
 		n.add_child(_mi(tip, "iron", Vector3(x, 2.33, 0.18), Vector3(0.12, 0, 0)))
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.05)   # Würfelstil im eigenen Raster (Farbe aus Material/Textur)
 	return n

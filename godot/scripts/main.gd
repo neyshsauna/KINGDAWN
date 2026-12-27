@@ -83,6 +83,7 @@ var hud: Label
 var foto_t := 0.0
 var hud_chip := {}
 var perf_on := false
+var perf_lbl: Label
 var shot_views := []
 var patch_tex: NoiseTexture2D
 var patch_img: Image
@@ -175,7 +176,7 @@ func _ready() -> void:
 	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	begegnung = load("res://scripts/begegnung.gd").new(); begegnung.name = "Begegnung"; add_child(begegnung); begegnung.setup(self)
-	ld.finish()
+	_ld_finish(ld)
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
@@ -235,6 +236,7 @@ func _ready() -> void:
 		if s.begins_with("--crtest="): _crtest(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--farmtest="): _farmtest(s.substr(11)); return
+		if s.begins_with("--erstellbild="): _erstellbild(s.substr(14)); return
 		if s.begins_with("--bauhang="): _bauhang(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
@@ -993,7 +995,8 @@ func settle_world() -> void:
 			if settle_whole(a): moved += 1
 			for b in a.get_children():
 				if not (b is Node3D) or b is CharacterBody3D or b is CollisionObject3D or b is MultiMeshInstance3D or b.has_meta("nah"): continue
-				if settle_whole(b): moved += 1
+				# Häuser nicht: Höhe stimmt schon (House.ground_top), der 3 m tiefe Sockel ist in der Ferne nur noch nicht geladen
+				if not b.has_method("add_ramp") and settle_whole(b): moved += 1
 				if b.has_method("add_ramp"):   # Haus: Bank, Fass, Kisten draußen stehen auf dem Gelände, nicht auf Bodenhöhe des Hauses
 					for c in b.get_children():
 						if c is Node3D and not (c is CollisionObject3D or c is MultiMeshInstance3D) and c.has_meta("aussen") and settle_aussen(c): moved += 1
@@ -1099,7 +1102,7 @@ func _schwebe_report() -> int:
 	var skip := func(n: Node) -> bool:
 		var u: Node = n
 		while u != null and u != self:
-			if u == player or u == horizon or u is Skeleton3D or u is CharacterBody3D or u is CPUParticles3D or u is GPUParticles3D or String(u.name) in ["Innen", "Horizont", "WinterFX"] or u.has_meta("fliegt"): return true
+			if u == player or u == horizon or u is Skeleton3D or u is CharacterBody3D or u is CPUParticles3D or u is GPUParticles3D or String(u.name) in ["Innen", "Horizont", "WinterFX", "VoxShell"] or u.has_meta("fliegt"): return true
 			u = u.get_parent()
 		return terrain_tiles.any(func(t): return t[0] == n)
 	var check := func(name: String, ab: AABB) -> void:   # ab = Fuß-Kasten (nur was unten aufsetzt)
@@ -2380,7 +2383,9 @@ func _build_player() -> void:
 	player_look = {"male": true, "hair": "SimpleParted", "beard": true, "hair_color": "dunkelbraun", "name": "Ansgar"}
 	if FileAccess.file_exists("user://new_look.json"):
 		var nl = JSON.parse_string(FileAccess.get_file_as_string("user://new_look.json"))
-		if typeof(nl) == TYPE_DICTIONARY: player_look = nl
+		if typeof(nl) == TYPE_DICTIONARY:
+			player_look = nl
+			if nl.has("fc"): Engine.set_meta("new_fc", int(nl["fc"]))   # Fraktionsfarbe aus der Erstellung → Wappen (realm.gd)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://new_look.json"))
 	elif FileAccess.file_exists(load("res://scripts/survival.gd").path()):
 		var sv = load("res://scripts/survival.gd").read_save()
@@ -2408,6 +2413,9 @@ func _build_hud() -> void:
 	hsb.content_margin_left = 10; hsb.content_margin_right = 12; hsb.content_margin_top = 5; hsb.content_margin_bottom = 6
 	hud.add_theme_stylebox_override("normal", hsb); hud.add_theme_constant_override("line_spacing", 2)
 	cl.add_child(hud)
+	perf_lbl = Label.new(); perf_lbl.visible = false; perf_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	perf_lbl.add_theme_font_size_override("font_size", 11); perf_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	perf_lbl.add_theme_constant_override("outline_size", 3); perf_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6)); cl.add_child(perf_lbl)
 
 func _unhandled_input(e: InputEvent) -> void:
 	# F12: Bildschirmfoto in den Bilder-Ordner (für Rückmeldungen an Claude)
@@ -2642,13 +2650,14 @@ func _process_body(dt: float) -> void:
 		# Info-Zeile: nur Warnungen, Hilfe in den ersten Minuten und Leistungswerte
 		var lines := []
 		if seasons.cold: lines.append(tr("Dir ist kalt! (Wollmantel/Feuer)"))
-		if (clock < 150.0 and bool(opt("hints"))) or perf_on:
+		if clock < 150.0 and bool(opt("hints")):
 			if pad.active: lines.append(PAD_HELP_PS if pad.ps() else PAD_HELP_XB)
 			elif touch and touch.on: lines.append(tr("Linker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"))
 			else: lines.append(tr("WASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause") + ("  ·  H Pferd" if ride.has_horse() else "") + ("  ·  H Dampfwagen" if surv.owns("scar") else ""))
-		if perf_on:
-			lines.append("%d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]])
-			lines.append("Zeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)])
+		perf_lbl.visible = perf_on and ui.visible and not ui.open
+		if perf_lbl.visible:   # eine kleine Zeile in der Ecke, nie mitten im Bild
+			perf_lbl.text = "%d FPS · %.1f ms · %d Aufrufe · %.1f Mio · %s %d %%" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, QN[quality], int(get_viewport().scaling_3d_scale * 100.0)]
+			var ins3 := safe_ins(); perf_lbl.position = Vector2(10.0 + ins3.x, get_viewport().get_visible_rect().size.y - 18.0)
 		hud.text = "\n".join(lines)
 		hud.visible = hud.text != "" and ui.visible and not ui.open
 		if hud.visible:
@@ -2659,7 +2668,7 @@ func _process_body(dt: float) -> void:
 ## Dörfer von oben und vom Boden (Anlage-Formen prüfen)
 func _dorfshots(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
-	while imp and not imp.done and imp.baking: await get_tree().process_frame
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
@@ -2894,8 +2903,27 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 ## Bildtafeln backen; solange stehen die Jahreszeiten still (sie setzen sonst jedes Bild dieselben globalen Werte)
 func _imp_bake() -> void:
 	for i in 3: await get_tree().process_frame   # Jahreszeit erst setzen lassen
+	var t0 := Time.get_ticks_msec()
 	await imp.bake(self, func(p): return Models.parts(p), seasons.index() if seasons else 0)
-	if not imp.done: imp = null; set_quality(quality)   # Backen ging nicht (keine Grafik): echte Bäume wieder weit zeigen
+	if not imp.done: imp = null; set_quality(quality); _imp_ready = true; return   # Backen ging nicht (keine Grafik): echte Bäume wieder weit zeigen
+	var t1 := Time.get_ticks_msec()
+	if seasons and vox: await _imp_prebake((seasons.index() + 1) % 4)
+	_imp_ready = true
+	print("BILDTAFELN %d Arten · gebacken %d ms, nächste Jahreszeit %d ms" % [imp.info.size(), t1 - t0, Time.get_ticks_msec() - t1])
+
+## Ladebild erst ausblenden, wenn die Baum-Bildtafeln (auch die der nächsten Jahreszeit) fertig sind:
+## das Vorbacken setzt die Jahreszeit-Werte kurz auf das Ziel, das darf man nicht sehen. Höchstens 20 s warten.
+var _imp_ready := false
+func _ld_finish(ld) -> void:
+	ld.finish()   # die Vorbacke ändert die sichtbare Welt nicht mehr (eigene Materialien), kein Warten nötig
+
+## Nächste Jahreszeit im Hintergrund vorbacken (eigene Material-Kopien mit festen Jahreszeit-Werten, die sichtbare Welt bleibt gleich).
+## So blendet der Wechsel sofort und gleichlaufend mit den nahen Bäumen über (vorher ~90 s alte Farben in der Ferne).
+func _imp_prebake(si: int) -> void:
+	if imp == null or imp.atlases.has(si): return
+	imp.keep_tex = true
+	await imp.bake(self, func(p): return Models.parts(p), si, true)
+	imp.keep_tex = false
 
 ## Jahreszeit gewechselt und Überblendung fertig → Bildtafeln neu backen (alle 5 s geprüft)
 var _imp_chk := 0.0
@@ -2905,7 +2933,17 @@ func _imp_season(dt: float) -> void:
 	_imp_chk = 5.0
 	var si: int = seasons.index()
 	var settled: bool = absf(seasons.autumn - (1.0 if si == 2 else 0.0)) < 0.01 and absf(seasons.snow - (1.0 if si == 3 else 0.0)) < 0.01 and absf(seasons.spring - (1.0 if si == 0 else 0.0)) < 0.01
-	if si != imp.season and settled: imp.bake(self, func(p): return Models.parts(p), si)
+	if si != imp.season and imp.atlases.has(si) and imp.atlases.has(imp.season):   # vorgebacken: im Gleichschritt mit den Bäumen überblenden
+		_imp_chk = 0.25
+		var w: float = [seasons.spring, seasons.summer, seasons.autumn, seasons.snow][si]
+		imp.blend(imp.season, si, w)
+		if settled:
+			imp.blend(si, si, 0.0); imp.season = si
+			_imp_prebake((si + 1) % 4)   # im Hintergrund schon die übernächste vorbereiten
+		return
+	if si != imp.season and settled:
+		await imp.bake(self, func(p): return Models.parts(p), si)
+		_imp_prebake((si + 1) % 4)
 
 func _imp_show(tr: Dictionary, on: bool) -> void:
 	if imp: imp.show(tr, on)
@@ -3464,6 +3502,17 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+## Charakter erstellen (Würfel-Baukasten): Startbild, dann dreimal Zufall
+func _erstellbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	title.show_create()
+	for k in 4:
+		await get_tree().create_timer(2.5).timeout
+		await RenderingServer.frame_post_draw
+		await _shot(path + "_%d.png" % k)
+		title._kit_random(); title._preview()
+	get_tree().quit()
+
 func _uitest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.42
@@ -4261,7 +4310,7 @@ func _perftest(path: String) -> void:
 			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
 			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
 		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
-	while imp and not imp.done and imp.baking: await get_tree().process_frame   # Baum-Bildtafeln fertig backen lassen
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame   # Baum-Bildtafeln fertig backen lassen
 	if "--perfcpu" in OS.get_cmdline_user_args():   # Skriptzeit je Kind-Knoten (headless, ohne Grafik)
 		var mt := func() -> float:
 			var t := 0.0; var ph := 0.0
@@ -4617,7 +4666,7 @@ func _waffenbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false
 	for c in creatures.list.duplicate(): creatures.remove(c)
-	for t in ["axe", "pick", "ham", "hoe", "whammer", "baxe"] if OS.has_environment("KD_NUR") else ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
+	for t in ["axe", "pick", "ham", "whammer", "spade"] if OS.has_environment("KD_NUR") else ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
 		player.set_tool(t); player.set_first_person(true)
 		await get_tree().create_timer(0.8).timeout
 		await _shot("%s_ego_%s.png" % [path, t])
@@ -5408,7 +5457,8 @@ func _jahreszeitenbild(path: String) -> void:
 	for si in 4:
 		seasons.forced = si; seasons._last = -1
 		await get_tree().create_timer(4.0).timeout
-		while imp and imp.baking: await get_tree().process_frame   # Bildtafeln der Jahreszeit fertig backen lassen
+		var tw0 := Time.get_ticks_msec()
+		while imp and (imp.baking or imp.season != si) and Time.get_ticks_msec() - tw0 < 400000: await get_tree().process_frame   # Bildtafeln der Jahreszeit fertig (neu gebacken oder übergeblendet)
 		await _shot(path + "_%d.png" % si)
 		var fx = get_node("WinterFX")
 		print("JZ %d: Schmetterlinge sichtbar %d · Laub/Blüten fallen %s" % [si, fx._bfly.filter(func(b): return b.visible).size(), fx._fall.emitting])
@@ -8331,7 +8381,7 @@ func _stimmigtest() -> void:
 ## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=1] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
 func _gelaendebild(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
-	while imp and not imp.done and imp.baking: await get_tree().process_frame   # Baum-Bildtafeln fertig, sonst fehlt der ferne Wald
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame   # Baum-Bildtafeln fertig, sonst fehlt der ferne Wald
 	hud.visible = false; ui.visible = false; goals.card.get_parent().visible = false; player.set_physics_process(false); player.visible = false
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5
@@ -8365,10 +8415,20 @@ func _gelaendebild(path: String) -> void:
 				var p3: Vector3 = Vector3(sb[2])
 				if spots.any(func(q): return q.distance_to(p3) < 6.0): continue
 				spots.append(p3)
+			if OS.has_environment("KD_BLICK"):   # bestimmte Stelle ansehen: "x,y,z"
+				spots = []
+				if OS.get_environment("KD_BLICK") == "fund":   # erste Fundstelle
+					for dg in events.digs.slice(0, 2): spots.append(dg["p"] + Vector3(0, 0.5, 0))
+				else:
+					for bq in OS.get_environment("KD_BLICK").split(";"):
+						var b3 := bq.split(","); spots.append(Vector3(float(b3[0]), float(b3[1]), float(b3[2])))
 			for i in spots.size():
 				var q: Vector3 = spots[i]
 				player.global_position = q + Vector3(0, 2, 8); await get_tree().create_timer(1.5).timeout
 				await _look_shot(path + "_schwebe%d.png" % i, q + Vector3(4.5, 2.5, 5.5), q)
+				if OS.has_environment("KD_BLICK"):
+					await _look_shot(path + "_blick%d_b.png" % i, q + Vector3(-9, 6, -3), q)
+					await _look_shot(path + "_blick%d_c.png" % i, q + Vector3(2, 10, 12), q)
 	print("SPEICHER Programm %d MB · Grafik %d MB (Texturen %d, Puffer %d) · Dreiecke im Bild %d · Zeichenaufrufe %d" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576,
 		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if vox:   # Nahbild: steilste Stelle in der Nähe, aus Augenhöhe – Blöcke, Grasrand, Pixel
@@ -8519,7 +8579,7 @@ func _biomtest(path: String) -> void:
 	player.global_position = _biom_platz(0, mitte[0]); seasons._process(0.1); ok.call("Grasland ist nicht kalt", not seasons.cold)
 	surv.god = true
 	if path != "" and DisplayServer.get_name() != "headless":
-		while imp and not imp.done and imp.baking: await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
+		while imp and (imp.baking or not _imp_ready): await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
 		for k in (0 if path.ends_with("tiere") else 4):   # …=<pfad>tiere: nur das Tierbild
 			var p := _biom_platz(k, mitte[k]); player.global_position = p + Vector3(0, 0.5, 0)
 			for e in [["nah", 16.0, 4.0], ["weit", 60.0, 30.0]]:
@@ -8548,7 +8608,7 @@ func _tv() -> String: return OS.get_environment("KD_VOLK") if OS.get_environment
 func _volkbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
-	while imp and not imp.done and imp.baking: await get_tree().process_frame
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame
 	var rp: Array = realm.places.filter(func(p): return realm.volk_von(p) == _tv())
 	print("VOLK %s: " % _tv(), rp.map(func(p): return "%s (%s)" % [p["nm"], "Hauptstadt" if p.get("cap", false) else ("Arbeit" if p.has("work") else p["t"])]))
 	var burg: Dictionary = rp.filter(func(p): return p.get("cap", false))[0]; var df: Array = rp.filter(func(p): return p["t"] == "v" and not p.has("work"))

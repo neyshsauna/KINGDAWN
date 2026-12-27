@@ -76,6 +76,9 @@ static func _collect(n: Node, root: Node3D, xf: Transform3D, groups: Dictionary,
 		if c is Node3D:
 			if not (c as Node3D).visible: continue
 			t = xf * (c as Node3D).transform
+			if (c as Node3D).top_level:   # liegt in Weltkoordinaten (Acker-Erde): sonst landet es hunderte Meter daneben in der Luft
+				if not root.is_inside_tree(): continue
+				t = root.global_transform.affine_inverse() * (c as Node3D).transform
 		if c is MultiMeshInstance3D and c.has_meta("gleich"):   # schon gebündelt (Haus in der Burg) → weiterreichen
 			var mm: MultiMesh = c.multimesh; var key := [mm.mesh, c.cast_shadow]
 			if not groups.has(key): groups[key] = [null, 0, [], c.cast_shadow]

@@ -43,6 +43,14 @@ static func from_look(o: Dictionary) -> Dictionary:
 	if not o.has("role"):   # Spieler: Figur aus der Charakter-Erstellung (alte Spielstände ohne „pk“ → Jäger)
 		var f: Array = PLAYER.filter(func(q): return q[0] == String(o.get("pk", "Hunter"))).front() if PLAYER.any(func(q): return q[0] == String(o.get("pk", "Hunter"))) else PLAYER[5]
 		p = {"pk": f[0], "sc": f[2], "hide": f[3]}
+	if not o.has("role") and o.has("k_frisur"):   # Würfel-Baukasten (Charakter-Erstellung 27.12.): eigenes Aussehen statt fester Figur
+		var fem := not bool(o.get("male", true))
+		p = {"pk": "Spieler", "sc": 0.96 if fem else 1.0, "hide": "", "female": fem, "build": int(o.get("k_bau", 1)),
+			"skin": VoxChar.SKIN[clampi(int(o.get("k_haut", 1)), 0, VoxChar.SKIN.size() - 1)], "eyes": int(o.get("k_augen", 0)),
+			"hairst": String(o.get("k_frisur", "kurz")), "beardst": "" if fem else String(o.get("k_bart", "")), "cloth": int(o.get("k_kleid", 0)),
+			"seed": int(o.get("k_seed", 7))}
+		if o.has("hair_color"): p["hair"] = HAIR.get(String(o["hair_color"]), null)
+		return p
 	if p["pk"] == "Queen": p["hide"] = "Crown|Cape"   # auch wenn die Rolle „Hat“ versteckt – sonst trugen Bäuerinnen Krone
 	if p["pk"] == "Queen": p["sc"] = 1.12
 	if String(o.get("volk", "")) != "": p["volk"] = o["volk"]; p["rolle"] = String(o.get("rolle", o.get("role", "bauer"))); p["vorsteher"] = o.get("vorsteher", false)

@@ -9,6 +9,8 @@ const SHADER := """
 shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D tex2 : source_color, filter_linear_mipmap, repeat_disable;   // nächste Jahreszeit (Überblendung)
+uniform float mixv = 0.0;
 uniform vec2 grid = vec2(10.0, 6.0);
 uniform float near_r = 60.0;
 uniform float far_r = 400.0;
@@ -32,7 +34,7 @@ void vertex() {
 void fragment() {
 	if (vdist < near_r || vdist > far_r) discard;
 	vec2 uv = (tile + clamp(UV, vec2(0.004), vec2(0.996))) / grid;
-	vec4 c = texture(tex, uv);
+	vec4 c = mixv > 0.001 ? mix(texture(tex, uv), texture(tex2, uv), mixv) : texture(tex, uv);
 	if (c.a < 0.5) discard;
 	ALBEDO = c.rgb;
 	ROUGHNESS = 0.95;
@@ -48,6 +50,7 @@ const VAR_TV := [0.05, 0.2, 0.9, 0.75]   # Zufallswert des Laub-Shaders: ohne Bl
 const BLOOM := 0.7   # ab hier blüht der Baum, gleicher Wert wie in leaves.gdshader
 
 var mat := ShaderMaterial.new()
+var atlases := {}   # Jahreszeit → Bildtafel (bleibt, damit der nächste Wechsel ohne Neubacken überblendet)
 var info := {}      # Art → [Kantenlänge S, Mittelhöhe, Kachel-Index]
 var nodes := []
 var done := false
@@ -107,7 +110,27 @@ func _variant(o: Vector3) -> int:
 	return (1 if bloom else 0) + (2 if tv > 0.5 else 0)
 
 ## Atlas der aktuellen Jahreszeit rendern (eigene kleine Welt, unbeleuchtet = reine Farbe des Materials)
-func bake(main: Node3D, parts_of: Callable, season_now: int) -> void:
+## force: Jahreszeit nur für diese Tafel (eigene Material-Kopien mit festen Jahreszeit-Werten statt der globalen):
+## so lässt sich die nächste Jahreszeit jederzeit im Hintergrund vorbacken, ohne dass sich die sichtbare Welt ändert.
+static var _bsh := {}
+static func _bake_mat(m: Material, si: int) -> Material:
+	if not (m is ShaderMaterial) or (m as ShaderMaterial).shader == null: return m
+	var sm := m as ShaderMaterial
+	var code := sm.shader.code
+	if not code.contains("global uniform float season_"): return m
+	if not _bsh.has(sm.shader):
+		var sh := Shader.new()
+		for k in ["season_autumn", "season_snow", "season_spring", "season_summer"]: code = code.replace("global uniform float " + k, "uniform float " + k)
+		sh.code = code; _bsh[sm.shader] = sh
+	var out := ShaderMaterial.new(); out.shader = _bsh[sm.shader]
+	for u in sm.shader.get_shader_uniform_list():
+		var v = sm.get_shader_parameter(u["name"])
+		if v != null: out.set_shader_parameter(u["name"], v)
+	out.set_shader_parameter("season_autumn", 1.0 if si == 2 else 0.0); out.set_shader_parameter("season_snow", 1.0 if si == 3 else 0.0)
+	out.set_shader_parameter("season_spring", 1.0 if si == 0 else 0.0); out.set_shader_parameter("season_summer", 1.0 if si == 1 else 0.0)
+	return out
+
+func bake(main: Node3D, parts_of: Callable, season_now: int, force := false) -> void:
 	if baking: return
 	baking = true
 	if _vx.is_empty():   # Stellen nahe 0 suchen, an denen tv den Zielwert hat (kleine Zahlen = gleich auf Prozessor und Grafikkarte)
@@ -133,6 +156,8 @@ func bake(main: Node3D, parts_of: Callable, season_now: int) -> void:
 		for c in holder.get_children(): c.free()
 		for part in parts_of.call(path):
 			var mi := MeshInstance3D.new(); mi.mesh = part[0]; mi.transform = part[1]; holder.add_child(mi)
+			if force:
+				for si in (part[0] as Mesh).get_surface_count(): mi.set_surface_override_material(si, _bake_mat((part[0] as Mesh).surface_get_material(si), season_now))
 		var S: float = info[path][0]; var cy: float = info[path][1]
 		for v in 4:
 			var idx: int = int(info[path][2]) + v
@@ -146,11 +171,19 @@ func bake(main: Node3D, parts_of: Callable, season_now: int) -> void:
 			img.convert(Image.FORMAT_RGBA8)
 			atlas.blit_rect(img, Rect2i(0, 0, TW, TH), Vector2i((idx % COLS) * TW, (idx / COLS) * TH))
 	atlas.generate_mipmaps()
-	mat.set_shader_parameter("tex", ImageTexture.create_from_image(atlas))
+	var it := ImageTexture.create_from_image(atlas); atlases[season_now] = it
+	if season < 0 or season_now == season or not keep_tex: mat.set_shader_parameter("tex", it); mat.set_shader_parameter("mixv", 0.0)
 	vp.queue_free()
 	for n in nodes: if is_instance_valid(n): n.visible = true
-	season = season_now
+	if not keep_tex: season = season_now
 	done = true; baking = false
+
+var keep_tex := false   # beim Vorbacken der nächsten Jahreszeit die sichtbare Tafel nicht wechseln
+
+## Überblendung zwischen zwei gebackenen Jahreszeiten (Gewicht w der neuen, wie die Bäume selbst)
+func blend(von: int, zu: int, w: float) -> void:
+	if not atlases.has(von) or not atlases.has(zu): return
+	mat.set_shader_parameter("tex", atlases[von]); mat.set_shader_parameter("tex2", atlases[zu]); mat.set_shader_parameter("mixv", clampf(w, 0.0, 1.0))
 
 func set_range(near_r: float, far_r: float) -> void:
 	mat.set_shader_parameter("near_r", near_r); mat.set_shader_parameter("far_r", far_r)

@@ -182,6 +182,7 @@ func _wreck_model(wr: Dictionary) -> Node3D:
 	lin.albedo_color = Color(0.92, 0.86, 0.74); lin.vertex_color_use_as_albedo = true; lin.roughness = 1.0; lin.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var sail := MeshInstance3D.new(); sail.mesh = sm.commit(); sail.material_override = lin
 	sail.position = Vector3(1.3, 0.9, 0.6); sail.rotation = Vector3(-1.2, 0.5, 0.25); n.add_child(sail)
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.1)   # Würfelstil: Rumpf, Mast, Segel im eigenen Raster (Truhe/Kisten bleiben eigene Knoten)
 	# Truhe im Rumpf (je Spieler einmal), Treibgut-Kisten am Strand (für alle, füllen sich nach Stürmen)
 	var P := load("res://scripts/pieces.gd")
 	var ch: Node3D = P.chest(); ch.position = Vector3(0.1, 0.55, -2.2); ch.rotation.z = -0.3; ch.name = "Truhe"; n.add_child(ch)
@@ -213,13 +214,16 @@ func _wreck_crates(wr: Dictionary, n: Node3D) -> void:
 func _dig_model(d: Dictionary) -> Node3D:
 	var n := Node3D.new(); n.name = "Fundstelle"; add_child(n); n.position = d["p"]
 	world.clear_area(d["p"], 3.0); world.clear_veg_rect(d["p"], 0.0, 3.5, 3.5); world.no_grass(d["p"], Vector2(2.5, 2.5))
+	var vx: bool = world.vox
+	if vx: n.position.y = world.level_here(n.position.x, n.position.z, 2.2)   # Würfelstil: Fundstelle auf ebener Blockhöhe
 	var earth := _m(Color(0.36, 0.26, 0.17), 1.0)
 	var mound := MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1.1; sp.height = 0.7; mound.mesh = sp
 	mound.material_override = earth; mound.position.y = -0.05; mound.scale = Vector3(1.0, 1.0, 0.8); n.add_child(mound)
 	var st := _m(Color(0.55, 0.53, 0.5), 0.9)
 	for i in 7:
 		var a := i * TAU / 7.0
-		_bx(n, Vector3(0.28, 0.22, 0.22), st, Vector3(cos(a) * 1.45, 0.05, sin(a) * 1.25), Vector3(0, a, 0.3))
+		if vx: _bx(n, Vector3(0.25, 0.19 + 0.06 * (i % 3), 0.25), st, Vector3(snappedf(cos(a) * 1.45, 0.0625), (0.19 + 0.06 * (i % 3)) * 0.5, snappedf(sin(a) * 1.25, 0.0625)))   # Steine im Blockraster, gerade
+		else: _bx(n, Vector3(0.28, 0.22, 0.22), st, Vector3(cos(a) * 1.45, 0.05, sin(a) * 1.25), Vector3(0, a, 0.3))
 	var bone := _m(Color(0.88, 0.84, 0.74), 0.7)
 	_bx(n, Vector3(0.08, 0.08, 0.55), bone, Vector3(0.2, 0.32, 0.1), Vector3(0.7, 0.4, 0))
 	_bx(n, Vector3(0.2, 0.04, 0.14), _m(Color(0.6, 0.32, 0.2)), Vector3(-0.3, 0.3, -0.2), Vector3(0.3, 0.9, 0.2))
@@ -228,6 +232,7 @@ func _dig_model(d: Dictionary) -> Node3D:
 	var flag := MeshInstance3D.new(); var fq := QuadMesh.new(); fq.size = Vector2(0.3, 0.2); flag.mesh = fq
 	var fm := _m(Color(0.85, 0.2, 0.15)); fm.cull_mode = BaseMaterial3D.CULL_DISABLED; flag.material_override = fm
 	flag.position = Vector3(1.15, 1.0, 0.7); n.add_child(flag)
+	if vx: load("res://scripts/vox_items.gd").convert(n, 0.0625)
 	return n
 
 # ---------------- Laufzeit ----------------
