@@ -28,7 +28,7 @@ func _pick_world() -> void:
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		late_pads = sv.get("world", {}).get("tp", []).map(func(p): return p.map(func(x): return float(x)))   # erst nach dem Weltaufbau (_apply_late_pads)
 	elif world_seed != 0:
-		terr = 4   # 4 = dazu Völker (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
+		terr = 5   # 5 = dazu Osmanen, 4 = Römer (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
 		for a2 in OS.get_cmdline_user_args():
 			if a2.begins_with("--gelaende="): terr = int(a2.substr(11))   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
@@ -4602,6 +4602,14 @@ func _waffenbild(path: String) -> void:
 			player.shot_age = 0.08; player.set_physics_process(false); player._vm_tick(0.0, 0.0)
 			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 			await _shot("%s_ego_bow_schuss.png" % path); player.set_physics_process(true)
+	for t in ["sword", "axe"]:   # Ablauf eines Hiebs in 8 Bildern (flüssig? springt etwas?)
+		player.set_tool(t); player.set_first_person(true); await get_tree().create_timer(0.5).timeout
+		player.set_physics_process(false); player.atk_w = player.WPN[t]
+		for k in 8:
+			player.atk_t = float(player.WPN[t][4]) * k / 7.0; player._vm_tick(0.0, 0.0)
+			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
+			await _shot("%s_ablauf_%s_%d.png" % [path, t, k])
+		player.atk_t = -1.0; player.set_physics_process(true)
 	player.set_first_person(false)
 	var p: Vector3 = player.global_position; var f := Vector3(-sin(float(player.yaw)), 0, -cos(float(player.yaw))); var sd := f.cross(Vector3.UP)
 	for t in ["sword", "axe", "spear", "gsword"]:
@@ -8508,16 +8516,25 @@ func _biom_platz(k: int, m: Vector3) -> Vector3:
 	return m
 
 ## Bilder eines Volks: Hauptstadt, Dorf und Leute nebeneinander (--volkbild=<pfad>)
+func _tv() -> String: return OS.get_environment("KD_VOLK") if OS.get_environment("KD_VOLK") != "" else "rom"   # Volk für die Tests
 func _volkbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
 	while imp and not imp.done and imp.baking: await get_tree().process_frame
-	var rp: Array = realm.places.filter(func(p): return realm.volk_von(p) == "rom")
-	print("VOLK rom: ", rp.map(func(p): return "%s (%s)" % [p["nm"], "Hauptstadt" if p.get("cap", false) else ("Arbeit" if p.has("work") else p["t"])]))
+	var rp: Array = realm.places.filter(func(p): return realm.volk_von(p) == _tv())
+	print("VOLK %s: " % _tv(), rp.map(func(p): return "%s (%s)" % [p["nm"], "Hauptstadt" if p.get("cap", false) else ("Arbeit" if p.has("work") else p["t"])]))
 	var burg: Dictionary = rp.filter(func(p): return p.get("cap", false))[0]; var df: Array = rp.filter(func(p): return p["t"] == "v" and not p.has("work"))
 	if path.ends_with("menue"):   # …=<pfad>menue: nur die Menüs
 		title.show_title(); await get_tree().create_timer(2.0).timeout; await _shot(path + "_titel.png")
 		title.show_volk(); await get_tree().create_timer(3.0).timeout; await _shot(path + "_volk.png"); print("VOLK fertig"); get_tree().quit(); return
+	# Zweistöckiges Haus von vorn und ein Kämpfer mit Schild von der Schildseite (KD_NUR=haus: nur diese beiden)
+	var hpl: Vector3 = _biom_platz(2, HUT_POS if not Biome.an else Vector3(cos(Biome._ban[2]), 0, sin(Biome._ban[2])) * SIZE * 0.36); hpl.y = h(hpl.x, hpl.z); player.global_position = hpl + Vector3(3, 1, 12)
+	var hw := Node3D.new(); hw.set_meta("volk", _tv()); add_child(hw); var hn: Node3D = load("res://scripts/house.gd").make(6, 6, "plaster", "wohnen", 1); hn.position = hpl; hw.add_child(hn); hn._vary()
+	var kr = creatures.spawn("ritter", hpl + Vector3(0, 0, 7), {"volk": _tv(), "herald": Volk.V[_tv()]["col"]}); creatures.list.erase(kr); kr.rotation.y = -1.1
+	await get_tree().create_timer(3.0).timeout
+	await _look_shot(path + "_haus.png", hpl + Vector3(6, 4.5, 11), hpl + Vector3(0, 2.8, 0))
+	var kp: Vector3 = kr.global_position; await _look_shot(path + "_schild.png", kp + Vector3(0, 1.5, 2.6), kp + Vector3(0, 0.9, 0)); creatures.remove(kr); hw.queue_free()
+	if OS.get_environment("KD_NUR") == "haus": print("VOLK fertig"); get_tree().quit(); return
 	for e in [["burg", burg], ["dorf", df[0] if not df.is_empty() else burg]]:
 		var c: Vector3 = e[1]["pos"]; c.y = h(c.x, c.z); player.global_position = c + Vector3(3, 1, 9)
 		var d: Vector3 = ((e[1].get("door", c + Vector3(0, 0, 1)) as Vector3) - c); d.y = 0; d = d.normalized()
@@ -8527,17 +8544,17 @@ func _volkbild(path: String) -> void:
 	var p := _biom_platz(2, HUT_POS if not Biome.an else Vector3(cos(Biome._ban[2]), 0, sin(Biome._ban[2])) * SIZE * 0.36); player.global_position = p + Vector3(0, 0.5, 40)
 	var i := 0
 	for t in [["soldat", {}], ["soldat", {}], ["soldat", {"arms": ["spear"]}], ["ritter", {}], ["berittener", {}]]:
-		var o: Dictionary = t[1].duplicate(); o["volk"] = "rom"; o["herald"] = Volk.V["rom"]["col"]
+		var o: Dictionary = t[1].duplicate(); o["volk"] = _tv(); o["herald"] = Volk.V[_tv()]["col"]
 		var q := p + Vector3(i * 1.5 - 6.0, 0, 0); q.y = h(q.x, q.z); i += 1
 		var k = creatures.spawn(t[0], q, o); creatures.list.erase(k); k.rotation.y = 0.35
 	for t in [["Bürger", true, "bauer"], ["Bürgerin", false, "bauer"], ["Händler A", true, "bauer"], ["Vorsteher A", true, "koenig"], ["Kaiser", true, "koenig"]]:
 		var q := p + Vector3(i * 1.35 - 5.2, 0, 0); i += 1
 		var lk := {"male": t[1], "role": t[2]}
 		if t[0] == "Vorsteher A": lk["pk_hide"] = "Crown|Cape"
-		var k = settlers.spawn({"nm": t[0], "male": t[1], "rec": false, "volk": "rom", "look": lk}, q); settlers.list.erase(k); k.rotation.y = 0.35
+		var k = settlers.spawn({"nm": t[0], "male": t[1], "rec": false, "volk": _tv(), "look": lk}, q); settlers.list.erase(k); k.rotation.y = 0.35
 	await _look_shot(path + "_leute.png", Vector3(p.x + 0.4, h(p.x, p.z + 9.0) + 2.0, p.z + 9.0), p + Vector3(0.4, 1.0, 0))
 	await _look_shot(path + "_legion.png", Vector3(p.x - 4.2, h(p.x - 4.2, p.z + 4.0) + 1.5, p.z + 4.0), p + Vector3(-4.2, 1.0, 0))
-	if laufbahn.start("rom"):   # Startmodus: Rückblick auf die eigene Figur als Bürger und als Zenturio, dazu die Reich-Seite
+	if laufbahn.start(_tv()):   # Startmodus: Rückblick auf die eigene Figur als Bürger und als Zenturio, dazu die Reich-Seite
 		ui.visible = true
 		for st in [["buerger", 0], ["zenturio", 230]]:
 			if st[1] > 0: laufbahn.verdienst(st[1])
@@ -8557,7 +8574,7 @@ func _volktest(art: String) -> void:
 	var L = laufbahn; var R = realm
 	if art == "echt":   # Weg aus dem Menü: Auswahl → Welt wird neu gebaut → Start im Dorf
 		if not Engine.has_meta("vt_echt"):
-			Engine.set_meta("vt_echt", true); title._new_game(false, false, "rom"); title.look = {"pk": "Hunter", "male": true, "name": "Test", "ws": 0, "dif": 1}; title._start_new(); return
+			Engine.set_meta("vt_echt", true); title._new_game(false, false, _tv()); title.look = {"pk": "Hunter", "male": true, "name": "Test", "ws": 0, "dif": 1}; title._start_new(); return
 		ok.call("Neues Spiel aus dem Menü startet als Bürger in %s" % (R.places[L.heim]["nm"] if L.an() else "–"), L.an() and L.rang == 0 and player.global_position.distance_to(R.places[L.heim]["pos"]) < 14.0 and String(Engine.get_meta("volk_new", "")) == "")
 		get_tree().quit(); return
 	if art == "laden":
@@ -8565,7 +8582,7 @@ func _volktest(art: String) -> void:
 		ok.call("Kleidung geladen", String(player.model.get_meta("pk_p").get("rolle", "")) == "ritter")
 		ok.call("Heimat ist noch römisch", L.eigener_ort(R.places[L.heim])); get_tree().quit(); return
 	ok.call("ohne Volk-Modus passiert nichts", not L.an() and L.trupp() == 0 and L.save_state().is_empty())
-	ok.call("Start als Römer", L.start("rom"))
+	ok.call("Start als Römer", L.start(_tv()))
 	var hm: Dictionary = R.places[L.heim]
 	ok.call("Start im eigenen Dorf %s" % hm["nm"], player.global_position.distance_to(hm["pos"]) < 14.0 and start_set and L.rangname() == "Bürger")
 	ok.call("eigenes Reich verbündet, ein Feind im Krieg", diplomacy.allied.has(L.heim) and diplomacy.war.size() >= 1 and not diplomacy.war.keys().any(func(i): return L.eigener_ort(R.places[i])))
@@ -8574,7 +8591,7 @@ func _volktest(art: String) -> void:
 	player.global_position = g.global_position + Vector3(0, 0.3, 2.5); var hp0: float = surv.hp; weather.forced = 0; tod = 0.45
 	await get_tree().create_timer(6.0).timeout
 	ok.call("eigene Soldaten greifen nicht an (%.0f → %.0f)" % [hp0, surv.hp], surv.hp >= hp0 - 0.5 and not cap["guards"].any(func(c): return is_instance_valid(c) and c.foe == player))
-	ok.call("eigene Leute zählen nicht als Feind", creatures._hostiles.all(func(c): return String(c.spec.get("volk", "")) != "rom"))
+	ok.call("eigene Leute zählen nicht als Feind", creatures._hostiles.all(func(c): return String(c.spec.get("volk", "")) != _tv()))
 	var fremd: Dictionary = R.places[diplomacy.war.keys()[0]]; var fg = fremd["guards"][0]; surv.hp = surv.max_hp(); surv.god = true   # nicht sterben, nur sehen, ob sie angreifen
 	player.global_position = fg.global_position + Vector3(sin(fg.yaw), 0.1, cos(fg.yaw)) * 3.0; await get_tree().create_timer(7.0).timeout
 	ok.call("feindliche Soldaten greifen an", surv.hp < surv.max_hp() or fremd["guards"].any(func(c): return is_instance_valid(c) and (c.aggro or c.aware > 0.5)))
@@ -8582,15 +8599,15 @@ func _volktest(art: String) -> void:
 	# Verdienst
 	L.auftrag(hm); ok.call("Auftrag im eigenen Ort +18", L.ver == 18)
 	var b = creatures.spawn("bandit", player.global_position + Vector3(4, 0, 0)); creatures.died(b, player); creatures.remove(b); ok.call("Bandit +3", L.ver == 21)
-	var le = creatures.spawn("soldat", player.global_position + Vector3(4, 0, 0), {"volk": "rom", "herald": L.farbe()}); creatures.died(le, player); creatures.remove(le); ok.call("eigener Legionär bringt nichts", L.ver == 21)
-	L.verdienst(20); ok.call("Legionär mit Schwert, Schild, Rüstung", L.rangname() == "Legionär" and surv.owns("sword") and surv.owns("shield") and surv.owns("arm"))
+	var le = creatures.spawn("soldat", player.global_position + Vector3(4, 0, 0), {"volk": _tv(), "herald": L.farbe()}); creatures.died(le, player); creatures.remove(le); ok.call("eigener Legionär bringt nichts", L.ver == 21)
+	L.verdienst(20); ok.call("Legionär mit Schwert, Schild, Rüstung", L.rang == 1 and surv.owns("sword") and surv.owns("shield") and surv.owns("arm"))
 	ok.call("trägt jetzt Uniform", String(player.model.get_meta("pk_p").get("rolle", "")) == "wache")
 	L.verdienst(230 - L.ver); await get_tree().process_frame
-	ok.call("Zenturio führt 5 Mann (%d)" % R.army_alive().size(), L.rangname() == "Zenturio" and R.army_alive().size() == 5 and R.army_alive().all(func(u): return u.spec.get("volk", "") == "rom"))
+	ok.call("Zenturio führt 5 Mann (%d)" % R.army_alive().size(), L.rang == 3 and R.army_alive().size() == 5 and R.army_alive().all(func(u): return u.spec.get("volk", "") == _tv()))
 	if art == "speichern": surv.save_game(); print("VOLK gespeichert"); get_tree().quit(); return
 	creatures.day += 1; tod = 0.4; var c0: int = surv.count("coin"); L._process(0.1); ok.call("Sold am Morgen (+%d)" % (surv.count("coin") - c0), surv.count("coin") - c0 == 15)
 	R._conquer(fremd); ok.call("eroberte Festung gehört Rom, nicht dir", not fremd["own"] and L.eigener_ort(fremd) and L.ver == 300)
-	L.verdienst(700); ok.call("ohne Thron höchstens Legat", L.rangname() == "Legat" and L.bereit_fuer_thron())
+	L.verdienst(700); ok.call("ohne Thron höchstens Legat", L.rang == 5 and L.bereit_fuer_thron())
 	R.villager_talk(cap["king"]); await get_tree().process_frame; ok.call("Audienz beim Kaiser öffnet sich", ui.open != null and ui.open != false); ui.close_window()
 	L.kroenen(cap["king"]); ok.call("Kaiser besitzt das ganze Reich", L.herrscher() and R.places.filter(func(p): return L.eigener_ort(p)).all(func(p): return p["own"]))
 	var bx := VBoxContainer.new(); add_child(bx); diplomacy.fill(bx); ok.call("Reich-Seite zeigt Laufbahn", bx.get_child_count() > 2)
@@ -8602,7 +8619,7 @@ func _volkfeldtest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	var ok := func(t: String, b: bool) -> void: print("FELD ", t, ": ", "OK" if b else "FEHLER")
 	var L = laufbahn; var R = realm
-	tod = 0.42; weather.forced = 0; R._war_t = 1e9; L.start("rom"); L.verdienst(40); surv.god = true
+	tod = 0.42; weather.forced = 0; R._war_t = 1e9; L.start(_tv()); L.verdienst(40); surv.god = true
 	if path == "": await _feldschlacht(ok)
 	# C: ganzer Feldzug – Ruf, antreten, marschieren, stürmen
 	var F = L.feldzug; var bild := path != ""
@@ -8661,7 +8678,7 @@ func _volkfeldtest(path: String) -> void:
 	ok.call("E Dorf gehalten, Verdienst +%d" % (L.ver - ver0), not F.an() and L.eigener_ort(hm) and L.ver >= ver0 + 20)
 	# F: Legat wählt das Ziel
 	L.verdienst(maxi(0, 600 - L.ver)); var bx := VBoxContainer.new(); add_child(bx); F.karte(bx)
-	ok.call("F Legat sieht Ziele zur Auswahl (%d)" % (bx.get_child_count() - 1), L.rangname() == "Legat" and bx.get_child_count() > 1); bx.queue_free()
+	ok.call("F Legat sieht Ziele zur Auswahl (%d)" % (bx.get_child_count() - 1), L.rang == 5 and bx.get_child_count() > 1); bx.queue_free()
 	if bild: var body: VBoxContainer = ui.window("Reich", "_realm", 900.0, "", 640.0); diplomacy.fill(body); await get_tree().create_timer(1.0).timeout; await _shot(path + "_reich.png"); ui.close_window()
 	player.global_position = hm["pos"] + Vector3(3, 1, 3); ok.call("F Ziel bestimmt, Legion sammelt sich", F.rufen(F.ziele(hm["pos"])[0])); F.zurueckrufen(); ok.call("F zurückgerufen", not F.an())
 	print("FELD fertig"); get_tree().quit()
@@ -8689,7 +8706,7 @@ func _feldschlacht(ok: Callable) -> void:
 	var us := []
 	for i in 7:
 		var q: Vector3 = burg["gate"] + out * (18.0 + i / 3 * 2.0) + out.cross(Vector3.UP) * (i % 3 - 1) * 2.0; q.y = h(q.x, q.z)
-		us.append(creatures.spawn("soldat", q, {"volk": "rom", "herald": L.farbe()}))
+		us.append(creatures.spawn("soldat", q, {"volk": _tv(), "herald": L.farbe()}))
 	R._battle_start(burg, L.reich, us)
 	Engine.time_scale = 3.0
 	var kampf := false; var tor := false
@@ -8707,7 +8724,7 @@ func _feldschlacht(ok: Callable) -> void:
 	player.global_position = dorf["pos"] + Vector3(6, 1, 12); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
 	us = []
 	for i in 4:
-		var q: Vector3 = dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": "rom", "herald": L.farbe()}))
+		var q: Vector3 = dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": _tv(), "herald": L.farbe()}))
 	R._battle_start(dorf, L.reich, us)
 	var gs: Array = settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == dorf["nm"])
 	var w0: float = gs.map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0); var a0: float = us.map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
@@ -8722,5 +8739,5 @@ func _feldschlacht(ok: Callable) -> void:
 	R.battle = {}
 	for u in us: if is_instance_valid(u): creatures.remove(u)
 	var pp: Vector3 = player.global_position
-	var rf = creatures.spawn("soldat", pp + Vector3(2, 0, 0), {"volk": "rom", "herald": L.farbe()}); var ff = creatures.spawn("soldat", pp + Vector3(-2, 0, 0), {})
+	var rf = creatures.spawn("soldat", pp + Vector3(2, 0, 0), {"volk": _tv(), "herald": L.farbe()}); var ff = creatures.spawn("soldat", pp + Vector3(-2, 0, 0), {})
 	ff.take_damage(1.0, player); ok.call("B Kamerad bleibt Freund, wenn du daneben kämpfst", L.eigen(rf)); creatures.remove(rf); creatures.remove(ff)

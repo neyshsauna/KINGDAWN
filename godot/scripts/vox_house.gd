@@ -112,7 +112,9 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 						v[f] = [Color(0.85, 0.25, 0.3), Color(0.95, 0.8, 0.3), Color(0.9, 0.9, 0.95), Color(0.3, 0.55, 0.25)][r.randi() % 4]
 	# Giebel (vorn/hinten, Dach fällt nach ±X ab)
 	var hx := NX / 2.0
-	for k in [0, NZ - 1]:
+	var flach: bool = vh.get("flach", false)
+	if flach: Volk.flachdach(v, r, NX, NZ, top, vh)
+	for k in [0, NZ - 1] if not flach else []:
 		for jj in range(0, NX / 2 + 1):
 			var j := top + jj
 			for i in NX:
@@ -126,7 +128,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 	var rc: Color = roof[1]; var rd: float = roof[2]
 	var E := 2
 	var rr := 0
-	while true:
+	while not flach:
 		var outer := hx + E - rr
 		if outer <= 0.0: break
 		var j := top - 1 + rr
@@ -141,15 +143,16 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				if outer <= 1.5: c = (rc.darkened(0.25) if roof[0] != "stroh" else rc.darkened(0.18))   # First
 				put.call(i, j, k, c)
 		rr += 1
-	Volk.vordach(volk, v, r, NX, NZ, rc)
+	Volk.vordach(volk, v, r, NX, NZ, rc, top)
 	# Schornstein hinten rechts
 	var ci := NX - 5; var ck := 2
-	for j in range(top - 2, top + NX / 2 + 3):
+	var ch := NX / 2 + 3 if not flach else 7
+	for j in range(top - 2, top + ch):
 		for di in 2:
 			for dk in 2:
 				put.call(ci + di, j, ck + dk, _j(r, stone, 0.07).darkened(0.12 if j % 2 == 0 else 0.0))
 	for di in range(-1, 3):
-		for dk in range(-1, 3): put.call(ci + di, top + NX / 2 + 3, ck + dk, stone.darkened(0.15))
+		for dk in range(-1, 3): put.call(ci + di, top + ch, ck + dk, stone.darkened(0.15))
 	# Tür (offen, Angel links) als eigenes Teil
 	for a in 4:
 		for j in 9:

@@ -1,3 +1,5 @@
+> **Ersetzt (27.12.):** Seit dem Würfelstil (26.12.) entstehen Figuren per Skript in `scripts/vox_char.gd`. Den Würfel-Charakter-Baukasten macht der Chat „Kingdawn“ (siehe CLAUDE.md). Dieser KI-/Blender-Plan gilt nicht mehr.
+
 # Eigener Figuren-Baukasten (kostenlos, KI + Blender) – Auftrag für Claude Code am PC
 
 Ziel: ein eigener modularer Baukasten im Stil des Konzeptbilds. Ein Grundkörper (m/w), dazu tauschbare Teile (Haare, Helme, Oberteile, Rüstung, Hosen, Stiefel, Umhänge, Schultern, Handschuhe), alle auf **einem** Skelett. Das System dafür existiert schon in `charaktersystem/` (Slots, Ausblendregeln, Paletten, Export, Godot-Generator). Dieser Plan liefert die echten Modelle dazu.

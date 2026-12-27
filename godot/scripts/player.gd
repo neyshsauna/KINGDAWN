@@ -356,13 +356,20 @@ func _gun(t: String) -> Node3D:
 	return root
 
 ## Armbrust: Schaft + quer liegender Bogen
-func _xbow() -> Node3D:
+func _xbow() -> Node3D:   # Armbrust: Schaft mit Kolben, Bolzenrinne, gebogener Eisenbügel, Sehne, Steigbügel, Abzug, eingelegter Bolzen
 	var root := Node3D.new()
-	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.45, 0.3, 0.17)
-	var st := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.06, 0.07, 0.7); bm.material = wood
-	st.mesh = bm; root.add_child(st)
-	var arc := MeshInstance3D.new(); var am := BoxMesh.new(); am.size = Vector3(0.7, 0.04, 0.05); am.material = wood
-	arc.mesh = am; arc.position = Vector3(0, 0.03, -0.3); root.add_child(arc)
+	var W := load("res://scripts/weapons.gd")
+	W._box(root, Vector3(0.05, 0.06, 0.62), "wood", Vector3(0, 0, -0.05))
+	W._box(root, Vector3(0.07, 0.11, 0.15), "darkwood", Vector3(0, -0.02, 0.25))
+	W._box(root, Vector3(0.02, 0.012, 0.5), "darkwood", Vector3(0, 0.034, -0.08))
+	W._box(root, Vector3(0.16, 0.035, 0.045), "iron", Vector3(0, 0.01, -0.34))
+	for sx in [-1.0, 1.0]:
+		W._box(root, Vector3(0.22, 0.03, 0.035), "iron", Vector3(sx * 0.18, 0.01, -0.3), Vector3(0, -sx * 0.32, 0))   # Enden nach hinten geschwungen
+	W._box(root, Vector3(0.56, 0.01, 0.01), "#d9d2bf", Vector3(0, 0.02, -0.262))   # Sehne von Spitze zu Spitze
+	W._box(root, Vector3(0.09, 0.014, 0.014), "iron", Vector3(0, 0.0, -0.4))
+	W._box(root, Vector3(0.014, 0.05, 0.02), "iron", Vector3(0, -0.055, 0.06))
+	W._box(root, Vector3(0.012, 0.012, 0.36), "#6b4a2a", Vector3(0, 0.045, -0.12))
+	W._box(root, Vector3(0.02, 0.02, 0.04), "steel", Vector3(0, 0.045, -0.32))
 	return root
 
 ## Fackel: Stab mit glühendem Kopf und Licht
@@ -502,14 +509,15 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 	var sw := k in VM_SWORDS
 	var mel := sw or k in VM_MELEE
 	h.set_meta("rng", rng); h.set_meta("mel", mel)
-	h.set_meta("hr", Vector3(-0.3, 0.25, 0.4) if k in ["bow", "lbow"] else Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
-	h.set_meta("arm", k != "" and k != "hand" and not rng)
+	h.set_meta("hr", Vector3(-0.3, 0.25, 0.4) if k in ["bow", "lbow"] else Vector3(-0.55, 0.15, 0.32) if k == "torch" else Vector3(-1.2, 0.3, 0.12) if k == "xbow" else Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
+	h.set_meta("arm", k != "" and k != "hand")   # auch Bogen, Armbrust, Gewehr: Faust am Griff (vorher hing der Gegenstand ohne Hand am Arm)
 	if src:
 		var t: Node3D = src.duplicate(); t.transform = Transform3D.IDENTITY
 		if k in ["musket", "rifle", "repeat"]: t.scale = Vector3.ONE * 0.9; t.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
 		elif k == "xbow": t.scale = Vector3.ONE * 0.6; t.rotation.x = PI * 0.5
 		elif sw: t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
 		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
+		elif k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
 		var gy: float = float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
 		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
 		h.add_child(t)
