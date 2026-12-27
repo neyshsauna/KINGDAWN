@@ -57,7 +57,7 @@ static func flag(col: Color, pole := 6.0) -> Node3D:
 
 ## Mauerstück: Länge L, Höhe H über dem tiefsten Punkt, Dicke T, Zinnen außen (+Z), Brüstung innen
 static func wall_seg(L: float, H: float, T: float) -> Node3D:
-	var n := Node3D.new()
+	var n := Node3D.new(); n.set_meta("novox", true)   # grob gerastert von voxelize.gd, nicht fein von vox_mesh.gd
 	n.add_child(_box(Vector3(L, H + 3.0, T), "wall", Vector3(0, (H - 3.0) * 0.5, 0)))
 	n.add_child(_box(Vector3(L + 0.05, 0.35, T + 0.3), "wall", Vector3(0, H - 0.1, 0)))   # Gesims
 	var k := maxi(1, int(L / 1.5))
@@ -69,7 +69,7 @@ static func wall_seg(L: float, H: float, T: float) -> Node3D:
 
 ## Rundturm mit Zinnenkranz und Ziegelhaube, optional Banner außen
 static func tower(r: float, H: float, roof := true) -> Node3D:
-	var n := Node3D.new()
+	var n := Node3D.new(); n.set_meta("novox", true)   # grob gerastert von voxelize.gd, nicht fein von vox_mesh.gd
 	n.add_child(_cyl(r, H + 3.0, "wall", Vector3(0, (H - 3.0) * 0.5, 0), -1.0, 16))
 	n.add_child(_cyl(r + 0.25, 0.4, "wall", Vector3(0, H + 0.1, 0), -1.0, 16))
 	for i in 12:
@@ -85,7 +85,7 @@ static func tower(r: float, H: float, roof := true) -> Node3D:
 
 ## Torhaus: zwei Vierecktürme, Torbogen, Fallgitter oben, Flügel offen (Name „Tor“)
 static func gatehouse(H: float, T: float, col: Color) -> Node3D:
-	var n := Node3D.new()
+	var n := Node3D.new(); n.set_meta("novox", true)   # grob gerastert von voxelize.gd, nicht fein von vox_mesh.gd
 	for sx in [-1.0, 1.0]:
 		n.add_child(_box(Vector3(3.2, H + 6.5, T + 1.6), "wall", Vector3(sx * 3.6, (H + 0.5) * 0.5, 0)))
 		for i in 3:
@@ -110,7 +110,7 @@ static func gatehouse(H: float, T: float, col: Color) -> Node3D:
 
 ## Bergfried: Viereckturm mit Ecktürmchen, Tür, Fenstern und Fahne
 static func keep(w: float, H: float, col: Color, door_y := 0.0) -> Node3D:   # door_y: Boden vor der Tür über dem Turmfuß
-	var n := Node3D.new()
+	var n := Node3D.new(); n.set_meta("novox", true)   # grob gerastert von voxelize.gd, nicht fein von vox_mesh.gd
 	n.add_child(_box(Vector3(w, H + 3.0, w), "wall", Vector3(0, (H - 3.0) * 0.5, 0)))
 	n.add_child(_box(Vector3(w + 0.5, 0.45, w + 0.5), "wall", Vector3(0, H, 0)))
 	for s in 4:

@@ -6,6 +6,7 @@ extends RefCounted
 const KEEP := ["Fluegel", "Tor", "Pflanzen", "Licht", "Tuch", "Rohr", "Schuessel", "L", "R", "Tuer", "Door", "Arm", "Balken", "Leiter"]
 
 static func merge(root: Node3D) -> int:
+	if Models.vox: load("res://scripts/vox_mesh.gd").convert_tree(root)   # Würfelstil: Requisiten vor dem Zusammenfassen in Würfel
 	var groups := {}          # Schlüssel → [Material, Format, [[Mesh, Fläche, Transform]]]
 	var old: Array = []
 	_collect(root, root, Transform3D.IDENTITY, groups, old)

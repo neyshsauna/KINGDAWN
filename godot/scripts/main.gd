@@ -89,7 +89,12 @@ func _exit_tree() -> void:
 		var t := TranslationServer.get_translation_object(loc)
 		if t and t.get_script() != null: TranslationServer.remove_translation(t)
 
+const VoxMesh := preload("res://scripts/vox_mesh.gd")
+func _on_node_added(n: Node) -> void:   # Würfelstil: jedes eingefügte Datei-Modell (Requisiten, Möbel, Zäune …) wird zu Würfeln
+	if n is MeshInstance3D: VoxMesh.vox_one(n as MeshInstance3D)
+
 func _ready() -> void:
+	if vox and not OS.has_environment("KD_NOVOXMESH"): get_tree().node_added.connect(_on_node_added)
 	get_tree().node_added.connect(_pfx_add)
 	var I18n = load("res://scripts/i18n.gd")
 	var lg: String = I18n.lang_saved()
@@ -784,6 +789,7 @@ void fragment() { vec3 c = pow(mix(col, haze, amt), vec3(2.2)); ALBEDO = c; EMIS
 	var ph := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
 	var far: float = 330.0   # innerhalb der kleinsten Sichtweite (350 m)
 	# [Radius, Grundhöhe, Höhe, Wald?, Farbe unten, Farbe Mitte, Farbe oben]
+	if vox: _build_horizon_vox(sh, far, ph, rng); return
 	for ring in [[far * 0.98, -6.0, 62.0, 0.0, Color(0.22, 0.34, 0.22), Color(0.32, 0.4, 0.34), Color(0.52, 0.54, 0.58)],
 			[far * 0.78, -4.0, 20.0, 1.0, Color(0.12, 0.22, 0.13), Color(0.16, 0.3, 0.17), Color(0.22, 0.38, 0.2)]]:
 		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)   # flache Flächen = Low-Poly-Look
@@ -809,6 +815,54 @@ void fragment() { vec3 c = pow(mix(col, haze, amt), vec3(2.2)); ALBEDO = c; EMIS
 					st.set_color(q[1]); st.add_vertex(q[0])
 		st.generate_normals()
 		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.5 if ring[3] == 0.0 else 0.32)
+		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
+		horizon.add_child(mi)
+
+## Würfelstil: Horizont aus Blocksäulen – Berge mit Gras/Fels/Schnee in 4-m-Stufen, davor Waldkante aus gestuften Tannen-Silhouetten
+func _build_horizon_vox(sh: Shader, far: float, ph: Array, rng: RandomNumberGenerator) -> void:
+	for ring in [[far * 0.98, -6.0, 92.0, 0.0, 4.0, 4.5]]:   # nur Berge: die Waldkante wirkte als flache grüne Wand, echte Bäume füllen die Ferne
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var r: float = ring[0]; var step: float = ring[4]; var cw: float = ring[5]
+		var n := int(TAU * r / cw)
+		var hs := PackedFloat32Array(); hs.resize(n)
+		for i in n:
+			var a := float(i) / n * TAU
+			var hh: float
+			if ring[3] > 0.0: hh = 0.5 + 0.2 * sin(a * 5.0 + ph[3]) + 0.12 * sin(a * 23.0 + ph[1]) + 0.1 * sin(a * 61.0 + ph[2]) + rng.randf_range(-0.06, 0.1)   # geschlossene Waldkante
+			else: hh = 0.35 + 0.35 * pow(absf(sin(a * 4.0 + ph[0])), 0.6) + 0.22 * pow(absf(sin(a * 9.0 + ph[1])), 1.5) + rng.randf_range(-0.04, 0.06)
+			hs[i] = ring[1] + snappedf(ring[2] * clampf(hh, 0.05, 1.2), step)
+		var base: float = ring[1] - 30.0
+		var colf := func(y: float, top: float) -> Color:   # Farbe nach Höhe (Berge) bzw. Tannengrün (Wald)
+			if ring[3] > 0.0: return Color(0.14, 0.27, 0.16).lerp(Color(0.2, 0.36, 0.2), clampf((y - ring[1]) / 18.0, 0.0, 1.0))
+			var t: float = (y - float(ring[1])) / float(ring[2])
+			if t > 0.78 and y >= top - step * 1.01: return Color(0.9, 0.92, 0.95)
+			if t > 0.5: return Color(0.5, 0.5, 0.52).lerp(Color(0.6, 0.6, 0.62), fposmod(y * 0.37, 1.0) * 0.4)
+			return Color(0.3, 0.44, 0.24).lerp(Color(0.38, 0.5, 0.28), fposmod(y * 0.53, 1.0) * 0.5)
+		for i in n:
+			var a0 := float(i) / n * TAU; var a1 := float(i + 1) / n * TAU
+			var d0 := Vector3(cos(a0), 0, sin(a0)); var d1 := Vector3(cos(a1), 0, sin(a1))
+			var top: float = hs[i]
+			var f0 := d0 * r; var f1 := d1 * r; var b0 := d0 * (r + 40.0); var b1 := d1 * (r + 40.0)
+			var y := base
+			while y < top:   # Vorderseite stufenweise (je Stufe eigene Farbe → Schichten sichtbar)
+				var y2 := minf(y + step, top)
+				var c: Color = colf.call(y2, top)
+				for q in [f0 + Vector3(0, y, 0), f0 + Vector3(0, y2, 0), f1 + Vector3(0, y2, 0), f0 + Vector3(0, y, 0), f1 + Vector3(0, y2, 0), f1 + Vector3(0, y, 0)]:
+					st.set_color(c * 0.82); st.add_vertex(q)
+				y = y2
+			var ct: Color = colf.call(top, top)
+			for q in [f0 + Vector3(0, top, 0), b0 + Vector3(0, top, 0), b1 + Vector3(0, top, 0), f0 + Vector3(0, top, 0), b1 + Vector3(0, top, 0), f1 + Vector3(0, top, 0)]:
+				st.set_color(ct); st.add_vertex(q)
+			for sd in [[i - 1, f0, b0, -1], [i + 1, f1, b1, 1]]:   # Seitenwände zum niedrigeren Nachbarn
+				var nh: float = hs[posmod(sd[0], n)]
+				if nh >= top: continue
+				var fa: Vector3 = sd[1]; var ba: Vector3 = sd[2]
+				var cs: Color = colf.call(top, top) * 0.7
+				for q in [fa + Vector3(0, nh, 0), ba + Vector3(0, nh, 0), ba + Vector3(0, top, 0), fa + Vector3(0, nh, 0), ba + Vector3(0, top, 0), fa + Vector3(0, top, 0)]:
+					st.set_color(cs); st.add_vertex(q)
+		st.generate_normals()
+		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.24 if ring[3] == 0.0 else 0.14)
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
 		horizon.add_child(mi)
