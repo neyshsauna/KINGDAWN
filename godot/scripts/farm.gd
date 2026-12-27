@@ -39,7 +39,9 @@ static func species(an: Array) -> Array:
 ## Abteil je Art: 0 vorne (groß), 1 hinten links, 2 hinten rechts → Bereich [xmin, xmax, zmin, zmax]
 func _section(p: Dictionary, kind: String) -> Array:
 	var i: int = species(p["store"].get("an", [])).find(kind)
-	return [[-3.2, 3.2, 0.6, 3.2], [-3.2, -0.6, -3.2, -0.6], [0.6, 3.2, -3.2, -0.6]][clampi(i, 0, 2)]
+	var m: float = {"kuh": 0.55, "pferd": 0.55, "schaf": 0.2}.get(kind, 0.0)   # große Tiere halten mehr Abstand, sonst steckt der Körper im Zaun
+	var s: Array = [[-3.2, 3.2, 0.6, 3.2], [-3.2, -0.6, -3.2, -0.6], [0.6, 3.2, -3.2, -0.6]][clampi(i, 0, 2)]
+	return [s[0] + m, s[1] - m, s[2] + m, s[3] - m]
 
 func _key(p: Dictionary) -> String: return "%d_%d" % [int(p["pos"].x * 10), int(p["pos"].z * 10)]
 

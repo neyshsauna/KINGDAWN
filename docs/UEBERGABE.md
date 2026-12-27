@@ -118,3 +118,9 @@ Die übrigen Projekt-Docs auf claude.ai (Pläne für Grafik, Krieg, Mehrspieler,
 - Torflügel (Burg, Palisade) reichen in den Boden; Felder liegen als Würfel-Erde auf den Blöcken (`_field_drape`).
 - Prüfer: `KD_SCHWEBE=1` (+ `KD_SCHWEBE_ALLE=1`, `KD_SCHWEBE_BILD=8`) bei `--gelaendebild`. Seed 7: 3771 → 157 Treffer; der Rest sind große Felsen über Stufen, Boote/Stege am Wasser, Holzstapel-Reihen und Plätze – auf den Bildern stehen sie auf.
 - Offen: Lager/Zelte (vox_camp, anderer Chat) nicht einzeln angesehen; später gebaute Teile laufen über build.gd (settle_parts), nah.gd-Netze im Hintergrund über ihren Ursprung.
+
+## 27.12. – Nichts steckt mehr in Blöcken (Gehege, Zäune, Bauen)
+- Würfelstil: Bauflächen werden genau auf eine Blockoberkante geebnet (`_level_site` rundet auf `VX`, `level_here()` für Weltaufbau-Gehege/Felder in worktowns/realm). Im Kern einer Fläche gilt nur die älteste Fläche (`_pad_h`), dadurch bleibt Bebautes eben, wenn daneben gebaut wird.
+- Palisaden, Tore, Burgmauern/-türme/-treppen werden im Würfelstil je Stück geebnet (am Hang Stufe je Stück statt Luft oder Block im Zaun).
+- Große Tiere halten im Gehege Abstand zum Zaun (`farm._section`).
+- Test: `--bauhang=/tmp/bh/b` baut Gehege, Palisaden, Tor, Hütte wie ein Spieler am Hang und meldet Schweben/unebenen Grund. `--farmtest` ebnet jetzt wie echtes Bauen.
