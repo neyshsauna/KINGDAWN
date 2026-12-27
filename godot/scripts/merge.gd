@@ -5,14 +5,43 @@ extends RefCounted
 
 const KEEP := ["Fluegel", "Tor", "Pflanzen", "Licht", "Tuch", "Rohr", "Schuessel", "L", "R", "Tuer", "Door", "Arm", "Balken", "Leiter"]
 
+const KLEIN := 10000   # Eckpunkte: darunter lohnt sich eine Kopie, darüber wird das geteilte Netz mehrfach gezeichnet
+static var _fc := {}
+static func _felder(m: Mesh) -> Array:
+	if not _fc.has(m): _fc[m] = m.surface_get_arrays(0)
+	return _fc[m]
+
+## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
+static func _klein(teile: Array, mat: Material) -> Array:
+	var vs := PackedVector3Array(); var ns := PackedVector3Array(); var cs := PackedColorArray()
+	for e in teile:
+		var a: Array = e[0]; var ix = a[Mesh.ARRAY_INDEX]
+		var av: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var an: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var ac: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		for t: Transform3D in e[1]:
+			var dreh := t.basis.inverse().transposed()
+			for i in (ix if ix != null and not ix.is_empty() else range(av.size())):
+				vs.append(t * av[i]); ns.append((dreh * an[i]).normalized()); cs.append(ac[i])
+	var out := []; out.resize(Mesh.ARRAY_MAX); out[Mesh.ARRAY_VERTEX] = vs; out[Mesh.ARRAY_NORMAL] = ns; out[Mesh.ARRAY_COLOR] = cs
+	var am := ArrayMesh.new(); am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out); am.surface_set_material(0, mat)
+	return [am]
+
 static func merge(root: Node3D) -> int:
 	if Models.vox: load("res://scripts/vox_mesh.gd").convert_tree(root)   # Würfelstil: Requisiten vor dem Zusammenfassen in Würfel
 	var groups := {}          # Schlüssel → [Material, Format, [[Mesh, Fläche, Transform]]]
 	var old: Array = []
 	_collect(root, root, Transform3D.IDENTITY, groups, old)
 	if old.size() < 2: return 0
+	var klein := {}   # Schatten → [[Feld-Daten, Lagen]]
 	for key in groups:
 		var g: Array = groups[key]
+		if key is Array and key[0].surface_get_array_len(0) * g[2].size() < KLEIN:
+			if not klein.has(g[3]): klein[g[3]] = []
+			klein[g[3]].append([_felder(key[0]), g[2]]); continue
+		if key is Array:   # geteiltes Würfelnetz: einmal im Speicher, mehrfach gezeichnet (Kopien kosteten 770 MB)
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = key[0]; mm.instance_count = g[2].size()
+			for i in g[2].size(): mm.set_instance_transform(i, g[2][i])
+			var gi := MultiMeshInstance3D.new(); gi.set_meta("gleich", true); gi.multimesh = mm; gi.cast_shadow = g[3]; root.add_child(gi)
+			continue
 		var st := SurfaceTool.new()
 		for e in g[2]:
 			st.append_from(e[0], e[1], e[2])
@@ -22,7 +51,13 @@ static func merge(root: Node3D) -> int:
 		var mi := MeshInstance3D.new(); mi.mesh = am; mi.name = "Merged"
 		mi.cast_shadow = g[3]
 		root.add_child(mi)
+	for sh in klein:   # Kleinkram: ein Netz je Haus/Ort = ein Zeichenaufruf, gebaut erst in der Nähe
+		var ki := MeshInstance3D.new(); ki.name = "Klein"; ki.cast_shadow = sh; ki.set_meta("nomerge", true); root.add_child(ki)
+		var r := 0.0
+		for e in klein[sh]: for t in e[1]: r = maxf(r, Vector2(t.origin.x, t.origin.z).length())
+		Nah.add([ki], _klein.bind(klein[sh], Vox.mat()), r)
 	for m in old:
+		if m is MultiMeshInstance3D: m.queue_free(); continue
 		(m as MeshInstance3D).mesh = null      # Knoten bleibt (Kinder, Transform), zeichnet aber nichts mehr
 	return old.size()
 
@@ -34,7 +69,16 @@ static func _collect(n: Node, root: Node3D, xf: Transform3D, groups: Dictionary,
 		if c is Node3D:
 			if not (c as Node3D).visible: continue
 			t = xf * (c as Node3D).transform
-		if c is MeshInstance3D and c.mesh and (c as MeshInstance3D).skin == null:
+		if c is MultiMeshInstance3D and c.has_meta("gleich"):   # schon gebündelt (Haus in der Burg) → weiterreichen
+			var mm: MultiMesh = c.multimesh; var key := [mm.mesh, c.cast_shadow]
+			if not groups.has(key): groups[key] = [null, 0, [], c.cast_shadow]
+			for i in mm.instance_count: groups[key][2].append(t * mm.get_instance_transform(i))
+			old.append(c); continue
+		if c is MeshInstance3D and c.mesh and c.mesh.has_meta("vox"):
+			var key := [c.mesh, c.cast_shadow]
+			if not groups.has(key): groups[key] = [null, 0, [], c.cast_shadow]
+			groups[key][2].append(t); old.append(c)
+		elif c is MeshInstance3D and c.mesh and (c as MeshInstance3D).skin == null:
 			var mi := c as MeshInstance3D
 			if mi.mesh is PrimitiveMesh:      # Grundformen in ArrayMesh umwandeln
 				var pm := mi.mesh as PrimitiveMesh

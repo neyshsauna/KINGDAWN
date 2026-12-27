@@ -94,6 +94,7 @@ func _on_node_added(n: Node) -> void:   # Würfelstil: jedes eingefügte Datei-M
 	if n is MeshInstance3D: VoxMesh.vox_one(n as MeshInstance3D)
 
 func _ready() -> void:
+	Nah.aktiv = true
 	if vox and not OS.has_environment("KD_NOVOXMESH"): get_tree().node_added.connect(_on_node_added)
 	get_tree().node_added.connect(_pfx_add)
 	var I18n = load("res://scripts/i18n.gd")
@@ -193,7 +194,7 @@ func _ready() -> void:
 	on_equip(surv.equipped())
 	story.start()
 	_load_quality(); set_quality(quality)
-	add_child(Nah.new())
+	var nah := Nah.new(); nah.name = "Nah"; add_child(nah)
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 60   # Wunsch des Besitzers: 60 Bilder/s (120-Hz-Display sonst ungleichmäßig)
 	perf_on = bool(opt("perf"))
@@ -7891,5 +7892,8 @@ func _ortbild(path: String) -> void:
 		print("ORT %s · Speicher %d MB%s" % [ziele[i]["nm"], OS.get_static_memory_usage() / 1048576, " · Netze %s" % [Nah.stand()]])
 	var c := Camera3D.new(); add_child(c); c.global_position = Vector3(5000, 100, 5000); c.current = true   # weit weg: alles wieder frei?
 	await get_tree().create_timer(6.0).timeout
+	var tz := Time.get_ticks_usec()
+	for k in 20: get_node("Nah").tick()
+	print("ORT Nah.tick %.2f ms" % ((Time.get_ticks_usec() - tz) / 20000.0))
 	print("ORT weit weg · Speicher %d MB · Netze %s: %s" % [OS.get_static_memory_usage() / 1048576, Nah.stand(), "OK" if Nah.stand()[1] == 0 else "FEHLER"])
 	get_tree().quit()

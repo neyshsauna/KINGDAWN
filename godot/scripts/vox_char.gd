@@ -10,24 +10,36 @@ const HAIRC := [Color(0.12, 0.09, 0.07), Color(0.26, 0.16, 0.1), Color(0.45, 0.2
 const STEEL := Color(0.62, 0.64, 0.68)
 const CHAIN := Color(0.5, 0.52, 0.55)
 static var _mat: StandardMaterial3D
+static var _knochen := {}   # Name → [Nummer, Versatz zur Vorlage]
+static var _skin: Skin
 
 ## Figur bauen bzw. neu einkleiden. p = PK-Optionen (pk, sc, hue, skin, hair, seed), st = Ausrüstung (arm, hat, coat, boot, shb, c1, c2)
 static func make(skel: Skeleton3D, p: Dictionary, st := {}) -> MeshInstance3D:
 	for n in skel.get_children():
 		if String(n.name) == "VoxBody": skel.remove_child(n); n.queue_free()
-	var o := _outfit(p, st)
-	var v := {}   # Vector3i → [Farbe, Knochenname]
-	_body(v, o)
+	if _knochen.is_empty():   # alle Figuren haben dasselbe Skelett: Ruhelagen und Bindung einmal lesen, danach ohne Knoten bauen
+		_skin = Skin.new()
+		for i in skel.get_bone_count():
+			var bn := skel.get_bone_name(i); var g := skel.get_bone_global_rest(i)
+			var off: Vector3 = g.origin - REF[bn] if REF.has(bn) else Vector3.ZERO
+			if bn.begins_with("thigh") or bn.begins_with("shin") or bn.begins_with("foot"): off.y = 0.0   # Füße bleiben am Boden
+			_knochen[bn] = [i, off]; _skin.add_named_bind(bn, g.affine_inverse())
 	var mi := MeshInstance3D.new(); mi.name = "VoxBody"
-	var skin := Skin.new(); var binds := {}
-	mi.mesh = _mesh(v, skel, skin, binds)
-	mi.skin = skin
+	mi.skin = _skin
 	if _mat == null:
 		_mat = StandardMaterial3D.new(); _mat.vertex_color_use_as_albedo = true; _mat.vertex_color_is_srgb = true; _mat.roughness = 0.9
 	mi.material_override = _mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	skel.add_child(mi); mi.skeleton = NodePath("..")
+	mi.set_meta("sicht", 160.0)   # weiter weg blenden creatures.gd/settlers.gd Figuren ganz aus
+	Nah.add([mi], _netz.bind(p.duplicate(), st.duplicate()))
 	return mi
+
+## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
+static func _netz(p: Dictionary, st: Dictionary) -> Array:
+	var v := {}   # Vector3i → [Farbe, Knochenname]
+	_body(v, _outfit(p, st))
+	return [_mesh(v)]
 
 # ---------- Aussehen aus Rolle/Modell + Ausrüstung ----------
 static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
@@ -361,18 +373,12 @@ const REF := {"thighL": Vector3(0.15, 0.49, -0.01), "shinL": Vector3(0.15, 0.26,
 	"upper_armL": Vector3(0.23, 0.97, -0.02), "forearmL": Vector3(0.49, 0.95, -0.06), "handL": Vector3(0.64, 0.94, -0.03), "upper_armR": Vector3(-0.23, 0.97, -0.02), "forearmR": Vector3(-0.49, 0.95, -0.06), "handR": Vector3(-0.64, 0.94, -0.03)}
 const DIRS := [Vector3i(1,0,0), Vector3i(-1,0,0), Vector3i(0,1,0), Vector3i(0,-1,0), Vector3i(0,0,1), Vector3i(0,0,-1)]
 const SHADE := [0.9, 0.9, 1.0, 0.7, 0.96, 0.84]
-static func _mesh(v: Dictionary, skel: Skeleton3D, skin: Skin, binds: Dictionary) -> ArrayMesh:
+static func _mesh(v: Dictionary) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for p in v:
 		var e: Array = v[p]; var c: Color = e[0]; var bn: String = e[1]
-		if not binds.has(bn):
-			var bi := skel.find_bone(bn)
-			if bi < 0: bi = skel.find_bone("spine")
-			binds[bn] = skin.get_bind_count()
-			skin.add_named_bind(skel.get_bone_name(bi), skel.get_bone_global_rest(bi).affine_inverse())
-		var b: int = binds[bn]
-		var off: Vector3 = (skel.get_bone_global_rest(skel.find_bone(bn)).origin - REF[bn]) if REF.has(bn) and skel.find_bone(bn) >= 0 else Vector3.ZERO
-		if bn.begins_with("thigh") or bn.begins_with("shin") or bn.begins_with("foot"): off.y = 0.0   # Füße bleiben am Boden
+		var kn: Array = _knochen.get(bn, _knochen["spine"])
+		var b: int = kn[0]; var off: Vector3 = kn[1]
 		for d in 6:
 			var q: Vector3i = p + DIRS[d]
 			if v.has(q) and v[q][1] == bn: continue   # Fläche zu anderem Knochen bleibt: keine Löcher an Gelenken
