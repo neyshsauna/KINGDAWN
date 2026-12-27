@@ -9,22 +9,24 @@ const Vox := preload("res://scripts/vox.gd")
 static var _cache := {}
 
 ## Alle einfachen Netze unter n ersetzen. Partikel, Lichter und Shader-Materialien (Flamme) bleiben wie sie sind.
-static func convert(n: Node3D) -> void:
+static func convert(n: Node3D, cell := C) -> void:
 	if n.has_meta("voxitem"): return
 	n.set_meta("voxitem", true); n.set_meta("novox", true)
 	var mis: Array = []
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if mi.mesh == null or mi.has_meta("vox"): continue
-		if _mat_of(mi, 0) is ShaderMaterial: continue
+		var mt0 := _mat_of(mi, 0)
+		if mt0 is ShaderMaterial and not ((mt0 as ShaderMaterial).get_shader_parameter("col") is Color): continue   # Flamme, Wasser …
+		if mt0 is BaseMaterial3D and (mt0 as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: continue   # Rauch, Glas
 		mis.append(mi)
 	if mis.is_empty(): return
-	var key := _key(n, mis)
+	var key := _key(n, mis) + str(cell)
 	var mesh: ArrayMesh = _cache.get(key)
 	if mesh == null:
 		var v := {}
-		for mi in mis: _raster(mi, _local(n, mi), v)
-		mesh = Vox.mesh_from(v, C, Vox.mat(0.0, 0.0, 0.0, 0.0))
+		for mi in mis: _raster(mi, _local(n, mi), v, cell)
+		mesh = Vox.mesh_from(v, cell, Vox.mat(0.0, 0.0, 0.0, 0.0))
 		mesh.set_meta("vox", true); _cache[key] = mesh
 	for mi in mis:
 		(mi as Node).get_parent().remove_child(mi); (mi as Node).queue_free()
@@ -53,7 +55,7 @@ static func _mat_of(mi: MeshInstance3D, s: int) -> Material:
 	return mi.mesh.surface_get_material(s) if s < mi.mesh.get_surface_count() else null
 
 ## Oberfläche dicht abtasten: jeder getroffene 2-cm-Würfel bekommt die Farbe (Material × Vertexfarbe)
-static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary) -> void:
+static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary, C := 0.02) -> void:
 	var m: Mesh = mi.mesh
 	for s in m.get_surface_count():
 		var a := m.surface_get_arrays(s)
@@ -63,7 +65,18 @@ static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary) -> void:
 		var base := Color(0.5, 0.34, 0.2)
 		var mt := _mat_of(mi, s)
 		var use_vc := false
-		if mt is StandardMaterial3D:
+		var img: Image = null; var uvs := PackedVector2Array(); var uvsc := Vector2.ONE
+		if mt is ShaderMaterial:   # gemalte Bretter/Rasen (paint.gdshader): Farbe × mittlere Texturfarbe
+			var sh := mt as ShaderMaterial
+			base = sh.get_shader_parameter("col")
+			var tx = sh.get_shader_parameter("tex")
+			if tx is Texture2D and sh.get_shader_parameter("has_tex"): base = base * _avg(tx)
+		elif mt is StandardMaterial3D and (mt as StandardMaterial3D).albedo_texture and C >= 0.05:   # Bauten: echte Texturfarbe je Stelle (Segelstreifen, Holz)
+			img = _img((mt as StandardMaterial3D).albedo_texture)
+			uvs = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+			var u3: Vector3 = (mt as StandardMaterial3D).uv1_scale; uvsc = Vector2(u3.x, u3.y)
+			base = (mt as StandardMaterial3D).albedo_color
+		elif mt is StandardMaterial3D:
 			var sm := mt as StandardMaterial3D
 			base = sm.albedo_color if sm.albedo_texture == null else sm.albedo_color * Color(0.62, 0.43, 0.26)
 			use_vc = sm.vertex_color_use_as_albedo or sm.albedo_texture != null
@@ -85,6 +98,26 @@ static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary) -> void:
 				for w in steps + 1 - u:
 					var p := p0 + (p1 - p0) * (float(u) / steps) + (p2 - p0) * (float(w) / steps)
 					var k := Vector3i(floori(p.x / C), floori(p.y / C), floori(p.z / C))
+					if not v.has(k) and img != null and uvs.size() > 0:
+						var uv := (uvs[i0] + (uvs[i1] - uvs[i0]) * (float(u) / steps) + (uvs[i2] - uvs[i0]) * (float(w) / steps)) * uvsc
+						var px := img.get_pixel(posmod(int(uv.x * img.get_width()), img.get_width()), posmod(int(uv.y * img.get_height()), img.get_height()))
+						v[k] = base * px; continue
 					if not v.has(k):
 						var j := (hash(k) % 1000) / 1000.0   # leichte Würfel-Maserung
 						v[k] = Color(col.r * (0.95 + j * 0.1), col.g * (0.95 + j * 0.1), col.b * (0.95 + j * 0.1))
+
+static var _imgs := {}
+static func _img(t: Texture2D) -> Image:
+	if not _imgs.has(t):
+		var im := t.get_image()
+		if im:
+			im = im.duplicate(); im.decompress()
+			if im.get_width() > 256: im.resize(256, maxi(1, int(256.0 * im.get_height() / im.get_width())), Image.INTERPOLATE_BILINEAR)
+		_imgs[t] = im
+	return _imgs[t]
+
+static func _avg(t: Texture2D) -> Color:
+	var im := _img(t)
+	if im == null: return Color.WHITE
+	var s := im.duplicate(); s.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+	return s.get_pixel(0, 0)

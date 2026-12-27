@@ -249,6 +249,8 @@ static func moat() -> Node3D:
 ## Feld 4×4: Ackerboden mit Furchen; Pflanzen kommen per field_crops()
 static func field() -> Node3D:
 	var n := Node3D.new()
+	if Models.vox:   # Würfelstil: Acker liegt als Würfel-Erde auf den Blöcken, auch ohne Saat (vorher nur mit Pflanzen → flache Platte schwebte am Hang)
+		n.tree_entered.connect(func(): (func(): if is_instance_valid(n) and n.is_inside_tree() and n.get_tree().current_scene and n.get_tree().current_scene.has_method("vq"): _field_drape(n, n.get_tree().current_scene)).call_deferred(), CONNECT_ONE_SHOT)
 	var soil := StandardMaterial3D.new(); soil.albedo_color = Color(0.3, 0.2, 0.13); soil.roughness = 1.0
 	var b := BoxMesh.new(); b.size = Vector3(4.0, 0.3, 4.0); b.material = soil
 	var mi := MeshInstance3D.new(); mi.mesh = b; mi.position.y = -0.1; n.add_child(mi)
@@ -432,6 +434,7 @@ static func jetty() -> Node3D:
 	for z in [3.4, 1.0, -1.4, -3.8]:
 		for x in [-0.9, 0.9]:
 			n.add_child(_cyl(0.09, 2.6, "bark", Vector3(x, -0.85, z)))
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.1)   # Würfelstil im eigenen Raster des Stegs (schräg ins Weltraster gezwängt wurden die Planken zu grünen Treppenstufen)
 	return n
 
 ## Wachturm: vier Stämme mit Kreuzstreben, Plattform mit Brüstung, Ziegeldach, Leiter, Wimpel
@@ -455,6 +458,7 @@ static func tower() -> Node3D:
 	for z in [-0.27, 0.27]: n.add_child(_box(Vector3(0.07, 4.7, 0.07), "woodcut", Vector3(1.25, 2.35, z)))
 	n.add_child(_cyl(0.04, 1.6, "bark", Vector3(0, 8.4, 0)))
 	n.add_child(_box(Vector3(0.7, 0.42, 0.02), "c:9b2a22", Vector3(0.37, 8.95, 0)))   # Wimpel
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.1)   # Würfelstil im eigenen Raster (Farbe aus Material/Textur)
 	return n
 
 ## Fackel/Laterne auf Pfahl (mit Licht)

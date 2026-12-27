@@ -182,6 +182,7 @@ func _wreck_model(wr: Dictionary) -> Node3D:
 	lin.albedo_color = Color(0.92, 0.86, 0.74); lin.vertex_color_use_as_albedo = true; lin.roughness = 1.0; lin.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var sail := MeshInstance3D.new(); sail.mesh = sm.commit(); sail.material_override = lin
 	sail.position = Vector3(1.3, 0.9, 0.6); sail.rotation = Vector3(-1.2, 0.5, 0.25); n.add_child(sail)
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n, 0.1)   # Würfelstil: Rumpf, Mast, Segel im eigenen Raster (Truhe/Kisten bleiben eigene Knoten)
 	# Truhe im Rumpf (je Spieler einmal), Treibgut-Kisten am Strand (für alle, füllen sich nach Stürmen)
 	var P := load("res://scripts/pieces.gd")
 	var ch: Node3D = P.chest(); ch.position = Vector3(0.1, 0.55, -2.2); ch.rotation.z = -0.3; ch.name = "Truhe"; n.add_child(ch)

@@ -1071,7 +1071,7 @@ func _schwebe_report() -> int:
 	var skip := func(n: Node) -> bool:
 		var u: Node = n
 		while u != null and u != self:
-			if u == player or u == horizon or u is Skeleton3D or u is CharacterBody3D or u is CPUParticles3D or u is GPUParticles3D or String(u.name) in ["Innen", "Horizont", "WinterFX"] or u.has_meta("fliegt"): return true
+			if u == player or u == horizon or u is Skeleton3D or u is CharacterBody3D or u is CPUParticles3D or u is GPUParticles3D or String(u.name) in ["Innen", "Horizont", "WinterFX", "VoxShell"] or u.has_meta("fliegt"): return true
 			u = u.get_parent()
 		return terrain_tiles.any(func(t): return t[0] == n)
 	var check := func(name: String, ab: AABB) -> void:   # ab = Fuß-Kasten (nur was unten aufsetzt)
@@ -8336,10 +8336,17 @@ func _gelaendebild(path: String) -> void:
 				var p3: Vector3 = Vector3(sb[2])
 				if spots.any(func(q): return q.distance_to(p3) < 6.0): continue
 				spots.append(p3)
+			if OS.has_environment("KD_BLICK"):   # bestimmte Stelle ansehen: "x,y,z"
+				spots = []
+				for bq in OS.get_environment("KD_BLICK").split(";"):
+					var b3 := bq.split(","); spots.append(Vector3(float(b3[0]), float(b3[1]), float(b3[2])))
 			for i in spots.size():
 				var q: Vector3 = spots[i]
 				player.global_position = q + Vector3(0, 2, 8); await get_tree().create_timer(1.5).timeout
 				await _look_shot(path + "_schwebe%d.png" % i, q + Vector3(4.5, 2.5, 5.5), q)
+				if OS.has_environment("KD_BLICK"):
+					await _look_shot(path + "_blick%d_b.png" % i, q + Vector3(-9, 6, -3), q)
+					await _look_shot(path + "_blick%d_c.png" % i, q + Vector3(2, 10, 12), q)
 	print("SPEICHER Programm %d MB · Grafik %d MB (Texturen %d, Puffer %d) · Dreiecke im Bild %d · Zeichenaufrufe %d" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576,
 		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if vox:   # Nahbild: steilste Stelle in der Nähe, aus Augenhöhe – Blöcke, Grasrand, Pixel
