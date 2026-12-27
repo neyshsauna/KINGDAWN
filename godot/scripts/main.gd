@@ -4601,6 +4601,14 @@ func _waffenbild(path: String) -> void:
 			player.shot_age = 0.08; player.set_physics_process(false); player._vm_tick(0.0, 0.0)
 			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 			await _shot("%s_ego_bow_schuss.png" % path); player.set_physics_process(true)
+	for t in ["sword", "axe"]:   # Ablauf eines Hiebs in 8 Bildern (flüssig? springt etwas?)
+		player.set_tool(t); player.set_first_person(true); await get_tree().create_timer(0.5).timeout
+		player.set_physics_process(false); player.atk_w = player.WPN[t]
+		for k in 8:
+			player.atk_t = float(player.WPN[t][4]) * k / 7.0; player._vm_tick(0.0, 0.0)
+			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
+			await _shot("%s_ablauf_%s_%d.png" % [path, t, k])
+		player.atk_t = -1.0; player.set_physics_process(true)
 	player.set_first_person(false)
 	var p: Vector3 = player.global_position; var f := Vector3(-sin(float(player.yaw)), 0, -cos(float(player.yaw))); var sd := f.cross(Vector3.UP)
 	for t in ["sword", "axe", "spear", "gsword"]:
