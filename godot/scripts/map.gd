@@ -29,6 +29,9 @@ func _make_tex() -> void:
 			else:
 				c = paper.lerp(Color(0.7, 0.74, 0.5), clampf(1.0 - (hy - world.WATER_H) / 10.0, 0.0, 0.55))
 				c = c.lerp(Color(0.66, 0.56, 0.42), clampf((hy - 9.0) / 14.0, 0.0, 0.8))
+				if Biome.an:
+					var w := Biome.anteile((x + 0.5) / N * S - S * 0.5, (y + 0.5) / N * S - S * 0.5)
+					c = c.lerp(Color(0.93, 0.94, 0.95), w[1] * 0.8).lerp(Color(0.90, 0.72, 0.42), w[2] * 0.75).lerp(Color(0.42, 0.56, 0.32), w[3] * 0.7)
 				var hx: float = hs[y * N + mini(x + 1, N - 1)]; var hz: float = hs[mini(y + 1, N - 1) * N + x]
 				c = c.lightened(clampf((hy - hx + hy - hz) * 0.06, -0.12, 0.12))
 				if floori(hy / 2.5) != floori(hx / 2.5) or floori(hy / 2.5) != floori(hz / 2.5): c = c.darkened(0.22)

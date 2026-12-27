@@ -166,7 +166,10 @@ func _tick10() -> void:
 			if int(inv.get(k, 0)) > 0:
 				eat(k, true); break
 	var summer: bool = world != null and world.seasons != null and world.seasons.index() == 1 and world.is_day()
-	thr = maxf(0.0, thr - 2.2 * ((0.7 if hat_on() else 1.3) if summer else 1.0))   # Sommerhitze: mehr Durst, Strohhut schützt
+	var hitze: float = (0.7 if hat_on() else 1.3) if summer else 1.0   # Sommerhitze: mehr Durst, Strohhut schützt
+	if world and Biome.bei(world.player.global_position) == Biome.WUESTE and (world.caves == null or world.caves.current < 0):   # Wüste wie in HTML (thrF)
+		hitze = (2.4 if world.is_day() else 1.3) * (0.55 if hat_on() else 1.0)
+	thr = maxf(0.0, thr - 2.2 * hitze)
 	if thr < 35.0:   # Wasserschlauch: automatisch ein Schluck
 		for k in ["wsk2", "wsk"]:
 			if owns(k) and int(sips.get(k, 0)) > 0:

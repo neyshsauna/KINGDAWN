@@ -11,7 +11,7 @@ const CRAFT := {"ibar": [3, [8, 16]], "cloth": [3, [31]], "leather": [3, [32]], 
 const CRAFT_COIN := 45
 const REL := {"bring": 5, "exp": 5, "hunt": 8, "band": 8, "free": 10, "cap": 15, "gob": 10}   # Beziehung zum Dorf des Auftraggebers
 const GOODS := {"wood": 15, "stone": 12, "ore": 6, "ration": 12, "hide": 4}
-const BEASTS := ["wolf", "hoehlenwolf"]
+const BEASTS := ["wolf", "hoehlenwolf", "polarwolf"]
 const FOES := ["bandit", "soldat", "ritter", "berittener", "soeldner", "nordmann", "kraehe", "jarl", "herzog"]
 
 var world

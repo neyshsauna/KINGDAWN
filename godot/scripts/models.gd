@@ -11,6 +11,7 @@ static func parts(path: String) -> Array:
 	if cache.has(path): return cache[path]
 	if vox and path.begins_with("res://assets/nature/"):
 		var vp := Vox.nature(path)
+		if vp.is_empty(): vp = Biome.teile(path)   # Palmen, Schneetannen, Urwaldbäume
 		if not vp.is_empty(): cache[path] = vp; return vp
 	var root: Node3D = load(path).instantiate()
 	var out := []

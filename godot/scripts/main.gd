@@ -28,7 +28,9 @@ func _pick_world() -> void:
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		late_pads = sv.get("world", {}).get("tp", []).map(func(p): return p.map(func(x): return float(x)))   # erst nach dem Weltaufbau (_apply_late_pads)
 	elif world_seed != 0:
-		terr = 1 if "--gelaende=1" in OS.get_cmdline_user_args() else 2   # Schalter nur zum Vergleichen
+		terr = 3   # 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
+		for a2 in OS.get_cmdline_user_args():
+			if a2.begins_with("--gelaende="): terr = int(a2.substr(11))   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
 		for a1 in OS.get_cmdline_user_args():
 			if a1.begins_with("--size="): SIZE = float(a1.substr(7))
@@ -36,6 +38,7 @@ func _pick_world() -> void:
 	if world_seed != 0:
 		var a := float(world_seed % 3600) / 3600.0 * TAU
 		LAKE2 = LAKE2.rotated(a); ISLE = ISLE.rotated(a); ISLE_V = ISLE_V.rotated(a)
+	Biome.setup(world_seed, SIZE, terr >= 3 and world_seed != 0)
 ## Zufallswelt: Startplatz irgendwo im Tal (trocken, flach, nicht am See, nicht am Rand)
 func _pick_start() -> void:
 	if world_seed == 0: return
@@ -43,7 +46,7 @@ func _pick_start() -> void:
 	for k in 3000:
 		var p := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * SIZE * 0.36
 		var y := h(p.x, p.z)
-		if y < WATER_H + 1.2 or y > 9.0 or in_lake(p, 18.0): continue
+		if y < WATER_H + 1.2 or y > 9.0 or in_lake(p, 18.0) or Biome.bei(p) != Biome.GRAS: continue
 		var g := Vector2(h(p.x + 2, p.z) - h(p.x - 2, p.z), h(p.x, p.z + 2) - h(p.x, p.z - 2)).length() * 0.25
 		if g > 0.12: continue
 		HUT_POS = Vector3(p.x, 0, p.z); return
@@ -258,6 +261,7 @@ func _ready() -> void:
 		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
 		if s.begins_with("--lagerbild="): _lagerbild(s.substr(12)); return
 		if s.begins_with("--ortbild="): _ortbild(s.substr(10)); return
+		if s.begins_with("--biomtest"): _biomtest(s.substr(11)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
@@ -921,6 +925,7 @@ func _build_terrain() -> void:
 		for k in [["pg", "grass"], ["pm", "meadow"], ["pd", "dirt"], ["pp", "path"], ["pr", "rock"]]:
 			m.set_shader_parameter(k[0] + "_d", load("res://tex/p_%s_d.jpg" % k[1]))
 			if not lite: m.set_shader_parameter(k[0] + "_n", load("res://tex/p_%s_n.jpg" % k[1]))
+	if vox: Biome.boden(m, SIZE)
 	# Gelände in 32-m-Kacheln mit 3 Detailstufen (1 m / 2 m / 4 m) und Schürzen gegen Lücken.
 	# Nur sichtbare Kacheln werden gezeichnet, ferne grob – wie Terrain-LOD in Open-World-Spielen.
 	var tc := 32.0
@@ -1669,6 +1674,13 @@ func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> MultiMeshInsta
 	add_child(mi)
 	return mi
 
+func tree_nah(grid: Dictionary, x: float, z: float, r: float) -> bool:
+	var gk := Vector2i(floori(x / 4.0), floori(z / 4.0))
+	for gy in range(-1, 2):
+		for gx in range(-1, 2):
+			for q in grid.get(gk + Vector2i(gx, gy), []): if q.distance_to(Vector2(x, z)) < r: return true
+	return false
+
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 42 + world_seed
 	_build_lawn()
@@ -1686,7 +1698,9 @@ func _scatter() -> void:
 		var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
 		if Vector2(x, z).length() < 18.0 or not _grassy(x, z): continue
 		var forest := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
-		if forest < -0.12 and rng.randf() < 0.85: continue
+		var bio := Biome.k(x, z)
+		if Biome.an and rng.randf() < Biome.anteile(x, z)[2] * 1.15 - 0.08: continue   # Wüste fast baumlos (HTML)
+		if forest < (-0.12 if bio != Biome.DSCHUNGEL else -0.4) and rng.randf() < 0.85: continue
 		var ok := true
 		var gk := Vector2i(floori(x / 4.0), floori(z / 4.0))
 		for gy in range(-1, 2):
@@ -1701,7 +1715,23 @@ func _scatter() -> void:
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
 		var kind := "Pine_%d" % rng.randi_range(1, 5) if (forest > 0.15 or y > 8.0) else ("CommonTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.8 else "TwistedTree_%d" % rng.randi_range(1, 5))
 		if rng.randf() < 0.01: kind = "DeadTree_%d" % rng.randi_range(1, 5)
+		if bio == Biome.SCHNEE: kind = "SnowPine_%d" % rng.randi_range(1, 3)
+		elif bio == Biome.WUESTE: kind = "PalmTree_%d" % rng.randi_range(1, 3)
+		elif bio == Biome.DSCHUNGEL and rng.randf() < 0.8: kind = "JungleTree_%d" % rng.randi_range(1, 3)
 		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
+	if Biome.an:   # Palmen: am Wasser dicht, sonst vereinzelt in kleinen Gruppen (HTML)
+		for i in int(700 * af):
+			var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
+			if Biome.k(x, z) != Biome.WUESTE or not _grassy(x, z): continue
+			var y := h(x, z)
+			if y > WATER_H + 1.8 and rng.randf() > 0.12: continue
+			for j in rng.randi_range(1, 3):
+				var px := x + rng.randf_range(-4, 4) * minf(j, 1); var pz := z + rng.randf_range(-4, 4) * minf(j, 1)
+				if not _grassy(px, pz) or tree_nah(grid, px, pz, 2.0): continue
+				var gk := Vector2i(floori(px / 4.0), floori(pz / 4.0))
+				if not grid.has(gk): grid[gk] = []
+				grid[gk].append(Vector2(px, pz))
+				add.call(N % ("PalmTree_%d" % rng.randi_range(1, 3)), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.25)), Vector3(px, h(px, pz) - 0.15, pz)))
 	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
 	if look2:   # v2: natürliche Gruppen mit freien Flächen dazwischen, an Waldrändern dichter
 		for i in int(820 * af):
@@ -1709,6 +1739,9 @@ func _scatter() -> void:
 			var x := cos(a) * r; var z := sin(a) * r
 			if Vector2(x, z).length() < 9.0 or Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 7.0: continue
 			var fo := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
+			var bio := Biome.k(x, z)
+			if bio == Biome.SCHNEE or bio == Biome.WUESTE: continue   # dort wachsen keine Büsche und Blumen (HTML)
+			if bio == Biome.DSCHUNGEL: fo = maxf(fo, 0.2)   # überall Farn und Unterholz
 			if fo < -0.2 and rng.randf() < 0.6: continue   # offene Wiesen bleiben frei
 			_veg_patch(rng, x, z, fo, func(k: String, t: Transform3D) -> void: add.call(N % k, t))
 	var under := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Plant_7", "Plant_1_Big", "Plant_7_Big", "Flower_3_Group", "Flower_4_Group", "Flower_3_Single", "Flower_4_Single", "Clover_1", "Clover_2", "Mushroom_Common", "Mushroom_Laetiporus", "Grass_Wispy_Tall", "Grass_Common_Tall"]
@@ -1728,6 +1761,7 @@ func _scatter() -> void:
 		var y := h(x, z); if y < WATER_H - 0.5: continue
 		var big := rng.randf() < 0.35
 		var k := ("Rock_Medium_%d" % rng.randi_range(1, 3)) if big else ("Pebble_Round_%d" % rng.randi_range(1, 5) if rng.randf() < 0.5 else "Pebble_Square_%d" % rng.randi_range(1, 6))
+		if big and Biome.bei(Vector3(x, 0, z)) in [Biome.SCHNEE, Biome.WUESTE]: k = ("Snow" if Biome.k(x, z) == Biome.SCHNEE else "Sand") + k
 		var s := rng.randf_range(0.7, 1.6) * (2.2 if big and rng.randf() < 0.2 else 1.0)
 		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.1 * s, z)))
 	# In 32-m-Kacheln aufteilen → Kamera-/Schatten-Culling greift, Sichtweite je Art, automatische LOD je Kachel
@@ -5779,6 +5813,7 @@ func region_info(p: Vector3, rank := -1) -> Array:   # [Schwierigkeit, Umgebung]
 	for q in creatures.camps: fort = minf(fort, Vector2(q["pos"].x, q["pos"].z).distance_to(Vector2(p.x, p.z)) + 20.0)
 	var parts: Array = []
 	if in_lake(p, 40.0): parts.append(tr("Wasser in der Nähe"))
+	if Biome.an: parts.push_front(tr(Biome.NM[Biome.bei(p)]))
 	parts.append(tr("Dörfer in der Nähe: %d") % nv)
 	if nf > 0: parts.append(tr("Burgen in der Nähe: %d") % nf)
 	var lvl := ("SCHWER" if fort < 110.0 else ("MITTEL" if fort < 170.0 else "LEICHT")) if rank < 0 else ("SCHWER" if rank <= 2 else ("MITTEL" if rank <= 4 else "LEICHT"))
@@ -7977,3 +8012,64 @@ func _ortbild(path: String) -> void:
 	print("ORT Nah.tick %.2f ms" % ((Time.get_ticks_usec() - tz) / 20000.0))
 	print("ORT weit weg · Speicher %d MB · Netze %s: %s" % [OS.get_static_memory_usage() / 1048576, Nah.stand(), "OK" if Nah.stand()[1] == 0 else "FEHLER"])
 	get_tree().quit()
+
+## Test Biome und Orte: --biomtest (Zahlen) oder --biomtest=<bild> (dazu Bilder aus jedem Gebiet und die Karte)
+func _biomtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var ok := func(t: String, b: bool) -> void: print("BIOM ", t, ": ", "OK" if b else "FEHLER")
+	surv.god = true; tod = 0.4; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
+	var fl := [0, 0, 0, 0]; var mitte := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]; var land := 0
+	for z in range(int(-SIZE / 2) + 8, int(SIZE / 2) - 8, 8):
+		for x in range(int(-SIZE / 2) + 8, int(SIZE / 2) - 8, 8):
+			if h(x, z) < WATER_H + 0.3: continue
+			var k := Biome.k(x, z); fl[k] += 1; land += 1; mitte[k] += Vector3(x, 0, z)
+	for k in 4: mitte[k] /= maxf(fl[k], 1.0)
+	print("BIOM Flächen ", range(4).map(func(k): return "%s %d %%" % [Biome.NM[k], fl[k] * 100 / land]))
+	ok.call("alle vier Gebiete groß genug", fl.all(func(n): return n * 100 / land >= 8))
+	var falsch := 0; var zahl := {}
+	for tr in trees:
+		if not tr["alive"]: continue
+		var art: String = String(tr["path"]).get_file().get_slice("_", 0); var o: Vector3 = tr["t"].origin; var k := Biome.k(o.x, o.z)
+		zahl[art] = zahl.get(art, 0) + 1
+		if (art == "PalmTree" and k != Biome.WUESTE) or (art == "SnowPine" and k != Biome.SCHNEE) or (k == Biome.WUESTE and art in ["CommonTree", "Pine"]): falsch += 1
+	print("BIOM Bäume ", zahl); ok.call("Bäume passen zum Gebiet (%d falsch)" % falsch, falsch <= zahl.get("PalmTree", 0) / 20)
+	var nm := {}; var nah := 1e9; var arten := {"f": 0, "v": 0, "work": 0}
+	for i in realm.places.size():
+		var p: Dictionary = realm.places[i]; nm[p["nm"]] = true; arten["work" if p.has("work") else p["t"]] += 1
+		for j in i: nah = minf(nah, Vector2(p["pos"].x - realm.places[j]["pos"].x, p["pos"].z - realm.places[j]["pos"].z).length())
+	print("BIOM Orte ", arten, " Reiche ", realm.realms.size(), " · geringster Abstand %.0f m" % nah)
+	ok.call("Ortsnamen einmalig", nm.size() == realm.places.size())
+	ok.call("genug Dörfer", arten["v"] >= arten["f"])
+	ok.call("Start im Grasland", Biome.bei(HUT_POS) == Biome.GRAS)
+	ok.call("Boden-Shader hat Biome", not vox or (terrain_mat.shader as Shader).code.contains("biome_boden(base"))
+	var tiere := {}
+	for c in creatures.list:
+		if c.spec.has("biom"):
+			tiere[c.kind] = tiere.get(c.kind, 0) + 1
+	print("BIOM Tiere ", tiere)
+	# Klima: Durst in der Wüste, Kälte im Schneeland
+	surv.god = false; var durst := []
+	for k in [0, 2]:
+		player.global_position = _biom_platz(k, mitte[k]); surv.thr = 90.0; surv._tick10(); durst.append(90.0 - surv.thr)
+	ok.call("Wüste macht durstig (%.1f statt %.1f)" % [durst[1], durst[0]], durst[1] > durst[0] * 1.9)
+	player.global_position = _biom_platz(1, mitte[1]); seasons._process(0.1); ok.call("Schneeland ist kalt", seasons.cold)
+	player.global_position = _biom_platz(0, mitte[0]); seasons._process(0.1); ok.call("Grasland ist nicht kalt", not seasons.cold)
+	surv.god = true
+	if path != "" and DisplayServer.get_name() != "headless":
+		while imp and not imp.done and imp.baking: await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
+		for k in 4:
+			var p := _biom_platz(k, mitte[k]); player.global_position = p + Vector3(0, 0.5, 0)
+			for e in [["nah", 16.0, 4.0], ["weit", 60.0, 30.0]]:
+				var von: Vector3 = p + Vector3(-1, 0, 0.6).normalized() * float(e[1]); von.y = maxf(maxf(h(von.x, von.z), WATER_H), maxf(h((von.x + p.x) * 0.5, (von.z + p.z) * 0.5), p.y)) + float(e[2])
+				await _look_shot("%s_%d_%s.png" % [path, k, e[0]], von, p + Vector3(0, 2.5, 0))
+		map._make_tex(); map.tex.get_image().save_png(path + "_karte.png")
+	print("BIOM fertig"); get_tree().quit()
+
+## flache, trockene Stelle eines Gebiets nahe seiner Mitte, abseits von Orten
+func _biom_platz(k: int, m: Vector3) -> Vector3:
+	for i in 4000:
+		var a := i * 2.4; var r := sqrt(i) * SIZE * 0.007; var p := m + Vector3(cos(a), 0, sin(a)) * r
+		if absf(p.x) > SIZE * 0.45 or absf(p.z) > SIZE * 0.45 or Biome.bei(p) != k or not walkable(p) or not _grassy(p.x, p.z): continue
+		if realm.places.any(func(q): return Vector2(q["pos"].x - p.x, q["pos"].z - p.z).length() < 45.0): continue
+		p.y = h(p.x, p.z); return p
+	return m

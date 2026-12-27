@@ -1,6 +1,9 @@
-# Kingdawn – Übergabe (Stand 27.12.2026, Version 3.84)
+# Kingdawn – Übergabe (Stand 27.12.2026, Version 3.85)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**27.12. Biome und mehr Orte (3.85, Geländeversion `terr` 3, nur neue Welten):** `scripts/biome.gd` (Klasse `Biome`) wie HTML `BIO/bioK`: grünes Startland, darum je ein großes Viertel Grasland, Schneeland, Wüste, Dschungel. `Biome.k(x,z)`/`bei(p)`; Schneetannen, Palmen, Urwaldbäume, Sandstein- und Schneefelsen; Klima wie HTML (Wüste Durst ×2,4, Strohhut hilft; Schneeland immer kalt), Polarfuchs, Polarwolf, Kitfuchs (umgefärbte Modelle, noch keine Würfeltiere). **An den Chat „Kingdawn“:** `vox_ground.gdshader` ist unverändert, die Bodenfarben hängt `Biome.boden()` beim Start ein (`shaders/biome.gdshaderinc`). Dafür müssen `void vertex(){`, `float snow = season_snow *` und die Namen `cell, bj, pj, n, n2, road, sand, steep, info, base, top` bleiben, sonst meldet `--biomtest` FEHLER. Offen bei dir: glatter grüner Streifen unter den Horizont-Bergen (von oben sichtbar).
+Orte wachsen mit der Welt (`realm._setup_big`): 768 m 7 Burgen/12 Dörfer, 1024 m 10/17, 1536 m 17/29, dazu Arbeitsstädte, bis 4 Reiche, Namen einmalig. Weltgrößen im Menü jetzt 768 / 1024 / 1536 m (Server: 27 s / 1,0 GB, 36 s / 1,3 GB, 71 s / 1,9 GB). Test: `--seed=N --size=M --biomtest[=<bild>]`.
 
 **27.12. Große Welt, Schritt 2 (3.84):** Figuren, Dorfplätze und Kleinteile laden ebenfalls über `nah.gd`. `merge.gd` kopiert Würfelteile (Netz-Meta `vox`) nicht mehr, sondern zeichnet sie mehrfach (MultiMesh, Meta `gleich`) bzw. fasst nur Kleinkram unter 10.000 Eckpunkten zusammen. Boden-Kollision nur 5×5 Kacheln um den Spieler (`main._koll_stream`), Gelände-Raster und Fernkacheln auf allen Kernen (`_auf_kernen`), A*-Raster einmal für alle Straßen. Mit dem Zusammenfassen der Flächen (Chat „Kingdawn“): 512 m 62 → 16 s und 2,2 → 0,8 GB, 1024 m 95 → 30 s und 2,2 → 0,9 GB, 1536 m 48 s (Server, headless; iPhone ungemessen).
 

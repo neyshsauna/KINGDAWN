@@ -14,6 +14,8 @@ const TR := {"fish": 3, "cfish": 7, "cloth": 14, "leather": 16, "milk": 3, "wool
 ## Wappenfarben der Festungen (Wappenröcke, Schilde): Krapprot, Waidblau, Grün, Schwarz-Gold
 const HERALD := [Color(0.55, 0.12, 0.1), Color(0.18, 0.28, 0.55), Color(0.2, 0.38, 0.2), Color(0.14, 0.13, 0.12)]
 const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried", "Mühlbach", "Tannwald", "Hohenau", "Wiesental", "Erlenbrunn", "Steinfurt", "Moosbach"]
+const VNAMES2 := ["Ahrenfeld", "Buchwald", "Dornbach", "Ebersgrund", "Falkenau", "Grünthal", "Haselried", "Immenhof", "Kirschau", "Lerchenfeld", "Marienbrunn", "Neuweiler", "Ottersbach", "Pappelhain", "Quellental", "Rehwinkel", "Silberbach", "Talheim", "Ulmenrode", "Weißdorn", "Zwölfeichen", "Amselgrund", "Brunnthal", "Distelfeld", "Espenau", "Fuchsried"]
+const FNAMES2 := ["Burg Hohenfels", "Feste Sturmwacht", "Burg Adlerhorst", "Feste Dunkelstein", "Burg Löwenberg", "Burg Greifenau", "Feste Bärentor", "Burg Kronstein", "Feste Rotenfels", "Burg Nebelgrat", "Burg Silberzinne", "Feste Wehrheim"]
 const FNAMES := ["Burg Rabenstein", "Feste Grauwall", "Burg Wolfseck", "Burg Falkenhorst", "Feste Eisenhang", "Burg Drachenfels", "Feste Schwarzwasser"]
 
 var world
@@ -81,9 +83,12 @@ const WT := preload("res://scripts/worktowns.gd")
 func _setup_big() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
 	var E: float = world.SIZE * 0.43
+	# Orte wachsen mit der Welt, aber langsamer als die Fläche (1024 m: 10 Burgen, 17 Dörfer). Alte Welten: höchstens 16 Plätze wie bisher
+	var gr: float = world.area_f() / 2.56; var neu: bool = world.terr >= 3
+	var maxs := 16 if not neu else roundi(5.0 * sqrt(gr)) + roundi(6.0 * pow(gr, 0.75))
 	var spots := []
-	for i in 6000:
-		if spots.size() >= 16: break
+	for i in 6000 if not neu else 20000:
+		if spots.size() >= maxs: break
 		var q := Vector3(rng.randf_range(-E, E), 0, rng.randf_range(-E, E))
 		if Vector2(q.x - world.HUT_POS.x, q.z - world.HUT_POS.z).length() < 85.0: continue
 		if world.in_lake(q, 32.0) or not _flat_ok(q, 20.0, 2.6 if world.terr >= 2 else 4.5): continue   # neue Welten haben genug Ebenen für Dörfer und Burgen
@@ -93,9 +98,9 @@ func _setup_big() -> void:
 		for c in world.creatures.camps:
 			if Vector2(c["pos"].x - q.x, c["pos"].z - q.z).length() < 50.0: far = false
 		if far: q.y = world.h(q.x, q.z); spots.append(q)
-	var K := clampi(spots.size() / 4, 1, 3)
-	var nf := maxi(K, roundi(2.0 * world.area_f()))
-	var nv := roundi(2.0 * world.area_f()) + 1
+	var K := clampi(spots.size() / 4, 1, 4 if neu and gr > 3.0 else 3)
+	var nf := maxi(K, roundi(2.0 * world.area_f()) if not neu else roundi(spots.size() * 0.37))
+	var nv := roundi(2.0 * world.area_f()) + 1 if not neu else maxs
 	# Hauptstädte möglichst weit auseinander (und weg vom Start)
 	var caps := []
 	var mind := func(q: Vector3, arr: Array) -> float:
@@ -118,12 +123,18 @@ func _setup_big() -> void:
 	for i in caps.size():
 		var k: int = i if i < K else near_realm.call(caps[i])
 		if i < K: realms[k]["cap"] = places.size()
-		_make_fortress(caps[i], FNAMES[(i * 3 + world.world_seed) % FNAMES.size()], k, "cap" if i < K else "fort")
+		_make_fortress(caps[i], _name(FNAMES, FNAMES2, i, i * 3 + world.world_seed), k, "cap" if i < K else "fort")
 	for i in mini(nv, spots.size()):
 		var q: Vector3 = spots[i]
-		_make_village(q, VNAMES[(i * 5 + world.world_seed) % VNAMES.size()], near_realm.call(q), rng.randi_range(0, 2), rng)
+		_make_village(q, _name(VNAMES, VNAMES2, i, i * 5 + world.world_seed), near_realm.call(q), rng.randi_range(0, 2), rng)
 	WT.generate(self, caps, K)   # Arbeitsstädte (je Typ und Reich) – eigener Zufall, ganz am Ende: alte Orte bleiben gleich
 	print("Reiche: ", K, " Orte: ", places.size(), " (Burgen ", caps.size(), ", Dörfer ", mini(nv, spots.size()), ", Arbeitsstädte ", places.filter(func(p): return p.has("work")).size(), ")")
+
+## Ortsname: erst die bisherigen (gleiche Reihenfolge wie früher), danach die neuen – jeder nur einmal
+static func _name(a: Array, b: Array, i: int, z: int) -> String:
+	if i < a.size(): return a[z % a.size()]
+	var j := i - a.size()
+	return b[j % b.size()] if j < b.size() else "%s %d" % [b[j % b.size()], j / b.size() + 1]
 
 func place_by_name(nm: String):
 	for pl in places:
