@@ -29,7 +29,7 @@ static func make(skel: Skeleton3D, p: Dictionary, st := {}) -> MeshInstance3D:
 			var off: Vector3 = g.origin - REF[bn] if REF.has(bn) else Vector3.ZERO
 			if bn.begins_with("thigh") or bn.begins_with("shin") or bn.begins_with("foot"): off.y = 0.0   # Füße bleiben am Boden
 			_knochen[bn] = [i, off]; _skin.add_named_bind(bn, g.affine_inverse())
-	var mi := MeshInstance3D.new(); mi.name = "VoxBody"
+	var mi := MeshInstance3D.new(); mi.name = "VoxBody"; mi.layers = 1 | 512   # 512: Hauslicht (house._licht)
 	mi.skin = _skin
 	if _mat == null:
 		_mat = StandardMaterial3D.new(); _mat.vertex_color_use_as_albedo = true; _mat.vertex_color_is_srgb = true; _mat.roughness = 0.9

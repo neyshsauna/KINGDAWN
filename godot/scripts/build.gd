@@ -253,6 +253,8 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 		world.no_grass(pos, Vector2(fw * 0.5 + 0.3, fd * 0.5 + 0.3), rot)   # sonst wächst Gras durch den Hausboden (beim Abriss wieder frei)
 		var dc := Vector3(-fw * 0.5 + 1.3, 0, fd * 0.5 + 1.0).rotated(Vector3.UP, rot)
 		n.add_ramp(n.position.y - world.h(pos.x + dc.x, pos.z + dc.z))
+		if world.vox:   # Bank, Fass, Holz vor dem Haus auf ebenen Boden (sonst schweben sie auf Höhe des Hausbodens)
+			for c in n.get_children(): if c is Node3D and c.has_meta("aussen"): world.settle_aussen(c)
 	elif not (id in Pieces.NO_COL):
 		var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bs := BoxShape3D.new()
 		var w: float = PD[id]["w"]; var hh: float = PD[id]["h"]; var d: float = PD[id]["d"]

@@ -4,6 +4,7 @@ extends RefCounted
 ## (Mitte = Ursprung, Tür vorn +Z im linken 2-m-Feld, Geschoss 3,25 m), damit Kollision, Einrichtung und Treppen passen.
 
 const S := 0.25
+const House := preload("res://scripts/house.gd")
 const ROW := 13   # Würfelreihen je Geschoss
 const PLASTER := [Color(0.86, 0.81, 0.70), Color(0.85, 0.77, 0.6), Color(0.78, 0.7, 0.58), Color(0.8, 0.78, 0.74), Color(0.83, 0.72, 0.62)]
 const TIMBER := [Color(0.36, 0.25, 0.17), Color(0.30, 0.22, 0.16), Color(0.42, 0.3, 0.2)]
@@ -25,10 +26,15 @@ static func build(hn: Node3D, seed: int) -> void:
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gi)
 	var di := MeshInstance3D.new(); di.name = "Tuer"
 	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = 100.0; root.add_child(di)   # nach innen offen (außen fällt das Gelände oft ab → Tür hätte geschwebt)
-	Nah.add([mi, gi, di], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow(), Volk.von(hn)))
+	var fi := MeshInstance3D.new(); fi.name = "Fein"; fi.position = o; fi.visibility_range_end = 80.0; fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(fi)   # Rahmen, Läden, Balken, Blumen (0,125 m)
+	var ii := MeshInstance3D.new(); ii.name = "Innenwand"; var si := MeshInstance3D.new(); si.name = "Scheiben"
+	for m in [ii, si]:
+		m.position = o; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.layers = 1 | House.INNEN_EBENE
+		m.visibility_range_end = 26.0; m.set_meta("vr", 26.0); root.add_child(m)
+	Nah.add([mi, gi, di, fi, ii, si], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow(), Volk.von(hn), House.scheibe(), Moebel.innen_mat()))
 
 ## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
-static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Material, glow: Material, volk := "") -> Array:
+static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Material, glow: Material, volk := "", scheibe: Material = null, innen: Material = null) -> Array:
 	var r := RandomNumberGenerator.new(); r.seed = seed
 	var NX := int(w / S); var NZ := int(d / S)
 	var top := ROW * (fl + 1)
@@ -37,7 +43,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 	var roof: Array = ROOFS[r.randi() % ROOFS.size()]
 	var vh := Volk.haus(volk, r)   # Völker bauen anders (volk.gd): eigene Farben, kein Fachwerk
 	if not vh.is_empty(): plaster = vh["putz"]; wood = vh["holz"]; stone = vh["stein"]; shut = vh["laden"]; roof = vh["dach"]; brick = false
-	var v := {}; var glass := {}; var door := {}
+	var v := {}; var glass := {}; var door := {}; var fein := {}
 	var put := func(i: int, j: int, k: int, c: Color) -> void: v[Vector3i(i, j, k)] = c
 	# Öffnungen: [Seite, Feld, Geschoss, "tuer"/"fenster"]
 	var holes := {}
@@ -46,8 +52,8 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 		var nfx := w / 2; var nfz := d / 2
 		holes[[0, 0, lv]] = "tuer" if lv == 0 else "fenster"
 		if nfx > 1: holes[[0, nfx - 1, lv]] = "fenster"
-		holes[[1, 0, lv]] = "fenster"
-		holes[[2, nfz / 2, lv]] = "fenster"; holes[[3, nfz / 2, lv]] = "fenster"
+		if fl == 0 or lv > 0: holes[[1, nfx - 1, lv]] = "fenster"   # hinten links (Kamin rechts; mehrstöckig steht er links, rechts ist die Treppe)
+		holes[[2, nfz / 2, lv]] = "fenster"; holes[[3, nfz / 2 if nfz > 2 else 0, lv]] = "fenster"
 		if nfz > 2 and lv > 0: holes[[2, 0, lv]] = "fenster"
 	# Hilfen: Wandpunkt (Seite s, Position entlang a, Reihe j) → Gitter, Außen-Normale
 	var at := func(s: int, a: int, j: int, out := 0) -> Vector3i:
@@ -62,7 +68,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 			for j in range(-12, 0):   # Sockel 3 m tief: Hanglage ohne Lücke
 				var ring := i <= 0 or k <= 0 or i >= NX - 1 or k >= NZ - 1
 				if ring: put.call(i, j, k, _j(r, stone, 0.08).darkened(0.1 if (i + j * 2 + k) % 3 == 0 else 0.0))
-				elif j == -1: put.call(i, j, k, _j(r, Color(0.5, 0.36, 0.24), 0.06).darkened(0.12 if i % 3 == 0 else 0.0))
+				elif j == -2: put.call(i, j, k, Color(0.4, 0.3, 0.2))   # Unterboden, die Dielen liegen in der Innenwand-Schicht
 	# Wände
 	for s in 4:
 		var L: int = NX if s < 2 else NZ
@@ -76,11 +82,12 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				if kind == "tuer" and fa >= 2 and fa <= 5 and jr <= 8: continue
 				if kind == "fenster" and fa >= 2 and fa <= 5 and jr >= 4 and jr <= 8:
 					var g: Vector3i = at.call(s, a, j)
-					if jr == 6: v[g] = wood.darkened(0.1)   # Kämpfer
-					else: glass[g] = Color(0.2, 0.24, 0.3)
+					glass[g] = Color(0.2, 0.24, 0.3)
 					continue
 				if brick:
-					c = _j(r, stone, 0.06).darkened(0.12 if ((a + (j / 2) % 2 * 2) / 2 + j) % 3 == 0 else 0.0)
+					var li := absi((((a + (j % 2) * 2 + s * 5) / 3) * 374761393) ^ (j * 668265263)) % 5   # Bruchstein im Verband: ein Ton je Stein
+					c = stone.lerp(Color(0.62, 0.55, 0.45), 0.12) if li == 0 else stone.darkened([0.0, 0.07, 0.0, 0.12, -0.05][li])
+					if (a < 3 + (j / 2 % 2) * 2 or a >= L - 3 - (j / 2 % 2) * 2) and vh.is_empty(): c = stone.lightened(0.16 if j % 2 == 0 else 0.10)   # Eckquader
 					if jr == 0: c = stone.darkened(0.15)
 					if kind != "" and fa >= 1 and fa <= 6 and jr == (9 if kind == "tuer" else 9): c = wood   # Sturz
 				else:
@@ -93,23 +100,18 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 					if kind != "" and fa >= 1 and fa <= 6 and (jr == 9 or (jr == 3 and kind == "fenster")): beam = true
 					if not vh.is_empty() and a > 0 and a < L - 1 and fa == 0: post = false   # nur Eckpfeiler
 					if not vh.is_empty() and lv == 0 and jr < 4: c = _j(r, vh["sockel"], 0.04)
-					if post or beam or brace: c = _j(r, wood, 0.05)
+					if brace: _strebe(fein, NX, NZ, s, a, j, fa == jr, wood)   # schräg und fein statt Schachbrett
+					if post or beam:
+						c = _j(r, wood, 0.05)
+						if vh.is_empty():
+							for u in 4: fein[_aussen(NX, NZ, s, a * 2 + u % 2, j * 2 + u / 2, 0)] = c   # Balken stehen vor
 				put.call(at.call(s, a, j).x, j, at.call(s, a, j).z, c)
 		# Läden und Fensterbank außen
 		for lv in fl + 1:
 			for field in L / 8:
 				if holes.get([s, field, lv], "") != "fenster": continue
 				var a0 := field * 8
-				for jr in range(4, 9):
-					for fa in [0, 1, 6, 7]:
-						var g: Vector3i = at.call(s, a0 + fa, lv * ROW + jr, 1)
-						v[g] = _j(r, shut, 0.05).darkened(0.15 if jr % 2 == 0 else 0.0)
-				for fa in range(1, 7):
-					var g: Vector3i = at.call(s, a0 + fa, lv * ROW + 3, 1)
-					v[g] = wood.lightened(0.1)
-					if r.randf() < 0.5 and lv == 0 and fa >= 2 and fa <= 5:   # Blumenkasten
-						var f: Vector3i = at.call(s, a0 + fa, lv * ROW + 4, 1)
-						v[f] = [Color(0.85, 0.25, 0.3), Color(0.95, 0.8, 0.3), Color(0.9, 0.9, 0.95), Color(0.3, 0.55, 0.25)][r.randi() % 4]
+				_fenster(fein, r, NX, NZ, s, a0 * 2 + 4, (lv * ROW + 4) * 2, shut, wood, lv == 0 or r.randf() < 0.4)
 	# Giebel (vorn/hinten, Dach fällt nach ±X ab)
 	var hx := NX / 2.0
 	var flach: bool = vh.get("flach", false)
@@ -122,6 +124,8 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				if dx > hx - jj - 0.5: continue
 				var c := _j(r, plaster if not brick else stone, 0.04)
 				if not brick and vh.is_empty() and (absf(dx) < 0.6 or jj == 0 or (jj == 4)): c = _j(r, wood, 0.05)
+				if not brick and vh.is_empty() and (absf(dx) < 0.6 or jj == 0 or jj == 4) and not (absf(dx) < 1.0 and jj >= 2 and jj <= 3):
+					for u in 4: fein[Vector3i(i * 2 + u % 2, j * 2 + u / 2, 2 * NZ if k > 0 else -1)] = c
 				if absf(dx) < 1.0 and jj >= 2 and jj <= 3: glass[Vector3i(i, j, k)] = Color(0.2, 0.24, 0.3); continue   # kleines Giebelfenster
 				put.call(i, j, k, c)
 	# Dach: gestuft, zwei Würfel dick (keine Lücken), Traufe 2 Würfel, Giebelüberstand 1
@@ -140,12 +144,14 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				if roof[0] == "stroh" and r.randf() < 0.15: c = c.lightened(0.1)
 				if roof[0] == "schiefer" and (k + j) % 3 == 0: c = c.darkened(0.08)
 				if roof[0] == "ziegel" and (k % 2 == 0): c = c.darkened(0.06)
+				if (k == -1 or k == NZ) and dx > outer - 2.0 and roof[0] != "stroh":   # Windbrett am Giebel
+					for u in 4: if u / 2 == 0 or dx < outer - 1.0: fein[Vector3i(i * 2 + u % 2, j * 2 + u / 2, 2 * NZ + 2 if k > 0 else -3)] = wood.lightened(0.05)
 				if outer <= 1.5: c = (rc.darkened(0.25) if roof[0] != "stroh" else rc.darkened(0.18))   # First
 				put.call(i, j, k, c)
 		rr += 1
 	Volk.vordach(volk, v, r, NX, NZ, rc, top)
 	# Schornstein hinten rechts
-	var ci := NX - 5; var ck := 2
+	var ci := NX - 5 if fl == 0 else 3; var ck := 2
 	var ch := NX / 2 + 3 if not flach else 7
 	for j in range(top - 2, top + ch):
 		for di in 2:
@@ -153,9 +159,114 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				put.call(ci + di, j, ck + dk, _j(r, stone, 0.07).darkened(0.12 if j % 2 == 0 else 0.0))
 	for di in range(-1, 3):
 		for dk in range(-1, 3): put.call(ci + di, top + ch, ck + dk, stone.darkened(0.15))
-	# Tür (offen, Angel links) als eigenes Teil
-	for a in 4:
-		for j in 9:
-			door[Vector3i(a, j, 0)] = _j(r, wood.lightened(0.08), 0.04).darkened(0.15 if a == 1 or j == 2 or j == 6 else 0.0)
-	door[Vector3i(3, 4, 1)] = Color(0.3, 0.3, 0.32)   # Griff
-	return [Vox.mesh_from(v, S, mat), Vox.mesh_from(glass, S, glow) if not glass.is_empty() else null, Vox.mesh_from(door, S, mat)]
+	_zier(fein, glass, r, NX, NZ, top, wood, vh, brick)
+	# Tür (offen, Angel links) als eigenes Teil: Bretter mit Eisenbändern
+	for a in 8:
+		for j in 18:
+			for q in 2: door[Vector3i(a, j, q)] = Color(0.32, 0.32, 0.34) if j in [3, 14] and a < 7 else wood.lightened([0.16, 0.10, 0.20, 0.13][a / 2]).darkened(0.10 if a % 2 == 0 else 0.0)
+	for q in [-1, 2]: door[Vector3i(6, 8, q)] = Color(0.80, 0.63, 0.28); door[Vector3i(6, 9, q)] = Color(0.80, 0.63, 0.28)   # Griff
+	var inn := _innen(r, NX, NZ, fl, holes, vh, wood)
+	return [Vox.mesh_from(v, S, mat), Vox.mesh_from(glass, S, glow) if not glass.is_empty() else null, Vox.mesh_from(door, S * 0.5, mat),
+		Vox.mesh_from(fein, S * 0.5, mat), Vox.mesh_from(inn[0], S * 0.5, innen), Vox.mesh_from(inn[1], S * 0.5, scheibe)]
+
+# ---------- Feine Schicht (0,125 m) ----------
+## Feine Zelle vor der Wand: Seite s, a = entlang, j = Höhe, out = Abstand nach außen (0 = direkt auf der Wand)
+static func _aussen(NX: int, NZ: int, s: int, a: int, j: int, out: int) -> Vector3i:
+	match s:
+		0: return Vector3i(a, j, 2 * NZ + out)
+		1: return Vector3i(2 * NX - 1 - a, j, -1 - out)
+		2: return Vector3i(-1 - out, j, a)
+		_: return Vector3i(2 * NX + out, j, 2 * NZ - 1 - a)
+
+static func _strebe(f: Dictionary, NX: int, NZ: int, s: int, a: int, j: int, steigt: bool, wood: Color) -> void:
+	for u in 2:
+		for d in range(-1, 2):
+			f[_aussen(NX, NZ, s, a * 2 + u, j * 2 + (u if steigt else 1 - u) + d, 0)] = wood.lightened(0.03)
+
+## Fenster: Rahmen, Sprossen, schmale Läden mit Lamellen, Fensterbank, darunter manchmal ein Blumenkasten. Öffnung 8 × 10 Zellen ab (a, y)
+static func _fenster(f: Dictionary, r: RandomNumberGenerator, NX: int, NZ: int, s: int, a: int, y: int, shut: Color, wood: Color, blumen: bool) -> void:
+	var hell := wood.lightened(0.22)
+	for i in range(-1, 9):
+		for j in range(-1, 11):
+			var rand := i == -1 or i == 8 or j == -1 or j == 10
+			if rand or i in [2, 5] or j in [3, 6]: f[_aussen(NX, NZ, s, a + i, y + j, 0)] = hell if rand else hell.darkened(0.1)
+	for i in [-4, -3, -2, 9, 10, 11]:
+		for j in 10:
+			var innen: bool = i in [-3, 10] and j > 0 and j < 9
+			f[_aussen(NX, NZ, s, a + i, y + j, 0)] = shut.darkened(0.22 if j % 2 == 0 else 0.05) if innen else shut
+			if not innen: f[_aussen(NX, NZ, s, a + i, y + j, 1)] = shut.lightened(0.06)
+	for i in range(-2, 10):
+		for o in 2: f[_aussen(NX, NZ, s, a + i, y - 2, o)] = hell.darkened(0.06)
+	if not blumen or r.randf() < 0.4: return
+	var kc := wood.lightened(0.12); var bl: Color = [Color(0.86, 0.26, 0.28), Color(0.94, 0.78, 0.30), Color(0.93, 0.90, 0.95), Color(0.66, 0.42, 0.78)][r.randi() % 4]
+	for i in range(-1, 9):
+		for o in range(1, 3):
+			for j in [-2, -1]: f[_aussen(NX, NZ, s, a + i, y + j, o)] = kc.darkened(0.08 if i % 3 == 0 else 0.0)
+			var g := Color(0.30, 0.50, 0.24).darkened(r.randf_range(0.0, 0.15))
+			f[_aussen(NX, NZ, s, a + i, y, o)] = g
+			if r.randf() < 0.45: f[_aussen(NX, NZ, s, a + i, y + 1, o)] = bl if r.randf() < 0.75 else g
+		if r.randf() < 0.3: f[_aussen(NX, NZ, s, a + i, y - 1, 3)] = Color(0.32, 0.52, 0.25)   # hängt über
+
+## Türrahmen, Laterne, Balkenköpfe unter der Traufe, Efeu
+static func _zier(f: Dictionary, glass: Dictionary, r: RandomNumberGenerator, NX: int, NZ: int, top: int, wood: Color, vh: Dictionary, brick: bool) -> void:
+	var hell := wood.lightened(0.18); var eisen := Color(0.24, 0.24, 0.26)
+	for j in 19:
+		for i in [2, 3, 12, 13]: f[_aussen(NX, NZ, 0, i, j, 0)] = hell
+	for i in range(1, 15):
+		for o in 2: f[_aussen(NX, NZ, 0, i, 18, o)] = hell.darkened(0.08); f[_aussen(NX, NZ, 0, i, 19, o)] = hell
+	# Laterne rechts neben der Tür: Glaswürfel leuchtet nachts mit den Fenstern
+	glass[Vector3i(7, 7, NZ)] = Color(1.0, 0.8, 0.4)
+	for i in 2:
+		for o in 2: f[_aussen(NX, NZ, 0, 14 + i, 16, o)] = eisen; f[_aussen(NX, NZ, 0, 14 + i, 13, o)] = eisen
+	f[_aussen(NX, NZ, 0, 14, 17, 0)] = eisen
+	if not vh.is_empty(): return
+	for s in [2, 3]:   # Balkenköpfe unter dem Dachüberstand
+		for a in range(3, 2 * NZ - 3, 6):
+			for u in 2:
+				for o in 3: f[_aussen(NX, NZ, s, a + u, 2 * top - 3, o)] = wood.lightened(0.06)
+				for o in 2: f[_aussen(NX, NZ, s, a + u, 2 * top - 4, o)] = wood
+	if r.randf() < 0.4:   # Efeu an einer Ecke
+		var s: int = [1, 2, 3][r.randi() % 3]; var L := 2 * (NX if s == 1 else NZ)
+		for st in 4:
+			var a := r.randi_range(0, 5); var h := r.randi_range(10, 2 * mini(top, 14) - 4)
+			for j in range(-4, h):
+				a = clampi(a + r.randi_range(-1, 1), 0, 9)
+				for q in [[0, 0], [1, 0], [0, 1]]:
+					if r.randf() < 0.8 - 0.4 * j / h: f[_aussen(NX, NZ, s, L - 1 - a - q[0], j + q[1], 0)] = Color(0.26, 0.42, 0.20).lerp(Color(0.40, 0.54, 0.26), r.randf())
+
+## Innenraum: Dielen, verputzte Wände mit Holzsockel, Fenster- und Türlaibung, Decke mit Balken → [Wände, Scheiben]
+static func _innen(r: RandomNumberGenerator, NX: int, NZ: int, fl: int, holes: Dictionary, vh: Dictionary, wood: Color) -> Array:
+	var v := {}; var gl := {}
+	var putz: Color = Color(0.86, 0.80, 0.69) if vh.is_empty() else (vh["putz"] as Color).lerp(Color(0.88, 0.83, 0.74), 0.4)
+	var holz := Color(0.52, 0.38, 0.26); var hell := Color(0.62, 0.47, 0.33); var X := 2 * NX; var Z := 2 * NZ; var H := 2 * ROW
+	for x in range(2, X - 2):
+		for z in range(2, Z - 2):   # Dielen mit versetzten Stößen
+			var br := x / 2; var st := (z + br * 7) / 14
+			v[Vector3i(x, -1, z)] = Color(0.55, 0.41, 0.28).darkened([0.0, 0.07, 0.03, 0.10][(br * 3 + st * 5) % 4] + (0.07 if (z + br * 7) % 14 == 0 else 0.0))
+	for i in range(4, 12): v[Vector3i(i, -1, Z - 2)] = hell; v[Vector3i(i, -1, Z - 1)] = hell   # Schwelle
+	for s in 4:
+		var L := X if s < 2 else Z
+		for lv in fl + 1:
+			for a in range(2, L - 2):
+				var feld := a / 16; var fa := a % 16; var art: String = holes.get([s, feld, lv], "")
+				for j in H:
+					if lv == fl and j >= H - 1: continue
+					var c := putz.darkened(0.03 if (a / 5 + j / 4) % 3 == 0 else 0.0)
+					if j < 8: c = holz.darkened(0.08 if a % 4 == 0 else 0.0)   # Holzsockel
+					if j == 0 or j == 8: c = hell
+					if art == "tuer":
+						if fa >= 4 and fa < 12 and j < 18: continue
+						if fa in [3, 12] and j < 19 or (j == 18 and fa >= 3 and fa < 13): c = hell
+					var p: Vector3i = [Vector3i(a, 0, Z - 3), Vector3i(X - 1 - a, 0, 2), Vector3i(2, 0, a), Vector3i(X - 3, 0, Z - 1 - a)][s]; p.y = lv * H + j
+					if art == "fenster":
+						if fa >= 4 and fa < 12 and j >= 8 and j < 18:
+							if fa in [6, 9] or j in [11, 14]: c = hell.darkened(0.1)
+							else: gl[p] = Color(1, 1, 1); continue
+						elif fa >= 3 and fa < 13 and j >= 7 and j < 19: c = hell
+					v[p] = c
+	var yd := (fl + 1) * H
+	for x in range(2, X - 2):
+		for z in range(2, Z - 2):
+			v[Vector3i(x, yd - 1, z)] = Color(0.46, 0.34, 0.24).darkened(0.08 if (z / 3) % 2 == 0 else 0.0)
+			if z % 8 in [4, 5]: v[Vector3i(x, yd - 2, z)] = holz.darkened(0.16); v[Vector3i(x, yd - 3, z)] = holz.darkened(0.2)
+	return [v, gl]
