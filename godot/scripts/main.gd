@@ -193,6 +193,7 @@ func _ready() -> void:
 	on_equip(surv.equipped())
 	story.start()
 	_load_quality(); set_quality(quality)
+	add_child(Nah.new())
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 60   # Wunsch des Besitzers: 60 Bilder/s (120-Hz-Display sonst ungleichmäßig)
 	perf_on = bool(opt("perf"))
@@ -255,6 +256,7 @@ func _ready() -> void:
 		if s.begins_with("--tooltest="): _tooltest(s.substr(11)); return
 		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
 		if s.begins_with("--lagerbild="): _lagerbild(s.substr(12)); return
+		if s.begins_with("--ortbild="): _ortbild(s.substr(10)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
@@ -684,6 +686,7 @@ func set_quality(q: int) -> void:
 	if realm:   # Kleinteile in Dörfern/Burgen (Fässer, Kisten, Laternen …) auf Handy/Browser nur bis 50 m zeichnen
 		# shortcut: gilt für beim Start vorhandene Teile; später gewachsene Häuser erst beim nächsten Qualitätswechsel
 		for m in realm.find_children("*", "GeometryInstance3D", true, false):
+			if m.has_meta("nah"): continue   # Netz kommt erst in der Nähe (nah.gd), leere Hülle ist kein Kleinteil
 			var cur: float = (m as GeometryInstance3D).visibility_range_end
 			if cur > 0.0 and cur < 50.0: continue   # Inneneinrichtung (24 m) nicht wieder aufweiten
 			if (m as VisualInstance3D).get_aabb().size.length() < 1.5:
@@ -2387,7 +2390,7 @@ func _shots(path: String) -> void:
 # ---------- Bäume fällen ----------
 ## Jeder Baum bekommt einen Stamm-Zylinder als Kollision (man läuft nicht mehr durch Bäume)
 func _tree_bodies() -> void:
-	var sb := StaticBody3D.new(); add_child(sb)
+	var koerper := {}   # ein Körper je 32-m-Feld: tausende Formen an einem einzigen Körper kosten quadratisch (1024 m: 47 s)
 	var shapes := {}   # gleiche Stammdicke → eine gemeinsame Form (spart Speicher bei großen Welten)
 	_tree_grid.clear()
 	for i in trees.size():
@@ -2396,11 +2399,14 @@ func _tree_bodies() -> void:
 		if not shapes.has(r):
 			var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; shapes[r] = cy
 		var cs := CollisionShape3D.new(); cs.shape = shapes[r]
-		cs.position = t.origin + Vector3(0, 2.0, 0); sb.add_child(cs)
+		var kk := Vector2i(floori(t.origin.x / 32.0), floori(t.origin.z / 32.0))
+		if not koerper.has(kk): koerper[kk] = StaticBody3D.new()
+		cs.position = t.origin + Vector3(0, 2.0, 0); koerper[kk].add_child(cs)
 		tr["body"] = cs
 		var key := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
 		if not _tree_grid.has(key): _tree_grid[key] = []
 		_tree_grid[key].append(i)
+	for kk in koerper: add_child(koerper[kk])
 
 var _tree_grid := {}   # 8-m-Raster → Baum-Indizes (schnelle Suche statt alle Bäume je Bild)
 
@@ -7865,3 +7871,25 @@ func _bodenbild(path: String) -> void:
 			await get_tree().create_timer(0.8).timeout
 			await _shot_cam("%s_%s_%s.png" % [path, d.get_file(), v[0]], c + v[1], c + v[2])
 	print("BODEN fertig"); get_tree().quit()
+
+## Test große Welt (nah.gd): Orte aus der Nähe, von weitem und wieder zurück; druckt Ladezeit, Speicher und geladene Netze
+func _ortbild(path: String) -> void:
+	print("ORT gebaut in %d ms · Speicher %d MB · Knoten %d" % [Time.get_ticks_msec(), OS.get_static_memory_usage() / 1048576, get_tree().get_node_count()])
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; tod = 0.4; _apply_tod(); ui.visible = false
+	var ziele := []
+	for t in ["f", "v"]:
+		for pl in realm.places: if pl["t"] == t: ziele.append(pl); break
+	for i in ziele.size():
+		var c: Vector3 = ziele[i]["pos"]; c.y = h(c.x, c.z)
+		player.global_position = c + Vector3(0, 1, 12)
+		var zu: Vector3 = (Vector3(HUT_POS.x - c.x, 0, HUT_POS.z - c.z)).normalized()
+		for e in [["nah", 26.0, 9.0], ["schraeg", 48.0, 34.0], ["fern", 120.0, 30.0]]:
+			var from: Vector3 = c + zu * float(e[1]); from.y = h(from.x, from.z) + float(e[2])
+			if DisplayServer.get_name() != "headless": await _look_shot("%s_%d_%s.png" % [path, i, e[0]], from, c + Vector3(0, 5, 0))
+			else: await get_tree().create_timer(0.8).timeout
+		print("ORT %s · Speicher %d MB%s" % [ziele[i]["nm"], OS.get_static_memory_usage() / 1048576, " · Netze %s" % [Nah.stand()]])
+	var c := Camera3D.new(); add_child(c); c.global_position = Vector3(5000, 100, 5000); c.current = true   # weit weg: alles wieder frei?
+	await get_tree().create_timer(6.0).timeout
+	print("ORT weit weg · Speicher %d MB · Netze %s: %s" % [OS.get_static_memory_usage() / 1048576, Nah.stand(), "OK" if Nah.stand()[1] == 0 else "FEHLER"])
+	get_tree().quit()

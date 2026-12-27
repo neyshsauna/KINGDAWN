@@ -9,31 +9,57 @@ const KEEP := ["Tor", "Tuch", "Fluegel", "Rauch"]
 static var _cols := {}
 
 static func run(world, root: Node3D, nodes: Array) -> void:
-	var v := {}
-	var gx: Transform3D = root.global_transform
-	var hcache := {}
+	var teile: Array = []   # [Quader?, halbe Maße, Radius unten/oben, halbe Höhe, Lage, Farbe, Stein?]
 	for n in nodes:
-		if not (n is Node3D) or not is_instance_valid(n): continue
-		_walk(n as Node3D, (n as Node3D).transform, v)
-	if v.is_empty(): return
-	for k in v.keys():   # unter dem Boden weg (nur unsichtbare Füllung)
-		var col := Vector2i(k.x, k.z)
-		if not hcache.has(col):
-			var wp := gx * Vector3((k.x + 0.5) * S, 0, (k.z + 0.5) * S)
-			hcache[col] = world.h(wp.x, wp.z) - gx.origin.y
-		if (k.y + 1) * S < float(hcache[col]) - 0.75: v.erase(k)
-	var mi := MeshInstance3D.new(); mi.name = "Wuerfel"; mi.mesh = Vox.mesh_from(v, S, Vox.mat()); mi.set_meta("nomerge", true)
+		if n is Node3D and is_instance_valid(n): _walk(n as Node3D, (n as Node3D).transform, teile)
+	if teile.is_empty(): return
+	# Boden im 1-m-Raster festhalten (der Hintergrund-Faden darf die Welt nicht fragen)
+	var gx: Transform3D = root.global_transform; var boden := {}; var r := 0.0
+	for t in teile:
+		var ab: AABB = t[4] * AABB(-t[1], t[1] * 2.0)
+		r = maxf(r, Vector2(maxf(absf(ab.position.x), absf(ab.end.x)), maxf(absf(ab.position.z), absf(ab.end.z))).length())
+		for i in range(floori(ab.position.x) - 1, ceili(ab.end.x) + 1):
+			for k in range(floori(ab.position.z) - 1, ceili(ab.end.z) + 1):
+				if boden.has(Vector2i(i, k)): continue
+				var wp := gx * Vector3(i + 0.5, 0, k + 0.5)
+				boden[Vector2i(i, k)] = world.h(wp.x, wp.z) - gx.origin.y
+	var mi := MeshInstance3D.new(); mi.name = "Wuerfel"; mi.set_meta("nomerge", true)
 	root.add_child(mi)
+	Nah.add([mi], _netz.bind(teile, boden, Vox.mat()), r)
 
-static func _walk(n: Node3D, t: Transform3D, v: Dictionary) -> void:
+## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
+static func _netz(teile: Array, boden: Dictionary, mat: Material) -> Array:
+	var v := {}; var tief := {}
+	for t in teile: _raster(t, v)
+	for k in v.keys():   # unter dem Boden weg (nur unsichtbare Füllung); tiefster Boden der Nachbarfelder, sonst Lücken am Hang
+		var c := Vector2i(floori(k.x * S), floori(k.z * S))
+		if not tief.has(c):
+			var y := INF
+			for dx in range(-1, 2):
+				for dz in range(-1, 2): y = minf(y, float(boden.get(c + Vector2i(dx, dz), y)))
+			tief[c] = y
+		if (k.y + 1) * S < float(tief[c]) - 0.75: v.erase(k)
+	return [Vox.mesh_from(v, S, mat)]
+
+static func _walk(n: Node3D, t: Transform3D, teile: Array) -> void:
 	if String(n.name) in KEEP: return
 	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 		var mi := n as MeshInstance3D
 		if mi.mesh is BoxMesh or mi.mesh is CylinderMesh:
-			_raster(mi, t, v)
+			var ce: Array = _color(mi); var half: Vector3; var rb := 0.0; var rt := 0.0; var hh := 0.0
+			if mi.mesh is BoxMesh: half = (mi.mesh as BoxMesh).size * 0.5
+			else:
+				var cm := mi.mesh as CylinderMesh
+				rb = cm.bottom_radius; rt = cm.top_radius; hh = cm.height * 0.5
+				half = Vector3(maxf(rb, rt), hh, maxf(rb, rt))
+			# dünne Teile (Schießscharten, Gitterstäbe) mindestens einen Würfel dick
+			var sc := t.basis.get_scale()
+			var mn := Vector3(S * 0.51 / maxf(sc.x, 0.001), S * 0.51 / maxf(sc.y, 0.001), S * 0.51 / maxf(sc.z, 0.001))
+			half = Vector3(maxf(half.x, mn.x), maxf(half.y, mn.y), maxf(half.z, mn.z))
+			teile.append([mi.mesh is BoxMesh, half, Vector2(rb, rt), hh, t, ce[0], ce[1], mn.x])
 			mi.mesh = null
 	for c in n.get_children():
-		if c is Node3D: _walk(c as Node3D, t * (c as Node3D).transform, v)
+		if c is Node3D: _walk(c as Node3D, t * (c as Node3D).transform, teile)
 
 static func _color(mi: MeshInstance3D) -> Array:
 	var m: Material = mi.material_override if mi.material_override else mi.mesh.surface_get_material(0)
@@ -57,21 +83,10 @@ static func _color(mi: MeshInstance3D) -> Array:
 	_cols[m] = [c, stone]
 	return _cols[m]
 
-static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary) -> void:
-	var ce: Array = _color(mi); var col: Color = ce[0]; var stone: bool = ce[1]
+static func _raster(e: Array, v: Dictionary) -> void:
+	var box: bool = e[0]; var half: Vector3 = e[1]; var rb: float = e[2].x; var rt: float = e[2].y; var hh: float = e[3]
+	var t: Transform3D = e[4]; var col: Color = e[5]; var stone: bool = e[6]; var mnx: float = e[7]
 	var inv := t.affine_inverse()
-	var box := mi.mesh is BoxMesh
-	var half: Vector3; var rb := 0.0; var rt := 0.0; var hh := 0.0
-	var sc := t.basis.get_scale()
-	if box:
-		half = (mi.mesh as BoxMesh).size * 0.5
-	else:
-		var cm := mi.mesh as CylinderMesh
-		rb = cm.bottom_radius; rt = cm.top_radius; hh = cm.height * 0.5
-		half = Vector3(maxf(rb, rt), hh, maxf(rb, rt))
-	# dünne Teile (Schießscharten, Gitterstäbe) mindestens einen Würfel dick
-	var mn := Vector3(S * 0.51 / maxf(sc.x, 0.001), S * 0.51 / maxf(sc.y, 0.001), S * 0.51 / maxf(sc.z, 0.001))
-	half = Vector3(maxf(half.x, mn.x), maxf(half.y, mn.y), maxf(half.z, mn.z))
 	var ab := t * AABB(-half, half * 2.0)
 	for i in range(floori(ab.position.x / S), ceili(ab.end.x / S)):
 		for k in range(floori(ab.position.z / S), ceili(ab.end.z / S)):
@@ -82,7 +97,7 @@ static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary) -> void:
 				else:
 					if absf(q.y) > half.y: continue
 					var r := lerpf(rb, rt, clampf((q.y + hh) / maxf(hh * 2.0, 0.001), 0.0, 1.0))
-					if Vector2(q.x, q.z).length() > maxf(r, mn.x): continue
+					if Vector2(q.x, q.z).length() > maxf(r, mnx): continue
 				var c := col
 				var hsh := absi((i * 73856093) ^ (j * 19349663) ^ (k * 83492791))
 				var jt := 1.0 + (float(hsh % 1000) / 1000.0 - 0.5) * 0.12

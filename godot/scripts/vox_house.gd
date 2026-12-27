@@ -17,7 +17,18 @@ static func _j(r: RandomNumberGenerator, c: Color, a := 0.05) -> Color:
 
 ## Füllt hn (house.gd-Knoten) mit der Würfelhülle; seed fest je Standort
 static func build(hn: Node3D, seed: int) -> void:
-	var w: int = hn.w; var d: int = hn.d; var fl: int = hn.floors; var brick: bool = hn.style == "brick"
+	var w: int = hn.w; var d: int = hn.d
+	var root := Node3D.new(); root.name = "VoxShell"; root.set_meta("nomerge", true); hn.add_child(root)
+	var o := Vector3(-w / 2.0, 0, -d / 2.0)
+	var mi := MeshInstance3D.new(); mi.name = "Wand"; mi.position = o; root.add_child(mi)
+	var gi := MeshInstance3D.new(); gi.name = "Glas"; gi.material_override = hn.glow(); gi.position = o
+	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gi)
+	var di := MeshInstance3D.new(); di.name = "Tuer"
+	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = -100.0; root.add_child(di)
+	Nah.add([mi, gi, di], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow()))
+
+## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
+static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Material, glow: Material) -> Array:
 	var r := RandomNumberGenerator.new(); r.seed = seed
 	var NX := int(w / S); var NZ := int(d / S)
 	var top := ROW * (fl + 1)
@@ -139,14 +150,4 @@ static func build(hn: Node3D, seed: int) -> void:
 		for j in 9:
 			door[Vector3i(a, j, 0)] = _j(r, wood.lightened(0.08), 0.04).darkened(0.15 if a == 1 or j == 2 or j == 6 else 0.0)
 	door[Vector3i(3, 4, 1)] = Color(0.3, 0.3, 0.32)   # Griff
-	_emit(hn, v, glass, door, w, d)
-
-static func _emit(hn: Node3D, v: Dictionary, glass: Dictionary, door: Dictionary, w: int, d: int) -> void:
-	var root := Node3D.new(); root.name = "VoxShell"; root.set_meta("nomerge", true); hn.add_child(root)
-	var o := Vector3(-w / 2.0, 0, -d / 2.0)
-	var mi := MeshInstance3D.new(); mi.name = "Wand"; mi.mesh = Vox.mesh_from(v, S, Vox.mat()); mi.position = o; root.add_child(mi)
-	if not glass.is_empty():
-		var gi := MeshInstance3D.new(); gi.name = "Glas"; gi.mesh = Vox.mesh_from(glass, S, hn.glow()); gi.material_override = hn.glow(); gi.position = o
-		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gi)
-	var di := MeshInstance3D.new(); di.name = "Tuer"; di.mesh = Vox.mesh_from(door, S, Vox.mat())
-	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = -100.0; root.add_child(di)
+	return [Vox.mesh_from(v, S, mat), Vox.mesh_from(glass, S, glow) if not glass.is_empty() else null, Vox.mesh_from(door, S, mat)]
