@@ -2336,7 +2336,7 @@ func _shots(path: String) -> void:
 # ---------- Bäume fällen ----------
 ## Jeder Baum bekommt einen Stamm-Zylinder als Kollision (man läuft nicht mehr durch Bäume)
 func _tree_bodies() -> void:
-	var sb := StaticBody3D.new(); add_child(sb)
+	var koerper := {}   # ein Körper je 32-m-Feld: tausende Formen an einem einzigen Körper kosten quadratisch (1024 m: 47 s)
 	var shapes := {}   # gleiche Stammdicke → eine gemeinsame Form (spart Speicher bei großen Welten)
 	_tree_grid.clear()
 	for i in trees.size():
@@ -2345,11 +2345,14 @@ func _tree_bodies() -> void:
 		if not shapes.has(r):
 			var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; shapes[r] = cy
 		var cs := CollisionShape3D.new(); cs.shape = shapes[r]
-		cs.position = t.origin + Vector3(0, 2.0, 0); sb.add_child(cs)
+		var kk := Vector2i(floori(t.origin.x / 32.0), floori(t.origin.z / 32.0))
+		if not koerper.has(kk): koerper[kk] = StaticBody3D.new()
+		cs.position = t.origin + Vector3(0, 2.0, 0); koerper[kk].add_child(cs)
 		tr["body"] = cs
 		var key := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
 		if not _tree_grid.has(key): _tree_grid[key] = []
 		_tree_grid[key].append(i)
+	for kk in koerper: add_child(koerper[kk])
 
 var _tree_grid := {}   # 8-m-Raster → Baum-Indizes (schnelle Suche statt alle Bäume je Bild)
 
