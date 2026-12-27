@@ -6578,6 +6578,7 @@ func _keyart(path: String) -> void:
 		for k in 6: clear_area(jc.lerp(b + Vector3(1.5, 0, -14), k / 5.0), 3.5)   # freie Sicht Kamera → Hirsch
 		clear_area(b, 5.0); clear_area(jc, 5.0)   # keine Krone über dem Helden
 		await pose.call("Bow_Draw", "bow")
+		player.model.rotation.y += float(OS.get_environment("KA_YAW")) if OS.has_environment("KA_YAW") else PI * 0.5   # Bogenhaltung steht seitlich: Körper so drehen, dass der Bogen zum Hirsch zeigt
 		await get_tree().create_timer(0.6).timeout
 		var jap := _ka_manual([player.model])
 		(player.model.anim as AnimationPlayer).seek(0.0, true)
