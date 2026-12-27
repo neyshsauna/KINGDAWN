@@ -43,6 +43,7 @@ static func _tip(n: Node3D, w: float, h: float, d: float, m: String, y: float) -
 const HOLD := {"sword": -0.09, "gsword": -0.145, "sword2": -0.095, "sword3": -0.1, "bsword": -0.08, "wsword": -0.085,
 	"knife": -0.095, "spear": 0.0, "ham": -0.04, "whammer": -0.08, "spade": 0.42, "hoe": 0.0, "club": -0.04, "mace": -0.07, "baxe": -0.08, "axe": 0.09, "pick": 0.09, "torch": 0.08}
 static func hold(n: Node3D, k: String) -> Node3D:
+	if Models.vox: load("res://scripts/vox_items.gd").convert(n)   # Würfelstil: fein gerastert, dünne Teile einen Würfel dick
 	if HOLD.has(k):
 		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
 		if k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
