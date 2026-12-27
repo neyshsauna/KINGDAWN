@@ -6,6 +6,7 @@ class_name Vox
 
 const DIRS := [Vector3i(1,0,0), Vector3i(-1,0,0), Vector3i(0,1,0), Vector3i(0,-1,0), Vector3i(0,0,1), Vector3i(0,0,-1)]
 const SHADE := [0.86, 0.86, 1.0, 0.62, 0.93, 0.8]   # Seiten leicht abgedunkelt: Würfel lesbar auch im Schatten
+const AO := [1.0, 0.88, 0.78, 0.69]   # wirkt nach sRGB→linear etwa wie 1 / 0,75 / 0,58 / 0,44
 static var _sh: Shader = preload("res://shaders/vox_obj.gdshader")
 static var _mats := {}
 
@@ -18,15 +19,27 @@ static func mesh_from(v: Dictionary, s: float, mat: Material) -> ArrayMesh:
 			var dir: Vector3i = DIRS[d]
 			if v.has(p + dir): continue
 			var n := Vector3(dir)
-			var a: Vector3; var b: Vector3
-			if d < 2: a = Vector3(0, 1, 0); b = Vector3(0, 0, 1)
-			elif d < 4: a = Vector3(0, 0, 1); b = Vector3(1, 0, 0)
-			else: a = Vector3(1, 0, 0); b = Vector3(0, 1, 0)
+			var ai: Vector3i; var bi: Vector3i
+			if d < 2: ai = Vector3i(0, 1, 0); bi = Vector3i(0, 0, 1)
+			elif d < 4: ai = Vector3i(0, 0, 1); bi = Vector3i(1, 0, 0)
+			else: ai = Vector3i(1, 0, 0); bi = Vector3i(0, 1, 0)
+			var a := Vector3(ai); var b := Vector3(bi)
 			var ctr := (Vector3(p) + Vector3(0.5, 0.5, 0.5) + n * 0.5) * s
 			var q := [ctr + (-a - b) * s * 0.5, ctr + (a - b) * s * 0.5, ctr + (a + b) * s * 0.5, ctr + (-a + b) * s * 0.5]
-			if n.dot((q[1] - q[0]).cross(q[2] - q[0])) > 0: q.reverse()
-			st.set_color(Color(c.r * SHADE[d], c.g * SHADE[d], c.b * SHADE[d])); st.set_normal(n)
-			for i in [0, 1, 2, 0, 2, 3]: st.add_vertex(q[i])
+			# Würfel-AO: Ecken neben Nachbarwürfeln dunkler (Minecraft-Look), je Ecke 2 Seiten + Diagonale
+			var o: Vector3i = p + dir
+			var ao := []
+			for cs in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)]:
+				var s1 := v.has(o + ai * cs.x); var s2 := v.has(o + bi * cs.y); var cc := v.has(o + ai * cs.x + bi * cs.y)
+				var k := 3 if (s1 and s2) else int(s1) + int(s2) + int(cc)
+				ao.append(AO[k])
+			if n.dot((q[1] - q[0]).cross(q[2] - q[0])) > 0: q.reverse(); ao.reverse()
+			var sh: float = SHADE[d]
+			st.set_normal(n)
+			var idx := [0, 1, 2, 0, 2, 3] if ao[0] + ao[2] >= ao[1] + ao[3] else [1, 2, 3, 1, 3, 0]   # Diagonale nach AO: keine schiefen Schatten
+			for i in idx:
+				var k: float = sh * ao[i]
+				st.set_color(Color(c.r * k, c.g * k, c.b * k)); st.add_vertex(q[i])
 	st.set_material(mat)
 	return st.commit()
 

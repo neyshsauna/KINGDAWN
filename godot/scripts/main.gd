@@ -625,6 +625,12 @@ func _build_env() -> void:
 			RenderingServer.global_shader_parameter_set("gbri", float(OS.get_environment("WEB_BRI")) if OS.get_environment("WEB_BRI") != "" else 1.0); RenderingServer.global_shader_parameter_set("gtint", Vector3(1.05, 0.98, 0.9))
 		env.fog_depth_begin = 30.0; env.fog_depth_end = 280.0; env.fog_density = 0.5; env.fog_aerial_perspective = 0.5; env.fog_sky_affect = 0.35; env.fog_sun_scatter = 0.25
 		env.glow_intensity = 0.45; env.glow_hdr_threshold = 1.2
+	if vox:   # Würfelstil (27.12.): kräftiger, warmer Look wie Tellus – mehr Kontrast, satte aber nicht grelle Farben, goldener Dunst
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 0.9; env.tonemap_white = 6.0
+		env.adjustment_saturation = 1.02; env.adjustment_contrast = 1.08; env.adjustment_brightness = 1.0
+		env.fog_depth_begin = 40.0; env.fog_depth_end = 300.0; env.fog_depth_curve = 1.4; env.fog_density = 0.62; env.fog_aerial_perspective = 0.55; env.fog_sky_affect = 0.4; env.fog_sun_scatter = 0.45
+		env.glow_intensity = 0.55; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		env.ssao_radius = 0.6; env.ssao_intensity = 0.9   # zusätzlich zur Würfel-AO: Kontakt unter Figuren/Objekten
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.light_energy = 2.0
 	sun.directional_shadow_max_distance = 80.0; sun.shadow_blur = 1.2
@@ -749,6 +755,17 @@ func _apply_tod() -> void:
 			sun.light_color = sun.light_color.lerp(Color(0.94, 0.96, 1.0), sw * 0.6).lerp(Color(1.0, 0.82, 0.6), su * 0.25)
 			env.ambient_light_color = env.ambient_light_color.lerp(Color(0.6, 0.68, 0.86), sw * 0.5 * d)
 			env.fog_light_color = env.fog_light_color.lerp(Color(0.84, 0.88, 0.95) * d, sw * 0.6)
+	if vox:   # Würfelstil: goldene Sonne, kühlere tiefere Schatten (Würfelkanten lesbar), warmer Dunst
+		sun.light_color = Color(1.0, 0.9, 0.76).lerp(Color(1.0, 0.6, 0.32), warm); sun.light_energy = 2.0 * d
+		env.ambient_light_color = Color(0.2, 0.25, 0.42).lerp(Color(0.5, 0.58, 0.78), d); env.ambient_light_energy = 0.5 + 0.42 * d
+		sun.shadow_opacity = 0.9; sun.shadow_blur = 1.0
+		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.86, 0.82, 0.74).lerp(Color(1.0, 0.72, 0.48), warm), d)
+		if seasons:
+			var sw2: float = seasons.snow
+			sun.light_color = sun.light_color.lerp(Color(0.95, 0.96, 1.0), sw2 * 0.6)
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.84, 0.88, 0.95) * d, sw2 * 0.6)
+		if horizon:
+			for c in horizon.get_children(): (c as MeshInstance3D).material_override.set_shader_parameter("haze", Vector3(env.fog_light_color.r, env.fog_light_color.g, env.fog_light_color.b))
 	if events: events.apply(env)
 
 # ---------- Horizont: Berge + Waldkante in der Ferne (Vorlagebilder 16.12.: kein leerer grauer Rand) ----------
@@ -940,10 +957,13 @@ func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
 		for i in range(-1, k + 1): H[(j + 1) * (k + 2) + i + 1] = hb.call(i, j)
 	var at := func(i: int, j: int) -> float: return H[(j + 1) * (k + 2) + i + 1]
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, u2: Vector2, u2b: Vector2) -> void:
+	var W := Color.WHITE
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, u2: Vector2, u2b: Vector2, ao := [W, W, W, W]) -> void:
 		st.set_normal(n)
-		for q in [[a, u2], [b, u2], [c, u2b], [a, u2], [c, u2b], [d, u2b]]:
-			st.set_uv2(q[1]); st.add_vertex(q[0])
+		var order := [0, 1, 2, 0, 2, 3] if ao[0].r + ao[2].r >= ao[1].r + ao[3].r else [1, 2, 3, 1, 3, 0]   # Diagonale nach AO
+		var pts := [a, b, c, d]; var uvs := [u2, u2, u2b, u2b]
+		for q in order:
+			st.set_color(ao[q]); st.set_uv2(uvs[q]); st.add_vertex(pts[q])
 	# Oberseiten: gierig zusammenfassen (gleiche Höhe, gleicher Absturz-Typ)
 	var drop := PackedFloat32Array(); drop.resize(k * k)
 	for j in k:
@@ -951,16 +971,34 @@ func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
 			var y: float = at.call(i, j)
 			drop[j * k + i] = minf(4.0, (y - minf(minf(at.call(i - 1, j), at.call(i + 1, j)), minf(at.call(i, j - 1), at.call(i, j + 1)))) / VX)
 	var used := PackedByteArray(); used.resize(k * k)
+	# Zellen am Fuß einer Stufe bekommen Ecken-AO (Schatten in der Kehle) und werden einzeln gebaut
+	var occ := PackedByteArray(); occ.resize(k * k)
+	for j in k:
+		for i in k:
+			var y: float = at.call(i, j)
+			for e in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+				if at.call(i + e.x, j + e.y) > y: occ[j * k + i] = 1; break
+	var AOV := [1.0, 0.8, 0.66, 0.54]
 	for j in k:
 		for i in k:
 			if used[j * k + i]: continue
 			var y: float = at.call(i, j); var dr := minf(drop[j * k + i], 3.0)
+			if occ[j * k + i]:
+				used[j * k + i] = 1
+				var aoc := []
+				for cs2 in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)]:
+					var s1: bool = at.call(i + cs2.x, j) > y; var s2: bool = at.call(i, j + cs2.y) > y; var cc: bool = at.call(i + cs2.x, j + cs2.y) > y
+					var lv: float = AOV[3 if (s1 and s2) else int(s1) + int(s2) + int(cc)]
+					aoc.append(Color(lv, lv, lv))
+				var ax0 := i * cs - 16.0; var az0 := j * cs - 16.0
+				quad.call(Vector3(ax0, y, az0), Vector3(ax0 + cs, y, az0), Vector3(ax0 + cs, y, az0 + cs), Vector3(ax0, y, az0 + cs), Vector3.UP, Vector2(dr, 0.0), Vector2(dr, 0.0), aoc)
+				continue
 			var w := 1
-			while i + w < k and not used[j * k + i + w] and at.call(i + w, j) == y and minf(drop[j * k + i + w], 3.0) == dr: w += 1
+			while i + w < k and not used[j * k + i + w] and not occ[j * k + i + w] and at.call(i + w, j) == y and minf(drop[j * k + i + w], 3.0) == dr: w += 1
 			var hh := 1; var ok := true
 			while j + hh < k and ok:
 				for q in w:
-					if used[(j + hh) * k + i + q] or at.call(i + q, j + hh) != y or minf(drop[(j + hh) * k + i + q], 3.0) != dr: ok = false; break
+					if used[(j + hh) * k + i + q] or occ[(j + hh) * k + i + q] or at.call(i + q, j + hh) != y or minf(drop[(j + hh) * k + i + q], 3.0) != dr: ok = false; break
 				if ok: hh += 1
 			for b in hh:
 				for q in w: used[(j + b) * k + i + q] = 1

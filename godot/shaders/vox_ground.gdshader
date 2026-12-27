@@ -16,8 +16,9 @@ const float VX = 0.5;
 varying vec3 wp;
 varying vec3 wn;
 varying vec2 info;
+varying float ao;
 void vertex(){
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; info = UV2;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; info = UV2; ao = COLOR.r;
 }
 float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hash3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -40,12 +41,12 @@ void fragment(){
 	float road = texture(road_mask, (cell.xz * VX + VX * 0.5 + world_size * 0.5) / world_size).r;
 	road = step(0.45, road + (bj - 0.5) * 0.25);              // Weg blockweise, Rand leicht ausgefranst
 	// Grundfarben (sRGB)
-	vec3 grass = mix(vec3(0.36, 0.55, 0.20), vec3(0.47, 0.62, 0.24), n) * mix(0.97, 1.03, bj);
+	vec3 grass = mix(vec3(0.32, 0.48, 0.19), vec3(0.42, 0.55, 0.22), n) * mix(0.97, 1.03, bj);
 	grass = mix(grass, grass * vec3(1.12, 1.0, 0.7), season_summer * 0.5);
 	grass = mix(grass, vec3(0.62, 0.48, 0.18) * mix(0.85, 1.1, n2), season_autumn * 0.6);
 	vec3 dirt = vec3(0.47, 0.34, 0.22) * mix(0.96, 1.04, bj);
 	vec3 stone = vec3(0.50, 0.50, 0.50) * mix(0.85, 1.1, bj);
-	vec3 sandc = vec3(0.86, 0.78, 0.55) * mix(0.92, 1.05, bj);
+	vec3 sandc = vec3(0.8, 0.72, 0.52) * mix(0.92, 1.05, bj);
 	vec3 path = vec3(0.58, 0.46, 0.31) * mix(0.9, 1.06, bj);
 	vec3 base;
 	if (top) {
@@ -72,6 +73,6 @@ void fragment(){
 	else if (info.y < 0.25) base = mix(base, snc, snow);
 	// keine Kantenabdunklung: Flächen gehen nahtlos ineinander über (27.12. Besitzer: Umrandung stört), Stufen liest man über Licht/Schatten
 	base = mix(vec3(dot(base, vec3(0.333))), base, gsat) * gbri * gtint;
-	ALBEDO = pow(max(base, vec3(0.0)), vec3(2.2));
+	ALBEDO = pow(max(base, vec3(0.0)), vec3(2.2)) * ao;   // Kehlen-AO am Fuß von Stufen
 	ROUGHNESS = 0.95 - snow * 0.25; SPECULAR = 0.25;
 }
