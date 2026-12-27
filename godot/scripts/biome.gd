@@ -76,6 +76,7 @@ static func teile(path: String) -> Array:
 	if name.begins_with("SnowPine"): return _schneetanne(r, num)
 	if name.begins_with("PalmTree"): return _palme(r, num)
 	if name.begins_with("JungleTree"): return _urwald(r, num)
+	if name.begins_with("Cactus"): return _kaktus(r, num)
 	if name.contains("Rock_Medium"): return _fels(r, int(name.get_slice("_", 2)), name.begins_with("Snow"))
 	return []
 
@@ -108,6 +109,53 @@ static func _fels(r: RandomNumberGenerator, num: int, schnee: bool) -> Array:
 		if k.y < 0: v.erase(k)
 		elif schnee and not v.has(k + Vector3i(0, 1, 0)): v[k] = Color(0.90, 0.93, 0.97)
 	return [Vox._part(v, Vox.T, Vox.mat() if schnee else _mat(0.0))]
+
+## Kakteen (Wüste, Besitzer 27.12.): 1–3 Säulenkaktus mit Armen, 4–5 kleiner Kugelkaktus. Rippen hell/dunkel, Stacheln, manchmal Blüte.
+static func _kaktus(r: RandomNumberGenerator, num: int) -> Array:
+	var v := {}
+	var gr: Color = [Color(0.30, 0.47, 0.25), Color(0.25, 0.41, 0.21), Color(0.35, 0.52, 0.28)][num % 3]
+	var rib := func(x: int, z: int, y: int) -> Color:
+		var c: Color = gr.darkened(0.14) if (x + z) % 2 == 0 else gr
+		return c.lerp(Color(0.78, 0.8, 0.55), 0.45) if (x * 7 + y * 5 + z * 3) % 13 == 0 else c   # Stacheln: nur leicht heller, sonst wirken sie wie weiße Flecken
+	if num >= 4:   # Kugelkaktus
+		var rad := 1.6 if num == 4 else 2.2
+		for x in range(-3, 3):
+			for z in range(-3, 3):
+				for y in range(0, 5):
+					if Vector3(x + 0.5, (y + 0.5) * 1.1, z + 0.5).length() < rad + 0.6 and y < rad * 1.6: v[Vector3i(x, y, z)] = rib.call(x, z, y)
+		if r.randf() < 0.6:
+			var ty := 0
+			for k in v.keys(): ty = maxi(ty, k.y)
+			for d in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]: v[Vector3i(d.x, ty + 1, d.y)] = Color(0.92, 0.45, 0.6) if num == 4 else Color(0.96, 0.82, 0.3)
+		return [Vox._part(v, Vox.T, _mat(0.0, 0.0))]
+	var hgt: int = [0, 11, 15, 19][num]
+	for y in range(-1, hgt):   # Stamm 2×2, oben abgerundet
+		for x in [-1, 0]:
+			for z in [-1, 0]:
+				if y == hgt - 1 and (x + z) != -1: continue
+				v[Vector3i(x, y, z)] = rib.call(x, z, y)
+	var arms: int = [0, 1, 2, 2][num]
+	var used := []
+	for i in arms:   # Arme: zur Seite, dann nach oben
+		var side: int = r.randi() % 4
+		while side in used: side = (side + 1) % 4
+		used.append(side)
+		var d: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][side]
+		var y0 := r.randi_range(int(hgt * 0.35), int(hgt * 0.55)); var out := 2; var up := r.randi_range(3, int(hgt * 0.45))
+		var base := Vector2i(0 if d.x > 0 else -1, 0 if d.y > 0 else -1)
+		for k in range(1, out + 2):
+			for t in [0, 1]:
+				var q: Vector2i = base + d * k + (Vector2i(0, t) if d.x != 0 else Vector2i(t, 0))
+				v[Vector3i(q.x, y0, q.y)] = rib.call(q.x, q.y, y0); v[Vector3i(q.x, y0 + 1, q.y)] = rib.call(q.x, q.y, y0 + 1)
+		var tip := base + d * (out + 1)
+		for y in range(y0 + 1, y0 + up):
+			for t in [0, 1]:
+				var q: Vector2i = tip - d * t
+				if y == y0 + up - 1 and t == 1: continue
+				v[Vector3i(q.x, y, q.y)] = rib.call(q.x, q.y, y)
+	if r.randf() < 0.3:   # Blüte oben
+		v[Vector3i(-1, hgt, -1)] = Color(0.95, 0.92, 0.85); v[Vector3i(0, hgt, 0)] = Color(0.95, 0.75, 0.3)
+	return [Vox._part(v, Vox.T, _mat(0.0, 0.0))]
 
 static func _palme(r: RandomNumberGenerator, num: int) -> Array:
 	var wood := {}; var lf := {}; var hgt: int = [0, 20, 25, 30][num]; var a := r.randf() * TAU

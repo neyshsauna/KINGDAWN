@@ -235,7 +235,9 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--farmtest="): _farmtest(s.substr(11)); return
 		if s.begins_with("--erstellbild="): _erstellbild(s.substr(14)); return
+		if s.begins_with("--speerbild="): _speerbild(s.substr(12)); return
 		if s.begins_with("--bauhang="): _bauhang(s.substr(10)); return
+		if s == "--steigtest": _steigtest(); return
 	for s in a:
 		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
 	for s in a:
@@ -1976,6 +1978,7 @@ func load_state(d: Dictionary) -> void:
 		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
 		if not r["alive"]: _res_show(r, false)
 var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
+var kakteen := {}        # 8-m-Raster → [{t, parts:[[MultiMesh, idx]], saeule}]: nicht fällbar, aber Orte räumen sie weg und man läuft nicht hindurch
 var tree_at := {}
 var flower_grid := {}   # 8-m-Zellen → Blütenköpfe (Weltposition)
 var wood := 0
@@ -2049,6 +2052,19 @@ func _scatter() -> void:
 				if not grid.has(gk): grid[gk] = []
 				grid[gk].append(Vector2(px, pz))
 				add.call(N % ("PalmTree_%d" % rng.randi_range(1, 3)), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.25)), Vector3(px, h(px, pz) - 0.15, pz)))
+	if Biome.an and vox:   # Kakteen in der Wüste (Besitzer 27.12.): einzeln und in kleinen Gruppen, kleine Kugelkakteen dazwischen
+		for i in int(800 * af):
+			var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
+			if Biome.k(x, z) != Biome.WUESTE or Biome.anteile(x, z)[Biome.WUESTE] < 0.7 or not _grassy(x, z): continue
+			for j in rng.randi_range(1, 3):
+				var px := x + rng.randf_range(-5, 5) * minf(j, 1); var pz := z + rng.randf_range(-5, 5) * minf(j, 1)
+				if not _grassy(px, pz) or tree_nah(grid, px, pz, 2.5): continue
+				var gk := Vector2i(floori(px / 4.0), floori(pz / 4.0))
+				if not grid.has(gk): grid[gk] = []
+				grid[gk].append(Vector2(px, pz))
+				var kn := rng.randi_range(1, 3) if rng.randf() < 0.55 else rng.randi_range(4, 5)
+				if _kakteen.size() < 8: _kakteen.append(Vector3(px, h(px, pz), pz))
+				add.call(N % ("Cactus_%d" % kn), Transform3D(Basis(Vector3.UP, rng.randi_range(0, 3) * PI * 0.5).scaled(Vector3.ONE * rng.randf_range(0.9, 1.15)), Vector3(px, h(px, pz) - 0.1, pz)))
 	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
 	if look2:   # v2: natürliche Gruppen mit freien Flächen dazwischen, an Waldrändern dichter
 		for i in int(820 * af):
@@ -2116,6 +2132,14 @@ func _scatter() -> void:
 							tree_at[t.origin] = trees.size()
 							trees.append({"t": t, "path": path, "parts": [], "hp": 5, "alive": true})
 						trees[tree_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
+				if path.contains("Cactus_"):
+					for k in cells[key].size():
+						var t: Transform3D = cells[key][k]; var gk := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
+						if not kakteen.has(gk): kakteen[gk] = []
+						var e = null
+						for q in kakteen[gk]: if q["t"].origin == t.origin: e = q
+						if e == null: e = {"t": t, "parts": [], "saeule": int(path.get_file().get_basename().get_slice("_", 1)) <= 3}; kakteen[gk].append(e)
+						e["parts"].append([mi.multimesh, k])
 				if rkind != "":
 					for k in cells[key].size():
 						var t: Transform3D = cells[key][k]
@@ -2826,6 +2850,11 @@ func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-
 					var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; _stamm[r] = cy
 				var cs := CollisionShape3D.new(); cs.shape = _stamm[r]; cs.position = t.origin + Vector3(0, 2.0, 0)
 				cs.disabled = not tr["alive"]; sb.add_child(cs); tr["body"] = cs
+			for kt in kakteen.get(Vector2i(gx, gz), []):   # Säulenkakteen: fester Stamm (Kugelkakteen sind zu klein)
+				if not kt["saeule"]: continue
+				if not _stamm.has(0.3):
+					var cy := CylinderShape3D.new(); cy.radius = 0.3; cy.height = 4.0; _stamm[0.3] = cy
+				var cs := CollisionShape3D.new(); cs.shape = _stamm[0.3]; cs.position = kt["t"].origin + Vector3(0, 2.0, 0); sb.add_child(cs); kt["body"] = cs
 	return sb
 
 ## Stamm fest/durchlässig (gefällt); weit weg gibt es keinen Körper, dann zählt beim Bauen "alive"
@@ -3324,6 +3353,15 @@ func clear_area(p: Vector3, r: float) -> void:
 				tr["alive"] = false; _baum_fest(tr, false)
 				for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 				_imp_show(tr, false)
+	for gz in range(floori((p.z - r) / 8.0), floori((p.z + r) / 8.0) + 1):
+		for gx in range(floori((p.x - r) / 8.0), floori((p.x + r) / 8.0) + 1):
+			var kl: Array = kakteen.get(Vector2i(gx, gz), [])
+			for j in range(kl.size() - 1, -1, -1):
+				var kt: Transform3D = kl[j]["t"]
+				if Vector2(kt.origin.x - p.x, kt.origin.z - p.z).length() >= r: continue
+				for q in kl[j]["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), kt.origin))
+				if kl[j].has("body"): (kl[j]["body"] as CollisionShape3D).disabled = true
+				kl.remove_at(j)
 	for gz in range(floori((p.z - r) / 4.0), floori((p.z + r) / 4.0) + 1):
 		for gx in range(floori((p.x - r) / 4.0), floori((p.x + r) / 4.0) + 1):
 			for i in res_grid.get(Vector2i(gx, gz), []):
@@ -3468,6 +3506,56 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+## Speerträger laufend/angreifend von vorn und seitlich (Speer darf nicht durch den Kopf gehen)
+func _speerbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; tod = 0.45; _apply_tod(); ui.visible = false
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	var p: Vector3 = player.global_position + Vector3(0, 0, -6); p.y = h(p.x, p.z)
+	var m = creatures.spawn("speertraeger", p, {"warn": false, "aggro_r": 0.0})
+	m.set_process(false); m.set_physics_process(false)
+	var k := 0
+	if OS.has_environment("KD_SPEERTEST"):   # Speer-Winkel durchrechnen: wie oft geht der Schaft durch den Kopf?
+		var W = load("res://scripts/weapons.gd")
+		var ch = m.model; var sk: Skeleton3D = ch.skel
+		var hb := sk.find_bone("spine006")
+		var spear: Node3D = null
+		for n in m.find_children("*", "Node3D", true, false):
+			if n.get_parent() is BoneAttachment3D and (n.get_parent() as BoneAttachment3D).bone_name == "hand_r": spear = n
+		var best := []
+		for ax in range(120, 241, 15):
+			for az in range(-60, 61, 15):
+				for gy in [0.0, -0.3, 0.3]:
+					spear.rotation_degrees = Vector3(ax, 0, az); spear.position = Vector3(0, gy, 0.02)
+					var bad := 0; var tot := 0; var low := 0
+					for an in ["run", "walk", "idle", "attack"]:
+						m._play(an, 0.0, 1.0, true)
+						var ap: AnimationPlayer = ch.anim
+						for kk in 10:
+							ap.seek(kk / 10.0 * ap.current_animation_length, true); sk.force_update_all_bone_transforms()
+							var head: Vector3 = (sk.global_transform * sk.get_bone_global_pose(hb)).origin + Vector3(0, 0.22, 0)
+							var stf: Transform3D = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r")) * spear.transform
+							var a: Vector3 = stf * Vector3(0, -0.7, 0); var b: Vector3 = stf * Vector3(0, 1.5, 0)
+							var q := Geometry3D.get_closest_point_to_segment(head, a, b)
+							tot += 1
+							if q.distance_to(head) < float(OS.get_environment("KD_KOPF") if OS.has_environment("KD_KOPF") else "0.42"): bad += 1
+							if minf(a.y, b.y) < m.global_position.y + 0.05: low += 1   # steckt im Boden
+					best.append([bad + low, bad, low, ax, az, gy])
+		best.sort_custom(func(x, y): return x[0] < y[0])
+		for e in best.slice(0, 8): print("SPEER Fehler %d (Kopf %d, Boden %d) bei x=%d z=%d griff=%.1f" % [e[0], e[1], e[2], e[3], e[4], e[5]])
+		get_tree().quit(); return
+	m.global_position = p; m.rotation.y = 0.0
+	if m.get("yaw") != null: m.yaw = 0.0
+	for an in ["run", "walk", "idle", "attack"]:
+		m._play(an, 0.0, 1.0, true)
+		var aps := _ka_manual([m])
+		for t in [0.1, 0.35, 0.6]:
+			for ap in aps: (ap as AnimationPlayer).seek(t * (ap as AnimationPlayer).current_animation_length, true)
+			for view in [[Vector3(0.8, 1.5, 3.2), "vorn"], [Vector3(3.2, 1.4, 0.3), "seite"]]:
+				await _look_shot("%s_%s_%d_%s.png" % [path, an, int(t * 100), view[1]], m.global_position + (view[0] as Vector3), m.global_position + Vector3(0, 1.1, 0))
+				await RenderingServer.frame_post_draw
+	get_tree().quit()
+
 ## Charakter erstellen (Würfel-Baukasten): Startbild, dann dreimal Zufall
 func _erstellbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
@@ -3877,6 +3965,63 @@ func _deftest(path: String) -> void:
 
 ## Später bauen am Hang (Würfelstil): Gehege, Palisaden, Hütte, Kiste wie mit try_place auf die steilste Stelle nahe der Hütte,
 ## dann Schwebe-Prüfung nur dieser Teile und Bilder. Nichts darf in der Luft hängen oder in höheren Blöcken stecken.
+## Steigtest: läuft der Spieler 1-Block-Stufen hoch (Hänge bis 1 Block je Block)? KD_WINKEL setzt floor_max_angle zum Vergleich.
+var _kakteen := []   # erste Kaktus-Stellen, nur für Testbilder (KD_BLICK=kaktus)
+func _steigtest() -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	if OS.get_environment("KD_WINKEL") != "": player.floor_max_angle = deg_to_rad(float(OS.get_environment("KD_WINKEL")))
+	var spots := []
+	var bi := floori(HUT_POS.x / VX); var bj := floori(HUT_POS.z / VX)
+	var wueste := OS.get_environment("KD_WUESTE") != ""
+	var rr := RandomNumberGenerator.new(); rr.seed = 5
+	for t in 6000:
+		var gi := (t % 54) * 3 - 80; var gj := (t / 54) * 3 - 80
+		if wueste:
+			var q := Vector2(rr.randf_range(-SIZE * 0.45, SIZE * 0.45), rr.randf_range(-SIZE * 0.45, SIZE * 0.45))
+			if Biome.k(q.x, q.y) != Biome.WUESTE: continue
+			gi = floori(q.x / VX) - bi; gj = floori(q.y / VX) - bj
+		elif t >= 54 * 54: break
+		if true:
+			for d in ([Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)] if OS.get_environment("KD_DIAG") != "" else [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]):
+				var ix := bi + gi; var iz := bj + gj; var ok := true; var rise := 0.0; var steile := 0
+				var y0 := vq(ix, iz)
+				if y0 < WATER_H + 0.5: continue
+				for k in range(1, 9):   # 4 m weit: jede Stufe höchstens 1 Block, nie bergab, insgesamt ≥ 1,5 m hoch
+					var dy := vq(ix + d.x * k, iz + d.y * k) - vq(ix + d.x * (k - 1), iz + d.y * (k - 1))
+					if dy < -0.01 or dy > VX + 0.01: ok = false; break
+					if dy > 0.01: steile += 1
+					rise += dy
+				# seitlich auch keine Wand (sonst ist es eine Rinne)
+				if ok and rise >= 1.5 and spots.size() < 40: spots.append([ix, iz, d, rise, steile])
+	if wueste:   # Stufenhöhen in der Wüste zählen
+		var hist := {}; var nw := 0
+		for t in 20000:
+			var q := Vector2(rr.randf_range(-SIZE * 0.45, SIZE * 0.45), rr.randf_range(-SIZE * 0.45, SIZE * 0.45))
+			if Biome.k(q.x, q.y) != Biome.WUESTE: continue
+			nw += 1
+			var ix := floori(q.x / VX); var iz := floori(q.y / VX)
+			var dy := int(round(absf(vq(ix + 1, iz) - vq(ix, iz)) / VX))
+			hist[dy] = hist.get(dy, 0) + 1
+		print("STEIG Wüste Proben ", nw, " Stufen (Blöcke:Anzahl) ", hist, " an=", Biome.an, " SIZE=", SIZE)
+	print("STEIG Stellen ", spots.size(), " Winkel ", rad_to_deg(player.floor_max_angle))
+	var gut := 0; var n := 0
+	for sp in spots:
+		var d: Vector2i = sp[2]
+		var st := Vector3((sp[0] + 0.5) * VX, vq(sp[0], sp[1]) + 0.1, (sp[1] + 0.5) * VX)
+		player.global_position = st; player.velocity = Vector3.ZERO
+		player.yaw = atan2(-float(d.x), -float(d.y))
+		Input.action_press("move_f")
+		await get_tree().create_timer(2.2).timeout
+		Input.action_release("move_f")
+		var gain: float = player.global_position.y - st.y + 0.1
+		var weit := Vector2(player.global_position.x - st.x, player.global_position.z - st.z).length()
+		n += 1
+		if weit > (3.6 * 1.41 if absi(d.x) + absi(d.y) == 2 else 3.6) * 0.95: gut += 1
+		print("STEIG %d %s Anstieg %.1f m (%d Stufen) -> %.1f m weit, %.1f m hoch" % [n, str(d), sp[3], sp[4], weit, gain])
+	print("STEIG Ergebnis %d von %d hochgelaufen" % [gut, n])
+	get_tree().quit()
+
 func _bauhang(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	for c in creatures.list.duplicate(): creatures.remove(c)
@@ -8385,6 +8530,12 @@ func _gelaendebild(path: String) -> void:
 				spots = []
 				if OS.get_environment("KD_BLICK") == "fund":   # erste Fundstelle
 					for dg in events.digs.slice(0, 2): spots.append(dg["p"] + Vector3(0, 0.5, 0))
+				elif OS.get_environment("KD_BLICK") == "kaktus":
+					for kq in _kakteen.slice(0, 3): spots.append(kq + Vector3(0, 1.0, 0))
+				elif OS.get_environment("KD_BLICK") == "acker":   # Äcker in Orten (abgelegte Kanten, Stufen?)
+					for fn in get_tree().root.find_children("*", "Node3D", true, false):
+						var garten: bool = fn.has_meta("drape") and fn.scale.z < 0.9
+						if fn.has_meta("drape") and spots.size() < 4 and (garten or spots.size() >= 2) and not spots.any(func(q): return q.distance_to(fn.global_position) < 30.0): spots.append(fn.global_position)
 				else:
 					for bq in OS.get_environment("KD_BLICK").split(";"):
 						var b3 := bq.split(","); spots.append(Vector3(float(b3[0]), float(b3[1]), float(b3[2])))

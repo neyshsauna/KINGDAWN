@@ -54,6 +54,7 @@ static func hold(n: Node3D, k: String) -> Node3D:
 		elif k == "ham":   # Hammer aufrecht in der Faust, beim Knien Kopf nach unten auf den Nagel (ausgemessen mit tools/tooltest.gd)
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "fix": Vector3(90, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
+	if k == "spear": n.rotation_degrees = Vector3(180, 0, 45)   # 45° nach außen gekippt: beim Laufen ging der Schaft sonst durch den Kopf (durchgerechnet mit --speerbild, KD_SPEERTEST=1: 0 von 40 Bildern)
 	elif k in ["bow", "lbow"]:
 		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("poses", {"_": Vector3.ZERO, "bow": Vector3(0, 0, 90)})   # pk_char._item_pose
 	else: n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02)   # Gewehre, Armbrust

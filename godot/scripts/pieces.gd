@@ -284,13 +284,15 @@ static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 			parts.append([mi.mesh, xf, mi.cast_shadow])
 		inst.free()
 		_crop_parts[path] = parts
-	var cols := 3 if crop == "pumpkin" else 5
+	var fs := node.scale   # größere/kleinere Felder: mehr Reihen statt größerer Pflanzen
+	var cols := maxi(2, roundi(3.2 * fs.x / (1.6 if crop == "pumpkin" else 0.8)) + 1)
+	var rows := maxi(2, roundi(3.2 * fs.z / 0.8) + 1)
 	var sc := 0.32 if crop != "pumpkin" else 0.45
 	var xfs: Array[Transform3D] = []
 	for ix in cols:
-		for iz in 5:
-			xfs.append(Transform3D(Basis(Vector3.UP, fmod(ix * 1.7 + iz * 2.3, TAU)).scaled(Vector3.ONE * sc),
-				Vector3(-1.6 + ix * 3.2 / (cols - 1), 0.1, -1.6 + iz * 0.8)))
+		for iz in rows:
+			xfs.append(Transform3D(Basis(Vector3.UP, fmod(ix * 1.7 + iz * 2.3, TAU)).scaled(Vector3(sc / fs.x, sc / fs.y, sc / fs.z)),
+				Vector3(-1.6 + ix * 3.2 / (cols - 1), 0.1, -1.6 + iz * 3.2 / (rows - 1))))
 	if Models.vox and not node.is_inside_tree():   # erst im Baum kennen wir die Blöcke darunter
 		node.tree_entered.connect(func(): field_crops(node, crop, stage), CONNECT_ONE_SHOT); return
 	var w: Node = node.get_tree().root.get_node_or_null("Main") if node.is_inside_tree() else null
@@ -299,7 +301,7 @@ static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 		var gi := node.global_transform.affine_inverse()
 		for i in xfs.size():
 			var wp: Vector3 = node.global_transform * xfs[i].origin
-			var top: float = w.ground_span(wp.x - 0.2, wp.z - 0.2, wp.x + 0.2, wp.z + 0.2).x + 0.1   # tiefster Block unter der Pflanze, leicht im Ackerboden
+			var top: float = node.get_meta("acker_y") if node.has_meta("acker_y") else w.ground_span(wp.x - 0.2, wp.z - 0.2, wp.x + 0.2, wp.z + 0.2).x + 0.1   # Ackerfläche, leicht im Boden
 			xfs[i].origin.y = (gi * Vector3(wp.x, top, wp.z)).y
 	for part in _crop_parts[path]:
 		var mm := MultiMesh.new()
@@ -322,6 +324,7 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 	var hx := 2.0 * gt.basis.get_scale().x; var hz := 2.0 * gt.basis.get_scale().z
 	var cen := gt.origin; var rr := maxf(hx, hz) * 1.5
 	var v := {}
+	var cells := []; var ty0 := -100000
 	for ix in range(floori((cen.x - rr) / 0.5), ceili((cen.x + rr) / 0.5)):
 		for iz in range(floori((cen.z - rr) / 0.5), ceili((cen.z + rr) / 0.5)):
 			for sx in 4:
@@ -329,12 +332,18 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 					var wp := Vector3((ix * 4 + sx + 0.5) * 0.125, 0, (iz * 4 + sz + 0.5) * 0.125)
 					var l := gi * Vector3(wp.x, gt.origin.y, wp.z)
 					if absf(l.x) > 2.1 or absf(l.z) > 2.1: continue
-					var top: float = w.vq(ix, iz); var ty := int(round(top / 0.125))
-					var edge := absf(l.x) > 1.95 or absf(l.z) > 1.95
-					var furrow := int(floor((l.z + 2.0) / 0.4)) % 2 == 0
-					var c := Color(0.42, 0.3, 0.19) if edge else (Color(0.3, 0.2, 0.13) if furrow else Color(0.38, 0.26, 0.17))
-					v[Vector3i(ix * 4 + sx, ty, iz * 4 + sz)] = c.darkened(0.06 * float((ix * 7 + iz * 3 + sx + sz) % 3))
-					if edge: v[Vector3i(ix * 4 + sx, ty + 1, iz * 4 + sz)] = Color(0.45, 0.32, 0.2)
+					var ty := int(round(w.vq(ix, iz) / 0.125)); ty0 = maxi(ty0, ty)
+					cells.append([ix * 4 + sx, iz * 4 + sz, ty, l, (ix * 7 + iz * 3 + sx + sz) % 3])
+	# eine ebene Fläche auf dem höchsten Block; wo der Boden tiefer liegt, trägt ein Erdsockel (Hochbeet) – keine Stufen, nichts schwebt
+	for e in cells:
+		var l: Vector3 = e[3]
+		var edge := absf(l.x) > 1.95 or absf(l.z) > 1.95
+		var furrow := int(floor((l.z + 2.0) / 0.4)) % 2 == 0
+		var c := Color(0.42, 0.3, 0.19) if edge else (Color(0.3, 0.2, 0.13) if furrow else Color(0.38, 0.26, 0.17))
+		for y in range(e[2], ty0): v[Vector3i(e[0], y, e[1])] = Color(0.33, 0.23, 0.15).darkened(0.05 * float((y + e[4]) % 2))
+		v[Vector3i(e[0], ty0, e[1])] = c.darkened(0.06 * float(e[4]))
+		if edge: v[Vector3i(e[0], ty0 + 1, e[1])] = Color(0.45, 0.32, 0.2)
+	node.set_meta("acker_y", ty0 * 0.125 + 0.1)   # Pflanzen stehen auf dieser Fläche
 	var mi := MeshInstance3D.new(); mi.name = "Acker"; mi.mesh = Vox.mesh_from(v, 0.125, Vox.mat()); mi.top_level = true; mi.set_meta("vox", true)
 	node.add_child(mi); mi.global_transform = Transform3D.IDENTITY
 

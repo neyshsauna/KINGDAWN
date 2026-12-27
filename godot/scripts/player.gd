@@ -47,7 +47,7 @@ func setup(c: Camera3D, lk: Dictionary) -> void:
 	collision_mask |= 2   # Möbel (Ebene 2): Spieler stößt an, Kamera-Kugel prüft nur Ebene 1
 	_cam_ball.radius = 0.22
 	cam = c
-	floor_max_angle = deg_to_rad(50.0)   # Haustreppen in 4-m-Häusern sind 44° steil
+	floor_max_angle = deg_to_rad(57.0 if Models.vox else 50.0)   # Haustreppen 44°; Würfelwelt: 1-Block-Stufen geben in der Höhenkarte schräge Dreiecke bis 54,7°
 	look = lk
 	var cf := ConfigFile.new()   # zuletzt gewählte Sicht (Ich-Sicht / von hinten) gilt auch nach dem Neustart
 	if cf.load("user://settings.cfg") == OK: first_person = bool(cf.get_value("view", "fp", first_person))

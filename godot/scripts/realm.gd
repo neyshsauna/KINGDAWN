@@ -257,9 +257,10 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		var fa := a0 + PI * 0.5 + k * PI
 		var fp := c + Vector3(cos(fa), 0, sin(fa)) * 33.0
 		if world.in_lake(fp, 4.0): continue
-		var f: Node3D = Pieces.field(); f.position = fp - c + Vector3(0, world.h(fp.x, fp.z) - c.y + 0.02, 0); f.rotation.y = -fa; root.add_child(f)
+		var f: Node3D = Pieces.field(); f.scale = Vector3(1.5, 1.0, 1.5)   # 6 × 6 m (Besitzer 27.12.: Äcker zu klein)
+		f.position = fp - c + Vector3(0, world.level_here(fp.x, fp.z, 4.6) - c.y + 0.02, 0); f.rotation.y = -fa; root.add_child(f)   # Würfelwelt: Boden eben, sonst Stufen im Acker
 		Pieces.field_crops(f, ["wheat", "carrot"][k], 3)
-		world.clear_area(fp, 4.0)
+		world.clear_area(fp, 5.0)
 		pl["fields"] = pl.get("fields", []) + [fp]
 	var fq: Vector3 = pl.get("mflag", c - pl["mv"] * 4.4)
 	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(fq.x - c.x, world.node_ground(flag, fq) - c.y, fq.z - c.z); root.add_child(flag); pl["flag"] = flag
@@ -570,19 +571,19 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 	if kind == "wohnen" and r.randf() < 0.18:
 		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, Vector3(-sx * (side + 0.9), 0, -dd * 0.1), r.randf_range(-0.5, 0.5), 0.9)
 	if kind == "wohnen" and r.randf() < 0.45:   # Gemüsegarten mit Zaun hinterm Haus, nur wenn Platz ist
-		var gl := Vector3(0, 0, -dd * 0.5 - 2.7); var gw: Vector3 = xf * gl
+		var gl := Vector3(0, 0, -dd * 0.5 - 3.0); var gw: Vector3 = xf * gl
 		var free: bool = Vector2(gw.x - c.x, gw.z - c.z).length() < 19.5 and not world.in_lake(gw, 2.0)
-		for o in [Vector3(1.8, 0, 1.4), Vector3(-1.8, 0, 1.4), Vector3(1.8, 0, -1.4), Vector3(-1.8, 0, -1.4), Vector3.ZERO]:
+		for o in [Vector3(2.1, 0, 1.7), Vector3(-2.1, 0, 1.7), Vector3(2.1, 0, -1.7), Vector3(-2.1, 0, -1.7), Vector3.ZERO]:
 			free = free and world.walkable(xf * (gl + o))   # nichts anderes steht dort (Häuser, Kram)
 		if free:
-			var f: Node3D = Pieces.field(); f.scale = Vector3(0.7, 1.0, 0.55)
-			f.position = Vector3(gw.x - c.x, world.node_ground(f, gw) - c.y + 0.02, gw.z - c.z); f.rotation.y = rot
+			var f: Node3D = Pieces.field(); f.scale = Vector3(1.0, 1.0, 0.8)   # 4 × 3,2 m (vorher 2,8 × 2,2 – zu klein, Besitzer 27.12.)
+			f.position = Vector3(gw.x - c.x, (world.level_here(gw.x, gw.z, 2.7) if world.vox else world.node_ground(f, gw)) - c.y + 0.02, gw.z - c.z); f.rotation.y = rot
 			root.add_child(f); Pieces.field_crops(f, ["carrot", "wheat"][r.randi() % 2], 3)
-			world.no_grass(gw, Vector2(1.6, 1.3), rot)
+			world.no_grass(gw, Vector2(2.1, 1.7), rot)
 			for k in 3:
-				put.call("res://assets/village/Prop_WoodenFence_Single.gltf", 1.5, 0.2, gl + Vector3(-1.5 + k * 1.5, 0, -1.4), 0.0, 0.0)
-			world.add_obstacle(gw, 1.6)
-			spot.call("garten", gl + Vector3(r.randf_range(-0.8, 0.8), 0, 1.75), Vector3(0, 0, -1))
+				put.call("res://assets/village/Prop_WoodenFence_Single.gltf", 1.5, 0.2, gl + Vector3(-1.5 + k * 1.5, 0, -1.8), 0.0, 0.0)
+			world.add_obstacle(gw, 2.0)
+			spot.call("garten", gl + Vector3(r.randf_range(-1.2, 1.2), 0, 2.1), Vector3(0, 0, -1))
 
 const HLOD_DIST := 45.0
 func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
@@ -752,8 +753,9 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	for sx in [-1.0, 1.0]:
 		var ffp: Vector3 = at.call(R + 12.0, sx * 11.0)
 		if world.in_lake(ffp, 4.0): continue
-		var f: Node3D = Pieces.field(); f.position = Vector3(ffp.x - c.x, world.node_ground(f, ffp) - c.y + 0.02, ffp.z - c.z); f.rotation.y = face; root.add_child(f)
-		Pieces.field_crops(f, "wheat", 3); world.clear_area(ffp, 4.0)
+		var f: Node3D = Pieces.field(); f.scale = Vector3(1.5, 1.0, 1.5)
+		f.position = Vector3(ffp.x - c.x, world.level_here(ffp.x, ffp.z, 4.6) - c.y + 0.02, ffp.z - c.z); f.rotation.y = face; root.add_child(f)
+		Pieces.field_crops(f, "wheat", 3); world.clear_area(ffp, 5.0)
 	pl["wallR"] = R + 1.5
 	pl["door"] = gates[0] + fwd * 7.0
 	# Wachen in Reichsfarbe
