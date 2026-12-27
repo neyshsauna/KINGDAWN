@@ -10,6 +10,13 @@ static var _cache := {}
 static var _imgs := {}
 static var _mtx := Mutex.new()
 
+## Nach dem Weltaufbau: Teile, die nur noch dieser Speicher hält, freigeben (kommen bei Bedarf schnell von der Platte zurück)
+static func aufraeumen() -> void:
+	_mtx.lock()
+	for k in _cache.keys():
+		if _cache[k] is Mesh and (_cache[k] as Mesh).get_reference_count() <= 1: _cache.erase(k)
+	_imgs.clear(); _mtx.unlock()
+
 static func convert_tree(n: Node) -> void:
 	for m in n.find_children("*", "MeshInstance3D", true, false): vox_one(m as MeshInstance3D, n)
 	if n is MeshInstance3D: vox_one(n as MeshInstance3D, n)

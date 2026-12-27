@@ -65,16 +65,30 @@ func _process(dt: float) -> void:
 		if _last >= 0: _announce(s)
 		_last = s
 	var roofs := snow > 0.01
-	if roofs != _roof_snow or (roofs and world.clock - _roof_t > 20.0):   # neu gebaute Häuser alle 20 s mitnehmen
+	if roofs != _roof_snow or ((roofs or Biome.an) and absf(world.clock - _roof_t) > 20.0):   # neu gebaute Häuser alle 20 s mitnehmen
 		_roof_snow = roofs; _roof_t = world.clock
 		load("res://scripts/house.gd").snow_roofs(get_tree(), roofs)
 	# Schneefall folgt der Kamera (nachts und tags)
-	flakes.emitting = s == 3
+	var bk := Biome.bei(world.player.global_position) if world.caves == null or world.caves.current < 0 else 0
+	var faellt := bk == Biome.SCHNEE or (s == 3 and bk == Biome.GRAS)
+	flakes.emitting = faellt
 	var cam := get_viewport().get_camera_3d()
-	if cam and s == 3: flakes.global_position = cam.global_position + Vector3(0, 7, 0) - cam.global_transform.basis.z * 6.0
+	if cam and faellt: flakes.global_position = cam.global_position + Vector3(0, 7, 0) - cam.global_transform.basis.z * 6.0
 	# Kälte im Winter: ohne Wollmantel und fern vom Feuer frierst du (mehr Hunger)
-	cold = s == 3 and not world.surv.coat_on() and not _near_fire()
+	var kalt: bool = s == 3 or bk == Biome.SCHNEE   # Schneeland ist immer kalt (HTML)
+	cold = kalt and not world.surv.coat_on() and not _near_fire()
+	if kalt and bk == Biome.SCHNEE and cold and not world.player_dead and not world.surv.god:   # HTML: alle 4 s 1 Leben (im Winter 2), nie unter 5
+		_frost += dt
+		if _frost > 4.0: _frost = 0.0; world.surv.hp = maxf(minf(world.surv.hp, 5.0), world.surv.hp - (2.0 if s == 3 else 1.0))
+	if bk != _bio:
+		_bio = bk
+		if bk in [Biome.SCHNEE, Biome.WUESTE] and world.clock > float(_bio_t.get(bk, -1.0)):
+			_bio_t[bk] = world.clock + 90.0
+			world.toast("Schneeland: Hier ist es immer kalt. Ohne Wollmantel oder Feuer frierst du." if bk == Biome.SCHNEE else "Wüste: Hier wirst du viel schneller durstig. Strohhut und Wasserschlauch helfen.")
 
+var _frost := 0.0
+var _bio := 0
+var _bio_t := {}
 func _near_fire() -> bool:
 	var pp: Vector3 = world.player.global_position
 	for p in world.build.placed:

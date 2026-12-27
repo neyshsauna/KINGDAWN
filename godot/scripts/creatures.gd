@@ -13,7 +13,7 @@ var SPEC := {
 	"hirsch": {"nm": "Hirsch", "models": [A + "Doe.glb", A + "Stag.glb"], "scale": 0.28, "rot": 0.0, "height": 1.4, "hp": 30, "ai": "passive",
 		"walk": 1.3, "run": 8.5, "walk_anim": 0.35, "flee_r": 15.0, "roam": 26.0, "carcass": true,
 		"loot": {"meat": [2, 3], "hide": [1, 2], "bone": [0, 1]}, "anims": {"walk": "Run", "run": "Run"}},
-	"fuchs": {"nm": "Fuchs", "model": A + "Fox.glb", "scale": 0.17, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive",
+	"fuchs": {"nm": "Fuchs", "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.17, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive",
 		"walk": 1.2, "run": 7.0, "flee_r": 10.0, "roam": 20.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
 	"huhn": {"nm": "Wildhuhn", "model": A + "Chicken.glb", "scale": 0.045, "rot": 0.0, "height": 0.45, "hp": 5, "ai": "passive",
 		"walk": 0.7, "run": 3.6, "flee_r": 5.0, "roam": 10.0, "carcass": true, "loot": {"meat": 1, "fiber": [0, 1]}},
@@ -26,6 +26,14 @@ var SPEC := {
 		"walk": 1.6, "run": 6.8, "run_anim": 1.8, "dmg": 8, "reach": 1.5, "atk_cd": 1.3, "atk_len": 0.6, "hit_at": 0.25, "aggro_r": 13.0,
 		"leash": 45.0, "roam": 24.0, "carcass": true, "hunts": ["hirsch", "huhn", "wildschaf"], "loot": {"hide": 2, "meat": 1, "bone": [0, 1]},
 		"anims": {"attack": "Walking"}},
+	# Tiere der Biome (Namen aus der HTML-Fassung); shortcut: umgefärbte Fuchs-/Wolf-Modelle, bis es Würfeltiere gibt
+	"polarfuchs": {"nm": "Polarfuchs", "biom": 1, "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.16, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive", "fell": "polar",
+		"walk": 1.2, "run": 7.0, "flee_r": 10.0, "roam": 20.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
+	"polarwolf": {"nm": "Polarwolf", "biom": 1, "model": A + "Wolf.glb", "scale": 0.11, "rot": 90.0, "height": 0.85, "hp": 40, "ai": "hostile", "fell": "polar",
+		"walk": 1.6, "run": 6.8, "run_anim": 1.8, "dmg": 9, "reach": 1.5, "atk_cd": 1.3, "atk_len": 0.6, "hit_at": 0.25, "aggro_r": 13.0,
+		"leash": 45.0, "roam": 24.0, "carcass": true, "hunts": ["polarfuchs", "wildschaf"], "loot": {"hide": 2, "meat": 1, "bone": [0, 1]}, "anims": {"attack": "Walking"}},
+	"kitfuchs": {"nm": "Kitfuchs", "biom": 2, "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.13, "rot": 0.0, "height": 0.4, "hp": 10, "ai": "passive", "fell": "sand",
+		"walk": 1.2, "run": 7.4, "flee_r": 11.0, "roam": 22.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
 	"bandit": {"nm": "Bandit", "role": "bandit", "arms": ["club", "knife", "baxe", "bsword", "spear"], "shields": ["", "", "", "round"], "shield_col": Color(0.4, 0.3, 0.2), "height": 1.8, "hp": 45,
 		"ai": "hostile", "walk": 1.6, "run": 4.6, "dmg": 8, "reach": 1.7, "atk_cd": 1.9, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0,
 		"leash": 32.0, "roam": 8.0, "warn": true, "loot": {"coin": [4, 12], "meat": [0, 1], "arw": [0, 3]}},
@@ -128,9 +136,10 @@ func spawn(kind: String, pos: Vector3, opts := {}) -> Node3D:
 	c.set_script(Creature)
 	add_child(c)
 	var sp: Dictionary = SPEC[kind]
-	if not opts.is_empty(): sp = sp.duplicate(); sp.merge(opts, true)
+	if not opts.is_empty(): sp = sp.duplicate(); sp.merge(opts, true); Volk.kampf(sp, kind)
 	c.setup(world, self, kind, sp, pos)
 	if SPEC[kind].has("tint"): _tint(c.model, SPEC[kind]["tint"])
+	if SPEC[kind].has("fell"): _fell(c.model, SPEC[kind]["fell"])
 	if SPEC[kind].get("burn", false): c.burn = true
 	# ferne Figuren sind nur noch Punkte → nicht zeichnen (spart viele Zeichenaufrufe, v. a. Nordmänner über dem See)
 	var vr: float = 140.0 if SPEC[kind].get("boss", false) else 80.0
@@ -138,6 +147,28 @@ func spawn(kind: String, pos: Vector3, opts := {}) -> Node3D:
 		(m as GeometryInstance3D).visibility_range_end = vr; (m as GeometryInstance3D).visibility_range_end_margin = 8.0
 	list.append(c)
 	return c
+
+## Fell der Biome-Tiere: Würfelfarben umfärben, Helligkeitsstufen bleiben, sehr dunkle Würfel (Augen, Nase) auch
+static var _fell_cache := {}
+func _fell(n: Node3D, art: String) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null: continue
+		var key := [mi.mesh, art]
+		if not _fell_cache.has(key):
+			var neu := ArrayMesh.new()
+			for si in mi.mesh.get_surface_count():
+				var a: Array = mi.mesh.surface_get_arrays(si)
+				if a[Mesh.ARRAY_COLOR] == null: neu = null; break   # kein Würfelnetz → Original lassen
+				var cs: PackedColorArray = a[Mesh.ARRAY_COLOR]
+				for i in cs.size():
+					var v := cs[i].get_luminance()
+					if v < 0.1: continue
+					var t := smoothstep(0.12, 0.6, v)
+					cs[i] = Color(0.62, 0.66, 0.72).lerp(Color(0.88, 0.90, 0.93), t) if art == "polar" else Color(0.62, 0.46, 0.28).lerp(Color(0.86, 0.74, 0.52), t)
+				a[Mesh.ARRAY_COLOR] = cs
+				neu.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); neu.surface_set_material(si, mi.mesh.surface_get_material(si))
+			_fell_cache[key] = neu
+		if _fell_cache[key]: mi.mesh = _fell_cache[key]
 
 func _tint(n: Node3D, col: Color) -> void:
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
@@ -151,16 +182,26 @@ func _tint(n: Node3D, col: Color) -> void:
 			m.set_surface_override_material(s, nm)
 
 const WILD := {"hirsch": 9, "fuchs": 4, "huhn": 6, "wildschwein": 4, "wildschaf": 6, "hund": 3}
+const WILD_BIOM := {"polarfuchs": 4, "kitfuchs": 5}   # nur in Welten mit Biomen
+## In welchen Gebieten eine Art lebt (HTML: jede Art nur in ihrem Gebiet; Waldtiere auch im Dschungel, Wildschafe auch im Schnee)
+func _heimat(k: String, p: Vector3) -> bool:
+	var b := Biome.bei(p)
+	if SPEC[k].has("biom"): return b == int(SPEC[k]["biom"])
+	return b == Biome.GRAS or b == Biome.DSCHUNGEL or (b == Biome.SCHNEE and k == "wildschaf")
+func wild() -> Dictionary:
+	if not Biome.an: return WILD
+	var d := WILD.duplicate(); d.merge(WILD_BIOM); return d
 const HERD := {"hirsch": 3, "wildschaf": 3, "huhn": 3, "hund": 1}
 func _spawn_wildlife() -> void:
 	var c: Vector3 = world.HUT_POS
-	for k in WILD:
-		var n: int = roundi(WILD[k] * world.area_f())
+	var W := wild()
+	for k in W:
+		var n: int = roundi(W[k] * world.area_f() * (0.25 if SPEC[k].has("biom") else 1.0))   # ein Gebiet ist etwa ein Viertel der Welt
 		var tries := 0
 		while n > 0 and tries < 30 * world.area_f():
 			tries += 1
 			var hp := _rand_spot(28.0, world.SIZE * 0.45, c)
-			if hp == Vector3.INF: continue
+			if hp == Vector3.INF or not _heimat(k, hp): continue
 			for j in mini(int(HERD.get(k, 1)), n):
 				var p := hp + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 				if not world.walkable(p): p = hp
@@ -168,9 +209,9 @@ func _spawn_wildlife() -> void:
 	# Wolfsrudel weit weg vom Start
 	for pack in roundi(2 * world.area_f()):
 		var hp := _rand_spot(95.0, world.SIZE * 0.48, c)
-		if hp == Vector3.INF: continue
+		if hp == Vector3.INF or Biome.bei(hp) == Biome.WUESTE: continue
 		for j in 3:
-			spawn("wolf", hp + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
+			spawn("polarwolf" if Biome.bei(hp) == Biome.SCHNEE else "wolf", hp + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
 
 func _count(kind: String) -> int:
 	var n := 0
@@ -339,10 +380,11 @@ func _spawner() -> void:
 				spawn("untoter", p); _night_spawned += 1
 				if _night_spawned == 1: world.toast("Es ist Nacht – Untote streifen umher. Bleib in der Nähe deines Feuers oder schlaf im Bett.")
 	# Wild nachfüllen (weit weg vom Spieler)
-	for k in WILD:
-		if _count(k) < int(WILD[k] * 0.7):
+	var W := wild()
+	for k in W:
+		if _count(k) < int(W[k] * 0.7):
 			var p := _rand_spot(70.0, 130.0, pp)
-			if p != Vector3.INF: spawn(k, p)
+			if p != Vector3.INF and _heimat(k, p): spawn(k, p)
 	# Goblin-Überfall: ab Tag 4, nachts, alle 2 Nächte
 	if not is_day and day >= 4 and day % 2 == 0 and not _raid_done.has(day) and world.surv.dif() > 0:   # Friedlich: keine Überfälle
 		_raid_done[day] = true
@@ -366,7 +408,7 @@ func _grid_build() -> void:
 	_grid_f = Engine.get_process_frames(); _grid.clear(); _hostiles.clear()
 	for o in list:
 		if not is_instance_valid(o) or not o.alive(): continue
-		if o.spec.get("ai", "") == "hostile": _hostiles.append(o)
+		if o.spec.get("ai", "") == "hostile" and not (world.laufbahn and world.laufbahn.eigen(o)): _hostiles.append(o)
 		var k := Vector2i(floori(o.position.x * 0.5), floori(o.position.z * 0.5))
 		if _grid.has(k): (_grid[k] as Array).append(o)
 		else: _grid[k] = [o]
@@ -443,6 +485,7 @@ func alarm(c) -> void:
 func died(c, by) -> void:
 	if world.story: world.story.on_death(c, by)
 	if c.fortress >= 0 and world.realm: world.realm.guard_died(c)
+	if world.laufbahn: world.laufbahn.besiegt(c, by)
 	if is_instance_valid(by) and "spec" in by and by.spec.get("ai", "") == "pet": dog_xp(by, 5.0 if c.spec.get("role", "") != "" else 4.0)
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1

@@ -22,19 +22,23 @@ static func glow() -> StandardMaterial3D:
 
 ## Winter: Schnee-Overlay auf allen Häusern der Gruppe „dach“ an/aus (seasons.gd ruft das beim Wechsel)
 static var _snow: ShaderMaterial
+static var _snow_immer: ShaderMaterial
 static func snow_roofs(tree: SceneTree, on: bool) -> void:
 	if _snow == null: _snow = ShaderMaterial.new(); _snow.shader = load("res://shaders/snowcap.gdshader")
+	if _snow_immer == null:   # Schneeland: das ganze Jahr verschneit
+		_snow_immer = ShaderMaterial.new(); var sh := Shader.new(); sh.code = _snow.shader.code.replace("global uniform float season_snow;", "const float season_snow = 1.0;"); _snow_immer.shader = sh
 	for hn in tree.get_nodes_in_group("dach"):
+		var bk := Biome.bei((hn as Node3D).global_position); var an := bk == Biome.SCHNEE or (on and bk == Biome.GRAS); var ds := _snow_immer if bk == Biome.SCHNEE else _snow
 		var top: float = (hn.get_meta("half") as Vector3).y - 1.8
 		for g in (hn as Node).find_children("*", "GeometryInstance3D", true, false):
 			if g is GPUParticles3D or g is CPUParticles3D: continue
-			(g as GeometryInstance3D).material_overlay = _snow if on else null
-			if on: (g as GeometryInstance3D).set_instance_shader_parameter("min_h", top)
+			(g as GeometryInstance3D).material_overlay = ds if an else null
+			if an: (g as GeometryInstance3D).set_instance_shader_parameter("min_h", top)
 		var ic: Node = (hn as Node).get_node_or_null("Eiszapfen")
-		if on and ic == null and "w" in hn:
+		if an and ic == null and "w" in hn:
 			var icn := _icicles(hn)
 			if icn: (hn as Node).add_child(icn)
-		elif not on and ic: ic.queue_free()
+		elif not an and ic: ic.queue_free()
 
 static func _snow_on() -> bool:
 	return float(RenderingServer.global_shader_parameter_get("season_snow")) > 0.3

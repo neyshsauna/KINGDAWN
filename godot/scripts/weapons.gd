@@ -154,6 +154,14 @@ static func shield(k: String, col: Color) -> Node3D:
 	if k == "round": return load("res://scripts/norse.gd").shield(col)
 	var n := Node3D.new()
 	var cm := mat(col.to_html())
+	if k == "scutum":   # großer, gewölbter Schild der Legion
+		_box(n, Vector3(0.36, 1.0, 0.05), col.to_html(), Vector3(0, 0.02, 0.03))
+		for s in [-1.0, 1.0]:
+			_box(n, Vector3(0.16, 1.0, 0.05), col.darkened(0.08).to_html(), Vector3(s * 0.25, 0.02, -0.02))
+			_box(n, Vector3(0.34, 0.04, 0.06), Color(0.86, 0.70, 0.28).to_html(), Vector3(0, 0.02 + s * 0.48, 0.035))
+		_box(n, Vector3(0.05, 0.8, 0.06), Color(0.86, 0.70, 0.28).to_html(), Vector3(0, 0.02, 0.036))
+		_box(n, Vector3(0.16, 0.16, 0.12), "iron", Vector3(0, 0.02, 0.07))
+		return n
 	# Wappenschild (Dreieckschild): oberer Kasten + unten zulaufende Spitze, Rand aus Eisen, Querbalken in Hellfarbe
 	var b := BoxMesh.new(); b.size = Vector3(0.56, 0.42, 0.04); b.material = cm
 	var top := MeshInstance3D.new(); top.mesh = b; top.position.y = 0.12; n.add_child(top)

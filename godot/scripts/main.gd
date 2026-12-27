@@ -28,7 +28,9 @@ func _pick_world() -> void:
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		late_pads = sv.get("world", {}).get("tp", []).map(func(p): return p.map(func(x): return float(x)))   # erst nach dem Weltaufbau (_apply_late_pads)
 	elif world_seed != 0:
-		terr = 1 if "--gelaende=1" in OS.get_cmdline_user_args() else 2   # Schalter nur zum Vergleichen
+		terr = 4   # 4 = dazu Völker (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
+		for a2 in OS.get_cmdline_user_args():
+			if a2.begins_with("--gelaende="): terr = int(a2.substr(11))   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
 		for a1 in OS.get_cmdline_user_args():
 			if a1.begins_with("--size="): SIZE = float(a1.substr(7))
@@ -36,6 +38,7 @@ func _pick_world() -> void:
 	if world_seed != 0:
 		var a := float(world_seed % 3600) / 3600.0 * TAU
 		LAKE2 = LAKE2.rotated(a); ISLE = ISLE.rotated(a); ISLE_V = ISLE_V.rotated(a)
+	Biome.setup(world_seed, SIZE, terr >= 3 and world_seed != 0)
 ## Zufallswelt: Startplatz irgendwo im Tal (trocken, flach, nicht am See, nicht am Rand)
 func _pick_start() -> void:
 	if world_seed == 0: return
@@ -43,7 +46,7 @@ func _pick_start() -> void:
 	for k in 3000:
 		var p := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * SIZE * 0.36
 		var y := h(p.x, p.z)
-		if y < WATER_H + 1.2 or y > 9.0 or in_lake(p, 18.0): continue
+		if y < WATER_H + 1.2 or y > 9.0 or in_lake(p, 18.0) or Biome.bei(p) != Biome.GRAS: continue
 		var g := Vector2(h(p.x + 2, p.z) - h(p.x - 2, p.z), h(p.x, p.z + 2) - h(p.x, p.z - 2)).length() * 0.25
 		if g > 0.12: continue
 		HUT_POS = Vector3(p.x, 0, p.z); return
@@ -71,6 +74,7 @@ var water_mat: ShaderMaterial
 var env: Environment
 var fog_end_base := 320.0
 var weather
+var laufbahn   # laufbahn.gd (Volk-Modus: Rang und Verdienst)
 var player   # CharacterBody3D mit player.gd
 var cam: Camera3D
 var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
@@ -85,6 +89,8 @@ var patch_img: Image
 
 ## Beim Beenden eigene Übersetzungen abmelden (sonst stürzt Godot beim Aufräumen ab)
 func _exit_tree() -> void:
+	for e in _tauf: WorkerThreadPool.wait_for_task_completion(_tauf[e]["task"])   # Bodenkacheln im Hintergrund erst fertig werden lassen (sonst Absturz)
+	_tauf.clear()
 	for loc in ["en", "tr"]:
 		var t := TranslationServer.get_translation_object(loc)
 		if t and t.get_script() != null: TranslationServer.remove_translation(t)
@@ -157,6 +163,7 @@ func _ready() -> void:
 	var wfx = load("res://scripts/winterfx.gd").new(); wfx.name = "WinterFX"; add_child(wfx); wfx.setup(self)
 	skills = load("res://scripts/skills.gd").new(); skills.name = "Skills"; add_child(skills); skills.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
+	laufbahn = load("res://scripts/laufbahn.gd").new(); laufbahn.name = "Laufbahn"; add_child(laufbahn); laufbahn.setup(self)
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
@@ -192,9 +199,13 @@ func _ready() -> void:
 		if Engine.get_meta("war_new", false):
 			Engine.set_meta("war_new", false)
 			diplomacy.start_war()
+		if String(Engine.get_meta("volk_new", "")) != "" and world_seed != 0:   # als Teil eines Volks starten
+			laufbahn.start(String(Engine.get_meta("volk_new")))
+		Engine.set_meta("volk_new", "")
 	on_equip(surv.equipped())
 	story.start()
 	_load_quality(); set_quality(quality)
+	VoxMesh.aufraeumen()
 	var nah := Nah.new(); nah.name = "Nah"; add_child(nah)
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 60   # Wunsch des Besitzers: 60 Bilder/s (120-Hz-Display sonst ungleichmäßig)
@@ -259,6 +270,9 @@ func _ready() -> void:
 		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
 		if s.begins_with("--lagerbild="): _lagerbild(s.substr(12)); return
 		if s.begins_with("--ortbild="): _ortbild(s.substr(10)); return
+		if s.begins_with("--biomtest"): _biomtest(s.substr(11)); return
+		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
+		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
@@ -351,6 +365,7 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--titleshot="): _titleshot(s.substr(12))
 		if s.begins_with("--titlefilm="): _titlefilm(s.substr(12)); return
+	if not testing and laufbahn.an() and fresh: surv.save_game()
 	if not testing and world_seed != 0 and not start_set:   # neue Zufallswelt: Startgebiet wählen, dann erwachen
 		startwahl.open("neu", func(p: Vector3): _set_start(p); surv.save_game())
 	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
@@ -567,6 +582,7 @@ func _terrain_patch(c: Vector3, e: float) -> void: _terrain_patches([[c, e]])
 
 ## Gelände, Kollision und Höhenkarte um die Stellen [Mitte, Radius] neu aufbauen, jede Kachel nur einmal
 func _terrain_patches(areas: Array) -> void:
+	_tver += 1
 	var half := SIZE * 0.5
 	for a in areas: _vq_drop(a[0].x - a[1], a[0].z - a[1], a[0].x + a[1], a[0].z + a[1])
 	for t in terrain_tiles:
@@ -1163,6 +1179,7 @@ func _build_terrain() -> void:
 		for k in [["pg", "grass"], ["pm", "meadow"], ["pd", "dirt"], ["pp", "path"], ["pr", "rock"]]:
 			m.set_shader_parameter(k[0] + "_d", load("res://tex/p_%s_d.jpg" % k[1]))
 			if not lite: m.set_shader_parameter(k[0] + "_n", load("res://tex/p_%s_n.jpg" % k[1]))
+	if vox: Biome.boden(m, SIZE)
 	# Gelände in 32-m-Kacheln mit 3 Detailstufen (1 m / 2 m / 4 m) und Schürzen gegen Lücken.
 	# Nur sichtbare Kacheln werden gezeichnet, ferne grob – wie Terrain-LOD in Open-World-Spielen.
 	var tc := 32.0
@@ -1170,7 +1187,7 @@ func _build_terrain() -> void:
 	terrain_tiles.clear()
 	# Grobe Stufe (4 m) überall; feine Stufen (1 m / 2 m) entstehen erst in deiner Nähe und verschwinden wieder,
 	# wenn du weit weg bist → Speicher hängt nicht mehr von der Kartengröße ab (große Welten aufs iPad).
-	_tfine.clear()
+	_tfine.clear(); _tmittel.clear(); _tauf.clear()
 	var netze := []
 	if vox:   # Raster und Fernkacheln auf allen Prozessorkernen; danach wird _vq nur noch gelesen
 		var rand := ceili(half / 32.0) + 1; var br := rand * 2; var felder := []; felder.resize(br * br)
@@ -1182,11 +1199,11 @@ func _build_terrain() -> void:
 			felder[i] = a)
 		for i in br * br: _vq[Vector2i(i % br - rand, i / br - rand)] = felder[i]
 		netze.resize(cnt * cnt)
-		_auf_kernen(cnt * cnt, func(i: int) -> void: netze[i] = _vox_tile(-half + (i % cnt + 0.5) * tc, -half + (i / cnt + 0.5) * tc, 2))
+		_auf_kernen(cnt * cnt, func(i: int) -> void: netze[i] = _vox_tile(-half + (i % cnt + 0.5) * tc, -half + (i / cnt + 0.5) * tc, 3))   # ganz fern: 4-m-Blöcke
 	for tj in cnt:
 		for ti in cnt:
 			var cx := -half + (ti + 0.5) * tc; var cz := -half + (tj + 0.5) * tc
-			_terrain_add(cx, cz, 2, netze[tj * cnt + ti] if vox else null)
+			_terrain_add(cx, cz, 3 if vox else 2, netze[tj * cnt + ti] if vox else null)
 	_terrain_ranges()
 	_terrain_stream(true)
 	# Kollision
@@ -1202,8 +1219,9 @@ func _build_terrain() -> void:
 ## Kollision des Würfelgeländes: 32-m-Kacheln nur um den Spieler (nur er stößt am Boden an, alle anderen fragen h())
 var _koll := {}   # Kachel → StaticBody3D
 var _koll_k := Vector2i(99999, 0)
+var _koll_baum := {}   # Kachel → StaticBody3D mit den Baumstämmen
 func _physics_process(_dt: float) -> void:   # läuft vor dem Spieler → nach Schnellreise ist der Boden schon da
-	if vox and player: _koll_stream(player.global_position)
+	if player: _koll_stream(player.global_position)
 
 func _koll_stream(p: Vector3) -> void:
 	var k := Vector2i(floori(p.x / 32.0), floori(p.z / 32.0))
@@ -1211,11 +1229,14 @@ func _koll_stream(p: Vector3) -> void:
 	_koll_k = k
 	for q: Vector2i in _koll.keys():
 		if maxi(absi(q.x - k.x), absi(q.y - k.y)) > 3: _koll[q].queue_free(); _koll.erase(q)
+	for q: Vector2i in _koll_baum.keys():
+		if maxi(absi(q.x - k.x), absi(q.y - k.y)) > 3: _koll_baum[q].queue_free(); _koll_baum.erase(q)
 	var rand := ceili(SIZE / 64.0)
 	for dj in range(-2, 3):
 		for di in range(-2, 3):
 			var q := k + Vector2i(di, dj)
-			if _koll.has(q) or q.x < -rand or q.y < -rand or q.x >= rand or q.y >= rand: continue
+			if not _koll_baum.has(q) and not _tree_grid.is_empty(): _koll_baum[q] = _stamm_koerper(q); add_child(_koll_baum[q])
+			if not vox or _koll.has(q) or q.x < -rand or q.y < -rand or q.x >= rand or q.y >= rand: continue
 			var hv := HeightMapShape3D.new(); hv.map_width = 66; hv.map_depth = 66   # Punkte auf den Blockmitten, je zwei Reihen in die Nachbarkachel
 			var cs := CollisionShape3D.new(); cs.shape = hv; cs.scale = Vector3(VX, 1.0, VX)
 			var sb := StaticBody3D.new(); sb.add_child(cs); sb.position = Vector3(q.x * 32.0 + 16.5, 0, q.y * 32.0 + 16.5)
@@ -1243,37 +1264,67 @@ func _terrain_add(cx: float, cz: float, li: int, netz: Mesh = null) -> MeshInsta
 	add_child(mi)
 	return mi
 
-## Feine Geländekacheln um die Kamera nachladen (max. 6 pro Durchgang) bzw. ferne wieder freigeben
+## Geländekacheln um den Spieler nachladen und ferne freigeben. Stufe 0/1 (nah) und 2 (bis MITTEL) entstehen im
+## Hintergrund-Faden aus kopierten Höhen; bis sie da sind, zeigt die gröbere Stufe das Land (nie ein Loch).
+const MITTEL := 340.0
+var _tmittel := {}   # Kachel → [Knoten Stufe 2]
+var _tauf := {}      # laufend: [Kachel, fein?] → {task, netze, ver}
+var _tver := 0       # steigt, wenn Boden geebnet wird: ältere Ergebnisse verwerfen
+func _tkachel(k: Vector2i) -> Vector2: return Vector2(-SIZE * 0.5 + (k.x + 0.5) * 32.0, -SIZE * 0.5 + (k.y + 0.5) * 32.0)
+func _tstart(k: Vector2i, fein: bool) -> void:
+	var m := _tkachel(k); var fl := {}
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var q := Vector2i(floori(m.x / 32.0) + di, floori(m.y / 32.0) + dj); fl[q] = _vq_tile(q.x, q.y)
+	var a := {"netze": [], "ver": _tver}
+	a["task"] = WorkerThreadPool.add_task(func() -> void:
+		for li in ([0, 1] if fein else [2]): a["netze"].append(_vox_tile(m.x, m.y, li, fl)))
+	_tauf[[k, fein]] = a
+func _tfertig(e: Array) -> bool:
+	var a: Dictionary = _tauf[e]; WorkerThreadPool.wait_for_task_completion(a["task"]); _tauf.erase(e)
+	if a["ver"] != _tver: return false
+	var m := _tkachel(e[0]); var kn := []
+	for i in a["netze"].size(): kn.append(_terrain_add(m.x, m.y, i if e[1] else 2, a["netze"][i]))
+	(_tfine if e[1] else _tmittel)[e[0]] = kn
+	return true
+
 func _terrain_stream(all := false) -> void:
 	if player == null and not all: return
 	var c: Vector3 = (get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else Vector3.ZERO) if player == null else player.global_position
+	var c2 := Vector2(c.x, c.z)
 	var r: Array = [[55.0, 110.0], [70.0, 150.0], [90.0, 190.0], [110.0, 230.0]][quality]
 	var keep: float = float(r[1]) + 48.0
-	var half := SIZE * 0.5
-	var made := 0
-	var ci := floori((c.x + half) / 32.0); var cj := floori((c.z + half) / 32.0)
-	var rad := int(ceil(keep / 32.0)) + 1
-	var cnt := int(SIZE / 32.0)
+	var made := false
+	for e in _tauf.keys():
+		if WorkerThreadPool.is_task_completed(_tauf[e]["task"]): made = _tfertig(e) or made
+	var mitte := Vector2i(floori((c.x + SIZE * 0.5) / 32.0), floori((c.z + SIZE * 0.5) / 32.0))
+	var weit: float = MITTEL + 24.0 if vox else 0.0
+	var rad := int(ceil(maxf(keep, weit) / 32.0)) + 1; var cnt := int(SIZE / 32.0)
+	var will := []
 	for dj in range(-rad, rad + 1):
 		for di in range(-rad, rad + 1):
-			var ti := ci + di; var tj := cj + dj
-			if ti < 0 or tj < 0 or ti >= cnt or tj >= cnt: continue
-			var cx := -half + (ti + 0.5) * 32.0; var cz := -half + (tj + 0.5) * 32.0
-			var key := Vector2i(ti, tj)
-			if _tfine.has(key) or Vector2(cx - c.x, cz - c.z).length() > keep - 16.0: continue
-			_tfine[key] = [_terrain_add(cx, cz, 0), _terrain_add(cx, cz, 1)]
-			made += 1
-			if made >= 6 and not all: break
-		if made >= 6 and not all: break
-	for key: Vector2i in _tfine.keys():
-		var cx: float = -half + (key.x + 0.5) * 32.0; var cz: float = -half + (key.y + 0.5) * 32.0
-		if Vector2(cx - c.x, cz - c.z).length() > keep + 64.0:
-			for mi in _tfine[key]:
+			var k := mitte + Vector2i(di, dj)
+			if k.x < 0 or k.y < 0 or k.x >= cnt or k.y >= cnt: continue
+			var d := _tkachel(k).distance_to(c2)
+			if d <= keep - 16.0 and not _tfine.has(k) and not _tauf.has([k, true]): will.append([d, k, true])
+			if d <= weit and not _tmittel.has(k) and not _tauf.has([k, false]): will.append([d + 60.0, k, false])
+	will.sort_custom(func(a, b): return a[0] < b[0])
+	for w in will:
+		if not vox:   # altes, glattes Gelände: wie bisher direkt
+			var m := _tkachel(w[1]); _tfine[w[1]] = [_terrain_add(m.x, m.y, 0), _terrain_add(m.x, m.y, 1)]; made = true
+			if not all: break
+		elif all or _tauf.size() < 4 or w[0] < 30.0: _tstart(w[1], w[2])
+	for e in _tauf.keys():   # Weltaufbau und Schnellreise: was direkt um den Spieler liegt, muss sofort stimmen
+		if all or (e[1] and _tkachel(e[0]).distance_to(c2) < 30.0): made = _tfertig(e) or made
+	for paar in [[_tfine, keep + 64.0], [_tmittel, weit + 64.0]]:
+		for k: Vector2i in paar[0].keys():
+			if _tkachel(k).distance_to(c2) <= paar[1]: continue
+			for mi in paar[0][k]:
 				for i in terrain_tiles.size():
 					if terrain_tiles[i][0] == mi: terrain_tiles.remove_at(i); break
 				(mi as Node).queue_free()
-			_tfine.erase(key); made += 1
-	if made > 0: _terrain_ranges()
+			paar[0].erase(k); made = true
+	if made: _terrain_ranges()
 var _hshape: HeightMapShape3D
 var _himg: Image
 var _htex: ImageTexture
@@ -1286,9 +1337,11 @@ func _terrain_ranges() -> void:
 		match int(e[1]):
 			0: mi.visibility_range_begin = 0.0; mi.visibility_range_end = r[0]
 			1: mi.visibility_range_begin = r[0]; mi.visibility_range_end = r[1]
-			2:   # grobe Kachel: nah nur ausblenden, wenn die feinen Stufen schon da sind (sonst Loch nach Teleport)
+			_:   # gröbere Kacheln: nah nur ausblenden, wenn die feineren Stufen schon da sind (sonst Loch nach Teleport)
 				var key := Vector2i(floori((mi.position.x + SIZE * 0.5) / 32.0), floori((mi.position.z + SIZE * 0.5) / 32.0))
-				mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0; mi.visibility_range_end = 0.0
+				if int(e[1]) == 3 and _tmittel.has(key): mi.visibility_range_begin = MITTEL
+				else: mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0
+				mi.visibility_range_end = MITTEL if vox and int(e[1]) == 2 else 0.0
 
 ## Höhe der gröberen Geländestufe (Rasterweite step) – gleiche Dreiecke wie _terrain_tile
 func h_lod(x: float, z: float, step: float) -> float:
@@ -1307,14 +1360,17 @@ func _terrain_normal(x: float, z: float) -> Vector3:
 
 ## Würfel-Kachel 32 m: Stufe 0 = 0,5-m-Blöcke, 1 = 1 m, 2 = 2 m. Oberseiten gierig zu Rechtecken zusammengefasst,
 ## Seitenwände nur wo der Nachbar tiefer liegt. UV2: x = oben Absturz zum tiefsten Nachbarn, an Seiten echte Stufenhöhe (Blöcke); y = Tiefe unter der Kante.
-func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
+func _vox_tile(cx: float, cz: float, li: int, felder := {}) -> ArrayMesh:   # felder = Höhenkacheln als Kopie, dann auch im Hintergrund-Faden erlaubt
 	var cs: float = VX * (1 << li)
 	var k := int(32.0 / cs)
 	var x0 := cx - 16.0; var z0 := cz - 16.0
 	var m := int(cs / VX)
 	var hb := func(i: int, j: int) -> float:   # Blockhöhe der groben Zelle (i, j) relativ zur Kachel, auch außerhalb
 		var ix := floori((x0 + (i + 0.5) * cs) / VX); var iz := floori((z0 + (j + 0.5) * cs) / VX)
-		return _vq_roh(ix, iz) if li == 2 and not _vq.has(Vector2i(floori(ix / 64.0), floori(iz / 64.0))) else vq(ix, iz)
+		if not felder.is_empty():
+			var tk := Vector2i(floori(ix / 64.0), floori(iz / 64.0))
+			return (felder[tk] as PackedFloat32Array)[(iz - tk.y * 64) * 64 + (ix - tk.x * 64)]
+		return _vq_roh(ix, iz) if li >= 2 and not _vq.has(Vector2i(floori(ix / 64.0), floori(iz / 64.0))) else vq(ix, iz)
 	var H := PackedFloat32Array(); H.resize((k + 2) * (k + 2))
 	for j in range(-1, k + 1):
 		for i in range(-1, k + 1): H[(j + 1) * (k + 2) + i + 1] = hb.call(i, j)
@@ -1830,7 +1886,7 @@ func _res_regrow() -> void:
 		if not tr["alive"] and float(tr.get("back", 1e12)) <= clock and player.global_position.distance_to(tr["t"].origin) > 25.0:
 			if build and build.blocked(tr["t"].origin): tr["back"] = clock + 600.0; continue
 			tr["alive"] = true; tr["hp"] = int(tr.get("hp0", 5))
-			(tr["body"] as CollisionShape3D).disabled = false
+			_baum_fest(tr, true)
 			_set_parts(tr, Transform3D.IDENTITY)
 			for n in tr.get("stump", []): if is_instance_valid(n): n.queue_free()
 
@@ -1853,7 +1909,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "lauf": laufbahn.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -1877,6 +1933,7 @@ func load_state(d: Dictionary) -> void:
 	events.load_state(d.get("ev", {}))
 	quests.load_state(d.get("qu", {}))
 	begegnung.load_state(d.get("bg", {}))
+	laufbahn.load_state(d.get("lauf", {}))
 	goblins.load_state(d.get("gob", {}))
 	beute.load_state(d.get("lb", []))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
@@ -1886,7 +1943,7 @@ func load_state(d: Dictionary) -> void:
 		if int(gone[gi]) >= trees.size(): continue   # Spielstand aus 3.0 (andere Baumzahl): fremde Einträge überspringen
 		var tr: Dictionary = trees[int(gone[gi])]
 		if not tr["alive"]: continue   # schon vom Weltaufbau weggeräumt (Dorf, Weg, Lager): kein Stumpf, wächst nicht nach
-		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+		tr["alive"] = false; _baum_fest(tr, false)
 		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 		_imp_show(tr, false)
 		if gi < nf: tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
@@ -1911,6 +1968,13 @@ func _mm(mesh: Mesh, xs: Array, mat: Material, shadow := true) -> MultiMeshInsta
 	add_child(mi)
 	return mi
 
+func tree_nah(grid: Dictionary, x: float, z: float, r: float) -> bool:
+	var gk := Vector2i(floori(x / 4.0), floori(z / 4.0))
+	for gy in range(-1, 2):
+		for gx in range(-1, 2):
+			for q in grid.get(gk + Vector2i(gx, gy), []): if q.distance_to(Vector2(x, z)) < r: return true
+	return false
+
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 42 + world_seed
 	_build_lawn()
@@ -1928,7 +1992,9 @@ func _scatter() -> void:
 		var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
 		if Vector2(x, z).length() < 18.0 or not _grassy(x, z): continue
 		var forest := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
-		if forest < -0.12 and rng.randf() < 0.85: continue
+		var bio := Biome.k(x, z)
+		if Biome.an and rng.randf() < Biome.anteile(x, z)[2] * 1.15 - 0.08: continue   # Wüste fast baumlos (HTML)
+		if forest < (-0.12 if bio != Biome.DSCHUNGEL else -0.4) and rng.randf() < 0.85: continue
 		var ok := true
 		var gk := Vector2i(floori(x / 4.0), floori(z / 4.0))
 		for gy in range(-1, 2):
@@ -1943,7 +2009,23 @@ func _scatter() -> void:
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
 		var kind := "Pine_%d" % rng.randi_range(1, 5) if (forest > 0.15 or y > 8.0) else ("CommonTree_%d" % rng.randi_range(1, 5) if rng.randf() < 0.8 else "TwistedTree_%d" % rng.randi_range(1, 5))
 		if rng.randf() < 0.01: kind = "DeadTree_%d" % rng.randi_range(1, 5)
+		if bio == Biome.SCHNEE: kind = "SnowPine_%d" % rng.randi_range(1, 3)
+		elif bio == Biome.WUESTE: kind = "PalmTree_%d" % rng.randi_range(1, 3)
+		elif bio == Biome.DSCHUNGEL and rng.randf() < 0.8: kind = "JungleTree_%d" % rng.randi_range(1, 3)
 		add.call(N % kind, Transform3D(b, Vector3(x, y - 0.15, z)))
+	if Biome.an:   # Palmen: am Wasser dicht, sonst vereinzelt in kleinen Gruppen (HTML)
+		for i in int(700 * af):
+			var x := rng.randf_range(-E, E); var z := rng.randf_range(-E, E)
+			if Biome.k(x, z) != Biome.WUESTE or not _grassy(x, z): continue
+			var y := h(x, z)
+			if y > WATER_H + 1.8 and rng.randf() > 0.12: continue
+			for j in rng.randi_range(1, 3):
+				var px := x + rng.randf_range(-4, 4) * minf(j, 1); var pz := z + rng.randf_range(-4, 4) * minf(j, 1)
+				if not _grassy(px, pz) or tree_nah(grid, px, pz, 2.0): continue
+				var gk := Vector2i(floori(px / 4.0), floori(pz / 4.0))
+				if not grid.has(gk): grid[gk] = []
+				grid[gk].append(Vector2(px, pz))
+				add.call(N % ("PalmTree_%d" % rng.randi_range(1, 3)), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.25)), Vector3(px, h(px, pz) - 0.15, pz)))
 	# Unterholz: Büsche, Farne, Pflanzen, Blumen, Pilze
 	if look2:   # v2: natürliche Gruppen mit freien Flächen dazwischen, an Waldrändern dichter
 		for i in int(820 * af):
@@ -1951,6 +2033,9 @@ func _scatter() -> void:
 			var x := cos(a) * r; var z := sin(a) * r
 			if Vector2(x, z).length() < 9.0 or Vector2(x, z).distance_to(Vector2(HUT_POS.x, HUT_POS.z)) < 7.0: continue
 			var fo := noise.get_noise_2d(x * 1.7 + 31.0, z * 1.7)
+			var bio := Biome.k(x, z)
+			if bio == Biome.SCHNEE or bio == Biome.WUESTE: continue   # dort wachsen keine Büsche und Blumen (HTML)
+			if bio == Biome.DSCHUNGEL: fo = maxf(fo, 0.2)   # überall Farn und Unterholz
 			if fo < -0.2 and rng.randf() < 0.6: continue   # offene Wiesen bleiben frei
 			_veg_patch(rng, x, z, fo, func(k: String, t: Transform3D) -> void: add.call(N % k, t))
 	var under := ["Bush_Common", "Bush_Common_Flowers", "Fern_1", "Plant_1", "Plant_7", "Plant_1_Big", "Plant_7_Big", "Flower_3_Group", "Flower_4_Group", "Flower_3_Single", "Flower_4_Single", "Clover_1", "Clover_2", "Mushroom_Common", "Mushroom_Laetiporus", "Grass_Wispy_Tall", "Grass_Common_Tall"]
@@ -1970,6 +2055,7 @@ func _scatter() -> void:
 		var y := h(x, z); if y < WATER_H - 0.5: continue
 		var big := rng.randf() < 0.35
 		var k := ("Rock_Medium_%d" % rng.randi_range(1, 3)) if big else ("Pebble_Round_%d" % rng.randi_range(1, 5) if rng.randf() < 0.5 else "Pebble_Square_%d" % rng.randi_range(1, 6))
+		if big and Biome.bei(Vector3(x, 0, z)) in [Biome.SCHNEE, Biome.WUESTE]: k = ("Snow" if Biome.k(x, z) == Biome.SCHNEE else "Sand") + k
 		var s := rng.randf_range(0.7, 1.6) * (2.2 if big and rng.randf() < 0.2 else 1.0)
 		add.call(N % k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, y - 0.1 * s, z)))
 	# In 32-m-Kacheln aufteilen → Kamera-/Schatten-Culling greift, Sichtweite je Art, automatische LOD je Kachel
@@ -2695,24 +2781,31 @@ func _shots(path: String) -> void:
 
 # ---------- Bäume fällen ----------
 ## Jeder Baum bekommt einen Stamm-Zylinder als Kollision (man läuft nicht mehr durch Bäume)
-func _tree_bodies() -> void:
-	var koerper := {}   # ein Körper je 32-m-Feld: tausende Formen an einem einzigen Körper kosten quadratisch (1024 m: 47 s)
-	var shapes := {}   # gleiche Stammdicke → eine gemeinsame Form (spart Speicher bei großen Welten)
+func _tree_bodies() -> void:   # nur noch das Suchraster; die Stämme zum Dagegenlaufen baut _koll_stream um den Spieler
 	_tree_grid.clear()
 	for i in trees.size():
-		var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
-		var r: float = snappedf(0.28 * t.basis.get_scale().x, 0.05)
-		if not shapes.has(r):
-			var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; shapes[r] = cy
-		var cs := CollisionShape3D.new(); cs.shape = shapes[r]
-		var kk := Vector2i(floori(t.origin.x / 32.0), floori(t.origin.z / 32.0))
-		if not koerper.has(kk): koerper[kk] = StaticBody3D.new()
-		cs.position = t.origin + Vector3(0, 2.0, 0); koerper[kk].add_child(cs)
-		tr["body"] = cs
-		var key := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
+		var o: Vector3 = trees[i]["t"].origin
+		var key := Vector2i(floori(o.x / 8.0), floori(o.z / 8.0))
 		if not _tree_grid.has(key): _tree_grid[key] = []
 		_tree_grid[key].append(i)
-	for kk in koerper: add_child(koerper[kk])
+
+static var _stamm := {}   # Dicke → gemeinsame Form
+func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-m-Kachel
+	var sb := StaticBody3D.new()
+	for gz in range(q.y * 4, q.y * 4 + 4):
+		for gx in range(q.x * 4, q.x * 4 + 4):
+			for i in _tree_grid.get(Vector2i(gx, gz), []):
+				var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
+				var r: float = snappedf(0.28 * t.basis.get_scale().x, 0.05)
+				if not _stamm.has(r):
+					var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; _stamm[r] = cy
+				var cs := CollisionShape3D.new(); cs.shape = _stamm[r]; cs.position = t.origin + Vector3(0, 2.0, 0)
+				cs.disabled = not tr["alive"]; sb.add_child(cs); tr["body"] = cs
+	return sb
+
+## Stamm fest/durchlässig (gefällt); weit weg gibt es keinen Körper, dann zählt beim Bauen "alive"
+func _baum_fest(tr: Dictionary, an: bool) -> void:
+	if is_instance_valid(tr.get("body")): (tr["body"] as CollisionShape3D).disabled = not an
 
 var _tree_grid := {}   # 8-m-Raster → Baum-Indizes (schnelle Suche statt alle Bäume je Bild)
 
@@ -2745,7 +2838,7 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 		_shake(tr, from)
 		return
 	tr["alive"] = false; tr["back"] = clock + 900.0
-	(tr["body"] as CollisionShape3D).disabled = true
+	_baum_fest(tr, false)
 	_fell(tr, from, npc == null)
 
 ## Bildtafeln backen; solange stehen die Jahreszeiten still (sie setzen sonst jedes Bild dieselben globalen Werte)
@@ -3157,7 +3250,7 @@ func clear_by_mask(img: Image, thr: float) -> void:
 		var o: Vector3 = tr["t"].origin
 		var px := int(o.x + SIZE * 0.5); var pz := int(o.z + SIZE * 0.5)
 		if px < 0 or pz < 0 or px >= S or pz >= S or img.get_pixel(px, pz).r < thr: continue
-		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+		tr["alive"] = false; _baum_fest(tr, false)
 		for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
 		_imp_show(tr, false)
 	for rr in res:
@@ -3174,7 +3267,7 @@ func clear_area(p: Vector3, r: float) -> void:
 			for i in _tree_grid.get(Vector2i(gx, gz), []):
 				var tr: Dictionary = trees[i]
 				if not tr["alive"] or Vector2(tr["t"].origin.x - p.x, tr["t"].origin.z - p.z).length() >= r: continue
-				tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+				tr["alive"] = false; _baum_fest(tr, false)
 				for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 				_imp_show(tr, false)
 	for gz in range(floori((p.z - r) / 4.0), floori((p.z + r) / 4.0) + 1):
@@ -6022,6 +6115,7 @@ func region_info(p: Vector3, rank := -1) -> Array:   # [Schwierigkeit, Umgebung]
 	for q in creatures.camps: fort = minf(fort, Vector2(q["pos"].x, q["pos"].z).distance_to(Vector2(p.x, p.z)) + 20.0)
 	var parts: Array = []
 	if in_lake(p, 40.0): parts.append(tr("Wasser in der Nähe"))
+	if Biome.an: parts.push_front(tr(Biome.NM[Biome.bei(p)]))
 	parts.append(tr("Dörfer in der Nähe: %d") % nv)
 	if nf > 0: parts.append(tr("Burgen in der Nähe: %d") % nf)
 	var lvl := ("SCHWER" if fort < 110.0 else ("MITTEL" if fort < 170.0 else "LEICHT")) if rank < 0 else ("SCHWER" if rank <= 2 else ("MITTEL" if rank <= 4 else "LEICHT"))
@@ -8229,8 +8323,172 @@ func _ortbild(path: String) -> void:
 		if t.is_empty(): weg += 1; printerr("Loch ", q, " h ", hy)
 		elif t["position"].y < hy: tief = maxf(tief, hy - t["position"].y)
 	print("ORT Boden: %d von 400 Löcher, höchstens %.2f m zu tief: %s" % [weg, tief, "OK" if weg == 0 and tief < 0.3 else "FEHLER"])
+	var fehlt := 0; var da := 0
+	for tr in trees:
+		var o: Vector3 = tr["t"].origin
+		if Vector2(o.x - player.global_position.x, o.z - player.global_position.z).length() > 60.0: continue
+		da += 1
+		if not is_instance_valid(tr.get("body")) or (tr["body"] as CollisionShape3D).disabled == tr["alive"]: fehlt += 1
+	print("ORT Baumstämme: %d nah, %d falsch: %s" % [da, fehlt, "OK" if fehlt == 0 else "FEHLER"])
 	var tz := Time.get_ticks_usec()
 	for k in 20: get_node("Nah").tick()
 	print("ORT Nah.tick %.2f ms" % ((Time.get_ticks_usec() - tz) / 20000.0))
 	print("ORT weit weg · Speicher %d MB · Netze %s: %s" % [OS.get_static_memory_usage() / 1048576, Nah.stand(), "OK" if Nah.stand()[1] == 0 else "FEHLER"])
 	get_tree().quit()
+
+## Test Biome und Orte: --biomtest (Zahlen) oder --biomtest=<bild> (dazu Bilder aus jedem Gebiet und die Karte)
+func _biomtest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var ok := func(t: String, b: bool) -> void: print("BIOM ", t, ": ", "OK" if b else "FEHLER")
+	surv.god = true; tod = 0.4; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
+	var fl := [0, 0, 0, 0]; var mitte := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]; var land := 0
+	for z in range(int(-SIZE / 2) + 8, int(SIZE / 2) - 8, 8):
+		for x in range(int(-SIZE / 2) + 8, int(SIZE / 2) - 8, 8):
+			if h(x, z) < WATER_H + 0.3: continue
+			var k := Biome.k(x, z); fl[k] += 1; land += 1; mitte[k] += Vector3(x, 0, z)
+	for k in 4: mitte[k] /= maxf(fl[k], 1.0)
+	print("BIOM Flächen ", range(4).map(func(k): return "%s %d %%" % [Biome.NM[k], fl[k] * 100 / land]))
+	ok.call("alle vier Gebiete groß genug", fl.all(func(n): return n * 100 / land >= 8))
+	var falsch := 0; var zahl := {}
+	for tr in trees:
+		if not tr["alive"]: continue
+		var art: String = String(tr["path"]).get_file().get_slice("_", 0); var o: Vector3 = tr["t"].origin; var k := Biome.k(o.x, o.z)
+		zahl[art] = zahl.get(art, 0) + 1
+		if (art == "PalmTree" and k != Biome.WUESTE) or (art == "SnowPine" and k != Biome.SCHNEE) or (k == Biome.WUESTE and art in ["CommonTree", "Pine"]): falsch += 1
+	print("BIOM Bäume ", zahl); ok.call("Bäume passen zum Gebiet (%d falsch)" % falsch, falsch <= zahl.get("PalmTree", 0) / 20)
+	var nm := {}; var nah := 1e9; var arten := {"f": 0, "v": 0, "work": 0}
+	for i in realm.places.size():
+		var p: Dictionary = realm.places[i]; nm[p["nm"]] = true; arten["work" if p.has("work") else p["t"]] += 1
+		for j in i: nah = minf(nah, Vector2(p["pos"].x - realm.places[j]["pos"].x, p["pos"].z - realm.places[j]["pos"].z).length())
+	print("BIOM Orte ", arten, " Reiche ", realm.realms.size(), " · geringster Abstand %.0f m" % nah)
+	ok.call("Ortsnamen einmalig", nm.size() == realm.places.size())
+	ok.call("genug Dörfer", arten["v"] >= arten["f"])
+	ok.call("Start im Grasland", Biome.bei(HUT_POS) == Biome.GRAS)
+	ok.call("Boden-Shader hat Biome", not vox or (terrain_mat.shader as Shader).code.contains("biome_boden(base"))
+	var tiere := {}
+	for c in creatures.list:
+		if c.spec.has("biom"):
+			tiere[c.kind] = tiere.get(c.kind, 0) + 1
+	print("BIOM Tiere ", tiere)
+	# Klima: Durst in der Wüste, Kälte im Schneeland
+	surv.god = false; var durst := []
+	for k in [0, 2]:
+		player.global_position = _biom_platz(k, mitte[k]); surv.thr = 90.0; surv._tick10(); durst.append(90.0 - surv.thr)
+	ok.call("Wüste macht durstig (%.1f statt %.1f)" % [durst[1], durst[0]], durst[1] > durst[0] * 1.9)
+	player.global_position = _biom_platz(1, mitte[1]); seasons._process(0.1); ok.call("Schneeland ist kalt", seasons.cold)
+	player.global_position = _biom_platz(0, mitte[0]); seasons._process(0.1); ok.call("Grasland ist nicht kalt", not seasons.cold)
+	surv.god = true
+	if path != "" and DisplayServer.get_name() != "headless":
+		while imp and not imp.done and imp.baking: await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
+		for k in (0 if path.ends_with("tiere") else 4):   # …=<pfad>tiere: nur das Tierbild
+			var p := _biom_platz(k, mitte[k]); player.global_position = p + Vector3(0, 0.5, 0)
+			for e in [["nah", 16.0, 4.0], ["weit", 60.0, 30.0]]:
+				var von: Vector3 = p + Vector3(-1, 0, 0.6).normalized() * float(e[1]); von.y = maxf(maxf(h(von.x, von.z), WATER_H), maxf(h((von.x + p.x) * 0.5, (von.z + p.z) * 0.5), p.y)) + float(e[2])
+				await _look_shot("%s_%d_%s.png" % [path, k, e[0]], von, p + Vector3(0, 2.5, 0))
+		var tp := _biom_platz(2, mitte[2]); player.global_position = tp + Vector3(0, 0.5, 30)   # Tiere nebeneinander: Original und Biome-Art
+		var i := 0
+		for t in ["fuchs", "polarfuchs", "kitfuchs", "wolf", "polarwolf"]:
+			var q := tp + Vector3(i * 1.1 - 2.2, 0, 0); q.y = h(q.x, q.z); i += 1
+			var c = creatures.spawn(t, q); creatures.list.erase(c); c.rotation.y = 1.2; c.model.visible = true
+		await _look_shot(path + "_tiere.png", Vector3(tp.x, h(tp.x, tp.z + 3.2) + 1.3, tp.z + 3.2), tp + Vector3(0, 0.3, 0))
+		map._make_tex(); map.tex.get_image().save_png(path + "_karte.png")
+	print("BIOM fertig"); get_tree().quit()
+
+## flache, trockene Stelle eines Gebiets nahe seiner Mitte, abseits von Orten
+func _biom_platz(k: int, m: Vector3) -> Vector3:
+	for i in 4000:
+		var a := i * 2.4; var r := sqrt(i) * SIZE * 0.007; var p := m + Vector3(cos(a), 0, sin(a)) * r
+		if absf(p.x) > SIZE * 0.45 or absf(p.z) > SIZE * 0.45 or Biome.bei(p) != k or not walkable(p) or not _grassy(p.x, p.z): continue
+		if realm.places.any(func(q): return Vector2(q["pos"].x - p.x, q["pos"].z - p.z).length() < 45.0): continue
+		p.y = h(p.x, p.z); return p
+	return m
+
+## Bilder eines Volks: Hauptstadt, Dorf und Leute nebeneinander (--volkbild=<pfad>)
+func _volkbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
+	while imp and not imp.done and imp.baking: await get_tree().process_frame
+	var rp: Array = realm.places.filter(func(p): return realm.volk_von(p) == "rom")
+	print("VOLK rom: ", rp.map(func(p): return "%s (%s)" % [p["nm"], "Hauptstadt" if p.get("cap", false) else ("Arbeit" if p.has("work") else p["t"])]))
+	var burg: Dictionary = rp.filter(func(p): return p.get("cap", false))[0]; var df: Array = rp.filter(func(p): return p["t"] == "v" and not p.has("work"))
+	if path.ends_with("menue"):   # …=<pfad>menue: nur die Menüs
+		title.show_title(); await get_tree().create_timer(2.0).timeout; await _shot(path + "_titel.png")
+		title.show_volk(); await get_tree().create_timer(3.0).timeout; await _shot(path + "_volk.png"); print("VOLK fertig"); get_tree().quit(); return
+	for e in [["burg", burg], ["dorf", df[0] if not df.is_empty() else burg]]:
+		var c: Vector3 = e[1]["pos"]; c.y = h(c.x, c.z); player.global_position = c + Vector3(3, 1, 9)
+		var d: Vector3 = ((e[1].get("door", c + Vector3(0, 0, 1)) as Vector3) - c); d.y = 0; d = d.normalized()
+		for q in [["nah", 17.0, 5.0, 4.0], ["schraeg", 44.0, 30.0, 2.0]]:
+			var von: Vector3 = c + d.rotated(Vector3.UP, 0.25) * float(q[1]); von.y = h(von.x, von.z) + float(q[2])
+			await _look_shot("%s_%s_%s.png" % [path, e[0], q[0]], von, c + Vector3(0, q[3], 0))
+	var p := _biom_platz(2, HUT_POS if not Biome.an else Vector3(cos(Biome._ban[2]), 0, sin(Biome._ban[2])) * SIZE * 0.36); player.global_position = p + Vector3(0, 0.5, 40)
+	var i := 0
+	for t in [["soldat", {}], ["soldat", {}], ["soldat", {"arms": ["spear"]}], ["ritter", {}], ["berittener", {}]]:
+		var o: Dictionary = t[1].duplicate(); o["volk"] = "rom"; o["herald"] = Volk.V["rom"]["col"]
+		var q := p + Vector3(i * 1.5 - 6.0, 0, 0); q.y = h(q.x, q.z); i += 1
+		var k = creatures.spawn(t[0], q, o); creatures.list.erase(k); k.rotation.y = 0.35
+	for t in [["Bürger", true, "bauer"], ["Bürgerin", false, "bauer"], ["Händler A", true, "bauer"], ["Vorsteher A", true, "koenig"], ["Kaiser", true, "koenig"]]:
+		var q := p + Vector3(i * 1.35 - 5.2, 0, 0); i += 1
+		var lk := {"male": t[1], "role": t[2]}
+		if t[0] == "Vorsteher A": lk["pk_hide"] = "Crown|Cape"
+		var k = settlers.spawn({"nm": t[0], "male": t[1], "rec": false, "volk": "rom", "look": lk}, q); settlers.list.erase(k); k.rotation.y = 0.35
+	await _look_shot(path + "_leute.png", Vector3(p.x + 0.4, h(p.x, p.z + 9.0) + 2.0, p.z + 9.0), p + Vector3(0.4, 1.0, 0))
+	await _look_shot(path + "_legion.png", Vector3(p.x - 4.2, h(p.x - 4.2, p.z + 4.0) + 1.5, p.z + 4.0), p + Vector3(-4.2, 1.0, 0))
+	if laufbahn.start("rom"):   # Startmodus: Rückblick auf die eigene Figur als Bürger und als Zenturio, dazu die Reich-Seite
+		ui.visible = true
+		for st in [["buerger", 0], ["zenturio", 230]]:
+			if st[1] > 0: laufbahn.verdienst(st[1])
+			await get_tree().create_timer(4.0 if st[1] == 0 else 9.0).timeout
+			var q: Vector3 = player.global_position; var hp: Vector3 = realm.places[laufbahn.heim]["pos"]; var d := (q - hp); d.y = 0; d = d.normalized()
+			player.model_yaw = atan2(d.x, d.z); player.visible = true
+			await _look_shot("%s_%s.png" % [path, st[0]], q + d * 4.5 + Vector3(0, 1.7, 0), q + Vector3(0, 0.9, 0))
+		var body: VBoxContainer = ui.window("Reich", "_realm", 900.0, "", 640.0); diplomacy.fill(body); await get_tree().create_timer(1.0).timeout; await _shot(path + "_reich.png"); ui.close_window()
+		player.global_position += Vector3(0, 0, 0); title.show_title(); await get_tree().create_timer(2.0).timeout; await _shot(path + "_titel.png")
+		title.show_volk(); await get_tree().create_timer(3.0).timeout; await _shot(path + "_menue.png"); title.show_slots(); await get_tree().create_timer(3.0).timeout; await _shot(path + "_slots.png")
+	print("VOLK fertig"); get_tree().quit()
+
+## Test Volk-Modus: --volktest (Regeln), --volktest=speichern, danach --volktest=laden ohne --seed
+func _volktest(art: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ok := func(t: String, b: bool) -> void: print("VOLK ", t, ": ", "OK" if b else "FEHLER")
+	var L = laufbahn; var R = realm
+	if art == "echt":   # Weg aus dem Menü: Auswahl → Welt wird neu gebaut → Start im Dorf
+		if not Engine.has_meta("vt_echt"):
+			Engine.set_meta("vt_echt", true); title._new_game(false, false, "rom"); title.look = {"pk": "Hunter", "male": true, "name": "Test", "ws": 0, "dif": 1}; title._start_new(); return
+		ok.call("Neues Spiel aus dem Menü startet als Bürger in %s" % (R.places[L.heim]["nm"] if L.an() else "–"), L.an() and L.rang == 0 and player.global_position.distance_to(R.places[L.heim]["pos"]) < 14.0 and String(Engine.get_meta("volk_new", "")) == "")
+		get_tree().quit(); return
+	if art == "laden":
+		print("VOLK geladen ", L.save_state(), " Trupp ", R.army_alive().size()); ok.call("nach dem Laden noch Zenturio", L.an() and L.rang == 3 and L.ver == 230)
+		ok.call("Kleidung geladen", String(player.model.get_meta("pk_p").get("rolle", "")) == "ritter")
+		ok.call("Heimat ist noch römisch", L.eigener_ort(R.places[L.heim])); get_tree().quit(); return
+	ok.call("ohne Volk-Modus passiert nichts", not L.an() and L.trupp() == 0 and L.save_state().is_empty())
+	ok.call("Start als Römer", L.start("rom"))
+	var hm: Dictionary = R.places[L.heim]
+	ok.call("Start im eigenen Dorf %s" % hm["nm"], player.global_position.distance_to(hm["pos"]) < 14.0 and start_set and L.rangname() == "Bürger")
+	ok.call("eigenes Reich verbündet, ein Feind im Krieg", diplomacy.allied.has(L.heim) and diplomacy.war.size() >= 1 and not diplomacy.war.keys().any(func(i): return L.eigener_ort(R.places[i])))
+	# Eigene Soldaten lassen dich in Ruhe, fremde nicht
+	var cap: Dictionary = R.places[int(R.realms[L.reich]["cap"])]; var g = cap["guards"][0]
+	player.global_position = g.global_position + Vector3(0, 0.3, 2.5); var hp0: float = surv.hp; weather.forced = 0; tod = 0.45
+	await get_tree().create_timer(6.0).timeout
+	ok.call("eigene Soldaten greifen nicht an (%.0f → %.0f)" % [hp0, surv.hp], surv.hp >= hp0 - 0.5 and not cap["guards"].any(func(c): return is_instance_valid(c) and c.foe == player))
+	ok.call("eigene Leute zählen nicht als Feind", creatures._hostiles.all(func(c): return String(c.spec.get("volk", "")) != "rom"))
+	var fremd: Dictionary = R.places[diplomacy.war.keys()[0]]; var fg = fremd["guards"][0]; surv.hp = surv.max_hp(); surv.god = true   # nicht sterben, nur sehen, ob sie angreifen
+	player.global_position = fg.global_position + Vector3(sin(fg.yaw), 0.1, cos(fg.yaw)) * 3.0; await get_tree().create_timer(7.0).timeout
+	ok.call("feindliche Soldaten greifen an", surv.hp < surv.max_hp() or fremd["guards"].any(func(c): return is_instance_valid(c) and (c.aggro or c.aware > 0.5)))
+	surv.hp = surv.max_hp(); surv.god = true; player.global_position = hm["pos"] + Vector3(3, 1, 3)
+	# Verdienst
+	L.auftrag(hm); ok.call("Auftrag im eigenen Ort +18", L.ver == 18)
+	var b = creatures.spawn("bandit", player.global_position + Vector3(4, 0, 0)); creatures.died(b, player); creatures.remove(b); ok.call("Bandit +3", L.ver == 21)
+	var le = creatures.spawn("soldat", player.global_position + Vector3(4, 0, 0), {"volk": "rom", "herald": L.farbe()}); creatures.died(le, player); creatures.remove(le); ok.call("eigener Legionär bringt nichts", L.ver == 21)
+	L.verdienst(20); ok.call("Legionär mit Schwert, Schild, Rüstung", L.rangname() == "Legionär" and surv.owns("sword") and surv.owns("shield") and surv.owns("arm"))
+	ok.call("trägt jetzt Uniform", String(player.model.get_meta("pk_p").get("rolle", "")) == "wache")
+	L.verdienst(230 - L.ver); await get_tree().process_frame
+	ok.call("Zenturio führt 5 Mann (%d)" % R.army_alive().size(), L.rangname() == "Zenturio" and R.army_alive().size() == 5 and R.army_alive().all(func(u): return u.spec.get("volk", "") == "rom"))
+	if art == "speichern": surv.save_game(); print("VOLK gespeichert"); get_tree().quit(); return
+	creatures.day += 1; tod = 0.4; var c0: int = surv.count("coin"); L._process(0.1); ok.call("Sold am Morgen (+%d)" % (surv.count("coin") - c0), surv.count("coin") - c0 == 15)
+	R._conquer(fremd); ok.call("eroberte Festung gehört Rom, nicht dir", not fremd["own"] and L.eigener_ort(fremd) and L.ver == 300)
+	L.verdienst(700); ok.call("ohne Thron höchstens Legat", L.rangname() == "Legat" and L.bereit_fuer_thron())
+	R.villager_talk(cap["king"]); await get_tree().process_frame; ok.call("Audienz beim Kaiser öffnet sich", ui.open != null and ui.open != false); ui.close_window()
+	L.kroenen(cap["king"]); ok.call("Kaiser besitzt das ganze Reich", L.herrscher() and R.places.filter(func(p): return L.eigener_ort(p)).all(func(p): return p["own"]))
+	var bx := VBoxContainer.new(); add_child(bx); diplomacy.fill(bx); ok.call("Reich-Seite zeigt Laufbahn", bx.get_child_count() > 2)
+	for i in 30: await get_tree().process_frame
+	print("VOLK fertig"); get_tree().quit()

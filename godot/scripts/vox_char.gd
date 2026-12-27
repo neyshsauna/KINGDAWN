@@ -100,6 +100,7 @@ static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
 	if st.get("hat", false): o["hat"] = "stroh"; o["helm"] = ""
 	if st.get("boot", false): o["boot"] = Color(0.26, 0.17, 0.1); o["tallboot"] = true
 	if String(st.get("shb", "")) != "": o["shield"] = String(st["shb"])
+	Volk.tracht(o, p, st, rng)   # Völker: eigene Kleidung (volk.gd)
 	o["rng"] = rng
 	return o
 
@@ -121,6 +122,7 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 			if armor == "kette": return CHAIN.lightened(0.12) if (x + y + z) % 2 == 0 else CHAIN.darkened(0.08)
 			if armor == "platte": return STEEL.lightened(0.15) if (y % 4 == 0) else _j(rng, STEEL, 0.03)
 			if armor == "leder": return _j(rng, Color(0.45, 0.29, 0.16), 0.05).darkened(0.1 if y % 3 == 0 else 0.0)
+			if armor == "segment" and y >= 11: return STEEL.lightened(0.16) if y % 2 == 0 else STEEL.darkened(0.22)   # Schienenpanzer
 			return _j(rng, c, 0.04)
 	var shirt: Color = o["shirt"]; var pants: Color = o["pants"]; var boot: Color = o["boot"]
 	var tall: bool = o.get("tallboot", false)
@@ -148,9 +150,9 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 		for k in v.keys():
 			if k.z == 2 and k.y >= 14 and v[k][1] == "spine001": v[k][1] = "spine003"
 	if o["skirt"] != null:   # Rock an der Hüfte bis übers Knie
-		_put(v, -5, 4, 4, 10, -3, 2, func(x, y, z): return _j(rng, o["skirt"], 0.04).darkened(0.12 if x % 3 == 0 else 0.0), "spine")
+		_put(v, -5, 4, int(o.get("skirt_y", 4)), 10, -3, 2, func(x, y, z): return Color(0.45, 0.29, 0.16) if (armor == "segment" and z == 2 and x % 2 == 0 and y >= 7) else _j(rng, o["skirt"], 0.04).darkened(0.12 if x % 3 == 0 else 0.0), "spine")
 		for k in v.keys():
-			if v[k][1].begins_with("thigh") and absi(k.x) < 5 and k.z > -3 and k.z < 2 and k.x > -5 and k.x < 4 and k.y >= 4: v.erase(k)
+			if v[k][1].begins_with("thigh") and absi(k.x) < 5 and k.z > -3 and k.z < 2 and k.x > -5 and k.x < 4 and k.y >= int(o.get("skirt_y", 4)): v.erase(k)
 	if robe != null:   # Gewand bis zu den Knöcheln, Saum in Akzentfarbe
 		_put(v, -5, 4, 1, 9, -3, 2, func(x, y, z): return (o["trim"] as Color) if y == 1 else _j(rng, robe, 0.03).darkened(0.1 if x % 3 == 0 else 0.0), "spine")
 		_put(v, -1, 0, 9, 19, 2, 2, o["trim"], "spine003")
@@ -174,6 +176,7 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 			if ax >= 12: return _j(rng, skin, 0.02) if armor != "platte" else STEEL.darkened(0.1)   # Hand / Handschuh
 			if armor == "platte": return STEEL.lightened(0.15) if ax == 4 or ax == 9 else _j(rng, STEEL, 0.03)
 			if armor == "kette": return CHAIN.lightened(0.12) if (x + y + z) % 2 == 0 else CHAIN.darkened(0.08)
+			if armor == "segment" and ax <= 6: return STEEL.lightened(0.16) if ax % 2 == 0 else STEEL.darkened(0.22)
 			if robe != null: return (o["trim"] as Color) if ax == 11 else _j(rng, robe as Color, 0.03)
 			if not o["sleeve"] and ax >= 6: return _j(rng, skin, 0.02)
 			if ax >= 10 and not o.get("coat", false): return _j(rng, skin, 0.02)   # Ärmel bis über den Ellbogen
@@ -322,6 +325,24 @@ static func _head_gear(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator)
 					for y in range(27, 32):
 						if absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11 or y == 31: put.call(x, y, z, STEEL if y != 27 else STEEL.darkened(0.2))
 			put.call(-1, 26, 5, STEEL); put.call(0, 26, 5, STEEL); put.call(-1, 25, 5, STEEL); put.call(0, 25, 5, STEEL)
+		"galea":   # römischer Helm: Kappe, Wangenklappen, Nackenschutz, roter Kamm
+			var br := Color(0.74, 0.60, 0.32)
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					for y in range(27, 32):
+						if absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11 or y == 31: put.call(x, y, z, STEEL.lightened(0.06) if y != 27 else br)
+			for x in range(-6, 6): put.call(x, 27, 6, br)   # Stirnschirm
+			for y in range(21, 27):
+				for z in [2, 3, 4]:
+					for x in [-6, 5]: if y >= 23 or z == 3: put.call(x, y, z, STEEL.darkened(0.06))
+			for x in range(-6, 6):
+				for y in range(23, 27): put.call(x, y, -6, STEEL.darkened(0.1))
+				put.call(x, 23, -7, STEEL.darkened(0.16))
+			var kr := Color(0.72, 0.12, 0.10)
+			if o.get("kamm", "") != "":
+				for i in range(-6, 6):
+					for y in range(32, 35 if absi(i * 2 + 1) < 9 else 34):
+						for d in [-1, 0]: put.call(i if o["kamm"] == "quer" else d, y, d if o["kamm"] == "quer" else i, _j(rng, kr, 0.06))
 		"topfhelm":   # geschlossener Helm mit Sehschlitz und Atemlöchern
 			for x in range(-6, 6):
 				for z in range(-6, 6):
@@ -350,6 +371,10 @@ static func _head_gear(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator)
 						var shell := absi(x * 2 + 1) >= 11 or z == -6 or y == 32
 						if shell and not (z >= 3 and y < 29 and absi(x * 2 + 1) < 11): put.call(x, y, z, _j(rng, kc, 0.04).darkened(0.05))
 			for x in range(-5, 5): put.call(x, 31, 5, _j(rng, kc, 0.04))   # Kapuzenrand über der Stirn
+		"lorbeer":
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					if (absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11) and not (z == 5 and absi(x * 2 + 1) < 3): put.call(x, 28 + (x + z + 12) % 2, z, _j(rng, Color(0.80, 0.68, 0.26), 0.08))
 		"krone":
 			var gc := Color(0.95, 0.78, 0.28)
 			for x in range(-5, 5):

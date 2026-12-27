@@ -14,6 +14,8 @@ const TR := {"fish": 3, "cfish": 7, "cloth": 14, "leather": 16, "milk": 3, "wool
 ## Wappenfarben der Festungen (Wappenröcke, Schilde): Krapprot, Waidblau, Grün, Schwarz-Gold
 const HERALD := [Color(0.55, 0.12, 0.1), Color(0.18, 0.28, 0.55), Color(0.2, 0.38, 0.2), Color(0.14, 0.13, 0.12)]
 const VNAMES := ["Sonnfeld", "Kaltenbach", "Eichenau", "Lindhof", "Birkenried", "Mühlbach", "Tannwald", "Hohenau", "Wiesental", "Erlenbrunn", "Steinfurt", "Moosbach"]
+const VNAMES2 := ["Ahrenfeld", "Buchwald", "Dornbach", "Ebersgrund", "Falkenau", "Grünthal", "Haselried", "Immenhof", "Kirschau", "Lerchenfeld", "Marienbrunn", "Neuweiler", "Ottersbach", "Pappelhain", "Quellental", "Rehwinkel", "Silberbach", "Talheim", "Ulmenrode", "Weißdorn", "Zwölfeichen", "Amselgrund", "Brunnthal", "Distelfeld", "Espenau", "Fuchsried"]
+const FNAMES2 := ["Burg Hohenfels", "Feste Sturmwacht", "Burg Adlerhorst", "Feste Dunkelstein", "Burg Löwenberg", "Burg Greifenau", "Feste Bärentor", "Burg Kronstein", "Feste Rotenfels", "Burg Nebelgrat", "Burg Silberzinne", "Feste Wehrheim"]
 const FNAMES := ["Burg Rabenstein", "Feste Grauwall", "Burg Wolfseck", "Burg Falkenhorst", "Feste Eisenhang", "Burg Drachenfels", "Feste Schwarzwasser"]
 
 var world
@@ -81,9 +83,12 @@ const WT := preload("res://scripts/worktowns.gd")
 func _setup_big() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
 	var E: float = world.SIZE * 0.43
+	# Orte wachsen mit der Welt, aber langsamer als die Fläche (1024 m: 10 Burgen, 17 Dörfer). Alte Welten: höchstens 16 Plätze wie bisher
+	var gr: float = world.area_f() / 2.56; var neu: bool = world.terr >= 3
+	var maxs := 16 if not neu else roundi(5.0 * sqrt(gr)) + roundi(6.0 * pow(gr, 0.75))
 	var spots := []
-	for i in 6000:
-		if spots.size() >= 16: break
+	for i in 6000 if not neu else 20000:
+		if spots.size() >= maxs: break
 		var q := Vector3(rng.randf_range(-E, E), 0, rng.randf_range(-E, E))
 		if Vector2(q.x - world.HUT_POS.x, q.z - world.HUT_POS.z).length() < 85.0: continue
 		if world.in_lake(q, 32.0) or not _flat_ok(q, 20.0, 2.6 if world.terr >= 2 else 4.5): continue   # neue Welten haben genug Ebenen für Dörfer und Burgen
@@ -93,9 +98,9 @@ func _setup_big() -> void:
 		for c in world.creatures.camps:
 			if Vector2(c["pos"].x - q.x, c["pos"].z - q.z).length() < 50.0: far = false
 		if far: q.y = world.h(q.x, q.z); spots.append(q)
-	var K := clampi(spots.size() / 4, 1, 3)
-	var nf := maxi(K, roundi(2.0 * world.area_f()))
-	var nv := roundi(2.0 * world.area_f()) + 1
+	var K := clampi(spots.size() / 4, 1, 4 if neu and gr > 3.0 else 3)
+	var nf := maxi(K, roundi(2.0 * world.area_f()) if not neu else roundi(spots.size() * 0.37))
+	var nv := roundi(2.0 * world.area_f()) + 1 if not neu else maxs
 	# Hauptstädte möglichst weit auseinander (und weg vom Start)
 	var caps := []
 	var mind := func(q: Vector3, arr: Array) -> float:
@@ -109,6 +114,12 @@ func _setup_big() -> void:
 			if d > bd: bd = d; best = q
 		caps.append(best); spots.erase(best)
 	for k in K: realms.append({"nm": REALM_NM[(k + world.world_seed) % REALM_NM.size()], "col": HERALD[REALM_COL[(k + world.world_seed) % 4]], "cap": -1})
+	if world.terr >= 4:   # Völker: das Reich mit der grünsten Hauptstadt ist römisch (nur neue Welten)
+		var rk := 0; var bg := -1.0
+		for k in K:
+			var gras: float = Biome.anteile(caps[k].x, caps[k].z)[0]
+			if gras > bg: bg = gras; rk = k
+		realms[rk].merge({"nm": Volk.V["rom"]["nm"], "col": Volk.V["rom"]["col"], "volk": "rom"}, true)
 	var near_realm := func(q: Vector3) -> int:
 		var bi := 0; var bd := 1e9
 		for k in K:
@@ -118,12 +129,27 @@ func _setup_big() -> void:
 	for i in caps.size():
 		var k: int = i if i < K else near_realm.call(caps[i])
 		if i < K: realms[k]["cap"] = places.size()
-		_make_fortress(caps[i], FNAMES[(i * 3 + world.world_seed) % FNAMES.size()], k, "cap" if i < K else "fort")
+		_make_fortress(caps[i], _vname(k, "burgen", _name(FNAMES, FNAMES2, i, i * 3 + world.world_seed)), k, "cap" if i < K else "fort")
 	for i in mini(nv, spots.size()):
 		var q: Vector3 = spots[i]
-		_make_village(q, VNAMES[(i * 5 + world.world_seed) % VNAMES.size()], near_realm.call(q), rng.randi_range(0, 2), rng)
+		_make_village(q, _vname(near_realm.call(q), "doerfer", _name(VNAMES, VNAMES2, i, i * 5 + world.world_seed)), near_realm.call(q), rng.randi_range(0, 2), rng)
 	WT.generate(self, caps, K)   # Arbeitsstädte (je Typ und Reich) – eigener Zufall, ganz am Ende: alte Orte bleiben gleich
 	print("Reiche: ", K, " Orte: ", places.size(), " (Burgen ", caps.size(), ", Dörfer ", mini(nv, spots.size()), ", Arbeitsstädte ", places.filter(func(p): return p.has("work")).size(), ")")
+
+## Volk eines Ortes bzw. Reichs ("" = Ritterreich). Eroberte Orte behalten ihre Bauten, nur die Besatzung wechselt.
+func volk_reich(k: int) -> String: return String(realms[k].get("volk", "")) if k >= 0 and k < realms.size() else ""
+func volk_von(pl: Dictionary) -> String: return volk_reich(int(pl.get("realm", -1)))
+func _vname(k: int, liste: String, sonst: String) -> String:
+	var v := volk_reich(k)
+	if v == "": return sonst
+	for n in Volk.V[v][liste]: if place_by_name(n) == null: return n
+	return sonst
+
+## Ortsname: erst die bisherigen (gleiche Reihenfolge wie früher), danach die neuen – jeder nur einmal
+static func _name(a: Array, b: Array, i: int, z: int) -> String:
+	if i < a.size(): return a[z % a.size()]
+	var j := i - a.size()
+	return b[j % b.size()] if j < b.size() else "%s %d" % [b[j % b.size()], j / b.size() + 1]
 
 func place_by_name(nm: String):
 	for pl in places:
@@ -204,7 +230,7 @@ static func _plaza_netz(c: Vector3, r: float, hoehe: Dictionary, mat: Material) 
 ## ab Stufe 2 Taverne. Mauer: Stufe 1 Palisade, Stufe 2 Steinmauer mit Türmen. Dörfer wachsen mit den Tagen.
 func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: RandomNumberGenerator) -> void:
 	world.clear_area(c, 30.0)
-	var root := Node3D.new(); add_child(root); root.position = c
+	var root := Node3D.new(); add_child(root); root.position = c; root.set_meta("volk", volk_reich(realm_i))
 	var pl := {"t": "v", "nm": nm, "pos": c, "own": false, "node": root, "npcs": [], "rel": 50, "realm": realm_i, "stage": -1,
 		"base": stage, "day0": world.creatures.day if world.creatures else 0, "slots": [], "houses": 0, "wall": null, "obs": []}
 	var a0 := rng.randf() * TAU
@@ -232,16 +258,16 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	# Bewohner + Händler
 	for i in 3 + pl["houses"]:
 		var male := randf() < 0.5
-		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false}, c + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false, "volk": volk_von(pl)}, c + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
 		s.villager = nm; s.wander_home = c
 		pl["npcs"].append(s)
-	var tr = world.settlers.spawn({"nm": "Händler " + ["Jakob", "Fugger", "Hanse"].pick_random(), "male": true, "rec": false, "look": {"male": true, "hair": "SimpleParted", "hair_color": "grau", "role": "gelehrter"}}, sp + (sp - c).normalized() * 1.1)
+	var tr = world.settlers.spawn({"nm": "Händler " + ["Jakob", "Fugger", "Hanse"].pick_random(), "male": true, "rec": false, "volk": volk_von(pl), "look": {"male": true, "hair": "SimpleParted", "hair_color": "grau", "role": "gelehrter"}}, sp + (sp - c).normalized() * 1.1)
 	tr.villager = nm; tr.trader = true; tr.wander_home = sp + (sp - c).normalized() * 1.1   # hinter seinem Stand
 	pl["npcs"].append(tr)
 	_village_guards(pl)
 	if world.SIZE > 320.0:   # Dorfvorsteher (wie Web: Herrscher in befreundeten Dörfern)
 		var lp: Vector3 = c + Vector3(-3.5, 0, -2.0)
-		var lord = world.settlers.spawn({"nm": "Vorsteher " + ["Gerold", "Hartwig", "Bertram", "Wilhelm", "Ottokar"].pick_random(), "male": true, "rec": false,
+		var lord = world.settlers.spawn({"nm": "Vorsteher " + ["Gerold", "Hartwig", "Bertram", "Wilhelm", "Ottokar"].pick_random(), "male": true, "rec": false, "volk": volk_von(pl),
 			"look": {"male": true, "role": "koenig", "pk_hide": "Crown|Cape"}}, lp)
 		lord.villager = nm; lord.wander_home = lp
 		pl["npcs"].append(lord)
@@ -328,7 +354,7 @@ func _village_trees(pl: Dictionary) -> void:
 		var ok := true
 		for q in [Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0), Vector3(0, 0, 1.5), Vector3(0, 0, -1.5)]: ok = ok and world.walkable(o + q)
 		if not ok: continue
-		tr["alive"] = true; (tr["body"] as CollisionShape3D).disabled = false
+		tr["alive"] = true; world._baum_fest(tr, true)
 		world._set_parts(tr, Transform3D.IDENTITY); world.add_obstacle(o, 0.6)
 		left -= 1
 
@@ -659,7 +685,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var R: float = {"cap": 27.0, "fort": 20.0, "old": 16.0}[kind]
 	var sides: int = {"cap": 8, "fort": 7, "old": 6}[kind]
 	world.clear_area(c, R + 6.0)
-	var root := Node3D.new(); add_child(root); root.position = c
+	var root := Node3D.new(); add_child(root); root.position = c; root.set_meta("volk", volk_reich(realm_i))
 	var pl := {"t": "f", "nm": nm, "pos": c, "own": false, "node": root, "guards": [], "realm": realm_i, "cap": kind == "cap"}
 	var col := realm_col(pl)
 	# Tor zeigt zum Startplatz (alte Welt: nach Süden wie bisher)
@@ -682,7 +708,9 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var kd := 0.0   # Tür auf Bodenhöhe davor, nicht auf Höhe des tiefsten Turmfußes (steckte in der Erde)
 	for o in [0.0, 0.8, 1.6]:
 		var q: Vector3 = kp + Vector3(sin(face), 0, cos(face)) * (kw * 0.5 + float(o)); kd = maxf(kd, world.h(q.x, q.z) - ky + 0.2)
-	var keep := Castle.keep(kw, 17.0 if kind == "cap" else 13.0, col, kd); keep.position = Vector3(kp.x, ky - 0.2, kp.z) - c; keep.rotation.y = face
+	var keep: Node3D = Volk.hauptbau(volk_von(pl), kw, 13.0, col, kd)
+	if keep == null: keep = Castle.keep(kw, 17.0 if kind == "cap" else 13.0, col, kd)
+	keep.position = Vector3(kp.x, ky - 0.2, kp.z) - c; keep.rotation.y = face
 	root.add_child(keep)
 	if world.vox: load("res://scripts/voxelize.gd").run(world, root, [keep])   # Würfelstil
 	var kb := BoxShape3D.new(); kb.size = Vector3(kw + 1.0, 18.0, kw + 1.0)
@@ -722,10 +750,10 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 	var ng := 8 if kind == "cap" else 5
 	for i in ng:
 		var gp2: Vector3 = _free_spot(func(): return at.call(randf_range(-R * 0.2, R * 0.5), randf_range(-R * 0.4, R * 0.4)))
-		var g = world.creatures.spawn("soldat", gp2, {"herald": herald})
+		var g = world.creatures.spawn("soldat", gp2, {"volk": volk_von(pl), "herald": herald})
 		g.home = c; g.fortress = fi
 		pl["guards"].append(g)
-	var lord = world.creatures.spawn("ritter", _free_spot(func(): return at.call(-R * 0.42 + kw * 0.5 + 2.0 + randf_range(0.0, 4.0), randf_range(-3.0, 3.0))), {"herald": herald})
+	var lord = world.creatures.spawn("ritter", _free_spot(func(): return at.call(-R * 0.42 + kw * 0.5 + 2.0 + randf_range(0.0, 4.0), randf_range(-3.0, 3.0))), {"volk": volk_von(pl), "herald": herald})
 	lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
 	pl["fgp"] = at.call(R + 12.0, 0.0)   # Feldwache zwischen den Feldern (Web v1.42)
@@ -742,14 +770,15 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		used.append(top)
 		var outw: Vector3 = Vector3(w[1].z, 0, -w[1].x)
 		pl["apts"] = pl.get("apts", []) + [[top, outw]]
-		pl["archers"].append(_archer(top, outw, fi, herald))
+		pl["archers"].append(_archer(top, outw, fi, herald, volk_von(pl)))
 	var rp: Vector3 = at.call(R + 7.0, 0.0); rp.y = world.h(rp.x, rp.z)
-	var rider = world.creatures.spawn("berittener", rp, {"herald": herald})
+	var rider = world.creatures.spawn("berittener", rp, {"volk": volk_von(pl), "herald": herald})
 	rider.home = c; rider.fortress = fi
 	pl["guards"].append(rider)
 	if kind == "cap":   # König vor dem Bergfried
 		var kpos: Vector3 = at.call(-R * 0.42 + kw * 0.5 + 3.5, 1.5)
-		var king = world.settlers.spawn({"nm": "König von " + realm_name(pl).split(" ")[-1], "male": true, "rec": false, "look": {"male": true, "role": "koenig"}}, kpos)
+		var king = world.settlers.spawn({"nm": "König von " + realm_name(pl).split(" ")[-1], "male": true, "rec": false, "volk": volk_von(pl), "look": {"male": true, "role": "koenig"}}, kpos)
+		if volk_von(pl) != "": king.nm = Volk.V[volk_von(pl)]["herrscher"]
 		king.villager = nm; king.wander_home = kpos
 		pl["king"] = king
 	places.append(pl)
@@ -819,8 +848,8 @@ func _free_spot(gen: Callable) -> Vector3:
 		p = gen.call()
 	return p
 
-func _archer(top: Vector3, outw: Vector3, fi: int, herald: Color):
-	var a = world.creatures.spawn("soldat", top - outw * 0.3, {"herald": herald, "arms": ["bow"], "shields": [""]})   # Mauerschütze mit Bogen
+func _archer(top: Vector3, outw: Vector3, fi: int, herald: Color, vk := ""):
+	var a = world.creatures.spawn("soldat", top - outw * 0.3, {"volk": vk, "herald": herald, "arms": ["bow"], "shields": [""]})   # Mauerschütze mit Bogen
 	a.perch = top.y; a.yaw = atan2(outw.x, outw.z); a.fortress = fi; a.home = top
 	a.spec = a.spec.duplicate(); a.spec["ai"] = "none"; a.spec["flee_r"] = 0.0
 	a.set_meta("cd", randf() * 2.0)
@@ -838,19 +867,19 @@ func _fort_garrison(pl: Dictionary) -> void:
 	var c: Vector3 = pl["pos"]
 	for i in (6 if pl.get("cap", false) else 4):
 		var gp: Vector3 = _free_spot(func(): var q: Vector3 = c + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)); q.y = world.h(q.x, q.z); return q)
-		var g = world.creatures.spawn("soldat", gp, {"herald": herald}); g.home = c; g.fortress = fi
+		var g = world.creatures.spawn("soldat", gp, {"volk": volk_von(pl), "herald": herald}); g.home = c; g.fortress = fi
 		pl["guards"].append(g)
 	var lp: Vector3 = _free_spot(func(): var q: Vector3 = c + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)); q.y = world.h(q.x, q.z); return q)
-	var lord = world.creatures.spawn("ritter", lp, {"herald": herald}); lord.home = c; lord.fortress = fi
+	var lord = world.creatures.spawn("ritter", lp, {"volk": volk_von(pl), "herald": herald}); lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
-	for ap in pl.get("apts", []): pl["archers"].append(_archer(ap[0], ap[1], fi, herald))
+	for ap in pl.get("apts", []): pl["archers"].append(_archer(ap[0], ap[1], fi, herald, volk_von(pl)))
 	_field_guard(pl, fi, herald)
 
 ## Feldwache mit Speer: pendelt vor den Feldern auf und ab, verteidigt die Bauern
 func _field_guard(pl: Dictionary, fi: int, herald: Color) -> void:
 	if not pl.has("fgp") or world.in_lake(pl["fgp"], 3.0): return
 	var gp: Vector3 = pl["fgp"]; gp.y = world.h(gp.x, gp.z)
-	var g = world.creatures.spawn("soldat", gp, {"herald": herald, "arms": ["spear"], "roam": 8.0, "leash": 30.0, "nm": "Feldwache"})
+	var g = world.creatures.spawn("soldat", gp, {"volk": volk_von(pl), "herald": herald, "arms": ["spear"], "roam": 8.0, "leash": 30.0, "nm": "Feldwache"})
 	g.home = gp; g.fortress = fi
 	pl["guards"].append(g)
 
@@ -938,6 +967,9 @@ func _conquer(pl: Dictionary) -> void:
 	world.surv.add("coin", 60)
 	for i in 3: _spawn_res(pl)   # Web: die Bauern der Burg arbeiten jetzt für dich
 	world.toast("+20 Ruhm, +60 Münzen. Die Festung zahlt dir jetzt Abgaben – ihre Bauern arbeiten jetzt für dich.")
+	if world.laufbahn.an() and not world.laufbahn.herrscher():
+		world.laufbahn.erobert(pl); return world.ui.banner("%s erobert" % pl["nm"], tr("Die Festung gehört jetzt deinem Volk."), "_swords")
+	world.laufbahn.erobert(pl)
 	world.ui.banner("%s erobert" % pl["nm"], "Die Festung gehört jetzt dir.", "_swords")
 
 # ---------------- Handel ----------------
@@ -1009,6 +1041,7 @@ func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
 	if pl.has("work"): return WT.talk(self, npc, pl)
+	if world.laufbahn.an() and world.laufbahn.eigener_ort(pl) and npc == pl.get("king") and not world.laufbahn.herrscher(): return world.laufbahn.audienz(npc)
 	if world.quests.giver(pl) == npc: return world.quests.talk(npc, pl)
 	if pl["own"]:
 		if npc in residents(pl): return res_menu(npc, pl)
@@ -1508,7 +1541,7 @@ func _camp_spawn(c: Dictionary) -> void:
 		var sp: Vector3 = c["p"] + Vector3(-dir.z, 0, dir.x) * (i % 3 - 1) * 1.8 - dir * int(i / 3) * 2.2
 		sp.y = world.h(sp.x, sp.z)
 		if sp.y < world.WATER_H: continue
-		var u = world.creatures.spawn("berittener" if i == 0 else "soldat", sp, {"herald": realms[int(c["k"])]["col"]})
+		var u = world.creatures.spawn("berittener" if i == 0 else "soldat", sp, {"volk": volk_reich(int(c["k"])), "herald": realms[int(c["k"])]["col"]})
 		_mark_unit(u, pl); units.append(u)
 	c["units"] = units
 
@@ -1555,7 +1588,9 @@ const ARMS_PAT := ["Einfarbig", "Gespalten", "Geteilt", "Dreispalt", "Dreiteilun
 # shortcut: KI-Reiche tragen einfarbige Fahnen ohne Zeichen, ein Spielerwappen hat immer ein Zeichen – im Einzelspiel kann es nie gleich sein; auf dem Server die genau gleiche Kombination sperren.
 const ARMS_NM := ["Kreuz", "Andreaskreuz", "Sparren", "Stern", "Halbmond und Stern", "Kugel", "Turm", "Schrägbalken"]
 
-func my_col() -> Color: return ARMS_COL[int(arms.get("c", 0)) % ARMS_COL.size()]
+func my_col() -> Color:
+	if world.laufbahn and world.laufbahn.an(): return world.laufbahn.farbe()
+	return ARMS_COL[int(arms.get("c", 0)) % ARMS_COL.size()]
 
 ## Stimmung aus den Erlassen (fließt in die Zufriedenheit der Siedler)
 func edict_mood() -> float:
@@ -1713,7 +1748,7 @@ func _village_guards(pl: Dictionary) -> void:
 	var have: int = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"]).size()
 	for i in range(have, 2):
 		var gp: Vector3 = pl["pos"] + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
-		var g = world.settlers.spawn({"nm": "Wache " + ["Konrad", "Ulrich", "Dietmar", "Volker", "Hagen", "Ruprecht"].pick_random(), "male": true, "rec": false,
+		var g = world.settlers.spawn({"nm": "Wache " + ["Konrad", "Ulrich", "Dietmar", "Volker", "Hagen", "Ruprecht"].pick_random(), "male": true, "rec": false, "volk": volk_von(pl),
 			"look": {"male": true, "role": "wache"}}, gp)
 		g.villager = pl["nm"]; g.wander_home = pl["pos"]; g.set_meta("vguard", true); g.hp = 70.0
 		g._show_tool("sword")
@@ -1730,7 +1765,7 @@ func _battle_start(pl: Dictionary, k: int, given: Array = []) -> void:
 		for i in n:
 			var sp: Vector3 = pl["pos"] - dir * 48.0 + Vector3(-dir.z, 0, dir.x) * (i - n * 0.5) * 2.2
 			sp.y = world.h(sp.x, sp.z)
-			units.append(world.creatures.spawn("soldat", sp, {"herald": realms[k]["col"]}))
+			units.append(world.creatures.spawn("soldat", sp, {"volk": volk_reich(k), "herald": realms[k]["col"]}))
 	for u in units: _mark_unit(u, pl)
 	if pl["t"] == "v": _village_guards(pl)
 	battle = {"pl": pl, "k": k, "units": units, "t": 150.0 if pl["t"] == "v" else 220.0}
@@ -1946,7 +1981,7 @@ func _squad_tick(dt: float) -> void:
 			if q["t"] <= 0.0: q["o"] = O_FOLLOW
 
 func own_forts() -> Array: return places.filter(func(q): return q["t"] == "f" and q["own"])
-func army_cap() -> int: return mini(16, 4 + 3 * own_forts().size())
+func army_cap() -> int: return mini(16, maxi(4 + 3 * own_forts().size(), world.laufbahn.trupp() if world.laufbahn else 0))
 func army_alive() -> Array:
 	army = army.filter(func(u): return is_instance_valid(u) and u.alive())
 	return army
@@ -1969,7 +2004,7 @@ func _cost_txt(c: Dictionary) -> String:
 
 func _spawn_soldier(p: Vector3, kind := "verbuendeter"):
 	p.y = world.h(p.x, p.z)
-	var u = world.creatures.spawn(kind, p, {"herald": my_col()})
+	var u = world.creatures.spawn(kind, p, {"herald": my_col(), "volk": world.laufbahn.v if world.laufbahn else ""})
 	u.set_meta("army", true)
 	army.append(u)
 	return u
@@ -2229,7 +2264,7 @@ func _garr_spawn(i: int, k: String) -> void:
 	var kind: String = {"gd": "verbuendeter", "ar": "bogenschuetze", "kn": "verbuendeter"}[k]
 	var a := randf() * TAU; var r := randf_range(4.0, 9.0)
 	var q: Vector3 = pl["pos"] + Vector3(cos(a) * r, 0, sin(a) * r); q.y = world.h(q.x, q.z)
-	var u = world.creatures.spawn(kind, q, {"herald": my_col()})
+	var u = world.creatures.spawn(kind, q, {"herald": my_col(), "volk": world.laufbahn.v if world.laufbahn else ""})
 	u.set_meta("home", pl["pos"]); u.set_meta("garr", k)
 	if k == "kn":   # Ritter: doppelt so zäh, etwas größer
 		u.spec = u.spec.duplicate(); u.spec["hp"] = float(u.spec.get("hp", 70)) * 2.0; u.hp = float(u.spec["hp"]); u.scale = Vector3.ONE * 1.08

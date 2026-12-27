@@ -95,7 +95,7 @@ func _process(dt: float) -> void:
 			indoors = not get_world_3d().direct_space_state.intersect_ray(qp).is_empty() or _under_roof(cam.global_position)
 	var cam3 := get_viewport().get_camera_3d()
 	if cam3: rain.global_position = cam3.global_position + Vector3(0, 9, 0) - cam3.global_transform.basis.z * 5.0
-	var rain_on := wet > 0.02 and not cave
+	var rain_on := wet > 0.02 and not cave and not (Biome.an and cam3 and Biome.bei(cam3.global_position) in [Biome.SCHNEE, Biome.WUESTE])   # dort schneit es bzw. bleibt trocken
 	rain.emitting = rain_on
 	rain.amount_ratio = clampf(wet, 0.0, 1.0)
 	rain.visible = rain_on and not indoors

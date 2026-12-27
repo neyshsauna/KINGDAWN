@@ -111,13 +111,16 @@ func _build_model() -> void:
 		if path.ends_with("Chicken.glb"):   # Modell enthält einen Hilfszylinder ohne Material → weißer Klotz am Huhn
 			var stray := model.find_child("Cylinder", true, false)
 			if stray: stray.free()
+		base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
+		model.scale = Vector3.ONE * base_scale   # vor dem Einfügen: danach richtet sich die Würfelgröße (sonst zehnmal zu fein)
 		add_child(model)
 		ap = model.find_child("AnimationPlayer", true, false)
 		_map_anims()
 		if spec.has("skin_fix"): _recolor_skin()
 	world.animlod.register(ap, self)
-	base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
+	if spec.has("role") or spec.has("pk"): base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
 	model.scale = Vector3.ONE * base_scale
+	model.position.y = float(spec.get("fuss", 0.0)) * base_scale   # Modelle, deren Füße unter dem Nullpunkt liegen (Fuchs steckte im Boden)
 	model.rotation.y = deg_to_rad(float(spec.get("rot", 0.0)))
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -148,6 +151,7 @@ func _vary(o: Dictionary) -> Dictionary:
 	for k in ["a"]:
 		if spec.has(k): cols[k] = spec[k]
 	o["colors"] = cols
+	if spec.has("volk"): o["volk"] = spec["volk"]
 	if spec.has("herald"): o["cloth"] = spec["herald"]
 	elif spec.has("cloth"): o["cloth"] = spec["cloth"]
 	elif o.has("cloth"):
@@ -387,6 +391,7 @@ func _defensive(dpl: float, pp: Vector3) -> void:
 func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 	var ar: float = float(spec.get("aggro_r", 14.0)) * (1.5 if not world.is_day() else 1.0)
 	if world.player_dead: ar = 0.0
+	if world.laufbahn and world.laufbahn.eigen(self): return _kamerad(ar)
 	# Ziel wählen: Spieler, sonst nächster Siedler/Tier in Reichweite (Wölfe jagen auch Wild)
 	var tgt = null; var td := 1e9
 	var st = world.stealth
@@ -412,6 +417,15 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 		return
 	_wander()
 
+## Soldat deines Volks (Volk-Modus): lässt dich in Ruhe, verteidigt seinen Ort gegen echte Feinde
+func _kamerad(ar: float) -> void:
+	aware = 0.0; alert = false
+	var f = mgr.nearest_hostile(position, ar)
+	if f and position.distance_to(home) < float(spec.get("leash", 40.0)):
+		var fp: Vector3 = f.global_position; _chase(f, Vector2(fp.x - position.x, fp.z - position.z).length(), fp); return
+	if position.distance_to(home) > float(spec.get("leash", 40.0)) * 0.8: _steer_to(home, float(spec.get("walk", 1.5))); return
+	_wander()
+
 func _chase(tgt, d: float, tp: Vector3) -> void:
 	foe = tgt
 	var rng: float = float(spec.get("range", 0.0))
@@ -434,7 +448,7 @@ func _chase(tgt, d: float, tp: Vector3) -> void:
 		if atk_cd <= 0.0 and atk_t < 0.0:
 			atk_t = 0.0; atk_cd = float(spec.get("atk_cd", 1.6))
 			_play("attack", 0.1, float(spec.get("atk_speed", 1.0)), true)
-			if kind in ["untoter", "goblin", "wolf", "wildschwein"] and randf() < 0.5: world.sound.play("growl", global_position + Vector3(0, 1, 0), -4.0, 0.8 if kind == "untoter" else 1.3)
+			if kind in ["untoter", "goblin", "wolf", "polarwolf", "wildschwein"] and randf() < 0.5: world.sound.play("growl", global_position + Vector3(0, 1, 0), -4.0, 0.8 if kind == "untoter" else 1.3)
 			if spec.has("warn") and tgt == world.player: world.creature_warn(self)
 
 func _attack_step(dt: float) -> void:
