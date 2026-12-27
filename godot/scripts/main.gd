@@ -710,6 +710,7 @@ func set_quality(q: int) -> void:
 	var vm: float = [0.6, 0.8, 1.0, 1.3][quality]
 	var web_phone := OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.get_environment("KD_HANDHELD") != ""
 	var tree_r: float = ([45.0, 60.0, 80.0, 100.0] if web_phone and imp != null else ([120.0, 160.0, 200.0, 0.0] if OS.has_feature("mobile") else ([85.0, 120.0, 160.0, 200.0] if small else [85.0, 130.0, 190.0, 0.0])))[quality]   # Handy-Browser: echte Bäume nur nah (Prozessor-begrenzt); App hat Luft: weit, damit kein Wechsel im Blickfeld
+	if vox and imp != null: tree_r = [50.0, 65.0, 85.0, 110.0][quality]   # Würfelbäume haben ~5000 Dreiecke: echt nur nah, dahinter die (aus Würfelbäumen gebackenen) Bildtafeln
 	var cpad := 0.0
 	for v in veg:
 		if v[1] > 0.0: (v[0] as GeometryInstance3D).visibility_range_end = v[1] * vm + cpad
@@ -825,6 +826,30 @@ void fragment() { vec3 c = pow(mix(col, haze, amt), vec3(2.2)); ALBEDO = c; EMIS
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
 		horizon.add_child(mi)
+
+## Messung: Netzgröße nach Herkunft (Eckpunkte × Instanzen), größte zuerst
+func _mem_report() -> void:
+	var by := {}
+	var add := func(k: String, m: Mesh, inst: int) -> void:
+		if m == null: return
+		var vtx := 0
+		for si in m.get_surface_count():
+			var a := m.surface_get_arrays(si); vtx += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() if a[Mesh.ARRAY_INDEX] != null else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var e: Array = by.get(k, [0, 0, 0]); e[0] += vtx * inst; e[1] += 1; e[2] += vtx; by[k] = e
+	for n in find_children("*", "MeshInstance3D", true, false):
+		var k := String(n.get_parent().name).left(14) + "/" + String(n.name).left(12)
+		if n.get_parent() == self: k = "main/" + String(n.name).left(12)
+		if terrain_tiles.any(func(t): return t[0] == n): k = "GELAENDE"
+		add.call(k, (n as MeshInstance3D).mesh, 1)
+	for n in find_children("*", "MultiMeshInstance3D", true, false):
+		var mm := (n as MultiMeshInstance3D).multimesh
+		if mm and mm.mesh:
+			var tri0 := 0
+			for si in mm.mesh.get_surface_count():
+				var aa := mm.mesh.surface_get_arrays(si); tri0 += (aa[Mesh.ARRAY_INDEX] as PackedInt32Array).size() if aa[Mesh.ARRAY_INDEX] != null else (aa[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			add.call("MM:%s(%d)" % [String(n.get_parent().name).left(10), tri0 / 3], mm.mesh, mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count)
+	var ks := by.keys(); ks.sort_custom(func(a, b): return by[a][0] > by[b][0])
+	for k in ks.slice(0, 25): print("MEM %-32s Dreiecke %8d  Netze %5d  (größtes eigenes %d)" % [k, by[k][0] / 3, by[k][1], by[k][2] / 3])
 
 ## Würfelstil: Horizont aus Blocksäulen – Berge mit Gras/Fels/Schnee in 4-m-Stufen, davor Waldkante aus gestuften Tannen-Silhouetten
 func _build_horizon_vox(sh: Shader, far: float, ph: Array, rng: RandomNumberGenerator) -> void:
@@ -7852,6 +7877,9 @@ func _gelaendebild(path: String) -> void:
 	player.global_position = Vector3(a.x, h(a.x, a.z) + 0.2, a.z)
 	await get_tree().create_timer(2.5).timeout
 	await _shot_cam(path + "_bild.png", a, b)
+	if OS.has_environment("KD_MEM"): _mem_report()
+	print("SPEICHER Programm %d MB · Grafik %d MB (Texturen %d, Puffer %d) · Dreiecke im Bild %d · Zeichenaufrufe %d" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576,
+		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if vox:   # Nahbild: steilste Stelle in der Nähe, aus Augenhöhe – Blöcke, Grasrand, Pixel
 		var sp := a; var sm := 0.0
 		for x in range(-40, 41, 4):

@@ -5,7 +5,7 @@ extends RefCounted
 ## und Netze ohne Datei (schon per Skript erzeugt, z. B. Würfel, Gelände, Wasser); Kisten-/Zylinder-/Prisma-Grundformen werden mit umgewandelt.
 
 const S := 0.0625   # Zielgröße eines Würfels in der Welt
-const VER := 2      # bei Änderungen am Umwandeln erhöhen → alter Platten-Zwischenspeicher wird nicht mehr benutzt
+const VER := 3      # bei Änderungen am Umwandeln erhöhen → alter Platten-Zwischenspeicher wird nicht mehr benutzt
 static var _cache := {}
 static var _imgs := {}
 static var _mtx := Mutex.new()
@@ -48,7 +48,7 @@ static func vox_one(mi: MeshInstance3D, root: Node = null) -> void:
 		_mtx.lock(); _cache[key] = hit; _mtx.unlock()
 	if hit == null:
 		var t0 := Time.get_ticks_msec()
-		hit = _build(mi.mesh, S / b, mi.material_override)
+		hit = _build(mi.mesh, _size(mi.mesh.get_aabb().get_longest_axis_size() * b) / b, mi.material_override)
 		if OS.has_environment("VOXLOG"): print("VOXM ", mi.mesh.resource_path if mi.mesh.resource_path != "" else mi.mesh.get_class(), " sc=", b, " ms=", Time.get_ticks_msec() - t0, " n=", _cache.size(), " mem=", OS.get_static_memory_usage() / 1048576)
 		_mtx.lock(); _cache[key] = hit; _mtx.unlock()
 		if hit is Mesh:
@@ -64,6 +64,10 @@ static func _msig(m: Material) -> String:
 		var bm := m as BaseMaterial3D
 		return "%s|%s" % [bm.albedo_color.to_html(), bm.albedo_texture.resource_path if bm.albedo_texture else ""]
 	return str(m.get_rid().get_id())
+
+## Würfelgröße nach Größe des Teils: Kleinkram fein, große Teile gröber (spart Dreiecke/Speicher; Häuser/Burg sind 0,25 m)
+static func _size(L: float) -> float:
+	return S if L < 1.2 else (S * 2.0 if L < 3.0 else S * 4.0)
 
 static func ok(mi: MeshInstance3D) -> bool:
 	var m := mi.mesh

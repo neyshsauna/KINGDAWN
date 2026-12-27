@@ -12,34 +12,65 @@ static var _mats := {}
 
 ## Würfel (Vector3i → Farbe) zu einem Netz, nur sichtbare Seiten. s = Kantenlänge, Ursprung: Mitte unten bei x/z = 0
 static func mesh_from(v: Dictionary, s: float, mat: Material) -> ArrayMesh:
+	# 27.12. Leistung: gleiche Nachbarflächen (Farbe auf 1/40 gerundet + gleiche Ecken-AO) werden zu Rechtecken zusammengefasst
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := [{}, {}, {}, {}, {}, {}]
 	for p in v:
 		var c: Color = v[p]
 		for d in 6:
 			var dir: Vector3i = DIRS[d]
 			if v.has(p + dir): continue
-			var n := Vector3(dir)
 			var ai: Vector3i; var bi: Vector3i
 			if d < 2: ai = Vector3i(0, 1, 0); bi = Vector3i(0, 0, 1)
 			elif d < 4: ai = Vector3i(0, 0, 1); bi = Vector3i(1, 0, 0)
 			else: ai = Vector3i(1, 0, 0); bi = Vector3i(0, 1, 0)
-			var a := Vector3(ai); var b := Vector3(bi)
-			var ctr := (Vector3(p) + Vector3(0.5, 0.5, 0.5) + n * 0.5) * s
-			var q := [ctr + (-a - b) * s * 0.5, ctr + (a - b) * s * 0.5, ctr + (a + b) * s * 0.5, ctr + (-a + b) * s * 0.5]
-			# Würfel-AO: Ecken neben Nachbarwürfeln dunkler (Minecraft-Look), je Ecke 2 Seiten + Diagonale
 			var o: Vector3i = p + dir
-			var ao := []
+			var ao := 0   # 4 Ecken × 2 Bit
+			var ci := 0
 			for cs in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)]:
 				var s1 := v.has(o + ai * cs.x); var s2 := v.has(o + bi * cs.y); var cc := v.has(o + ai * cs.x + bi * cs.y)
-				var k := 3 if (s1 and s2) else int(s1) + int(s2) + int(cc)
-				ao.append(AO[k])
-			if n.dot((q[1] - q[0]).cross(q[2] - q[0])) > 0: q.reverse(); ao.reverse()
-			var sh: float = SHADE[d]
+				ao |= (3 if (s1 and s2) else int(s1) + int(s2) + int(cc)) << (ci * 2); ci += 1
+			var q := Color(roundf(c.r * 40.0) / 40.0, roundf(c.g * 40.0) / 40.0, roundf(c.b * 40.0) / 40.0)
+			var sl: int = p.x if d < 2 else (p.y if d < 4 else p.z)
+			var u: int = p.x * ai.x + p.y * ai.y + p.z * ai.z; var w: int = p.x * bi.x + p.y * bi.y + p.z * bi.z
+			faces[d][Vector3i(sl, u, w)] = [q, ao]
+	for d in 6:
+		var fd: Dictionary = faces[d]
+		if fd.is_empty(): continue
+		var dir: Vector3i = DIRS[d]; var n := Vector3(dir)
+		var av: Vector3; var bv: Vector3
+		if d < 2: av = Vector3(0, 1, 0); bv = Vector3(0, 0, 1)
+		elif d < 4: av = Vector3(0, 0, 1); bv = Vector3(1, 0, 0)
+		else: av = Vector3(1, 0, 0); bv = Vector3(0, 1, 0)
+		var nax := n.abs()
+		var pos := 1 if (d % 2 == 0) else 0
+		var used := {}
+		var same := func(k: Vector3i, e: Array) -> bool:
+			if used.has(k) or not fd.has(k): return false
+			var f: Array = fd[k]; return f[1] == e[1] and f[0] == e[0]
+		for k in fd:
+			if used.has(k): continue
+			var e: Array = fd[k]
+			var W := 1
+			while same.call(Vector3i(k.x, k.y + W, k.z), e): W += 1
+			var H := 1; var ok := true
+			while ok:
+				for i in W:
+					if not same.call(Vector3i(k.x, k.y + i, k.z + H), e): ok = false; break
+				if ok: H += 1
+			for j in H:
+				for i in W: used[Vector3i(k.x, k.y + i, k.z + j)] = true
+			var base := nax * float(k.x + pos) + av * float(k.y) + bv * float(k.z)
+			var qd := [base * s, (base + av * W) * s, (base + av * W + bv * H) * s, (base + bv * H) * s]
+			var aoi: int = e[1]
+			var ao := [AO[aoi & 3], AO[(aoi >> 2) & 3], AO[(aoi >> 4) & 3], AO[(aoi >> 6) & 3]]
+			if n.dot((qd[1] - qd[0]).cross(qd[2] - qd[0])) > 0: qd.reverse(); ao.reverse()
+			var c: Color = e[0]; var sh: float = SHADE[d]
 			st.set_normal(n)
-			var idx := [0, 1, 2, 0, 2, 3] if ao[0] + ao[2] >= ao[1] + ao[3] else [1, 2, 3, 1, 3, 0]   # Diagonale nach AO: keine schiefen Schatten
+			var idx := [0, 1, 2, 0, 2, 3] if ao[0] + ao[2] >= ao[1] + ao[3] else [1, 2, 3, 1, 3, 0]
 			for i in idx:
-				var k: float = sh * ao[i]
-				st.set_color(Color(c.r * k, c.g * k, c.b * k)); st.add_vertex(q[i])
+				var kk: float = sh * ao[i]
+				st.set_color(Color(c.r * kk, c.g * kk, c.b * kk)); st.add_vertex(qd[i])
 	st.set_material(mat)
 	return st.commit()
 
@@ -110,10 +141,13 @@ static func _trunk(v: Dictionary, rng: RandomNumberGenerator, top: int, col := B
 
 static func _leafcol(rng: RandomNumberGenerator, base: Color, cy: float) -> Callable:
 	return func(y: int, q: Vector3) -> Color:
-		var c := base.darkened(clampf(-q.y * 0.22, 0.0, 0.22)).lightened(clampf(q.y * 0.08, 0.0, 0.08))   # unten dunkler, oben Licht
-		if rng.randf() < 0.12: c = c.lightened(0.12)
-		elif rng.randf() < 0.1: c = c.darkened(0.15)
-		return _j(rng, c, 0.05)
+		# feste Stufen statt Zufallsrauschen je Würfel: gleiche Nachbarn verschmelzen zu großen Flächen (Leistung)
+		var lv := clampi(int(floor((q.y + 1.0) * 1.5)), 0, 2)   # unten dunkel, Mitte, oben Licht
+		var c: Color = [base.darkened(0.16), base, base.lightened(0.07)][lv]
+		var r := rng.randf()
+		if r < 0.07: c = c.lightened(0.12)
+		elif r < 0.12: c = c.darkened(0.14)
+		return c
 
 static func _common(rng: RandomNumberGenerator, num: int) -> Array:
 	var wood := {}; var lf := {}
@@ -138,7 +172,7 @@ static func _common(rng: RandomNumberGenerator, num: int) -> Array:
 	var tp := cc + Vector3(rng.randf_range(-1.5, 1.5), cr * 0.8, rng.randf_range(-1.5, 1.5))
 	_blob(lf, rng, tp, Vector3(cr * 0.42, cr * 0.35, cr * 0.42), col, 0.9)
 	for k in lf.keys():   # vereinzelte Löcher am Rand: Licht fällt durch, Äste blitzen
-		if rng.randf() < 0.06 and not (lf.has(k + Vector3i(1, 0, 0)) and lf.has(k - Vector3i(1, 0, 0)) and lf.has(k + Vector3i(0, 0, 1)) and lf.has(k - Vector3i(0, 0, 1))): lf.erase(k)
+		if rng.randf() < 0.03 and not (lf.has(k + Vector3i(1, 0, 0)) and lf.has(k - Vector3i(1, 0, 0)) and lf.has(k + Vector3i(0, 0, 1)) and lf.has(k - Vector3i(0, 0, 1))): lf.erase(k)
 	for k in wood.keys(): lf.erase(k)
 	return [_part(wood, T, mat()), _part(lf, T, mat(1.0, 1.0, 2.0))]
 
@@ -158,7 +192,7 @@ static func _pine(rng: RandomNumberGenerator, num: int) -> Array:
 				var d := Vector2(x + 0.5 - 0.5, z + 0.5 - 0.5).length()
 				if d < r + rng.randf_range(-0.7, 0.3):
 					var c := base.darkened(0.18 * tier).lightened(0.1 if rng.randf() < 0.08 else 0.0)
-					lf[Vector3i(x, y, z)] = _j(rng, c, 0.05)
+					lf[Vector3i(x, y, z)] = c
 	for k in wood.keys(): lf.erase(k)
 	return [_part(wood, T, mat()), _part(lf, T, mat(1.0, 0.0, 0.0, 0.025))]
 

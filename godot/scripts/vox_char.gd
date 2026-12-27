@@ -374,22 +374,49 @@ const REF := {"thighL": Vector3(0.15, 0.49, -0.01), "shinL": Vector3(0.15, 0.26,
 const DIRS := [Vector3i(1,0,0), Vector3i(-1,0,0), Vector3i(0,1,0), Vector3i(0,-1,0), Vector3i(0,0,1), Vector3i(0,0,-1)]
 const SHADE := [0.9, 0.9, 1.0, 0.7, 0.96, 0.84]
 static func _mesh(v: Dictionary) -> ArrayMesh:
+	# 27.12. Leistung: gleiche Nachbarflächen (Farbe gerundet, gleicher Knochen) zu Rechtecken zusammenfassen
 	var st := SurfaceTool.new(); st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := [{}, {}, {}, {}, {}, {}]
+	var offs := {}
 	for p in v:
 		var e: Array = v[p]; var c: Color = e[0]; var bn: String = e[1]
 		var kn: Array = _knochen.get(bn, _knochen["spine"])
 		var b: int = kn[0]; var off: Vector3 = kn[1]
+		offs[b] = off
+		var cq := Color(roundf(c.r * 48.0) / 48.0, roundf(c.g * 48.0) / 48.0, roundf(c.b * 48.0) / 48.0)
 		for d in 6:
 			var q: Vector3i = p + DIRS[d]
 			if v.has(q) and v[q][1] == bn: continue   # Fläche zu anderem Knochen bleibt: keine Löcher an Gelenken
-			var n := Vector3(DIRS[d])
-			var a: Vector3; var bb: Vector3
-			if d < 2: a = Vector3(0, 1, 0); bb = Vector3(0, 0, 1)
-			elif d < 4: a = Vector3(0, 0, 1); bb = Vector3(1, 0, 0)
-			else: a = Vector3(1, 0, 0); bb = Vector3(0, 1, 0)
-			var ctr := (Vector3(p) + Vector3(0.5, 0.5, 0.5) + n * 0.5) * PX
-			var qs := [ctr + (-a - bb) * PX * 0.5, ctr + (a - bb) * PX * 0.5, ctr + (a + bb) * PX * 0.5, ctr + (-a + bb) * PX * 0.5]
+			var sl: int = p.x if d < 2 else (p.y if d < 4 else p.z)
+			var u: int = p.y if d < 2 else (p.z if d < 4 else p.x)
+			var w: int = p.z if d < 2 else (p.x if d < 4 else p.y)
+			faces[d][Vector3i(sl, u, w)] = [cq, b]
+	for d in 6:
+		var fd: Dictionary = faces[d]
+		var n := Vector3(DIRS[d])
+		var av: Vector3; var bv: Vector3
+		if d < 2: av = Vector3(0, 1, 0); bv = Vector3(0, 0, 1)
+		elif d < 4: av = Vector3(0, 0, 1); bv = Vector3(1, 0, 0)
+		else: av = Vector3(1, 0, 0); bv = Vector3(0, 1, 0)
+		var nax := n.abs(); var pos := 1 if d % 2 == 0 else 0
+		var used := {}
+		for k in fd:
+			if used.has(k): continue
+			var e: Array = fd[k]
+			var W := 1
+			while not used.has(Vector3i(k.x, k.y + W, k.z)) and fd.get(Vector3i(k.x, k.y + W, k.z), []) == e: W += 1
+			var H := 1; var ok := true
+			while ok:
+				for i in W:
+					var kk := Vector3i(k.x, k.y + i, k.z + H)
+					if used.has(kk) or fd.get(kk, []) != e: ok = false; break
+				if ok: H += 1
+			for j in H:
+				for i in W: used[Vector3i(k.x, k.y + i, k.z + j)] = true
+			var base := nax * float(k.x + pos) + av * float(k.y) + bv * float(k.z)
+			var qs := [base * PX, (base + av * W) * PX, (base + av * W + bv * H) * PX, (base + bv * H) * PX]
 			if n.dot((qs[1] - qs[0]).cross(qs[2] - qs[0])) > 0: qs.reverse()
+			var c: Color = e[0]; var b: int = e[1]; var off: Vector3 = offs[b]
 			for i in [0, 1, 2, 0, 2, 3]:
 				st.set_color(Color(c.r * SHADE[d], c.g * SHADE[d], c.b * SHADE[d])); st.set_normal(n)
 				st.set_bones(PackedInt32Array([b, 0, 0, 0])); st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
