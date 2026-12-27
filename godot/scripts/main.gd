@@ -377,13 +377,18 @@ func _vq_tile(ti: int, tj: int) -> PackedFloat32Array:
 	var a := PackedFloat32Array(); a.resize(4096)
 	for j in 64:
 		for i in 64:
-			a[j * 64 + i] = roundf(h_smooth(ti * 32.0 + (i + 0.5) * VX, tj * 32.0 + (j + 0.5) * VX) / VX) * VX
+			a[j * 64 + i] = _vq_roh(ti * 64 + i, tj * 64 + j)
 	_vq[k] = a
 	return a
 ## Höhe der Blockoberkante in Zelle (ix, iz) = floor(x / VX)
 func vq(ix: int, iz: int) -> float:
-	var ti := floori(ix / 64.0); var tj := floori(iz / 64.0)
+	var ti := floori(ix / 64.0); var tj := floori(iz / 64.0); var k := Vector2i(ti, tj)
+	if not _vq.has(k):   # ganze Kachel erst rastern, wenn dort viel gefragt wird – ferne Gegenden kosten sonst Ladezeit für nichts
+		var n: int = _vq_frage.get(k, 0); _vq_frage[k] = n + 1
+		if n < 600: return _vq_roh(ix, iz)
 	return _vq_tile(ti, tj)[(iz - tj * 64) * 64 + (ix - ti * 64)]
+var _vq_frage := {}
+func _vq_roh(ix: int, iz: int) -> float: return roundf(h_smooth((ix + 0.5) * VX, (iz + 0.5) * VX) / VX) * VX
 func _vq_drop(x0: float, z0: float, x1: float, z1: float) -> void:   # nach Ebnen/Bauen: betroffene Kacheln neu rastern
 	for tj in range(floori(z0 / 32.0) - 1, floori(z1 / 32.0) + 2):
 		for ti in range(floori(x0 / 32.0) - 1, floori(x1 / 32.0) + 2): _vq.erase(Vector2i(ti, tj))
@@ -566,20 +571,18 @@ func _terrain_patches(areas: Array) -> void:
 		var mi: MeshInstance3D = t[0]
 		if areas.any(func(a): return absf(mi.position.x - a[0].x) < 16.0 + a[1] and absf(mi.position.z - a[0].z) < 16.0 + a[1]):
 			mi.mesh = _vox_tile(mi.position.x, mi.position.z, int(t[1])) if vox else _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
-	# Kollision: im Würfelmodus Punkte auf den Blockmitten, sonst Höhenraster
+	for q: Vector2i in _koll:
+		var m := Vector2(q.x * 32.0 + 16.5, q.y * 32.0 + 16.5)
+		if areas.any(func(a): return absf(m.x - a[0].x) < 17.5 + a[1] and absf(m.y - a[0].z) < 17.5 + a[1]): _koll_daten(q)
+	if vox: return
+	# Kollision und Höhenkarte (altes, glattes Gelände)
 	var data: PackedFloat32Array = _hshape.map_data if _hshape else PackedFloat32Array()
 	for a in areas:
 		var c: Vector3 = a[0]; var e: float = a[1]
 		var n := int(SIZE / RES) + 1
 		var i0 := clampi(floori((c.x - e - 1.0 + half) / RES), 0, n - 1); var i1 := clampi(ceili((c.x + e + 1.0 + half) / RES), 0, n - 1)
 		var j0 := clampi(floori((c.z - e - 1.0 + half) / RES), 0, n - 1); var j1 := clampi(ceili((c.z + e + 1.0 + half) / RES), 0, n - 1)
-		if vox and _hshape:
-			var nv := int(SIZE / VX); var o := floori(-half / VX)
-			var a0 := clampi(floori((c.x - e - 1.0 + half) / VX), 0, nv - 1); var a1 := clampi(ceili((c.x + e + 1.0 + half) / VX), 0, nv - 1)
-			var b0 := clampi(floori((c.z - e - 1.0 + half) / VX), 0, nv - 1); var b1 := clampi(ceili((c.z + e + 1.0 + half) / VX), 0, nv - 1)
-			for j in range(b0, b1 + 1):
-				for i in range(a0, a1 + 1): data[j * nv + i] = vq(o + i, o + j)
-		elif _hshape:
+		if _hshape:
 			for j in range(j0, j1 + 1):
 				for i in range(i0, i1 + 1): data[j * n + i] = h(-half + i * RES, -half + j * RES)
 		if _himg:
@@ -901,23 +904,26 @@ func _build_terrain() -> void:
 	# Grobe Stufe (4 m) überall; feine Stufen (1 m / 2 m) entstehen erst in deiner Nähe und verschwinden wieder,
 	# wenn du weit weg bist → Speicher hängt nicht mehr von der Kartengröße ab (große Welten aufs iPad).
 	_tfine.clear()
+	var netze := []
+	if vox:   # Raster und Fernkacheln auf allen Prozessorkernen; danach wird _vq nur noch gelesen
+		var rand := ceili(half / 32.0) + 1; var br := rand * 2; var felder := []; felder.resize(br * br)
+		_auf_kernen(br * br, func(i: int) -> void:
+			var a := PackedFloat32Array(); a.resize(4096)
+			var bx := (i % br - rand) * 64; var bz := (i / br - rand) * 64
+			for j in 64:
+				for k in 64: a[j * 64 + k] = _vq_roh(bx + k, bz + j)
+			felder[i] = a)
+		for i in br * br: _vq[Vector2i(i % br - rand, i / br - rand)] = felder[i]
+		netze.resize(cnt * cnt)
+		_auf_kernen(cnt * cnt, func(i: int) -> void: netze[i] = _vox_tile(-half + (i % cnt + 0.5) * tc, -half + (i / cnt + 0.5) * tc, 2))
 	for tj in cnt:
 		for ti in cnt:
 			var cx := -half + (ti + 0.5) * tc; var cz := -half + (tj + 0.5) * tc
-			_terrain_add(cx, cz, 2)
+			_terrain_add(cx, cz, 2, netze[tj * cnt + ti] if vox else null)
 	_terrain_ranges()
 	_terrain_stream(true)
 	# Kollision
-	if vox:   # Blockraster: Punkte auf den Blockmitten, Form auf 0,5 m skaliert
-		var nv := int(SIZE / VX)
-		var hv := HeightMapShape3D.new(); hv.map_width = nv; hv.map_depth = nv; _hshape = hv
-		var dv := PackedFloat32Array(); dv.resize(nv * nv)
-		var o := floori(-half / VX)   # Blockmitte = genau die Blockhöhe (h() ist dort vq)
-		for j in nv:
-			for i in nv: dv[j * nv + i] = vq(o + i, o + j)
-		hv.map_data = dv
-		var sbv := StaticBody3D.new(); var csv := CollisionShape3D.new(); csv.shape = hv; csv.scale = Vector3(VX, 1.0, VX); sbv.add_child(csv); add_child(sbv)
-		return
+	if vox: _koll.clear(); return   # Würfelgelände: Kollision nur um den Spieler (_koll_stream)
 	var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = n; _hshape = hs
 	var data := PackedFloat32Array(); data.resize(n * n)
 	for j in n:
@@ -926,11 +932,42 @@ func _build_terrain() -> void:
 	hs.map_data = data
 	var sb := StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = hs; sb.add_child(cs); add_child(sb)
 
+## Kollision des Würfelgeländes: 32-m-Kacheln nur um den Spieler (nur er stößt am Boden an, alle anderen fragen h())
+var _koll := {}   # Kachel → StaticBody3D
+var _koll_k := Vector2i(99999, 0)
+func _physics_process(_dt: float) -> void:   # läuft vor dem Spieler → nach Schnellreise ist der Boden schon da
+	if vox and player: _koll_stream(player.global_position)
+
+func _koll_stream(p: Vector3) -> void:
+	var k := Vector2i(floori(p.x / 32.0), floori(p.z / 32.0))
+	if k == _koll_k: return
+	_koll_k = k
+	for q: Vector2i in _koll.keys():
+		if maxi(absi(q.x - k.x), absi(q.y - k.y)) > 3: _koll[q].queue_free(); _koll.erase(q)
+	var rand := ceili(SIZE / 64.0)
+	for dj in range(-2, 3):
+		for di in range(-2, 3):
+			var q := k + Vector2i(di, dj)
+			if _koll.has(q) or q.x < -rand or q.y < -rand or q.x >= rand or q.y >= rand: continue
+			var hv := HeightMapShape3D.new(); hv.map_width = 66; hv.map_depth = 66   # Punkte auf den Blockmitten, je zwei Reihen in die Nachbarkachel
+			var cs := CollisionShape3D.new(); cs.shape = hv; cs.scale = Vector3(VX, 1.0, VX)
+			var sb := StaticBody3D.new(); sb.add_child(cs); sb.position = Vector3(q.x * 32.0 + 16.5, 0, q.y * 32.0 + 16.5)
+			_koll[q] = sb; _koll_daten(q); add_child(sb)
+
+func _koll_daten(q: Vector2i) -> void:
+	var d := PackedFloat32Array(); d.resize(66 * 66)
+	for j in 66:
+		for i in 66: d[j * 66 + i] = vq(q.x * 64 + i, q.y * 64 + j)
+	(_koll[q].get_child(0) as CollisionShape3D).shape.map_data = d
+
 var terrain_tiles: Array = []
 var _tfine := {}          # Vector2i Kachel → [LOD0-Knoten, LOD1-Knoten]
 var _tstream_t := 0.0
-func _terrain_add(cx: float, cz: float, li: int) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = _vox_tile(cx, cz, li) if vox else _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
+func _auf_kernen(n: int, f: Callable) -> void:
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(f, n, -1, true))
+
+func _terrain_add(cx: float, cz: float, li: int, netz: Mesh = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = netz if netz else _vox_tile(cx, cz, li) if vox else _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
 	mi.material_override = terrain_mat
 	if vox: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.position = Vector3(cx, 0, cz)
@@ -1009,7 +1046,8 @@ func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
 	var x0 := cx - 16.0; var z0 := cz - 16.0
 	var m := int(cs / VX)
 	var hb := func(i: int, j: int) -> float:   # Blockhöhe der groben Zelle (i, j) relativ zur Kachel, auch außerhalb
-		return vq(floori((x0 + (i + 0.5) * cs) / VX), floori((z0 + (j + 0.5) * cs) / VX))
+		var ix := floori((x0 + (i + 0.5) * cs) / VX); var iz := floori((z0 + (j + 0.5) * cs) / VX)
+		return _vq_roh(ix, iz) if li == 2 and not _vq.has(Vector2i(floori(ix / 64.0), floori(iz / 64.0))) else vq(ix, iz)
 	var H := PackedFloat32Array(); H.resize((k + 2) * (k + 2))
 	for j in range(-1, k + 1):
 		for i in range(-1, k + 1): H[(j + 1) * (k + 2) + i + 1] = hb.call(i, j)
@@ -2864,14 +2902,20 @@ func clear_by_mask(img: Image, thr: float) -> void:
 
 ## Bäume/Sammelbares in einem Kreis entfernen (Lagerplätze)
 func clear_area(p: Vector3, r: float) -> void:
-	for tr in trees:
-		if tr["alive"] and Vector2(tr["t"].origin.x - p.x, tr["t"].origin.z - p.z).length() < r:
-			tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
-			for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
-			_imp_show(tr, false)
-	for rr in res:
-		if rr["alive"] and Vector2(rr["t"].origin.x - p.x, rr["t"].origin.z - p.z).length() < r:
-			rr["alive"] = false; rr["back"] = 1e12; _res_show(rr, false)
+	for gz in range(floori((p.z - r) / 8.0), floori((p.z + r) / 8.0) + 1):
+		for gx in range(floori((p.x - r) / 8.0), floori((p.x + r) / 8.0) + 1):
+			for i in _tree_grid.get(Vector2i(gx, gz), []):
+				var tr: Dictionary = trees[i]
+				if not tr["alive"] or Vector2(tr["t"].origin.x - p.x, tr["t"].origin.z - p.z).length() >= r: continue
+				tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+				for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
+				_imp_show(tr, false)
+	for gz in range(floori((p.z - r) / 4.0), floori((p.z + r) / 4.0) + 1):
+		for gx in range(floori((p.x - r) / 4.0), floori((p.x + r) / 4.0) + 1):
+			for i in res_grid.get(Vector2i(gx, gz), []):
+				var rr: Dictionary = res[i]
+				if rr["alive"] and Vector2(rr["t"].origin.x - p.x, rr["t"].origin.z - p.z).length() < r:
+					rr["alive"] = false; rr["back"] = 1e12; _res_show(rr, false)
 
 func fx_hit(at: Vector3, col: Color) -> void:
 	_chips(at, player.global_position, 10, col)
@@ -7892,6 +7936,14 @@ func _ortbild(path: String) -> void:
 		print("ORT %s · Speicher %d MB%s" % [ziele[i]["nm"], OS.get_static_memory_usage() / 1048576, " · Netze %s" % [Nah.stand()]])
 	var c := Camera3D.new(); add_child(c); c.global_position = Vector3(5000, 100, 5000); c.current = true   # weit weg: alles wieder frei?
 	await get_tree().create_timer(6.0).timeout
+	var weg := 0; var tief := 0.0   # Boden-Kollision: Strahl von oben muss überall um den Spieler h() treffen
+	for k in 400:
+		var q: Vector3 = player.global_position + Vector3(randf_range(-60, 60), 0, randf_range(-60, 60)); var hy := h(q.x, q.z)
+		var t := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x, hy + 0.7, q.z), Vector3(q.x, hy - 3.0, q.z)))
+		if absf(q.x) > SIZE * 0.5 - 1.0 or absf(q.z) > SIZE * 0.5 - 1.0: continue   # hinter dem Kartenrand ist nichts
+		if t.is_empty(): weg += 1; printerr("Loch ", q, " h ", hy)
+		elif t["position"].y < hy: tief = maxf(tief, hy - t["position"].y)
+	print("ORT Boden: %d von 400 Löcher, höchstens %.2f m zu tief: %s" % [weg, tief, "OK" if weg == 0 and tief < 0.3 else "FEHLER"])
 	var tz := Time.get_ticks_usec()
 	for k in 20: get_node("Nah").tick()
 	print("ORT Nah.tick %.2f ms" % ((Time.get_ticks_usec() - tz) / 20000.0))

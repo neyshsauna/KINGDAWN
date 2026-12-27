@@ -40,7 +40,22 @@ func setup(w) -> void:
 		world.terrain_mat.set_shader_parameter("world_size", world.SIZE)   # Maske: 1 px = 1 m über die ganze Welt (große Welt ≠ 320 m)
 
 ## Wegenetz: minimaler Spannbaum + die kürzeste zusätzliche Verbindung (damit es eine Runde gibt)
+var _hs := PackedFloat32Array()   # Höhen im A*-Raster, −99 = gesperrt; einmal für alle Straßen (vorher je Straße neu: 1024 m 20 s)
+func _raster() -> void:
+	var S: float = world.SIZE; var G := int(S / CELL); _hs.resize(G * G)
+	for j in G:
+		for i in G:
+			var p := Vector3((i + 0.5) * CELL - S * 0.5, 0, (j + 0.5) * CELL - S * 0.5)
+			_hs[j * G + i] = -99.0 if world.in_lake(p, 2.0) else world.h(p.x, p.z)
+	for pl in world.realm.places:   # in Burg- und Dorfmauern keine Straße (sie würde durch die Mauer laufen)
+		if not pl.has("wallR"): continue
+		var r: float = float(pl["wallR"]) + 2.0; var c: Vector3 = pl["pos"]
+		for j in range(maxi(0, int((c.z - r + S * 0.5) / CELL)), mini(G, int((c.z + r + S * 0.5) / CELL) + 1)):
+			for i in range(maxi(0, int((c.x - r + S * 0.5) / CELL)), mini(G, int((c.x + r + S * 0.5) / CELL) + 1)):
+				if Vector2((i + 0.5) * CELL - S * 0.5 - c.x, (j + 0.5) * CELL - S * 0.5 - c.z).length() < r: _hs[j * G + i] = -99.0
+
 func _plan() -> void:
+	_raster()
 	var n := nodes.size()
 	var pairs := []
 	for i in n:
@@ -60,12 +75,6 @@ func _plan() -> void:
 		var pts := _astar(nodes[a], nodes[b])
 		if pts.size() >= 2: edges.append([a, b, pts, _len(pts)])
 
-## Innerhalb von Burg-/Dorfmauern keine Straße (sie würde durch die Mauer laufen)
-func _walled(p: Vector3) -> bool:
-	for pl in world.realm.places:
-		if pl.has("wallR") and Vector2(p.x - pl["pos"].x, p.z - pl["pos"].z).length() < float(pl["wallR"]) + 2.0: return true
-	return false
-
 static func _len(pts: Array) -> float:
 	var L := 0.0
 	for i in range(1, pts.size()): L += (pts[i] as Vector3).distance_to(pts[i - 1])
@@ -76,11 +85,7 @@ func _astar(from: Vector3, to: Vector3) -> Array:
 	var S: float = world.SIZE; var G := int(S / CELL)
 	var c2w := func(c: Vector2i) -> Vector3: return Vector3((c.x + 0.5) * CELL - S * 0.5, 0, (c.y + 0.5) * CELL - S * 0.5)
 	var w2c := func(p: Vector3) -> Vector2i: return Vector2i(clampi(int((p.x + S * 0.5) / CELL), 0, G - 1), clampi(int((p.z + S * 0.5) / CELL), 0, G - 1))
-	var hs := PackedFloat32Array(); hs.resize(G * G)
-	for j in G:
-		for i in G:
-			var p: Vector3 = c2w.call(Vector2i(i, j))
-			hs[j * G + i] = world.h(p.x, p.z) if not world.in_lake(p, 2.0) and not _walled(p) else -99.0
+	var hs := _hs
 	var s: Vector2i = w2c.call(from); var t: Vector2i = w2c.call(to)
 	var gs := {s: 0.0}; var came := {}
 	var heap := [[0.0, s]]
