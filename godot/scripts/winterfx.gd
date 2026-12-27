@@ -37,6 +37,9 @@ func setup(w) -> void:
 	bm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; bm.vertex_color_use_as_albedo = true
 	var sm := SphereMesh.new(); sm.radius = 0.5; sm.height = 1.0; sm.radial_segments = 6; sm.rings = 3; sm.material = bm
 	_breath.mesh = sm
+	if Models.vox:   # Würfelstil: Atem als kleine Würfelwölkchen
+		var bx := BoxMesh.new(); bx.size = Vector3.ONE * 0.5; bm.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED; bx.material = bm; _breath.mesh = bx
+		_breath.scale_amount_min = 0.05; _breath.scale_amount_max = 0.09
 	var g := Gradient.new(); g.set_color(0, Color(0.95, 0.97, 1.0, 0.45)); g.set_color(1, Color(0.95, 0.97, 1.0, 0.0)); _breath.color_ramp = g
 	add_child(_breath)
 	_fall = CPUParticles3D.new(); _fall.amount = 70; _fall.lifetime = 9.0; _fall.preprocess = 9.0; _fall.emitting = false
@@ -50,6 +53,7 @@ func setup(w) -> void:
 	lm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; lm.billboard_keep_scale = true; lm.roughness = 1.0
 	lm.albedo_texture = _leaf_tex(); lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # Billboards gegen die Sonne wurden schwarz (Mobil-Renderer); Helligkeit folgt der Sonne
+	if Models.vox: lm.albedo_texture = null; lm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED; lq.size = Vector2(0.09, 0.09)   # Würfelstil: Blätter/Blüten als kleine Farbquadrate
 	_lm = lm
 	lq.material = lm; _fall.mesh = lq
 	add_child(_fall)
