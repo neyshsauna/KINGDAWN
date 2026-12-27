@@ -174,7 +174,7 @@ func _ready() -> void:
 	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	begegnung = load("res://scripts/begegnung.gd").new(); begegnung.name = "Begegnung"; add_child(begegnung); begegnung.setup(self)
-	ld.finish()
+	_ld_finish(ld)
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
@@ -2631,7 +2631,7 @@ func _process_body(dt: float) -> void:
 ## Dörfer von oben und vom Boden (Anlage-Formen prüfen)
 func _dorfshots(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
-	while imp and not imp.done and imp.baking: await get_tree().process_frame
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame
 	hud.visible = false; ui.visible = false; player.set_physics_process(false)
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED
 	var vs: Array = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))
@@ -2866,8 +2866,27 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 ## Bildtafeln backen; solange stehen die Jahreszeiten still (sie setzen sonst jedes Bild dieselben globalen Werte)
 func _imp_bake() -> void:
 	for i in 3: await get_tree().process_frame   # Jahreszeit erst setzen lassen
+	var t0 := Time.get_ticks_msec()
 	await imp.bake(self, func(p): return Models.parts(p), seasons.index() if seasons else 0)
-	if not imp.done: imp = null; set_quality(quality)   # Backen ging nicht (keine Grafik): echte Bäume wieder weit zeigen
+	if not imp.done: imp = null; set_quality(quality); _imp_ready = true; return   # Backen ging nicht (keine Grafik): echte Bäume wieder weit zeigen
+	var t1 := Time.get_ticks_msec()
+	if seasons and vox: await _imp_prebake((seasons.index() + 1) % 4)
+	_imp_ready = true
+	print("BILDTAFELN %d Arten · gebacken %d ms, nächste Jahreszeit %d ms" % [imp.info.size(), t1 - t0, Time.get_ticks_msec() - t1])
+
+## Ladebild erst ausblenden, wenn die Baum-Bildtafeln (auch die der nächsten Jahreszeit) fertig sind:
+## das Vorbacken setzt die Jahreszeit-Werte kurz auf das Ziel, das darf man nicht sehen. Höchstens 20 s warten.
+var _imp_ready := false
+func _ld_finish(ld) -> void:
+	ld.finish()   # die Vorbacke ändert die sichtbare Welt nicht mehr (eigene Materialien), kein Warten nötig
+
+## Nächste Jahreszeit im Hintergrund vorbacken (eigene Material-Kopien mit festen Jahreszeit-Werten, die sichtbare Welt bleibt gleich).
+## So blendet der Wechsel sofort und gleichlaufend mit den nahen Bäumen über (vorher ~90 s alte Farben in der Ferne).
+func _imp_prebake(si: int) -> void:
+	if imp == null or imp.atlases.has(si): return
+	imp.keep_tex = true
+	await imp.bake(self, func(p): return Models.parts(p), si, true)
+	imp.keep_tex = false
 
 ## Jahreszeit gewechselt und Überblendung fertig → Bildtafeln neu backen (alle 5 s geprüft)
 var _imp_chk := 0.0
@@ -2877,7 +2896,17 @@ func _imp_season(dt: float) -> void:
 	_imp_chk = 5.0
 	var si: int = seasons.index()
 	var settled: bool = absf(seasons.autumn - (1.0 if si == 2 else 0.0)) < 0.01 and absf(seasons.snow - (1.0 if si == 3 else 0.0)) < 0.01 and absf(seasons.spring - (1.0 if si == 0 else 0.0)) < 0.01
-	if si != imp.season and settled: imp.bake(self, func(p): return Models.parts(p), si)
+	if si != imp.season and imp.atlases.has(si) and imp.atlases.has(imp.season):   # vorgebacken: im Gleichschritt mit den Bäumen überblenden
+		_imp_chk = 0.25
+		var w: float = [seasons.spring, seasons.summer, seasons.autumn, seasons.snow][si]
+		imp.blend(imp.season, si, w)
+		if settled:
+			imp.blend(si, si, 0.0); imp.season = si
+			_imp_prebake((si + 1) % 4)   # im Hintergrund schon die übernächste vorbereiten
+		return
+	if si != imp.season and settled:
+		await imp.bake(self, func(p): return Models.parts(p), si)
+		_imp_prebake((si + 1) % 4)
 
 func _imp_show(tr: Dictionary, on: bool) -> void:
 	if imp: imp.show(tr, on)
@@ -4233,7 +4262,7 @@ func _perftest(path: String) -> void:
 			fn.global_position = Vector3(fpos.x - 4.6 + k * 4.6, h(fpos.x - 4.6 + k * 4.6, fpos.z) + 0.02, fpos.z)
 			PC.field_crops(fn, ["wheat", "carrot", "pumpkin"][k], 3)
 		spots = [["Feld", fpos + Vector3(0, 0, 5.5), 0.0]]
-	while imp and not imp.done and imp.baking: await get_tree().process_frame   # Baum-Bildtafeln fertig backen lassen
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame   # Baum-Bildtafeln fertig backen lassen
 	if "--perfcpu" in OS.get_cmdline_user_args():   # Skriptzeit je Kind-Knoten (headless, ohne Grafik)
 		var mt := func() -> float:
 			var t := 0.0; var ph := 0.0
@@ -5380,7 +5409,8 @@ func _jahreszeitenbild(path: String) -> void:
 	for si in 4:
 		seasons.forced = si; seasons._last = -1
 		await get_tree().create_timer(4.0).timeout
-		while imp and imp.baking: await get_tree().process_frame   # Bildtafeln der Jahreszeit fertig backen lassen
+		var tw0 := Time.get_ticks_msec()
+		while imp and (imp.baking or imp.season != si) and Time.get_ticks_msec() - tw0 < 400000: await get_tree().process_frame   # Bildtafeln der Jahreszeit fertig (neu gebacken oder übergeblendet)
 		await _shot(path + "_%d.png" % si)
 		var fx = get_node("WinterFX")
 		print("JZ %d: Schmetterlinge sichtbar %d · Laub/Blüten fallen %s" % [si, fx._bfly.filter(func(b): return b.visible).size(), fx._fall.emitting])
@@ -8303,7 +8333,7 @@ func _stimmigtest() -> void:
 ## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=1] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
 func _gelaendebild(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
-	while imp and not imp.done and imp.baking: await get_tree().process_frame   # Baum-Bildtafeln fertig, sonst fehlt der ferne Wald
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame   # Baum-Bildtafeln fertig, sonst fehlt der ferne Wald
 	hud.visible = false; ui.visible = false; goals.card.get_parent().visible = false; player.set_physics_process(false); player.visible = false
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5
@@ -8339,8 +8369,11 @@ func _gelaendebild(path: String) -> void:
 				spots.append(p3)
 			if OS.has_environment("KD_BLICK"):   # bestimmte Stelle ansehen: "x,y,z"
 				spots = []
-				for bq in OS.get_environment("KD_BLICK").split(";"):
-					var b3 := bq.split(","); spots.append(Vector3(float(b3[0]), float(b3[1]), float(b3[2])))
+				if OS.get_environment("KD_BLICK") == "fund":   # erste Fundstelle
+					for dg in events.digs.slice(0, 2): spots.append(dg["p"] + Vector3(0, 0.5, 0))
+				else:
+					for bq in OS.get_environment("KD_BLICK").split(";"):
+						var b3 := bq.split(","); spots.append(Vector3(float(b3[0]), float(b3[1]), float(b3[2])))
 			for i in spots.size():
 				var q: Vector3 = spots[i]
 				player.global_position = q + Vector3(0, 2, 8); await get_tree().create_timer(1.5).timeout
@@ -8498,7 +8531,7 @@ func _biomtest(path: String) -> void:
 	player.global_position = _biom_platz(0, mitte[0]); seasons._process(0.1); ok.call("Grasland ist nicht kalt", not seasons.cold)
 	surv.god = true
 	if path != "" and DisplayServer.get_name() != "headless":
-		while imp and not imp.done and imp.baking: await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
+		while imp and (imp.baking or not _imp_ready): await get_tree().process_frame   # ferne Bäume (Bildtafeln) fertig backen lassen
 		for k in (0 if path.ends_with("tiere") else 4):   # …=<pfad>tiere: nur das Tierbild
 			var p := _biom_platz(k, mitte[k]); player.global_position = p + Vector3(0, 0.5, 0)
 			for e in [["nah", 16.0, 4.0], ["weit", 60.0, 30.0]]:
@@ -8527,7 +8560,7 @@ func _tv() -> String: return OS.get_environment("KD_VOLK") if OS.get_environment
 func _volkbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
-	while imp and not imp.done and imp.baking: await get_tree().process_frame
+	while imp and (imp.baking or not _imp_ready): await get_tree().process_frame
 	var rp: Array = realm.places.filter(func(p): return realm.volk_von(p) == _tv())
 	print("VOLK %s: " % _tv(), rp.map(func(p): return "%s (%s)" % [p["nm"], "Hauptstadt" if p.get("cap", false) else ("Arbeit" if p.has("work") else p["t"])]))
 	var burg: Dictionary = rp.filter(func(p): return p.get("cap", false))[0]; var df: Array = rp.filter(func(p): return p["t"] == "v" and not p.has("work"))

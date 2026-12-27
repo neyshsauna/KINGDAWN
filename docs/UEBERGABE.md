@@ -137,3 +137,11 @@ Die übrigen Projekt-Docs auf claude.ai (Pläne für Grafik, Krieg, Mehrspieler,
 - Update ausliefern: `git push origin grafik-v2:update`. Lokal getestet (Mini-Projekt): Download, neue `class_name`, offline, Absturzschutz, falsche Prüfsumme. Mit dem ganzen Spiel lokal durchgespielt (Patch laden, offline, zwei Abbrüche). IPA mit Updater: 3.88. Erstes Update: 3.89 (Feldzüge). Bei einem Update nur `title.gd` und `i18n.json` hochzählen, `export_presets.cfg` erst mit der nächsten IPA.
 
 **27.12. Härtetest (3.90, Update):** Behoben: Teile mit `top_level` (Acker-Erde) wurden von `merge.gd` als Ortsteile verrechnet und schwebten an jedem Ort bis zu mehrere hundert Meter entfernt in der Luft; alte Feldkiste wurde mit eingebacken (schwarze Platte über Feldern); `settle_world` zog ferne Häuser einen Block in den Boden (Sockel war noch nicht geladen); Schnee lag auf Würfeldächern nur auf den waagerechten Stufen. Prüfungen: `--bugtest=place` meldet jetzt auch „NETZ WEIT WEG“, neu `dauer`, `fuellen` + `neu`. **Achtung beim Testen:** Ohne Grafik (`--headless`) stürzt Godot beim Aufbau großer Welten etwa bei jedem 8. Lauf ab (Netze auf mehreren Threads im Dummy-Treiber). Mit Vulkan 0 von 6 im Stresstest, ist also kein Spielfehler.
+
+## 27.12. – Würfelstil-Feinschliff (Chat Kingdawn)
+- Hand-Gegenstände: `scripts/vox_items.gd` rastert Grundformen fein (2 cm) in ihrem eigenen Raster, ein Netz, Cache; Prüfbilder `tools/voxel/waffenbogen.gd`, `--waffenbild` (Ego aller 18 Dinge, Hieb in 8 Bildern, Schuss).
+- Gleiche Technik mit gröberen Würfeln und Material-/Texturfarben für Steg, Langhäuser, Langschiffe, Türme, Runenstein, Gestelle, Wracks, Fundstellen.
+- Burgmauern: schräge Mauern im eigenen gedrehten Raster, Quadermauerwerk (`voxelize.gd _quader`).
+- Ladefilm neu im Würfelstil (`tools`: `/tmp/clip.sh`-Ablauf: `KAMOV=1 KA=<szene> --keyart`, ffmpeg theora).
+- Bildtafeln je Jahreszeit (`impostor.gd atlases`, `blend`): die nächste Jahreszeit wird im Hintergrund mit eigenen Material-Kopien vorgebacken und überblendet im Gleichschritt mit den Bäumen.
+- Schwebe-Prüfer: `KD_BLICK=x,y,z;…` oder `KD_BLICK=fund` zeigt bestimmte Stellen aus drei Richtungen.
