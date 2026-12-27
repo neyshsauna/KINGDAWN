@@ -136,7 +136,7 @@ func kroenen(npc = null) -> void:
 		var pl: Dictionary = world.realm.places[i]
 		if eigener_ort(pl): pl["own"] = true; pl["cq"] = world.clock
 	world.realm.fame += 50; world.diplomacy.jfac = -1
-	if is_instance_valid(npc): npc.nm = tr("Alter Kaiser"); npc.look["role"] = "bauer"; npc._build_model()
+	if is_instance_valid(npc): npc.nm = tr("Früherer Herrscher"); npc.look["role"] = "bauer"; npc._build_model()
 	kleidung(); _auffuellen()
 	world.ui.banner(tr("Heil dir, %s!") % tr(rangname()), tr("Das ganze Reich gehört jetzt dir."), "_crown", farbe())
 
