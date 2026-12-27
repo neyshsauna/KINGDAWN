@@ -214,7 +214,7 @@ static func palisade_gate() -> Node3D:
 	for side in [-1, 1]:
 		var leaf := Node3D.new(); leaf.name = "L" if side < 0 else "R"; leaf.position = Vector3(1.75 * side, 0, 0); gate.add_child(leaf)
 		for i in 4:
-			leaf.add_child(_cyl(0.15, 2.3, "bark", Vector3(-side * (0.22 + i * 0.4), 1.25, 0)))
+			leaf.add_child(_cyl(0.15, 2.9, "bark", Vector3(-side * (0.22 + i * 0.4), 0.95, 0)))   # bis 0,5 m in den Boden: offen am Hang schwebt nichts
 		leaf.add_child(_box(Vector3(1.6, 0.12, 0.08), "plank", Vector3(-side * 0.82, 1.7, -0.17)))
 		leaf.add_child(_box(Vector3(1.6, 0.12, 0.08), "plank", Vector3(-side * 0.82, 0.7, -0.17)))
 	return n
@@ -289,13 +289,52 @@ static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 		for iz in 5:
 			xfs.append(Transform3D(Basis(Vector3.UP, fmod(ix * 1.7 + iz * 2.3, TAU)).scaled(Vector3.ONE * sc),
 				Vector3(-1.6 + ix * 3.2 / (cols - 1), 0.1, -1.6 + iz * 0.8)))
+	if Models.vox and not node.is_inside_tree():   # erst im Baum kennen wir die Blöcke darunter
+		node.tree_entered.connect(func(): field_crops(node, crop, stage), CONNECT_ONE_SHOT); return
+	var w: Node = node.get_tree().root.get_node_or_null("Main") if node.is_inside_tree() else null
+	if Models.vox and w != null:   # Würfelstil: Pflanzen stehen auf dem Block darunter (Felder am Hang = kleine Terrassen, nichts schwebt)
+		_field_drape(node, w)
+		var gi := node.global_transform.affine_inverse()
+		for i in xfs.size():
+			var wp: Vector3 = node.global_transform * xfs[i].origin
+			var top: float = w.ground_span(wp.x - 0.2, wp.z - 0.2, wp.x + 0.2, wp.z + 0.2).x + 0.1   # tiefster Block unter der Pflanze, leicht im Ackerboden
+			xfs[i].origin.y = (gi * Vector3(wp.x, top, wp.z)).y
 	for part in _crop_parts[path]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = part[0]; mm.instance_count = xfs.size()
+		if Models.vox:   # Feldpflanzen als Würfel
+			var vm: Mesh = load("res://scripts/vox_mesh.gd").mesh_for(part[0], sc * (part[1] as Transform3D).basis.get_scale().x)
+			if vm: mm.mesh = vm
 		for i in xfs.size(): mm.set_instance_transform(i, xfs[i] * part[1])
 		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm; mmi.cast_shadow = part[2]
 		cr.add_child(mmi)
+
+## Würfelstil: Ackerboden als 0,125-m-Würfel auf jedem Geländeblock des Feldes (Furchen, Holzrand), statt flacher Kiste
+static func _field_drape(node: Node3D, w: Node) -> void:
+	if node.has_meta("drape"): return
+	node.set_meta("drape", true)
+	for c in node.get_children():
+		if String(c.name) != "Pflanzen": c.queue_free()
+	var gt := node.global_transform; var gi := gt.affine_inverse()
+	var hx := 2.0 * gt.basis.get_scale().x; var hz := 2.0 * gt.basis.get_scale().z
+	var cen := gt.origin; var rr := maxf(hx, hz) * 1.5
+	var v := {}
+	for ix in range(floori((cen.x - rr) / 0.5), ceili((cen.x + rr) / 0.5)):
+		for iz in range(floori((cen.z - rr) / 0.5), ceili((cen.z + rr) / 0.5)):
+			for sx in 4:
+				for sz in 4:
+					var wp := Vector3((ix * 4 + sx + 0.5) * 0.125, 0, (iz * 4 + sz + 0.5) * 0.125)
+					var l := gi * Vector3(wp.x, gt.origin.y, wp.z)
+					if absf(l.x) > 2.1 or absf(l.z) > 2.1: continue
+					var top: float = w.vq(ix, iz); var ty := int(round(top / 0.125))
+					var edge := absf(l.x) > 1.95 or absf(l.z) > 1.95
+					var furrow := int(floor((l.z + 2.0) / 0.4)) % 2 == 0
+					var c := Color(0.42, 0.3, 0.19) if edge else (Color(0.3, 0.2, 0.13) if furrow else Color(0.38, 0.26, 0.17))
+					v[Vector3i(ix * 4 + sx, ty, iz * 4 + sz)] = c.darkened(0.06 * float((ix * 7 + iz * 3 + sx + sz) % 3))
+					if edge: v[Vector3i(ix * 4 + sx, ty + 1, iz * 4 + sz)] = Color(0.45, 0.32, 0.2)
+	var mi := MeshInstance3D.new(); mi.name = "Acker"; mi.mesh = Vox.mesh_from(v, 0.125, Vox.mat()); mi.top_level = true; mi.set_meta("vox", true)
+	node.add_child(mi); mi.global_transform = Transform3D.IDENTITY
 
 ## Brunnen: Steinring, Dach auf zwei Pfosten, Kurbel, Eimer
 static func well() -> Node3D:

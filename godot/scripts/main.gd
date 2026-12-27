@@ -169,6 +169,7 @@ func _ready() -> void:
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
+	settle_world()   # Würfelstil: nichts schwebt über einer tieferen Stufe
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	weather = load("res://scripts/weather.gd").new(); weather.name = "Wetter"; add_child(weather); weather.setup(self)
 	title = load("res://scripts/title.gd").new(); add_child(title); title.setup(self)
@@ -529,6 +530,7 @@ func apply_pad(p: Array) -> void:
 		var t: Transform3D = m[2]
 		if m[4]: (m[0] as MultiMesh).set_instance_transform(m[1], Transform3D(Basis().scaled(Vector3.ZERO), t.origin)); continue   # frische Erde: Blumen/Kraut weg
 		t.origin.y += h(t.origin.x, t.origin.z) - float(m[3])
+		if vox: t = settle_aabb(t, foot_aabb((m[0] as MultiMesh).mesh))
 		(m[0] as MultiMesh).set_instance_transform(m[1], t)
 	_terrain_patch(c, e)
 
@@ -829,6 +831,243 @@ void fragment() { float a = mix(0.97, amt, smoothstep(foot, foot + 45.0, wy)); v
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
 		horizon.add_child(mi)
+
+## Nichts schwebt (27.12.): Objekt so weit absenken, dass sein Fuß auf dem TIEFSTEN Block darunter steht
+## (in höhere Blöcke sinkt es ein, das sieht man nicht als Fehler). Abstand zu h() bleibt erhalten.
+var _foot_path := {}
+func settle(t: Transform3D, path: String) -> Transform3D:
+	if not vox: return t
+	var fa: AABB
+	if _foot_path.has(path): fa = _foot_path[path]
+	else:
+		fa = AABB(); var first := true
+		for p in Models.parts(path):
+			var m: Mesh = p[0]
+			if m.get_aabb().position.y > 0.5: continue   # Krone usw.
+			var f: AABB = (p[1] as Transform3D) * foot_aabb(m)
+			fa = f if first else fa.merge(f); first = false
+		_foot_path[path] = fa
+	return settle_aabb(t, fa)
+
+## Bodenhöhe für einen Knoten an Weltpunkt wp (Drehung ry): sein Fuß steht auf dem tiefsten Block darunter
+func node_ground(n: Node3D, wp: Vector3, ry := 0.0) -> float:
+	var hh := h(wp.x, wp.z)
+	if not vox: return hh
+	var fa := AABB(); var first := true; var y0 := INF
+	var parts := []
+	for m in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null: continue
+		var t := Transform3D.IDENTITY; var nd: Node = mi
+		while nd != n and nd is Node3D: t = (nd as Node3D).transform * t; nd = nd.get_parent()
+		var ab: AABB = t * mi.mesh.get_aabb()
+		parts.append(ab); y0 = minf(y0, ab.position.y)
+	for ab in parts:
+		if ab.position.y > y0 + 0.3: continue
+		fa = ab if first else fa.merge(ab); first = false
+	if first: return hh
+	var xf := Transform3D(Basis(Vector3.UP, ry).scaled(n.scale), wp)
+	return settle_aabb(xf, fa).origin.y
+
+## Jedes direkte Teil (z. B. Zaunfeld) einzeln auf den tiefsten Block darunter absenken; Knoten muss im Baum sein
+func settle_parts(n: Node3D) -> void:
+	if not vox or not n.is_inside_tree(): return
+	for c in n.get_children():
+		if not (c is Node3D) or c is CollisionObject3D or c is CollisionShape3D: continue
+		var ms: Array = (c as Node3D).find_children("*", "MeshInstance3D", true, false) + ([c] if c is MeshInstance3D else [])
+		var abs := []; var y0 := INF
+		for m in ms:
+			var mi := m as MeshInstance3D
+			if mi.mesh == null: continue
+			var ab: AABB = mi.global_transform * mi.mesh.get_aabb(); abs.append(ab); y0 = minf(y0, ab.position.y)
+		if abs.is_empty(): continue
+		var fa := AABB(); var first := true
+		for ab in abs:
+			if ab.position.y > y0 + 0.3: continue
+			fa = ab if first else fa.merge(ab); first = false
+		var g := ground_span(fa.position.x + 0.05, fa.position.z + 0.05, fa.end.x - 0.05, fa.end.z - 0.05)
+		if y0 > g.x + 0.02: (c as Node3D).global_position.y -= y0 - g.x
+
+## Ganzen Knoten absenken, bis sein Fuß auf dem tiefsten Block darunter steht (Teile bleiben zusammen)
+## Außenteil eines Hauses (Bank, Fass, Holzstapel; Fuß = eigener Ursprung): auf den tiefsten Block darunter setzen.
+## Über den Ursprung, weil die Netze im Würfelstil erst im Hintergrund entstehen (beim Aufstellen noch leer).
+func settle_aussen(n: Node3D) -> bool:
+	if settle_whole(n, true): return true   # Netze schon da (zusammengefasst): nach ihrer echten Grundfläche
+	var p := n.global_position
+	var g := ground_span(p.x - 0.8, p.z - 0.8, p.x + 0.8, p.z + 0.8)
+	if p.y > g.x + 0.02 and g.x > WATER_H + 0.05:
+		n.global_position.y = g.x; return true
+	return false
+
+func settle_whole(n: Node3D, force := false) -> bool:   # force: auch wenn es weit über dem Gelände hängt
+	var abs2 := []; var y0 := INF
+	for m in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or not mi.visible: continue
+		var u: Node = mi; var bad := false
+		while u != n and u != null:
+			if String(u.name) == "Innen" or u is Skeleton3D: bad = true; break
+			u = u.get_parent()
+		if bad: continue
+		var ab: AABB = mi.global_transform * mi.mesh.get_aabb(); abs2.append(ab); y0 = minf(y0, ab.position.y)
+	for m in n.find_children("*", "MultiMeshInstance3D", true, false) + ([n] if n is MultiMeshInstance3D else []):   # zusammengefasste Teile (merge.gd)
+		var mmi := m as MultiMeshInstance3D
+		if mmi.multimesh == null or mmi.multimesh.mesh == null: continue
+		var mm := mmi.multimesh; var fa0: AABB = foot_aabb(mm.mesh)
+		for i in mini(mm.instance_count, 200):
+			var ab: AABB = mmi.global_transform * mm.get_instance_transform(i) * fa0
+			if ab.size.y > 0.0: abs2.append(ab); y0 = minf(y0, ab.position.y)
+	if abs2.is_empty(): return false
+	var fa := AABB(); var first := true
+	for ab in abs2:
+		if ab.position.y > y0 + 0.3: continue
+		fa = ab if first else fa.merge(ab); first = false
+	if fa.size.x > 30.0 or fa.size.z > 30.0: return false
+	var g := ground_span(fa.position.x + 0.05, fa.position.z + 0.05, fa.end.x - 0.05, fa.end.z - 0.05)
+	if y0 > g.x + 0.02 and (force or y0 < g.y + 0.6) and y0 > WATER_H + 0.05:
+		n.global_position.y -= y0 - g.x; return true
+	return false
+
+## Nach dem Weltaufbau: alle Bauwerke/Requisiten der Orte, Lager, Ereignisse, Geschichte auf den Boden setzen
+func settle_world() -> void:
+	if not vox: return
+	var t0 := Time.get_ticks_msec(); var moved := 0
+	for cont in [realm, caves, story, events, goblins, beute, harbor, diplomacy, roads]:
+		if cont == null: continue
+		for a in (cont as Node).get_children():
+			if not (a is Node3D) or a is CharacterBody3D or a is MultiMeshInstance3D: continue
+			if settle_whole(a): moved += 1
+			for b in a.get_children():
+				if not (b is Node3D) or b is CharacterBody3D or b is CollisionObject3D or b is MultiMeshInstance3D or b.has_meta("nah"): continue
+				if settle_whole(b): moved += 1
+				if b.has_method("add_ramp"):   # Haus: Bank, Fass, Kisten draußen stehen auf dem Gelände, nicht auf Bodenhöhe des Hauses
+					for c in b.get_children():
+						if c is Node3D and not (c is CollisionObject3D or c is MultiMeshInstance3D) and c.has_meta("aussen") and settle_aussen(c): moved += 1
+
+	var vegs := {}
+	for v in veg: vegs[v[0]] = true
+	for mmi in find_children("*", "MultiMeshInstance3D", true, false):   # zusammengefasste Teile (merge.gd) überall, außer Wald/Pflanzen
+		if vegs.has(mmi) or mmi.get_parent() == self or (imp and mmi.get_parent() == imp): continue
+		moved += _settle_mm(mmi as MultiMeshInstance3D)
+	print("BODEN: %d Teile abgesenkt (%d ms)" % [moved, Time.get_ticks_msec() - t0])
+
+## Einzelne Teile einer MultiMesh (Zaunfelder, Pfähle, Steine) absenken – aber keins, auf dem etwas anderes aufliegt
+func _settle_mm(mmi: MultiMeshInstance3D) -> int:
+	var mm := mmi.multimesh
+	if mm == null or mm.mesh == null or mm.mesh.get_aabb().position.y > 0.5: return 0
+	var u: Node = mmi
+	while u != null:
+		if String(u.name) == "Innen": return 0
+		u = u.get_parent()
+	var fa0 := foot_aabb(mm.mesh); var full := mm.mesh.get_aabb()
+	var gt := mmi.global_transform; var gi := gt.affine_inverse()
+	var others := []   # Unterkanten aller Teile der Gruppe (auch Nachbar-MultiMeshes)
+	for sib in mmi.get_parent().get_children():
+		if sib is MultiMeshInstance3D and (sib as MultiMeshInstance3D).multimesh and (sib as MultiMeshInstance3D).multimesh.mesh:
+			var m2 := (sib as MultiMeshInstance3D).multimesh
+			for j in mini(m2.instance_count, 1500): others.append([sib, j, (sib as Node3D).global_transform * m2.get_instance_transform(j) * m2.mesh.get_aabb()])
+	var n := 0
+	for i in mini(mm.instance_count, 1500):
+		var t := mm.get_instance_transform(i)
+		if t.basis.get_scale().x < 0.01: continue
+		var fw: AABB = gt * t * fa0
+		if fw.size.x > 6.0 or fw.size.z > 6.0: continue
+		var top: float = (gt * t * full).end.y
+		var holds := false
+		for o in others:
+			if o[0] == mmi and o[1] == i: continue
+			var ob: AABB = o[2]
+			if absf(ob.position.x - fw.position.x) > 4.0 or absf(ob.position.z - fw.position.z) > 4.0: continue
+			if ob.position.y > top - 0.15 and ob.position.y < top + 0.3 and ob.intersects(AABB(Vector3(fw.position.x, ob.position.y - 0.01, fw.position.z), Vector3(fw.size.x, 0.02, fw.size.z))): holds = true; break
+		var g := ground_span(fw.position.x + 0.05, fw.position.z + 0.05, fw.end.x - 0.05, fw.end.z - 0.05)
+		var y0 := fw.position.y
+		if not (y0 > g.x + 0.02 and y0 < g.y + 0.6 and y0 > WATER_H + 0.05): continue
+		var wt := gt * t
+		if holds:   # trägt etwas (Pfosten unter Riegel): nicht verschieben, sondern nach unten bis auf den Block verlängern
+			var tall := top - y0
+			if tall < 1.5 * maxf(fw.size.x, fw.size.z) or tall < 0.5: continue
+			var k := (top - g.x) / tall
+			wt.basis = Basis.from_scale(Vector3(1, k, 1)) * wt.basis
+			wt.origin.y = top - (top - wt.origin.y) * k
+		else:
+			wt.origin.y -= y0 - g.x
+		mm.set_instance_transform(i, gi * wt); n += 1
+	return n
+
+func settle_aabb(t: Transform3D, fa: AABB) -> Transform3D:
+	var w := t * fa   # Fuß in der Welt
+	var g := ground_span(w.position.x + 0.05, w.position.z + 0.05, w.end.x - 0.05, w.end.z - 0.05)
+	var hh := h(t.origin.x, t.origin.z)
+	if g.x < hh: t.origin.y -= hh - g.x
+	return t
+
+## Höchster/niedrigster Block (Oberkante) unter einer Fläche (Welt-xz-Rechteck)
+func ground_span(x0: float, z0: float, x1: float, z1: float) -> Vector2:
+	var lo := INF; var hi := -INF
+	var i0 := floori(x0 / VX); var i1 := floori(x1 / VX); var j0 := floori(z0 / VX); var j1 := floori(z1 / VX)
+	if (i1 - i0) * (j1 - j0) > 400: return Vector2(h(x0, z0), h(x0, z0))
+	for i in range(i0, i1 + 1):
+		for j in range(j0, j1 + 1):
+			var y := vq(i, j); lo = minf(lo, y); hi = maxf(hi, y)
+	return Vector2(lo, hi)
+
+## Fuß eines Netzes: Kasten der Eckpunkte in den untersten 0,25 m (das, was den Boden berührt)
+var _foot := {}
+func foot_aabb(m: Mesh) -> AABB:
+	if _foot.has(m): return _foot[m]
+	var ab := m.get_aabb(); var y0 := ab.position.y
+	var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
+	for si in m.get_surface_count():
+		var a := m.surface_get_arrays(si)
+		for v in (a[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+			if v.y < y0 + 0.25:
+				lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.z)); hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.z))
+	var r := AABB(Vector3(lo.x, y0, lo.y), Vector3(hi.x - lo.x, 0.25, hi.y - lo.y)) if lo.x < INF else ab
+	_foot[m] = r
+	return r
+
+## Würfelstil-Regel (27.12. Besitzer): nichts darf schweben. Prüft alle festen Netze nahe am Boden:
+## schwebt ein Teil über einem tieferen Block (Unterkante > tiefste Blockoberkante darunter + 0,12 m)?
+var _schwebe_last := []
+func _schwebe_report() -> int:
+	var bad := []
+	var skip := func(n: Node) -> bool:
+		var u: Node = n
+		while u != null and u != self:
+			if u == player or u == horizon or u is Skeleton3D or u is CharacterBody3D or u is CPUParticles3D or u is GPUParticles3D or String(u.name) in ["Innen", "Horizont", "WinterFX"] or u.has_meta("fliegt"): return true
+			u = u.get_parent()
+		return terrain_tiles.any(func(t): return t[0] == n)
+	var check := func(name: String, ab: AABB) -> void:   # ab = Fuß-Kasten (nur was unten aufsetzt)
+		if ab.size.x > 40.0 or ab.size.z > 40.0: return
+		var g := ground_span(ab.position.x + 0.05, ab.position.z + 0.05, ab.end.x - 0.05, ab.end.z - 0.05)
+		var bottom := ab.position.y
+		if bottom < g.y + 0.6 and bottom > g.x + 0.12 and bottom > WATER_H + 0.1: bad.append([bottom - g.x, name, Vector3i(ab.get_center()), ab.size])
+	for n in find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree() or skip.call(mi) or mi.mesh.get_aabb().position.y > 0.5: continue   # Teil sitzt oben an etwas (Dach, Krone)
+		if mi.position.y + mi.mesh.get_aabb().position.y > 0.5 and mi.get_parent() is Node3D and mi.get_parent().get_child_count() > 1: continue   # Beschlag/Riegel an einem Teil, das selbst tiefer reicht
+		check.call(String(mi.get_parent().get_parent().name) + "/" + String(mi.get_parent().name) + "/" + String(mi.name) + "[" + (mi.mesh.resource_name if mi.mesh.resource_name != "" else mi.mesh.get_class()) + "]", mi.global_transform * foot_aabb(mi.mesh))
+	for n in find_children("*", "MultiMeshInstance3D", true, false):
+		var mm := (n as MultiMeshInstance3D).multimesh
+		if mm == null or mm.mesh == null or not (n as Node3D).is_visible_in_tree() or skip.call(n): continue
+		if mm.mesh is QuadMesh or (n as GeometryInstance3D).material_override is ShaderMaterial and String((n as GeometryInstance3D).material_override.shader.resource_path).contains("impost"): continue   # Bildtafeln
+		if mm.mesh.get_aabb().position.y > 0.5: continue   # Krone / oberes Teil
+		var lab := foot_aabb(mm.mesh); var gt := (n as Node3D).global_transform
+		for i in mini(mm.instance_count, 4000):
+			var t := mm.get_instance_transform(i)
+			if t.basis.get_scale().x < 0.01: continue
+			check.call("MM:%s/%s[%s %d]" % [n.get_parent().name, n.name, (mm.mesh.resource_name if mm.mesh.resource_name != "" else mm.mesh.resource_path.get_file()).left(28), mm.mesh.get_faces().size() / 3], gt * t * lab)
+	bad.sort_custom(func(a, b): return a[0] > b[0])
+	_schwebe_last = bad.filter(func(b): return not String(b[1]).contains("Holz"))
+	var by := {}
+	for b in bad: by[b[1]] = by.get(b[1], 0) + 1
+	print("SCHWEBT: %d Teile" % bad.size())
+	for b in bad.slice(0, 25): print("SCHWEBT %.2f m  %s  bei %s  Fuß %s" % [b[0], b[1], b[2], b[3]])
+	if OS.has_environment("KD_SCHWEBE_ALLE"):
+		for b in bad: print("SCHWEBE-ALLE %.2f %s %s %s" % [b[0], b[1], b[2], b[3]])
+	var ks := by.keys(); ks.sort_custom(func(a, b): return by[a] > by[b])
+	for k in ks.slice(0, 15): print("SCHWEBT-ART %4d × %s" % [by[k], k])
+	return bad.size()
 
 ## Messung: Netzgröße nach Herkunft (Eckpunkte × Instanzen), größte zuerst
 func _mem_report() -> void:
@@ -1680,7 +1919,7 @@ func _scatter() -> void:
 	var groups := {}  # Pfad -> Array[Transform3D]
 	var add := func(path: String, t: Transform3D) -> void:
 		if not groups.has(path): groups[path] = []
-		groups[path].append(t)
+		groups[path].append(settle(t, path))
 	var N := "res://assets/nature/%s.gltf"
 	var af := (SIZE / 320.0) * (SIZE / 320.0)   # Mengen wachsen mit der Fläche
 	var E := SIZE * 0.47
@@ -7883,6 +8122,19 @@ func _gelaendebild(path: String) -> void:
 	await get_tree().create_timer(2.5).timeout
 	await _shot_cam(path + "_bild.png", a, b)
 	if OS.has_environment("KD_MEM"): _mem_report()
+	if OS.has_environment("KD_SCHWEBE"):
+		_schwebe_report()
+		if OS.has_environment("KD_SCHWEBE_BILD"):   # Bilder der ersten Treffer (Liste in _schwebe_last)
+			var spots := []
+			for sb in _schwebe_last:
+				if spots.size() >= int(OS.get_environment("KD_SCHWEBE_BILD")): break
+				var p3: Vector3 = Vector3(sb[2])
+				if spots.any(func(q): return q.distance_to(p3) < 6.0): continue
+				spots.append(p3)
+			for i in spots.size():
+				var q: Vector3 = spots[i]
+				player.global_position = q + Vector3(0, 2, 8); await get_tree().create_timer(1.5).timeout
+				await _look_shot(path + "_schwebe%d.png" % i, q + Vector3(4.5, 2.5, 5.5), q)
 	print("SPEICHER Programm %d MB · Grafik %d MB (Texturen %d, Puffer %d) · Dreiecke im Bild %d · Zeichenaufrufe %d" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576,
 		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if vox:   # Nahbild: steilste Stelle in der Nähe, aus Augenhöhe – Blöcke, Grasrand, Pixel

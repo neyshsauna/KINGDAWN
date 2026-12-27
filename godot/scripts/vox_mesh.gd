@@ -5,7 +5,7 @@ extends RefCounted
 ## und Netze ohne Datei (schon per Skript erzeugt, z. B. Würfel, Gelände, Wasser); Kisten-/Zylinder-/Prisma-Grundformen werden mit umgewandelt.
 
 const S := 0.0625   # Zielgröße eines Würfels in der Welt
-const VER := 4      # bei Änderungen am Umwandeln erhöhen → alter Platten-Zwischenspeicher wird nicht mehr benutzt
+const VER := 5      # bei Änderungen am Umwandeln erhöhen → alter Platten-Zwischenspeicher wird nicht mehr benutzt
 static var _cache := {}
 static var _imgs := {}
 static var _mtx := Mutex.new()
@@ -79,6 +79,15 @@ static func _size(L: float) -> float:
 static func _skinned(mi: MeshInstance3D) -> bool:
 	return mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0 and ((mi.mesh as ArrayMesh).surface_get_format(0) & Mesh.ARRAY_FORMAT_BONES) != 0
 
+## Würfelnetz für ein Netz, das in einer MultiMesh mit Größe sc steht (Feldpflanzen usw.); null = nicht umwandelbar
+static func mesh_for(m: Mesh, sc: float) -> Mesh:
+	var mi := MeshInstance3D.new(); mi.mesh = m; mi.scale = Vector3.ONE * sc
+	var holder := Node3D.new(); holder.add_child(mi)
+	vox_one(mi, holder)
+	var out: Mesh = mi.mesh if mi.mesh != m else null
+	holder.free()
+	return out
+
 static func ok(mi: MeshInstance3D) -> bool:
 	var m := mi.mesh
 	if m == null: return false
@@ -150,7 +159,7 @@ static func _build(mesh: Mesh, s: float, over: Material) -> Variant:
 		var e: Array = acc[k]
 		v[k] = Color(e[0] / e[3], e[1] / e[3], e[2] / e[3])
 	var out := Vox.mesh_from(v, s, Vox.mat())
-	out.set_meta("vox", true)
+	out.set_meta("vox", true); out.resource_name = mesh.resource_path.get_file().get_basename() if mesh.resource_path != "" else mesh.get_class()
 	return out
 
 ## Animierte Modelle (Tiere): jede Würfelzelle hängt fest am stärksten Knochen ihrer Stelle; Flächen zwischen

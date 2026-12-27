@@ -24,7 +24,7 @@ static func build(hn: Node3D, seed: int) -> void:
 	var gi := MeshInstance3D.new(); gi.name = "Glas"; gi.material_override = hn.glow(); gi.position = o
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gi)
 	var di := MeshInstance3D.new(); di.name = "Tuer"
-	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = -100.0; root.add_child(di)
+	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = 100.0   # nach innen offen (außen fällt das Gelände oft ab → Tür hätte geschwebt); root.add_child(di)
 	Nah.add([mi, gi, di], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow()))
 
 ## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
@@ -57,7 +57,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 	# Sockel (in den Boden für Hanglagen) und Dielenboden
 	for i in range(-1, NX + 1):
 		for k in range(-1, NZ + 1):
-			for j in range(-7, 0):
+			for j in range(-12, 0):   # Sockel 3 m tief: Hanglage ohne Lücke
 				var ring := i <= 0 or k <= 0 or i >= NX - 1 or k >= NZ - 1
 				if ring: put.call(i, j, k, _j(r, stone, 0.08).darkened(0.1 if (i + j * 2 + k) % 3 == 0 else 0.0))
 				elif j == -1: put.call(i, j, k, _j(r, Color(0.5, 0.36, 0.24), 0.06).darkened(0.12 if i % 3 == 0 else 0.0))

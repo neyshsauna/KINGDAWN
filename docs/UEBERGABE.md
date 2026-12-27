@@ -104,3 +104,10 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
 - `docs/baukasten-plan.md`: eigener Figuren-Baukasten per KI + Blender (Alternative bzw. Ergänzung zu Quaternius).
 
 Die übrigen Projekt-Docs auf claude.ai (Pläne für Grafik, Krieg, Mehrspieler, Chunks usw.) stammen größtenteils aus der HTML-Zeit. Der Besitzer kann sie bei Bedarf als Datei weitergeben.
+
+## 27.12. – Nichts schwebt mehr
+- Würfelgelände ist gestuft, darum standen Dinge oft über tieferen Blöcken in der Luft. Jetzt: Streuobjekte (`settle`), Ortsteile (`node_ground`), Gehege/Bauteile je Teil (`settle_parts`), ganze Gruppen und zusammengefasste MultiMeshes (`settle_whole`, `_settle_mm`) nach dem Weltaufbau (`settle_world`). Pfosten, auf denen etwas aufliegt, werden nach unten verlängert statt verschoben.
+- Haus-Außenteile (Bank, Fass, Holzstapel) tragen Meta `aussen`, bleiben im Würfelstil einzeln zusammengefasst und werden auf den Boden gesetzt (`settle_aussen`).
+- Torflügel (Burg, Palisade) reichen in den Boden; Felder liegen als Würfel-Erde auf den Blöcken (`_field_drape`).
+- Prüfer: `KD_SCHWEBE=1` (+ `KD_SCHWEBE_ALLE=1`, `KD_SCHWEBE_BILD=8`) bei `--gelaendebild`. Seed 7: 3771 → 157 Treffer; der Rest sind große Felsen über Stufen, Boote/Stege am Wasser, Holzstapel-Reihen und Plätze – auf den Bildern stehen sie auf.
+- Offen: Lager/Zelte (vox_camp, anderer Chat) nicht einzeln angesehen; später gebaute Teile laufen über build.gd (settle_parts), nah.gd-Netze im Hintergrund über ihren Ursprung.

@@ -101,7 +101,7 @@ static func gatehouse(H: float, T: float, col: Color) -> Node3D:
 	var g := Node3D.new(); g.name = "Tor"; n.add_child(g)
 	for side in [-1.0, 1.0]:
 		var leaf := Node3D.new(); leaf.position = Vector3(2.0 * side, 0, -T * 0.5 + 0.2); leaf.rotation.y = side * -1.35; g.add_child(leaf)
-		leaf.add_child(_box(Vector3(1.95, H - 1.0, 0.16), "plank" if false else "wall", Vector3(-side * 0.98, (H - 1.0) * 0.5, 0)))
+		leaf.add_child(_box(Vector3(1.95, H - 0.4, 0.16), "plank" if false else "wall", Vector3(-side * 0.98, (H - 1.0) * 0.5 - 0.3, 0)))   # reicht 0,6 m unter den Torboden: offen über abfallendem Gelände schwebt der Flügel nicht
 		for y in [0.8, H - 2.0]: leaf.add_child(_box(Vector3(1.9, 0.12, 0.2), "iron", Vector3(-side * 0.98, y, 0)))
 	(g.get_child(0).get_child(0) as MeshInstance3D).material_override = Pieces._mat("plank")
 	(g.get_child(1).get_child(0) as MeshInstance3D).material_override = Pieces._mat("plank")

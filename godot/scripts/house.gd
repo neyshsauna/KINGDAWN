@@ -144,6 +144,9 @@ func build(kind: String) -> void:
 	_interior(kind)
 	_split_inside()
 	load("res://scripts/merge.gd").merge(self)
+	if Models.vox:
+		for c in get_children():
+			if c.has_meta("aussen"): load("res://scripts/merge.gd").merge(c)
 	if style == "fabrik": _redbrick()
 
 ## Obergeschoss: Bodenplatten mit Treppenloch (rechte Wand, hinten), Holzbalken an der Fuge, Treppe vom Geschoss darunter
@@ -494,12 +497,15 @@ func _wohnen_v2() -> void:
 	# außen: Trittstein vor der Tür, Bank, Fass, Brennholz an der rechten Wand
 	var step := MeshInstance3D.new(); var sb := BoxMesh.new(); sb.size = Vector3(1.3, 0.3, 0.6); sb.material = stone
 	step.mesh = sb; step.position = Vector3(-W2 + 1.0, -0.08, D2 + 0.45); add_child(step)
-	_prop("Bench", Vector3(W2 - 1.0, 0, D2 + 0.55), 0); _prop("Barrel", Vector3(W2 - 0.15, 0, D2 + 0.5), 25)
+	var bn := _prop("Bench", Vector3(W2 - 1.0, 0, D2 + 0.55), 0); var br := _prop("Barrel", Vector3(W2 - 0.15, 0, D2 + 0.5), 25)
+	var holz := Node3D.new(); holz.name = "Holz"; holz.position = Vector3(W2 + 0.2, 0, -D2 + 1.4); add_child(holz)
+	for a in [bn, br, holz]:   # steht draußen auf dem Gelände (Würfelstil: wird auf den Boden gesetzt, nichts schwebt) → eigenes Netz, damit es mitwandert
+		a.set_meta("aussen", true); a.set_meta("nomerge", Models.vox)
 	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.4, 0.28, 0.18); bark.roughness = 1.0
 	for i in 9:
 		var lg := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.11; cm.bottom_radius = 0.12; cm.height = 1.1; cm.radial_segments = 7; cm.material = bark
-		lg.mesh = cm; lg.position = Vector3(W2 + 0.2 + (i % 3) * 0.23 + (int(i / 3) % 2) * 0.11, 0.12 + int(i / 3) * 0.2, -D2 + 1.4)
-		lg.rotation_degrees = Vector3(90, 0, 0); add_child(lg)   # liegen längs der Wand
+		lg.mesh = cm; lg.position = Vector3((i % 3) * 0.23 + (int(i / 3) % 2) * 0.11, 0.12 + int(i / 3) * 0.2, 0)
+		lg.rotation_degrees = Vector3(90, 0, 0); holz.add_child(lg)   # liegen längs der Wand
 
 ## ---------- Eigenheim (nur für den Spieler, Siedler schlafen hier nicht) ----------
 ## Stufe = Zeitalter. Eingerichtet (Bett, Truhe, Herd, ab Stufe 2 Tisch), dazu Stellplätze für Werkbank, Ofen, Truhe, Regal …

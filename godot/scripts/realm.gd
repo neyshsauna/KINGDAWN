@@ -226,7 +226,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 		world.clear_area(fp, 4.0)
 		pl["fields"] = pl.get("fields", []) + [fp]
 	var fq: Vector3 = pl.get("mflag", c - pl["mv"] * 4.4)
-	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(fq.x - c.x, world.h(fq.x, fq.z) - c.y, fq.z - c.z); root.add_child(flag); pl["flag"] = flag
+	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(fq.x - c.x, world.node_ground(flag, fq) - c.y, fq.z - c.z); root.add_child(flag); pl["flag"] = flag
 	_grow_village(pl, stage, rng)
 	_village_trees(pl)
 	# Bewohner + Händler
@@ -294,14 +294,14 @@ func _market(pl: Dictionary) -> void:
 		var sp: Vector3 = picks[k][1]
 		var face := atan2(c.x - sp.x, c.z - sp.z) + rng.randf_range(-0.12, 0.12)
 		var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
-		stall.position = Vector3(sp.x - c.x, world.h(sp.x, sp.z) - c.y + 0.05, sp.z - c.z); stall.rotation.y = face; root.add_child(stall)
+		stall.position = Vector3(sp.x - c.x, world.node_ground(stall, sp) - c.y + 0.05, sp.z - c.z); stall.rotation.y = face; root.add_child(stall)
 		world.add_obstacle(sp, 0.9)
 		var fw := Vector3(sin(face), 0, cos(face)); var rt := Vector3(fw.z, 0, -fw.x)
 		for j in 2:
 			var g: String = goods[rng.randi() % goods.size()]
 			var gp: Vector3 = sp + fw * 1.05 + rt * (j - 0.5) * 0.9
 			var n: Node3D = Pieces.fit(Pieces.PR + g, 0.55, 0.5)
-			n.position = Vector3(gp.x - c.x, world.h(gp.x, gp.z) - c.y + 0.05, gp.z - c.z); n.rotation.y = face + rng.randf_range(-0.4, 0.4); root.add_child(n)
+			n.position = Vector3(gp.x - c.x, world.node_ground(n, gp) - c.y + 0.05, gp.z - c.z); n.rotation.y = face + rng.randf_range(-0.4, 0.4); root.add_child(n)
 		var cp: Vector3 = sp + fw * 1.75
 		if not pl.has("spots"): pl["spots"] = []
 		pl["spots"].append({"k": "markt", "p": cp, "f": face + PI})
@@ -490,7 +490,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		var wp: Vector3 = xf * lp
 		if Vector2(wp.x - c.x, wp.z - c.z).length() > 21.5 or world.in_lake(wp, 1.0): return
 		var n: Node3D = Pieces.fit(path, w, d)
-		n.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); n.rotation.y = rot + ry
+		n.position = Vector3(wp.x - c.x, world.node_ground(n, wp, rot + ry) - c.y, wp.z - c.z); n.rotation.y = rot + ry
 		root.add_child(n)
 		if obs > 0.0: world.add_obstacle(wp, obs)
 	var spot := func(k: String, lp: Vector3, ldir: Vector3) -> void:   # Arbeitsplatz für Bewohner (settler._village_life)
@@ -514,7 +514,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 	if r.randf() < 0.6:   # Blumen/Strauch an der vorderen Ecke ohne Tür
 		var fwp: Vector3 = xf * Vector3(wd * 0.5 + 0.35, 0, dd * 0.5 - 0.2)
 		if world.walkable(fwp):
-			var fl := Node3D.new(); fl.position = Vector3(fwp.x - c.x, world.h(fwp.x, fwp.z) - c.y - 0.03, fwp.z - c.z); fl.rotation.y = r.randf() * TAU
+			var fl := Node3D.new(); fl.position = Vector3(fwp.x - c.x, world.node_ground(fl, fwp) - c.y - 0.03, fwp.z - c.z); fl.rotation.y = r.randf() * TAU
 			fl.scale = Vector3.ONE * r.randf_range(0.5, 0.68)
 			for part in Models.parts("res://assets/nature/" + ["Bush_Common_Flowers.gltf", "Flower_4_Group.gltf", "Flower_3_Group.gltf"][r.randi() % 3]):   # mit Blätter-Shader wie in der Welt
 				var pm := MeshInstance3D.new(); pm.mesh = part[0]; pm.transform = part[1]; pm.visibility_range_end = 45.0; fl.add_child(pm)
@@ -522,7 +522,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 	if kind == "wohnen" and r.randf() < 0.65:   # Feuerholz an der Seitenwand
 		var wl := Vector3(-sx * (wd * 0.5 + 0.6), 0, -dd * 0.15); var ww: Vector3 = xf * wl
 		if Vector2(ww.x - c.x, ww.z - c.z).length() < 21.0 and world.walkable(ww):
-			var wp: Node3D = Pieces.woodpile(r); wp.position = Vector3(ww.x - c.x, world.h(ww.x, ww.z) - c.y, ww.z - c.z)
+			var wp: Node3D = Pieces.woodpile(r); wp.position = Vector3(ww.x - c.x, world.node_ground(wp, ww) - c.y, ww.z - c.z)
 			wp.rotation.y = rot + PI * 0.5 * -sx; root.add_child(wp); world.add_obstacle(ww, 0.7)
 			spot.call("holz", Vector3(-sx * (wd * 0.5 + 1.95), 0, -dd * 0.15 + 0.9), Vector3(sx, 0, -0.2))
 	elif kind == "wohnen" and r.randf() < 0.5:   # Hofzaun an der hinteren Ecke
@@ -538,7 +538,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 			free = free and world.walkable(xf * (gl + o))   # nichts anderes steht dort (Häuser, Kram)
 		if free:
 			var f: Node3D = Pieces.field(); f.scale = Vector3(0.7, 1.0, 0.55)
-			f.position = Vector3(gw.x - c.x, world.h(gw.x, gw.z) - c.y + 0.02, gw.z - c.z); f.rotation.y = rot
+			f.position = Vector3(gw.x - c.x, world.node_ground(f, gw) - c.y + 0.02, gw.z - c.z); f.rotation.y = rot
 			root.add_child(f); Pieces.field_crops(f, ["carrot", "wheat"][r.randi() % 2], 3)
 			world.no_grass(gw, Vector2(1.6, 1.3), rot)
 			for k in 3:
@@ -554,6 +554,9 @@ func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
 	else:
 		Castle.smoke(hn, Vector3(wd * 0.25, (4.6 if wd == 4 else 5.6) + fl * 3.12, -dd * 0.2), 0.45)
 	hn.set_meta("nomerge", true)   # jedes Haus für sich zusammenfassen → später aufstockbar
+	if world.vox and hn.is_inside_tree():   # Bank, Fass, Kisten vor dem Haus auf das Gelände setzen (nicht auf Bodenhöhe des Hauses)
+		for c in hn.get_children():
+			if c is Node3D and c.has_meta("aussen"): world.settle_aussen(c)
 	load("res://scripts/merge.gd").merge(hn)
 	for m in hn.find_children("*", "GeometryInstance3D", true, false):
 		view_range(m, 210.0); (m as GeometryInstance3D).visibility_range_end_margin = 10.0
@@ -701,15 +704,15 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		world.add_obstacle(gp, maxf(b[2], b[3]) * 0.55 + 0.4)
 		Castle.smoke(hn, Vector3(1.3, 5.2, -1.2) if b[4] == "schmiede" else Vector3(b[2] * 0.25, 5.0, -b[3] * 0.2), 1.0 if b[4] == "schmiede" else 0.45)
 	var wp: Vector3 = at.call(R * 0.3, R * 0.2)
-	var well: Node3D = Pieces.well(); well.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); root.add_child(well); world.add_obstacle(wp, 1.1)
+	var well: Node3D = Pieces.well(); well.position = Vector3(wp.x - c.x, world.node_ground(well, wp) - c.y, wp.z - c.z); root.add_child(well); world.add_obstacle(wp, 1.1)
 	var flag := Castle.flag(col, 7.0); var fp: Vector3 = at.call(R * 0.15, -R * 0.15)
-	flag.position = Vector3(fp.x - c.x, world.h(fp.x, fp.z) - c.y, fp.z - c.z); root.add_child(flag); pl["flag"] = flag
+	flag.position = Vector3(fp.x - c.x, world.node_ground(flag, fp) - c.y, fp.z - c.z); root.add_child(flag); pl["flag"] = flag
 	_fort_yard(pl, root, c, R, kw, kp, fwd, side, face, gates[0], kind)
 	# Felder vor der Burg
 	for sx in [-1.0, 1.0]:
 		var ffp: Vector3 = at.call(R + 12.0, sx * 11.0)
 		if world.in_lake(ffp, 4.0): continue
-		var f: Node3D = Pieces.field(); f.position = Vector3(ffp.x - c.x, world.h(ffp.x, ffp.z) - c.y + 0.02, ffp.z - c.z); f.rotation.y = face; root.add_child(f)
+		var f: Node3D = Pieces.field(); f.position = Vector3(ffp.x - c.x, world.node_ground(f, ffp) - c.y + 0.02, ffp.z - c.z); f.rotation.y = face; root.add_child(f)
 		Pieces.field_crops(f, "wheat", 3); world.clear_area(ffp, 4.0)
 	pl["wallR"] = R + 1.5
 	pl["door"] = gates[0] + fwd * 7.0
@@ -758,7 +761,7 @@ func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, k
 	var at := func(f: float, s_: float) -> Vector3: return c + fwd * f + side * s_
 	var put := func(path: String, w: float, d: float, wp: Vector3, ry: float, obs: float) -> void:
 		var n: Node3D = Pieces.fit(path, w, d)
-		n.position = Vector3(wp.x - c.x, world.h(wp.x, wp.z) - c.y, wp.z - c.z); n.rotation.y = ry; root.add_child(n)
+		n.position = Vector3(wp.x - c.x, world.node_ground(n, wp, ry) - c.y, wp.z - c.z); n.rotation.y = ry; root.add_child(n)
 		if obs > 0.0: world.add_obstacle(wp, obs)
 	var free := func(wp: Vector3, rr: float) -> bool:
 		for o in [Vector3.ZERO, Vector3(rr, 0, 0), Vector3(-rr, 0, 0), Vector3(0, 0, rr), Vector3(0, 0, -rr)]:
@@ -786,7 +789,7 @@ func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, k
 	var pp: Vector3 = at.call(-R * 0.36, -s * R * 0.5)
 	if free.call(pp, 2.9):
 		var pen: Node3D = Pieces.pen(); pen.scale = Vector3(0.7, 1.0, 0.7)
-		pen.position = Vector3(pp.x - c.x, world.h(pp.x, pp.z) - c.y, pp.z - c.z); pen.rotation.y = face + (PI * 0.5 if s > 0 else -PI * 0.5); root.add_child(pen)
+		pen.position = Vector3(pp.x - c.x, world.node_ground(pen, pp) - c.y, pp.z - c.z); pen.rotation.y = face + (PI * 0.5 if s > 0 else -PI * 0.5); root.add_child(pen); world.settle_parts(pen)
 		world.add_obstacle(pp, 2.6)
 		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, pp + fwd * 4.2, face + r.randf_range(-0.6, 0.6), 0.9)
 	# Vorräte links und rechts vom Bergfried-Eingang
@@ -802,7 +805,7 @@ func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, k
 		put.call(Pieces.PR + "Anvil_Log.gltf", 0.8, 0.6, sm, face + PI * 0.5, 0.5)
 	var wp2: Vector3 = at.call(R * 0.05 - 3.4, -R * 0.55 + 2.0)
 	if free.call(wp2, 0.9):
-		var wpn: Node3D = Pieces.woodpile(r); wpn.position = Vector3(wp2.x - c.x, world.h(wp2.x, wp2.z) - c.y, wp2.z - c.z); wpn.rotation.y = face; root.add_child(wpn)
+		var wpn: Node3D = Pieces.woodpile(r); wpn.position = Vector3(wp2.x - c.x, world.node_ground(wpn, wp2) - c.y, wp2.z - c.z); wpn.rotation.y = face; root.add_child(wpn)
 		world.add_obstacle(wp2, 0.7)
 
 ## Zufallsstelle, an der eine Figur frei steht (nicht in Mauer, Turm oder Haus); sonst die letzte

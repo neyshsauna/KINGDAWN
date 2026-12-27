@@ -238,6 +238,7 @@ func add(id: int, pos: Vector3, rot: float, store := {}, start := 0) -> Dictiona
 	if id in [68, 69, 70]: n.free(); n = world.orchard.make_tree(id, store)
 	if id == 18 and store.get("roll", 0): n.free(); n = Pieces.bedroll()   # Schlafrolle im Wrack-Lager
 	n.position = pos; n.rotation.y = rot; add_child(n)
+	if world.vox and not (id in Pieces.OWN_COL): world.settle_parts(n)   # Würfelstil: kein Teil schwebt über einer tieferen Stufe
 	if not (id in Pieces.OWN_COL): load("res://scripts/merge.gd").merge(n)
 	if id in Pieces.OWN_COL:
 		# Häuser: Boden auf die höchste Ecke heben, Fundament reicht in den Hang
