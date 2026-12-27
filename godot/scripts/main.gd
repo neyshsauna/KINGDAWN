@@ -83,6 +83,7 @@ var hud: Label
 var foto_t := 0.0
 var hud_chip := {}
 var perf_on := false
+var perf_lbl: Label
 var shot_views := []
 var patch_tex: NoiseTexture2D
 var patch_img: Image
@@ -2383,6 +2384,9 @@ func _build_hud() -> void:
 	hsb.content_margin_left = 10; hsb.content_margin_right = 12; hsb.content_margin_top = 5; hsb.content_margin_bottom = 6
 	hud.add_theme_stylebox_override("normal", hsb); hud.add_theme_constant_override("line_spacing", 2)
 	cl.add_child(hud)
+	perf_lbl = Label.new(); perf_lbl.visible = false; perf_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	perf_lbl.add_theme_font_size_override("font_size", 11); perf_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	perf_lbl.add_theme_constant_override("outline_size", 3); perf_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6)); cl.add_child(perf_lbl)
 
 func _unhandled_input(e: InputEvent) -> void:
 	# F12: Bildschirmfoto in den Bilder-Ordner (für Rückmeldungen an Claude)
@@ -2617,13 +2621,14 @@ func _process_body(dt: float) -> void:
 		# Info-Zeile: nur Warnungen, Hilfe in den ersten Minuten und Leistungswerte
 		var lines := []
 		if seasons.cold: lines.append(tr("Dir ist kalt! (Wollmantel/Feuer)"))
-		if (clock < 150.0 and bool(opt("hints"))) or perf_on:
+		if clock < 150.0 and bool(opt("hints")):
 			if pad.active: lines.append(PAD_HELP_PS if pad.ps() else PAD_HELP_XB)
 			elif touch and touch.on: lines.append(tr("Linker Daumen laufen · rechter Daumen umsehen · Werkzeug unten antippen"))
 			else: lines.append(tr("WASD · Shift rennen · E/Klick benutzen · Rechtsklick blocken · 1–9 Werkzeug · Tab Menü · M Karte · Esc Pause") + ("  ·  H Pferd" if ride.has_horse() else "") + ("  ·  H Dampfwagen" if surv.owns("scar") else ""))
-		if perf_on:
-			lines.append("%d FPS  ·  Grafik %s" % [Engine.get_frames_per_second(), QN[quality]])
-			lines.append("Zeichenaufrufe %d · Dreiecke %.2f Mio · Bildzeit %.1f ms · Auflösung %d %%" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), int(get_viewport().scaling_3d_scale * 100.0)])
+		perf_lbl.visible = perf_on and ui.visible and not ui.open
+		if perf_lbl.visible:   # eine kleine Zeile in der Ecke, nie mitten im Bild
+			perf_lbl.text = "%d FPS · %.1f ms · %d Aufrufe · %.1f Mio · %s %d %%" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, QN[quality], int(get_viewport().scaling_3d_scale * 100.0)]
+			var ins3 := safe_ins(); perf_lbl.position = Vector2(10.0 + ins3.x, get_viewport().get_visible_rect().size.y - 18.0)
 		hud.text = "\n".join(lines)
 		hud.visible = hud.text != "" and ui.visible and not ui.open
 		if hud.visible:
