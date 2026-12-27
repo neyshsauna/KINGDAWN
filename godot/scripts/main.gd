@@ -270,6 +270,7 @@ func _ready() -> void:
 	for s in a:
 		if s.begins_with("--housetest="): _housetest(s.substr(12)); return
 		if s.begins_with("--tooltest="): _tooltest(s.substr(11)); return
+		if s.begins_with("--waffenbild="): _waffenbild(s.substr(13)); return
 		if s.begins_with("--camptest="): _camptest(s.substr(11)); return
 		if s.begins_with("--lagerbild="): _lagerbild(s.substr(12)); return
 		if s.begins_with("--ortbild="): _ortbild(s.substr(10)); return
@@ -4582,6 +4583,31 @@ func _battletest(path: String) -> void:
 
 
 ## Test Siedler-Werkzeug: ohne Werkzeug halbes Tempo, Vorrat, Abnutzung, Schmied
+## Waffen im Würfelstil prüfen: Ego-Sicht (Schwert, Axt, Bogen, Fackel) und Schwünge von außen (Anfang/Treffer/Ende)
+func _waffenbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	for t in ["sword", "axe", "bow", "torch"]:
+		player.set_tool(t); player.set_first_person(true)
+		await get_tree().create_timer(0.8).timeout
+		await _shot("%s_ego_%s.png" % [path, t])
+	player.set_first_person(false)
+	var p: Vector3 = player.global_position; var f := Vector3(-sin(float(player.yaw)), 0, -cos(float(player.yaw))); var sd := f.cross(Vector3.UP)
+	for t in ["sword", "axe", "spear", "gsword"]:
+		player.set_tool(t); await get_tree().create_timer(0.4).timeout
+		player.set_physics_process(false)
+		var an: String = player.WPN[t][2]
+		player.model.cur = ""; player.model.play(an, 0.0)
+		var ap: AnimationPlayer = player.model.anim
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		for k in 3:
+			ap.seek(float(player.WPN[t][4]) * [0.15, 0.45, 0.8][k], true)
+			await _look_shot("%s_hieb_%s_%d.png" % [path, t, k], p + f * 2.6 + sd * 1.6 + Vector3(0, 1.4, 0), p + Vector3(0, 1.0, 0))
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		player.set_physics_process(true)
+	get_tree().quit()
+
 func _tooltest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.42

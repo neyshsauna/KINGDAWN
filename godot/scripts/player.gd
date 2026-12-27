@@ -502,7 +502,7 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 	var sw := k in VM_SWORDS
 	var mel := sw or k in VM_MELEE
 	h.set_meta("rng", rng); h.set_meta("mel", mel)
-	h.set_meta("hr", Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
+	h.set_meta("hr", Vector3(-0.3, 0.25, 0.4) if k in ["bow", "lbow"] else Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
 	h.set_meta("arm", k != "" and k != "hand" and not rng)
 	if src:
 		var t: Node3D = src.duplicate(); t.transform = Transform3D.IDENTITY
