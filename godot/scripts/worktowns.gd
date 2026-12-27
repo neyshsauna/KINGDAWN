@@ -86,12 +86,13 @@ static func _shore(world, c: Vector3):
 static func _make(R, c: Vector3, kind: String, k: int, rng: RandomNumberGenerator) -> void:
 	var world = R.world
 	world.clear_area(c, 14.0)
-	var root := Node3D.new(); R.add_child(root); root.position = c
+	var root := Node3D.new(); R.add_child(root); root.position = c; root.set_meta("volk", R.volk_reich(k))
 	var used: Array = R.places.map(func(p): return p["nm"])
 	var nm: String = ""
 	for n in KINDS[kind]["names"]:
 		if not (n in used): nm = n; break
 	if nm == "": nm = "%s %d" % [KINDS[kind]["names"][0], R.places.size()]
+	nm = R._vname(k, "doerfer", nm)
 	var pl := {"t": "v", "work": kind, "nm": nm, "pos": c, "own": false, "node": root, "npcs": [], "rel": 50, "realm": k,
 		"stage": 0, "base": 0, "day0": world.creatures.day if world.creatures else 0, "slots": [], "houses": 0, "wall": null,
 		"obs": [], "stock": {}, "guards": [], "a0": rng.randf() * TAU}
@@ -112,12 +113,12 @@ static func _make(R, c: Vector3, kind: String, k: int, rng: RandomNumberGenerato
 	# Arbeiter + Vorarbeiter
 	for i in 3:
 		var male := rng.randf() < 0.7
-		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false},
+		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false, "volk": R.volk_von(pl)},
 			c + Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5)))
 		s.villager = nm; s.wander_home = c
 		pl["npcs"].append(s)
 	var fp: Vector3 = c + Vector3(2.5, 0, 1.5)
-	var fm = world.settlers.spawn({"nm": "Vorarbeiter " + ["Gunther", "Barthel", "Lorenz", "Matthes", "Kaspar"].pick_random(), "male": true, "rec": false}, fp)
+	var fm = world.settlers.spawn({"nm": "Vorarbeiter " + ["Gunther", "Barthel", "Lorenz", "Matthes", "Kaspar"].pick_random(), "male": true, "rec": false, "volk": R.volk_von(pl)}, fp)
 	fm.villager = nm; fm.wander_home = fp; fm.set_meta("foreman", true)
 	pl["npcs"].append(fm); pl["foreman"] = fm
 	R.places.append(pl)
@@ -288,11 +289,11 @@ static func garrison(R, pl: Dictionary) -> void:
 	for i in GUARDS:
 		var a := TAU * i / GUARDS
 		var gp: Vector3 = c + Vector3(cos(a), 0, sin(a)) * 7.0; gp.y = world.h(gp.x, gp.z)
-		var g = world.creatures.spawn("soldat", gp, {"herald": herald, "roam": 10.0, "leash": 34.0})
+		var g = world.creatures.spawn("soldat", gp, {"volk": R.volk_von(pl), "herald": herald, "roam": 10.0, "leash": 34.0})
 		g.home = c; g.fortress = fi
 		pl["guards"].append(g)
 	var cp: Vector3 = c + Vector3(-1.5, 0, 2.0); cp.y = world.h(cp.x, cp.z)
-	var cap = world.creatures.spawn("ritter", cp, {"herald": herald})
+	var cap = world.creatures.spawn("ritter", cp, {"volk": R.volk_von(pl), "herald": herald})
 	cap.home = c; cap.fortress = fi
 	pl["guards"].append(cap)
 
@@ -510,7 +511,7 @@ static func _send_cart(R, pl: Dictionary) -> void:
 	var herald: Color = R.realm_col(pl)
 	for i in CART_ESC:
 		var ep: Vector3 = sp + Vector3(1.8 if i == 0 else -1.8, 0, -1.5); ep.y = world.h(ep.x, ep.z)
-		var e = world.creatures.spawn("soldat", ep, {"herald": herald, "roam": 2.0, "leash": 26.0, "nm": "Karrenwache"})
+		var e = world.creatures.spawn("soldat", ep, {"volk": R.volk_von(pl), "herald": herald, "roam": 2.0, "leash": 26.0, "nm": "Karrenwache"})
 		e.home = sp
 		esc.append(e)
 	pl["cart"] = {"c": cart, "esc": esc, "g": pl.get("stock", {}).duplicate(), "to": goal}

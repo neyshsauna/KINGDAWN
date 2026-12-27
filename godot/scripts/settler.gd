@@ -62,6 +62,7 @@ func setup(w, m, d: Dictionary, pos: Vector3) -> void:
 			"hair_color": ["braun", "schwarz", "dunkelbraun", "blond", "rot"].pick_random(), "skin": "Light",
 			"role": ["bauer", "baeuerin_rot", "gestrandet"].pick_random() if not male else ["bauer", "gestrandet"].pick_random()}
 		if not male and look["role"] == "gestrandet": look["role"] = "bauer"
+	if String(d.get("volk", "")) != "": look["volk"] = d["volk"]; nm = Volk.leutename(d["volk"], nm, male)
 	position = pos; wander_home = pos
 	_build_model()
 	yaw = randf() * TAU
@@ -70,6 +71,7 @@ func _build_model() -> void:
 	if model: model.queue_free()
 	var role: String = mgr.JOB_ROLE.get(job, look.get("role", "bauer")) if recruited else String(look.get("role", "gestrandet"))
 	var o := Outfits.role(role, {"male": male, "hair": look.get("hair", "SimpleParted"), "hair_color": look.get("hair_color", "braun"), "skin": "Light"})
+	if look.has("volk"): o["volk"] = look["volk"]; o["vorsteher"] = nm.begins_with("Vorsteher")
 	if not male: o.erase("beard")
 	if recruited and dr > 0.0 and o.has("gear") and not ("umhang_wolle" in o["gear"]):   # Kleidung vom Schneider: Wollumhang
 		o["gear"] = (o["gear"] as Array) + ["umhang_wolle"]

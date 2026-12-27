@@ -136,7 +136,7 @@ func spawn(kind: String, pos: Vector3, opts := {}) -> Node3D:
 	c.set_script(Creature)
 	add_child(c)
 	var sp: Dictionary = SPEC[kind]
-	if not opts.is_empty(): sp = sp.duplicate(); sp.merge(opts, true)
+	if not opts.is_empty(): sp = sp.duplicate(); sp.merge(opts, true); Volk.kampf(sp, kind)
 	c.setup(world, self, kind, sp, pos)
 	if SPEC[kind].has("tint"): _tint(c.model, SPEC[kind]["tint"])
 	if SPEC[kind].has("fell"): _fell(c.model, SPEC[kind]["fell"])
@@ -408,7 +408,7 @@ func _grid_build() -> void:
 	_grid_f = Engine.get_process_frames(); _grid.clear(); _hostiles.clear()
 	for o in list:
 		if not is_instance_valid(o) or not o.alive(): continue
-		if o.spec.get("ai", "") == "hostile": _hostiles.append(o)
+		if o.spec.get("ai", "") == "hostile" and not (world.laufbahn and world.laufbahn.eigen(o)): _hostiles.append(o)
 		var k := Vector2i(floori(o.position.x * 0.5), floori(o.position.z * 0.5))
 		if _grid.has(k): (_grid[k] as Array).append(o)
 		else: _grid[k] = [o]
@@ -485,6 +485,7 @@ func alarm(c) -> void:
 func died(c, by) -> void:
 	if world.story: world.story.on_death(c, by)
 	if c.fortress >= 0 and world.realm: world.realm.guard_died(c)
+	if world.laufbahn: world.laufbahn.besiegt(c, by)
 	if is_instance_valid(by) and "spec" in by and by.spec.get("ai", "") == "pet": dog_xp(by, 5.0 if c.spec.get("role", "") != "" else 4.0)
 	if by == world.player:
 		kills[c.kind] = int(kills.get(c.kind, 0)) + 1

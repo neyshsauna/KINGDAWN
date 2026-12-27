@@ -45,6 +45,7 @@ static func from_look(o: Dictionary) -> Dictionary:
 		p = {"pk": f[0], "sc": f[2], "hide": f[3]}
 	if p["pk"] == "Queen": p["hide"] = "Crown|Cape"   # auch wenn die Rolle „Hat“ versteckt – sonst trugen Bäuerinnen Krone
 	if p["pk"] == "Queen": p["sc"] = 1.12
+	if String(o.get("volk", "")) != "": p["volk"] = o["volk"]; p["rolle"] = String(o.get("rolle", o.get("role", "bauer"))); p["vorsteher"] = o.get("vorsteher", false)
 	if String(o.get("role", "")) in ["bauer", "gestrandet", "baeuerin_rot", "schmied"]:
 		p["hue"] = HUES.pick_random(); p["skin"] = [null, SK[0], SK[2], SK[3]].pick_random()
 	elif String(o.get("role", "")) == "bandit": p["hue"] = [null, null, -20, 20, 200].pick_random()

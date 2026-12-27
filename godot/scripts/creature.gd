@@ -151,6 +151,7 @@ func _vary(o: Dictionary) -> Dictionary:
 	for k in ["a"]:
 		if spec.has(k): cols[k] = spec[k]
 	o["colors"] = cols
+	if spec.has("volk"): o["volk"] = spec["volk"]
 	if spec.has("herald"): o["cloth"] = spec["herald"]
 	elif spec.has("cloth"): o["cloth"] = spec["cloth"]
 	elif o.has("cloth"):
@@ -390,6 +391,7 @@ func _defensive(dpl: float, pp: Vector3) -> void:
 func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 	var ar: float = float(spec.get("aggro_r", 14.0)) * (1.5 if not world.is_day() else 1.0)
 	if world.player_dead: ar = 0.0
+	if world.laufbahn and world.laufbahn.eigen(self): return _kamerad(ar)
 	# Ziel wählen: Spieler, sonst nächster Siedler/Tier in Reichweite (Wölfe jagen auch Wild)
 	var tgt = null; var td := 1e9
 	var st = world.stealth
@@ -413,6 +415,15 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 		_steer_to(home, float(spec.get("walk", 1.5)))
 		aggro = false
 		return
+	_wander()
+
+## Soldat deines Volks (Volk-Modus): lässt dich in Ruhe, verteidigt seinen Ort gegen echte Feinde
+func _kamerad(ar: float) -> void:
+	aware = 0.0; alert = false
+	var f = mgr.nearest_hostile(position, ar)
+	if f and position.distance_to(home) < float(spec.get("leash", 40.0)):
+		var fp: Vector3 = f.global_position; _chase(f, Vector2(fp.x - position.x, fp.z - position.z).length(), fp); return
+	if position.distance_to(home) > float(spec.get("leash", 40.0)) * 0.8: _steer_to(home, float(spec.get("walk", 1.5))); return
 	_wander()
 
 func _chase(tgt, d: float, tp: Vector3) -> void:

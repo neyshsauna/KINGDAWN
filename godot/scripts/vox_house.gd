@@ -25,16 +25,18 @@ static func build(hn: Node3D, seed: int) -> void:
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gi)
 	var di := MeshInstance3D.new(); di.name = "Tuer"
 	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = -100.0; root.add_child(di)
-	Nah.add([mi, gi, di], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow()))
+	Nah.add([mi, gi, di], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow(), Volk.von(hn)))
 
 ## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
-static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Material, glow: Material) -> Array:
+static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Material, glow: Material, volk := "") -> Array:
 	var r := RandomNumberGenerator.new(); r.seed = seed
 	var NX := int(w / S); var NZ := int(d / S)
 	var top := ROW * (fl + 1)
 	var plaster: Color = PLASTER[r.randi() % PLASTER.size()]; var wood: Color = TIMBER[r.randi() % TIMBER.size()]
 	var stone: Color = STONE[r.randi() % STONE.size()]; var shut: Color = SHUTTER[r.randi() % SHUTTER.size()]
 	var roof: Array = ROOFS[r.randi() % ROOFS.size()]
+	var vh := Volk.haus(volk, r)   # Völker bauen anders (volk.gd): eigene Farben, kein Fachwerk
+	if not vh.is_empty(): plaster = vh["putz"]; wood = vh["holz"]; stone = vh["stein"]; shut = vh["laden"]; roof = vh["dach"]; brick = false
 	var v := {}; var glass := {}; var door := {}
 	var put := func(i: int, j: int, k: int, c: Color) -> void: v[Vector3i(i, j, k)] = c
 	# Öffnungen: [Seite, Feld, Geschoss, "tuer"/"fenster"]
@@ -85,10 +87,12 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 					c = _j(r, plaster, 0.03)
 					var post := fa == 0 or a == L - 1   # ein Ständer je 2-m-Feld
 					var beam := jr == 0 or jr == ROW - 1
-					var brace := kind == "" and (fa == jr or 8 - fa == jr) and jr > 0 and jr < 8 and fa > 0   # Andreaskreuz in Feldern ohne Öffnung
+					var brace := vh.is_empty() and kind == "" and (fa == jr or 8 - fa == jr) and jr > 0 and jr < 8 and fa > 0   # Andreaskreuz in Feldern ohne Öffnung
 					if kind == "fenster" and (fa == 1 or fa == 6) and jr >= 3 and jr <= 9: post = true
 					if kind == "tuer" and (fa == 1 or fa == 6) and jr <= 9: post = true   # Rahmen um Tür/Fenster
 					if kind != "" and fa >= 1 and fa <= 6 and (jr == 9 or (jr == 3 and kind == "fenster")): beam = true
+					if not vh.is_empty() and a > 0 and a < L - 1 and fa == 0: post = false   # nur Eckpfeiler
+					if not vh.is_empty() and lv == 0 and jr < 4: c = _j(r, vh["sockel"], 0.04)
 					if post or beam or brace: c = _j(r, wood, 0.05)
 				put.call(at.call(s, a, j).x, j, at.call(s, a, j).z, c)
 		# Läden und Fensterbank außen
@@ -115,7 +119,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				var dx := absf(i + 0.5 - hx)
 				if dx > hx - jj - 0.5: continue
 				var c := _j(r, plaster if not brick else stone, 0.04)
-				if not brick and (absf(dx) < 0.6 or jj == 0 or (jj == 4)): c = _j(r, wood, 0.05)
+				if not brick and vh.is_empty() and (absf(dx) < 0.6 or jj == 0 or (jj == 4)): c = _j(r, wood, 0.05)
 				if absf(dx) < 1.0 and jj >= 2 and jj <= 3: glass[Vector3i(i, j, k)] = Color(0.2, 0.24, 0.3); continue   # kleines Giebelfenster
 				put.call(i, j, k, c)
 	# Dach: gestuft, zwei Würfel dick (keine Lücken), Traufe 2 Würfel, Giebelüberstand 1
@@ -137,6 +141,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				if outer <= 1.5: c = (rc.darkened(0.25) if roof[0] != "stroh" else rc.darkened(0.18))   # First
 				put.call(i, j, k, c)
 		rr += 1
+	Volk.vordach(volk, v, r, NX, NZ, rc)
 	# Schornstein hinten rechts
 	var ci := NX - 5; var ck := 2
 	for j in range(top - 2, top + NX / 2 + 3):

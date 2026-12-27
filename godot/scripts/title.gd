@@ -75,7 +75,28 @@ func _save_info(sl := -1) -> String:
 	return "%s  ·  %s %d  ·  %s  ·  %s" % [String(d.get("look", {}).get("name", "")), tr("Tag"), day, tr("Große Welt") if float(w.get("size", 320)) > 320.0 else tr("Kleine Welt"), dif]
 
 ## Neues Spiel: freien Platz nehmen, sonst nachfragen (überschreibt den aktuellen)
-func _new_game(war: bool, learn := false) -> void:
+## Volk wählen: Start als Bürger, dann hocharbeiten (laufbahn.gd)
+func show_volk() -> void:
+	var UT = load("res://scripts/ui_theme.gd")
+	var pw := 720.0 if not _touch() else minf(get_viewport().get_visible_rect().size.x - 40.0, 860.0)
+	var v := _panel(pw)   # umbrechende Texte brauchen eine feste Breite, sonst wird das Fenster endlos hoch
+	_head(v, "Als Volk starten")
+	var l: Label = world.ui.lbl("Du beginnst als einfacher Bürger eines Reichs und arbeitest dich hoch, bis du es regierst.", 17); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = pw - 70.0; v.add_child(l)
+	for k in Volk.V:
+		var e: Dictionary = Volk.V[k]
+		var pc := PanelContainer.new(); pc.theme_type_variation = "Card"; v.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); pc.add_child(h)
+		var fa := ColorRect.new(); fa.color = e["col"]; fa.custom_minimum_size = Vector2(14, 60); h.add_child(fa)
+		var tv := VBoxContainer.new(); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(tv)
+		tv.add_child(UT.title_label(e["leute"], 24, UT.GOLD))
+		var il: Label = world.ui.lbl(e["info"], 15, UT.TEXT_DIM); il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; il.custom_minimum_size.x = pw - 290.0; tv.add_child(il)
+		var rl: Label = world.ui.lbl("  →  ".join(e["raenge"].map(func(x): return tr(String(x[0])))), 14, UT.TEXT); rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; rl.custom_minimum_size.x = pw - 290.0; tv.add_child(rl)
+		var b := Button.new(); b.text = "Wählen"; b.theme_type_variation = "PrimaryButton"; b.custom_minimum_size = Vector2(150, 56); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func(): _new_game(false, false, k)); h.add_child(b)
+	_btn(v, "Zurück", func(): show_title())
+
+func _new_game(war: bool, learn := false, volk := "") -> void:
+	Engine.set_meta("volk_new", volk)
 	Engine.set_meta("war_new", war); Engine.set_meta("learn", learn)
 	var S = world.surv
 	if not FileAccess.file_exists(S.path()): return show_create()
@@ -112,7 +133,7 @@ func show_slots() -> void:
 				S.remove_save(k); show_slots())
 		else:
 			var nb := Button.new(); nb.text = "Neues Spiel"; nb.custom_minimum_size = Vector2(170, 56 if hb else 46); h.add_child(nb)
-			nb.pressed.connect(func(): S.set_slot(k); Engine.set_meta("war_new", false); show_create())
+			nb.pressed.connect(func(): S.set_slot(k); Engine.set_meta("war_new", false); Engine.set_meta("volk_new", ""); show_create())
 	var io := HBoxContainer.new(); io.add_theme_constant_override("separation", 10); v.add_child(io)
 	var imp := Button.new(); imp.text = "Spielstand importieren"; imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; imp.custom_minimum_size.y = 50; io.add_child(imp)
 	imp.pressed.connect(func(): show_import())
@@ -243,7 +264,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.86  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.87  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -258,6 +279,7 @@ func show_title() -> void:
 	if has_save: first = _item(v, "Weiterspielen", func(): _resume(), info)
 	var ng := _item(v, "Neues Spiel", func(): new_game.call(false))
 	if first == null: first = ng
+	_item(v, "Als Volk starten", func(): show_volk())
 	_item(v, "Lernwelt", func(): _new_game(false, true))
 	_item(v, "Spielstände", func(): show_slots())
 	_item(v, "Kriegsmodus", func(): new_game.call(true))

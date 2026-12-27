@@ -1,6 +1,8 @@
-# Kingdawn – Übergabe (Stand 27.12.2026, Version 3.86)
+# Kingdawn – Übergabe (Stand 27.12.2026, Version 3.87)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**27.12. Völker und Volk-Modus (3.87, `terr` 4, nur neue Welten):** `scripts/volk.gd` (Klasse `Volk`) ist der Baukasten: Daten in `V` (Namen, Farbe, Ränge) und die Zweige `haus/vordach/mauer/hauptbau/tracht/kampf`. Erstes Volk: Römer (`rom`), je Welt ein Reich, das mit der grünsten Hauptstadt. Das Volk steht als Meta `volk` am Orts-Knoten und als `spec["volk"]` an Kämpfern. `scripts/laufbahn.gd`: Titel → „Als Volk starten“, Start als Bürger in einem Dorf, Verdienst für Aufträge/Feinde/Festungen, 7 Ränge (Legionär 40, Optio 110, Zenturio 220, Tribun 380, Legat 600, Kaiser 900 und nur am Thron), Sold und Trupp je Rang; Spielstand-Feld `lauf`. Eigene Soldaten sind friedlich (`eigen()`), eroberte Festungen gehen ans Reich. Tests: `--volktest`, `--volktest=speichern` dann `laden`, `--volktest=echt`, Bilder `--volkbild=<pfad>` (`…menue` = nur Menüs). Nächste Völker: Osmanen, Spartaner, Nordmänner.
 
 **27.12. Große Welt, Schritt 3 (3.86):** Baumstämme zum Dagegenlaufen nur noch um den Spieler (`_stamm_koerper`, `_baum_fest(tr, an)` statt `tr["body"].disabled`). Bodenkacheln entstehen im Hintergrund-Faden (`_tstart/_tfertig`), Stufe 2 nur bis 340 m, dahinter Stufe 3 (4-m-Blöcke). `merge.gd` hält Kleinteil-Daten gepackt und löscht leere namenlose Hüllen, `VoxMesh.aufraeumen()` nach dem Laden, `Nah` prüft weit entfernte Netze seltener. Speicher direkt nach dem Aufbau: 768 m 0,68 GB, 1024 m 1,25 → 0,86 GB, 1536 m 1,9 → 1,2 GB (Server, headless). Für die ganze Welt bleiben nur leichte Daten: Baum-/Sammelliste, Orts-Knoten mit Kollision (111 MB bei 1024 m), Bewohner.
 

@@ -110,6 +110,7 @@ func siege_help() -> void:
 func fill(box: VBoxContainer) -> void:
 	for c in box.get_children(): c.queue_free()
 	var ui = world.ui; var UT = ui.UT
+	world.laufbahn.karte(box)
 	var hc: PanelContainer = ui.header_card("_realm", world.realm.TTL[world.realm.rank], "Ruhm %d  ·  %d Orte gehören dir" % [world.realm.fame, world.realm.own_n()])
 	var hv: VBoxContainer = hc.get_meta("v")
 	if war_mode: hv.add_child(ui.lbl("Kriegsmodus – Ziel: Erobere alle feindlichen Festungen (%d/%d)" % [world.realm.own_f(), _forts()], 16, UT.RED))

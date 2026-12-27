@@ -33,13 +33,13 @@ func _next() -> void:
 	var col: Color = world.realm.realm_col(pl)
 	var foes: Array = []
 	for i in n:
-		var g = world.creatures.spawn("soldat", at + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)), {"herald": col})
+		var g = world.creatures.spawn("soldat", at + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5)), {"volk": world.realm.volk_von(pl), "herald": col})
 		g.raid = true; foes.append(g)
-	if k == 1 and e >= 2: _ram(at, base, col)
+	if k == 1 and e >= 2: _ram(at, base, col, world.realm.volk_von(pl))
 	if k == 2 and e >= 1:   # Leiterträger
 		for i in mini(2, foes.size()): foes[i].set_meta("ladder", true)
 	if k == 1 and (e >= 3 or world.creatures.day >= 10): _artillery(base, dir, e)
-	if k >= 2: world.creatures.spawn("berittener", at + Vector3(0, 0, 4), {"herald": col}).raid = true
+	if k >= 2: world.creatures.spawn("berittener", at + Vector3(0, 0, 4), {"volk": world.realm.volk_von(pl), "herald": col}).raid = true
 	world.toast(tr("Welle %d von %d: die Truppen von %s greifen an!") % [k, int(wave["of"]), pl["nm"]])
 	if k == 1 and world.diplomacy: world.diplomacy.siege_help()
 	if k == 1 and world.realm and int(world.realm.ed.get("wpf", 0)):   # Erlass Wehrpflicht (Web S.wpf)
@@ -48,11 +48,11 @@ func _next() -> void:
 			world.creatures.spawn("verbuendeter", Vector3(b.x, world.h(b.x, b.z), b.z)).set_meta("ttl", 180.0)
 		world.toast("🛡 Wehrpflicht: 2 Milizkämpfer verteidigen deine Siedlung.")
 
-func _ram(at: Vector3, base: Vector3, col: Color) -> void:
+func _ram(at: Vector3, base: Vector3, col: Color, vk := "") -> void:
 	var r = world.creatures.spawn("f_ramm", at, {})
 	r.raid = true; r.set_meta("tgt", -1)
 	for i in 2:   # zwei Mann schieben – fallen sie, steht der Bock
-		var g = world.creatures.spawn("soldat", at + Vector3(i * 2 - 1, 0, 1.5), {"herald": col})
+		var g = world.creatures.spawn("soldat", at + Vector3(i * 2 - 1, 0, 1.5), {"volk": vk, "herald": col})
 		g.raid = true; g.set_meta("escort", r)
 	world.toast("Ein Rammbock rollt auf dein Tor zu – erledige die Männer, die ihn schieben!")
 

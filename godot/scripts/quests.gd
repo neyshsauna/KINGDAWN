@@ -171,6 +171,7 @@ func _reward() -> void:
 	if pi >= 0 and pi < world.realm.places.size() and not world.realm.places[pi]["own"]:
 		var D = world.diplomacy
 		D.rel[pi] = mini(100, int(D.rel.get(pi, 0)) + int(REL[q["ty"]]))
+		world.laufbahn.auftrag(world.realm.places[pi])
 		r += " · " + tr("Beziehung zu %s: %d") % [world.realm.places[pi]["nm"], D.rel[pi]]
 	q = {}; done_n += 1
 	world.skills.gain("quest", 30)

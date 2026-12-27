@@ -13,6 +13,9 @@ static func run(world, root: Node3D, nodes: Array) -> void:
 	for n in nodes:
 		if n is Node3D and is_instance_valid(n): _walk(n as Node3D, (n as Node3D).transform, teile)
 	if teile.is_empty(): return
+	var vk := Volk.von(root)
+	if vk != "":
+		for t in teile: if t[8] != "": t[5] = Volk.mauer(vk, t[8], t[5])
 	# Boden im 1-m-Raster festhalten (der Hintergrund-Faden darf die Welt nicht fragen)
 	var gx: Transform3D = root.global_transform; var boden := {}; var r := 0.0
 	for t in teile:
@@ -56,16 +59,16 @@ static func _walk(n: Node3D, t: Transform3D, teile: Array) -> void:
 			var sc := t.basis.get_scale()
 			var mn := Vector3(S * 0.51 / maxf(sc.x, 0.001), S * 0.51 / maxf(sc.y, 0.001), S * 0.51 / maxf(sc.z, 0.001))
 			half = Vector3(maxf(half.x, mn.x), maxf(half.y, mn.y), maxf(half.z, mn.z))
-			teile.append([mi.mesh is BoxMesh, half, Vector2(rb, rt), hh, t, ce[0], ce[1], mn.x])
+			teile.append([mi.mesh is BoxMesh, half, Vector2(rb, rt), hh, t, ce[0], ce[1], mn.x, ce[2]])
 			mi.mesh = null
 	for c in n.get_children():
 		if c is Node3D: _walk(c as Node3D, t * (c as Node3D).transform, teile)
 
 static func _color(mi: MeshInstance3D) -> Array:
 	var m: Material = mi.material_override if mi.material_override else mi.mesh.surface_get_material(0)
-	if m == null: return [Color(0.6, 0.6, 0.6), false]
+	if m == null: return [Color(0.6, 0.6, 0.6), false, ""]
 	if _cols.has(m): return _cols[m]
-	var c := Color(0.6, 0.6, 0.6); var stone := false
+	var c := Color(0.6, 0.6, 0.6); var stone := false; var art := ""
 	if m is BaseMaterial3D:
 		var bm := m as BaseMaterial3D
 		c = bm.albedo_color
@@ -75,12 +78,13 @@ static func _color(mi: MeshInstance3D) -> Array:
 				im = im.duplicate(); im.decompress(); im.resize(1, 1, Image.INTERPOLATE_LANCZOS)
 				var a := im.get_pixel(0, 0); c = Color(c.r * a.r, c.g * a.g, c.b * a.b)
 			var p := bm.albedo_texture.resource_path
+			if p.contains("roof"): art = "dach"
 			stone = p.contains("Brick") or p.contains("Rock") or p.contains("Stone") or p.contains("masonry")
 	elif m is ShaderMaterial:
 		var sc = (m as ShaderMaterial).get_shader_parameter("col")
 		if sc is Color: c = sc
 	if stone: c = c.lerp(Color(c.v, c.v, c.v) * Color(0.98, 0.97, 0.94), 0.55)   # Bruchstein eher grau als sandfarben
-	_cols[m] = [c, stone]
+	_cols[m] = [c, stone, "stein" if stone else art]
 	return _cols[m]
 
 static func _raster(e: Array, v: Dictionary) -> void:
