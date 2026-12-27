@@ -7,16 +7,21 @@ const KEEP := ["Fluegel", "Tor", "Pflanzen", "Licht", "Tuch", "Rohr", "Schuessel
 
 const KLEIN := 10000   # Eckpunkte: darunter lohnt sich eine Kopie, darüber wird das geteilte Netz mehrfach gezeichnet
 static var _fc := {}
+## Eckpunkte gepackt aufheben (roh waren es 318 MB in der 1024-m-Welt); entpackt wird erst im Hintergrund-Faden
 static func _felder(m: Mesh) -> Array:
-	if not _fc.has(m): _fc[m] = m.surface_get_arrays(0)
-	return _fc[m]
+	var id := m.get_instance_id()
+	if not _fc.has(id):
+		var a := m.surface_get_arrays(0)
+		var roh := var_to_bytes([a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], a[Mesh.ARRAY_COLOR], a[Mesh.ARRAY_INDEX]])
+		_fc[id] = [roh.compress(FileAccess.COMPRESSION_ZSTD), roh.size()]
+	return _fc[id]
 
 ## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
 static func _klein(teile: Array, mat: Material) -> Array:
 	var vs := PackedVector3Array(); var ns := PackedVector3Array(); var cs := PackedColorArray()
 	for e in teile:
-		var a: Array = e[0]; var ix = a[Mesh.ARRAY_INDEX]
-		var av: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var an: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var ac: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var a: Array = bytes_to_var((e[0][0] as PackedByteArray).decompress(e[0][1], FileAccess.COMPRESSION_ZSTD)); var ix = a[3]
+		var av: PackedVector3Array = a[0]; var an: PackedVector3Array = a[1]; var ac: PackedColorArray = a[2]
 		for t: Transform3D in e[1]:
 			var dreh := t.basis.inverse().transposed()
 			for i in (ix if ix != null and not ix.is_empty() else range(av.size())):
@@ -58,7 +63,9 @@ static func merge(root: Node3D) -> int:
 		Nah.add([ki], _klein.bind(klein[sh], Vox.mat()), r)
 	for m in old:
 		if m is MultiMeshInstance3D: m.queue_free(); continue
-		(m as MeshInstance3D).mesh = null      # Knoten bleibt (Kinder, Transform), zeichnet aber nichts mehr
+		(m as MeshInstance3D).mesh = null
+		# leere, namenlose Hüllen ohne Kinder weg (20.000 Knoten in der 1024-m-Welt); alles mit Namen, Meta oder Kindern bleibt
+		if m.get_child_count() == 0 and String(m.name).begins_with("@") and m.get_script() == null and m.get_meta_list().all(func(k): return k == "vox"): m.free()
 	return old.size()
 
 static func _collect(n: Node, root: Node3D, xf: Transform3D, groups: Dictionary, old: Array) -> void:

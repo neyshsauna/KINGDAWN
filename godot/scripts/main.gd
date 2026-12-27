@@ -88,6 +88,8 @@ var patch_img: Image
 
 ## Beim Beenden eigene Übersetzungen abmelden (sonst stürzt Godot beim Aufräumen ab)
 func _exit_tree() -> void:
+	for e in _tauf: WorkerThreadPool.wait_for_task_completion(_tauf[e]["task"])   # Bodenkacheln im Hintergrund erst fertig werden lassen (sonst Absturz)
+	_tauf.clear()
 	for loc in ["en", "tr"]:
 		var t := TranslationServer.get_translation_object(loc)
 		if t and t.get_script() != null: TranslationServer.remove_translation(t)
@@ -197,6 +199,7 @@ func _ready() -> void:
 	on_equip(surv.equipped())
 	story.start()
 	_load_quality(); set_quality(quality)
+	VoxMesh.aufraeumen()
 	var nah := Nah.new(); nah.name = "Nah"; add_child(nah)
 	# Handy/Tablet: feste 30 Bilder/s (gleichmäßig, weniger Hitze/Akku) – wie viele Konsolen-/Handyspiele
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"): Engine.max_fps = 60   # Wunsch des Besitzers: 60 Bilder/s (120-Hz-Display sonst ungleichmäßig)
@@ -569,6 +572,7 @@ func _terrain_patch(c: Vector3, e: float) -> void: _terrain_patches([[c, e]])
 
 ## Gelände, Kollision und Höhenkarte um die Stellen [Mitte, Radius] neu aufbauen, jede Kachel nur einmal
 func _terrain_patches(areas: Array) -> void:
+	_tver += 1
 	var half := SIZE * 0.5
 	for a in areas: _vq_drop(a[0].x - a[1], a[0].z - a[1], a[0].x + a[1], a[0].z + a[1])
 	for t in terrain_tiles:
@@ -936,7 +940,7 @@ func _build_terrain() -> void:
 	terrain_tiles.clear()
 	# Grobe Stufe (4 m) überall; feine Stufen (1 m / 2 m) entstehen erst in deiner Nähe und verschwinden wieder,
 	# wenn du weit weg bist → Speicher hängt nicht mehr von der Kartengröße ab (große Welten aufs iPad).
-	_tfine.clear()
+	_tfine.clear(); _tmittel.clear(); _tauf.clear()
 	var netze := []
 	if vox:   # Raster und Fernkacheln auf allen Prozessorkernen; danach wird _vq nur noch gelesen
 		var rand := ceili(half / 32.0) + 1; var br := rand * 2; var felder := []; felder.resize(br * br)
@@ -948,11 +952,11 @@ func _build_terrain() -> void:
 			felder[i] = a)
 		for i in br * br: _vq[Vector2i(i % br - rand, i / br - rand)] = felder[i]
 		netze.resize(cnt * cnt)
-		_auf_kernen(cnt * cnt, func(i: int) -> void: netze[i] = _vox_tile(-half + (i % cnt + 0.5) * tc, -half + (i / cnt + 0.5) * tc, 2))
+		_auf_kernen(cnt * cnt, func(i: int) -> void: netze[i] = _vox_tile(-half + (i % cnt + 0.5) * tc, -half + (i / cnt + 0.5) * tc, 3))   # ganz fern: 4-m-Blöcke
 	for tj in cnt:
 		for ti in cnt:
 			var cx := -half + (ti + 0.5) * tc; var cz := -half + (tj + 0.5) * tc
-			_terrain_add(cx, cz, 2, netze[tj * cnt + ti] if vox else null)
+			_terrain_add(cx, cz, 3 if vox else 2, netze[tj * cnt + ti] if vox else null)
 	_terrain_ranges()
 	_terrain_stream(true)
 	# Kollision
@@ -968,8 +972,9 @@ func _build_terrain() -> void:
 ## Kollision des Würfelgeländes: 32-m-Kacheln nur um den Spieler (nur er stößt am Boden an, alle anderen fragen h())
 var _koll := {}   # Kachel → StaticBody3D
 var _koll_k := Vector2i(99999, 0)
+var _koll_baum := {}   # Kachel → StaticBody3D mit den Baumstämmen
 func _physics_process(_dt: float) -> void:   # läuft vor dem Spieler → nach Schnellreise ist der Boden schon da
-	if vox and player: _koll_stream(player.global_position)
+	if player: _koll_stream(player.global_position)
 
 func _koll_stream(p: Vector3) -> void:
 	var k := Vector2i(floori(p.x / 32.0), floori(p.z / 32.0))
@@ -977,11 +982,14 @@ func _koll_stream(p: Vector3) -> void:
 	_koll_k = k
 	for q: Vector2i in _koll.keys():
 		if maxi(absi(q.x - k.x), absi(q.y - k.y)) > 3: _koll[q].queue_free(); _koll.erase(q)
+	for q: Vector2i in _koll_baum.keys():
+		if maxi(absi(q.x - k.x), absi(q.y - k.y)) > 3: _koll_baum[q].queue_free(); _koll_baum.erase(q)
 	var rand := ceili(SIZE / 64.0)
 	for dj in range(-2, 3):
 		for di in range(-2, 3):
 			var q := k + Vector2i(di, dj)
-			if _koll.has(q) or q.x < -rand or q.y < -rand or q.x >= rand or q.y >= rand: continue
+			if not _koll_baum.has(q) and not _tree_grid.is_empty(): _koll_baum[q] = _stamm_koerper(q); add_child(_koll_baum[q])
+			if not vox or _koll.has(q) or q.x < -rand or q.y < -rand or q.x >= rand or q.y >= rand: continue
 			var hv := HeightMapShape3D.new(); hv.map_width = 66; hv.map_depth = 66   # Punkte auf den Blockmitten, je zwei Reihen in die Nachbarkachel
 			var cs := CollisionShape3D.new(); cs.shape = hv; cs.scale = Vector3(VX, 1.0, VX)
 			var sb := StaticBody3D.new(); sb.add_child(cs); sb.position = Vector3(q.x * 32.0 + 16.5, 0, q.y * 32.0 + 16.5)
@@ -1009,37 +1017,67 @@ func _terrain_add(cx: float, cz: float, li: int, netz: Mesh = null) -> MeshInsta
 	add_child(mi)
 	return mi
 
-## Feine Geländekacheln um die Kamera nachladen (max. 6 pro Durchgang) bzw. ferne wieder freigeben
+## Geländekacheln um den Spieler nachladen und ferne freigeben. Stufe 0/1 (nah) und 2 (bis MITTEL) entstehen im
+## Hintergrund-Faden aus kopierten Höhen; bis sie da sind, zeigt die gröbere Stufe das Land (nie ein Loch).
+const MITTEL := 340.0
+var _tmittel := {}   # Kachel → [Knoten Stufe 2]
+var _tauf := {}      # laufend: [Kachel, fein?] → {task, netze, ver}
+var _tver := 0       # steigt, wenn Boden geebnet wird: ältere Ergebnisse verwerfen
+func _tkachel(k: Vector2i) -> Vector2: return Vector2(-SIZE * 0.5 + (k.x + 0.5) * 32.0, -SIZE * 0.5 + (k.y + 0.5) * 32.0)
+func _tstart(k: Vector2i, fein: bool) -> void:
+	var m := _tkachel(k); var fl := {}
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var q := Vector2i(floori(m.x / 32.0) + di, floori(m.y / 32.0) + dj); fl[q] = _vq_tile(q.x, q.y)
+	var a := {"netze": [], "ver": _tver}
+	a["task"] = WorkerThreadPool.add_task(func() -> void:
+		for li in ([0, 1] if fein else [2]): a["netze"].append(_vox_tile(m.x, m.y, li, fl)))
+	_tauf[[k, fein]] = a
+func _tfertig(e: Array) -> bool:
+	var a: Dictionary = _tauf[e]; WorkerThreadPool.wait_for_task_completion(a["task"]); _tauf.erase(e)
+	if a["ver"] != _tver: return false
+	var m := _tkachel(e[0]); var kn := []
+	for i in a["netze"].size(): kn.append(_terrain_add(m.x, m.y, i if e[1] else 2, a["netze"][i]))
+	(_tfine if e[1] else _tmittel)[e[0]] = kn
+	return true
+
 func _terrain_stream(all := false) -> void:
 	if player == null and not all: return
 	var c: Vector3 = (get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else Vector3.ZERO) if player == null else player.global_position
+	var c2 := Vector2(c.x, c.z)
 	var r: Array = [[55.0, 110.0], [70.0, 150.0], [90.0, 190.0], [110.0, 230.0]][quality]
 	var keep: float = float(r[1]) + 48.0
-	var half := SIZE * 0.5
-	var made := 0
-	var ci := floori((c.x + half) / 32.0); var cj := floori((c.z + half) / 32.0)
-	var rad := int(ceil(keep / 32.0)) + 1
-	var cnt := int(SIZE / 32.0)
+	var made := false
+	for e in _tauf.keys():
+		if WorkerThreadPool.is_task_completed(_tauf[e]["task"]): made = _tfertig(e) or made
+	var mitte := Vector2i(floori((c.x + SIZE * 0.5) / 32.0), floori((c.z + SIZE * 0.5) / 32.0))
+	var weit: float = MITTEL + 24.0 if vox else 0.0
+	var rad := int(ceil(maxf(keep, weit) / 32.0)) + 1; var cnt := int(SIZE / 32.0)
+	var will := []
 	for dj in range(-rad, rad + 1):
 		for di in range(-rad, rad + 1):
-			var ti := ci + di; var tj := cj + dj
-			if ti < 0 or tj < 0 or ti >= cnt or tj >= cnt: continue
-			var cx := -half + (ti + 0.5) * 32.0; var cz := -half + (tj + 0.5) * 32.0
-			var key := Vector2i(ti, tj)
-			if _tfine.has(key) or Vector2(cx - c.x, cz - c.z).length() > keep - 16.0: continue
-			_tfine[key] = [_terrain_add(cx, cz, 0), _terrain_add(cx, cz, 1)]
-			made += 1
-			if made >= 6 and not all: break
-		if made >= 6 and not all: break
-	for key: Vector2i in _tfine.keys():
-		var cx: float = -half + (key.x + 0.5) * 32.0; var cz: float = -half + (key.y + 0.5) * 32.0
-		if Vector2(cx - c.x, cz - c.z).length() > keep + 64.0:
-			for mi in _tfine[key]:
+			var k := mitte + Vector2i(di, dj)
+			if k.x < 0 or k.y < 0 or k.x >= cnt or k.y >= cnt: continue
+			var d := _tkachel(k).distance_to(c2)
+			if d <= keep - 16.0 and not _tfine.has(k) and not _tauf.has([k, true]): will.append([d, k, true])
+			if d <= weit and not _tmittel.has(k) and not _tauf.has([k, false]): will.append([d + 60.0, k, false])
+	will.sort_custom(func(a, b): return a[0] < b[0])
+	for w in will:
+		if not vox:   # altes, glattes Gelände: wie bisher direkt
+			var m := _tkachel(w[1]); _tfine[w[1]] = [_terrain_add(m.x, m.y, 0), _terrain_add(m.x, m.y, 1)]; made = true
+			if not all: break
+		elif all or _tauf.size() < 4 or w[0] < 30.0: _tstart(w[1], w[2])
+	for e in _tauf.keys():   # Weltaufbau und Schnellreise: was direkt um den Spieler liegt, muss sofort stimmen
+		if all or (e[1] and _tkachel(e[0]).distance_to(c2) < 30.0): made = _tfertig(e) or made
+	for paar in [[_tfine, keep + 64.0], [_tmittel, weit + 64.0]]:
+		for k: Vector2i in paar[0].keys():
+			if _tkachel(k).distance_to(c2) <= paar[1]: continue
+			for mi in paar[0][k]:
 				for i in terrain_tiles.size():
 					if terrain_tiles[i][0] == mi: terrain_tiles.remove_at(i); break
 				(mi as Node).queue_free()
-			_tfine.erase(key); made += 1
-	if made > 0: _terrain_ranges()
+			paar[0].erase(k); made = true
+	if made: _terrain_ranges()
 var _hshape: HeightMapShape3D
 var _himg: Image
 var _htex: ImageTexture
@@ -1052,9 +1090,11 @@ func _terrain_ranges() -> void:
 		match int(e[1]):
 			0: mi.visibility_range_begin = 0.0; mi.visibility_range_end = r[0]
 			1: mi.visibility_range_begin = r[0]; mi.visibility_range_end = r[1]
-			2:   # grobe Kachel: nah nur ausblenden, wenn die feinen Stufen schon da sind (sonst Loch nach Teleport)
+			_:   # gröbere Kacheln: nah nur ausblenden, wenn die feineren Stufen schon da sind (sonst Loch nach Teleport)
 				var key := Vector2i(floori((mi.position.x + SIZE * 0.5) / 32.0), floori((mi.position.z + SIZE * 0.5) / 32.0))
-				mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0; mi.visibility_range_end = 0.0
+				if int(e[1]) == 3 and _tmittel.has(key): mi.visibility_range_begin = MITTEL
+				else: mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0
+				mi.visibility_range_end = MITTEL if vox and int(e[1]) == 2 else 0.0
 
 ## Höhe der gröberen Geländestufe (Rasterweite step) – gleiche Dreiecke wie _terrain_tile
 func h_lod(x: float, z: float, step: float) -> float:
@@ -1073,14 +1113,17 @@ func _terrain_normal(x: float, z: float) -> Vector3:
 
 ## Würfel-Kachel 32 m: Stufe 0 = 0,5-m-Blöcke, 1 = 1 m, 2 = 2 m. Oberseiten gierig zu Rechtecken zusammengefasst,
 ## Seitenwände nur wo der Nachbar tiefer liegt. UV2: x = oben Absturz zum tiefsten Nachbarn, an Seiten echte Stufenhöhe (Blöcke); y = Tiefe unter der Kante.
-func _vox_tile(cx: float, cz: float, li: int) -> ArrayMesh:
+func _vox_tile(cx: float, cz: float, li: int, felder := {}) -> ArrayMesh:   # felder = Höhenkacheln als Kopie, dann auch im Hintergrund-Faden erlaubt
 	var cs: float = VX * (1 << li)
 	var k := int(32.0 / cs)
 	var x0 := cx - 16.0; var z0 := cz - 16.0
 	var m := int(cs / VX)
 	var hb := func(i: int, j: int) -> float:   # Blockhöhe der groben Zelle (i, j) relativ zur Kachel, auch außerhalb
 		var ix := floori((x0 + (i + 0.5) * cs) / VX); var iz := floori((z0 + (j + 0.5) * cs) / VX)
-		return _vq_roh(ix, iz) if li == 2 and not _vq.has(Vector2i(floori(ix / 64.0), floori(iz / 64.0))) else vq(ix, iz)
+		if not felder.is_empty():
+			var tk := Vector2i(floori(ix / 64.0), floori(iz / 64.0))
+			return (felder[tk] as PackedFloat32Array)[(iz - tk.y * 64) * 64 + (ix - tk.x * 64)]
+		return _vq_roh(ix, iz) if li >= 2 and not _vq.has(Vector2i(floori(ix / 64.0), floori(iz / 64.0))) else vq(ix, iz)
 	var H := PackedFloat32Array(); H.resize((k + 2) * (k + 2))
 	for j in range(-1, k + 1):
 		for i in range(-1, k + 1): H[(j + 1) * (k + 2) + i + 1] = hb.call(i, j)
@@ -1596,7 +1639,7 @@ func _res_regrow() -> void:
 		if not tr["alive"] and float(tr.get("back", 1e12)) <= clock and player.global_position.distance_to(tr["t"].origin) > 25.0:
 			if build and build.blocked(tr["t"].origin): tr["back"] = clock + 600.0; continue
 			tr["alive"] = true; tr["hp"] = int(tr.get("hp0", 5))
-			(tr["body"] as CollisionShape3D).disabled = false
+			_baum_fest(tr, true)
 			_set_parts(tr, Transform3D.IDENTITY)
 			for n in tr.get("stump", []): if is_instance_valid(n): n.queue_free()
 
@@ -1652,7 +1695,7 @@ func load_state(d: Dictionary) -> void:
 		if int(gone[gi]) >= trees.size(): continue   # Spielstand aus 3.0 (andere Baumzahl): fremde Einträge überspringen
 		var tr: Dictionary = trees[int(gone[gi])]
 		if not tr["alive"]: continue   # schon vom Weltaufbau weggeräumt (Dorf, Weg, Lager): kein Stumpf, wächst nicht nach
-		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+		tr["alive"] = false; _baum_fest(tr, false)
 		for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 		_imp_show(tr, false)
 		if gi < nf: tr["stump"] = _stump(tr["t"]); tr["back"] = clock + 600.0
@@ -2490,24 +2533,31 @@ func _shots(path: String) -> void:
 
 # ---------- Bäume fällen ----------
 ## Jeder Baum bekommt einen Stamm-Zylinder als Kollision (man läuft nicht mehr durch Bäume)
-func _tree_bodies() -> void:
-	var koerper := {}   # ein Körper je 32-m-Feld: tausende Formen an einem einzigen Körper kosten quadratisch (1024 m: 47 s)
-	var shapes := {}   # gleiche Stammdicke → eine gemeinsame Form (spart Speicher bei großen Welten)
+func _tree_bodies() -> void:   # nur noch das Suchraster; die Stämme zum Dagegenlaufen baut _koll_stream um den Spieler
 	_tree_grid.clear()
 	for i in trees.size():
-		var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
-		var r: float = snappedf(0.28 * t.basis.get_scale().x, 0.05)
-		if not shapes.has(r):
-			var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; shapes[r] = cy
-		var cs := CollisionShape3D.new(); cs.shape = shapes[r]
-		var kk := Vector2i(floori(t.origin.x / 32.0), floori(t.origin.z / 32.0))
-		if not koerper.has(kk): koerper[kk] = StaticBody3D.new()
-		cs.position = t.origin + Vector3(0, 2.0, 0); koerper[kk].add_child(cs)
-		tr["body"] = cs
-		var key := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
+		var o: Vector3 = trees[i]["t"].origin
+		var key := Vector2i(floori(o.x / 8.0), floori(o.z / 8.0))
 		if not _tree_grid.has(key): _tree_grid[key] = []
 		_tree_grid[key].append(i)
-	for kk in koerper: add_child(koerper[kk])
+
+static var _stamm := {}   # Dicke → gemeinsame Form
+func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-m-Kachel
+	var sb := StaticBody3D.new()
+	for gz in range(q.y * 4, q.y * 4 + 4):
+		for gx in range(q.x * 4, q.x * 4 + 4):
+			for i in _tree_grid.get(Vector2i(gx, gz), []):
+				var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
+				var r: float = snappedf(0.28 * t.basis.get_scale().x, 0.05)
+				if not _stamm.has(r):
+					var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; _stamm[r] = cy
+				var cs := CollisionShape3D.new(); cs.shape = _stamm[r]; cs.position = t.origin + Vector3(0, 2.0, 0)
+				cs.disabled = not tr["alive"]; sb.add_child(cs); tr["body"] = cs
+	return sb
+
+## Stamm fest/durchlässig (gefällt); weit weg gibt es keinen Körper, dann zählt beim Bauen "alive"
+func _baum_fest(tr: Dictionary, an: bool) -> void:
+	if is_instance_valid(tr.get("body")): (tr["body"] as CollisionShape3D).disabled = not an
 
 var _tree_grid := {}   # 8-m-Raster → Baum-Indizes (schnelle Suche statt alle Bäume je Bild)
 
@@ -2540,7 +2590,7 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 		_shake(tr, from)
 		return
 	tr["alive"] = false; tr["back"] = clock + 900.0
-	(tr["body"] as CollisionShape3D).disabled = true
+	_baum_fest(tr, false)
 	_fell(tr, from, npc == null)
 
 ## Bildtafeln backen; solange stehen die Jahreszeiten still (sie setzen sonst jedes Bild dieselben globalen Werte)
@@ -2952,7 +3002,7 @@ func clear_by_mask(img: Image, thr: float) -> void:
 		var o: Vector3 = tr["t"].origin
 		var px := int(o.x + SIZE * 0.5); var pz := int(o.z + SIZE * 0.5)
 		if px < 0 or pz < 0 or px >= S or pz >= S or img.get_pixel(px, pz).r < thr: continue
-		tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+		tr["alive"] = false; _baum_fest(tr, false)
 		for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
 		_imp_show(tr, false)
 	for rr in res:
@@ -2969,7 +3019,7 @@ func clear_area(p: Vector3, r: float) -> void:
 			for i in _tree_grid.get(Vector2i(gx, gz), []):
 				var tr: Dictionary = trees[i]
 				if not tr["alive"] or Vector2(tr["t"].origin.x - p.x, tr["t"].origin.z - p.z).length() >= r: continue
-				tr["alive"] = false; (tr["body"] as CollisionShape3D).disabled = true
+				tr["alive"] = false; _baum_fest(tr, false)
 				for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), tr["t"].origin))
 				_imp_show(tr, false)
 	for gz in range(floori((p.z - r) / 4.0), floori((p.z + r) / 4.0) + 1):
@@ -8012,6 +8062,13 @@ func _ortbild(path: String) -> void:
 		if t.is_empty(): weg += 1; printerr("Loch ", q, " h ", hy)
 		elif t["position"].y < hy: tief = maxf(tief, hy - t["position"].y)
 	print("ORT Boden: %d von 400 Löcher, höchstens %.2f m zu tief: %s" % [weg, tief, "OK" if weg == 0 and tief < 0.3 else "FEHLER"])
+	var fehlt := 0; var da := 0
+	for tr in trees:
+		var o: Vector3 = tr["t"].origin
+		if Vector2(o.x - player.global_position.x, o.z - player.global_position.z).length() > 60.0: continue
+		da += 1
+		if not is_instance_valid(tr.get("body")) or (tr["body"] as CollisionShape3D).disabled == tr["alive"]: fehlt += 1
+	print("ORT Baumstämme: %d nah, %d falsch: %s" % [da, fehlt, "OK" if fehlt == 0 else "FEHLER"])
 	var tz := Time.get_ticks_usec()
 	for k in 20: get_node("Nah").tick()
 	print("ORT Nah.tick %.2f ms" % ((Time.get_ticks_usec() - tz) / 20000.0))

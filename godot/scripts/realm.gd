@@ -339,7 +339,7 @@ func _village_trees(pl: Dictionary) -> void:
 		var ok := true
 		for q in [Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0), Vector3(0, 0, 1.5), Vector3(0, 0, -1.5)]: ok = ok and world.walkable(o + q)
 		if not ok: continue
-		tr["alive"] = true; (tr["body"] as CollisionShape3D).disabled = false
+		tr["alive"] = true; world._baum_fest(tr, true)
 		world._set_parts(tr, Transform3D.IDENTITY); world.add_obstacle(o, 0.6)
 		left -= 1
 

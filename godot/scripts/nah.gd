@@ -11,6 +11,8 @@ const FAEDEN := 2
 static var aktiv := false   # setzt main.gd am Anfang des Weltaufbaus
 static var _alle: Array = []   # {mi: Array[MeshInstance3D], mk: Callable → Array[Mesh], task, out, da, r}
 var _t := 0.0
+var _letzt := Vector3.INF
+var _sprung := 0
 
 static func add(mis: Array, mk: Callable, r := 0.0) -> void:   # r = Umkreis des Netzes (große Mauern)
 	for m in mis: m.set_meta("nah", true)
@@ -24,7 +26,7 @@ static func add(mis: Array, mk: Callable, r := 0.0) -> void:   # r = Umkreis des
 		var netze: Array = mk.call()
 		for i in mis.size(): mis[i].mesh = netze[i]
 		if not aktiv or m0.get_viewport() != m0.get_tree().root: return   # bleibt für immer, wird nicht verwaltet
-	_alle.append({"mi": mis, "mk": mk, "task": -1, "out": [], "da": jetzt, "r": r})
+	_alle.append({"mi": mis, "mk": mk, "task": -1, "out": [], "da": jetzt, "r": r, "spaeter": 0, "von": 0})
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS   # auch bei Pause und im Titelbild
 
@@ -49,8 +51,12 @@ static func _fertig(e: Dictionary) -> void:
 func tick() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
-	var cp := cam.global_position; var lauf := 0; var will: Array = []; var rest: Array = []
+	var cp := cam.global_position; var jetzt := Time.get_ticks_msec()
+	if cp.distance_to(_letzt) > 25.0: _sprung = jetzt   # Schnellreise: alles neu prüfen
+	_letzt = cp
+	var lauf := 0; var will: Array = []; var rest: Array = []
 	for e in _alle:
+		if e["spaeter"] > jetzt and e["von"] >= _sprung: rest.append(e); continue   # weit weg: erst wieder prüfen, wenn man da sein könnte
 		if e["task"] >= 0:
 			if WorkerThreadPool.is_task_completed(e["task"]): _fertig(e)
 			else: lauf += 1
@@ -69,6 +75,7 @@ func tick() -> void:
 				for x in e["mi"]: x.mesh = null
 				e["da"] = false
 		elif d < sicht + VOR: will.append([d, e])
+		else: e["von"] = jetzt; e["spaeter"] = jetzt + int(minf((d - sicht - VOR) / 35.0, 20.0) * 1000.0)   # höchstens 35 m/s aufeinander zu
 	_alle = rest
 	will.sort_custom(func(a, b): return a[0] < b[0])
 	for w in will:
