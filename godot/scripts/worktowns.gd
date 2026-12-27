@@ -261,6 +261,7 @@ static func _farm(R, pl: Dictionary, c: Vector3, a0: float) -> void:
 		if R.world.in_lake(fp, 3.0): continue
 		var hc: Array = [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2)].map(func(o): return R.world.h(fp.x + o.x, fp.z + o.y))
 		if hc.max() - hc.min() > 0.6: continue   # zu steil für einen Acker
+		R.world.level_here(fp.x, fp.z, 3.2)   # Würfelstil: Acker liegt auf einer Blockhöhe
 		var f: Node3D = P.field()
 		_at(R, pl, f, fp, -fa)
 		var hs: Array = [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO].map(func(o): return R.world.h(fp.x + o.x, fp.z + o.y))
@@ -268,6 +269,7 @@ static func _farm(R, pl: Dictionary, c: Vector3, a0: float) -> void:
 		P.field_crops(f, ["wheat", "carrot", "wheat"][k], 3)
 		R.world.clear_area(fp, 3.8)
 	var pp := c + Vector3(cos(a0 + 1.35), 0, sin(a0 + 1.35)) * 10.0
+	R.world.level_here(pp.x, pp.z, 5.0)   # Würfelstil: Gehege steht eben, Zäune weder in der Luft noch in den Blöcken
 	var pen: Node3D = P.pen()
 	_at(R, pl, pen, pp, a0)
 	R.world.clear_area(pp, 4.0)

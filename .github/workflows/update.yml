@@ -1,0 +1,80 @@
+# Spiel-Update ohne neue IPA: kleiner Patch (.pck) gegen die zuletzt gebaute IPA (base.pck aus Release "ios-latest").
+# Start: Push auf den Branch "update" (oder von Hand). Ergebnis: Release "update-latest" mit kd_patch.pck + kd_update.json.
+# Die App (boot.gd) lädt ihn beim Start. Neue IPA nötig nur bei neuer Godot-Version, Export-Einstellungen oder boot.gd.
+name: Spiel-Update
+
+on:
+  push:
+    branches: [update]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VER: 4.5.1-stable
+  GODOT_DIR: ${{ github.workspace }}/../godot-bin
+
+jobs:
+  update:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot + Vorlagen aus dem Cache
+        id: gcache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GODOT_DIR }}
+          key: godot-${{ env.GODOT_VER }}-ios
+
+      - name: Godot + iOS-Vorlage laden
+        if: steps.gcache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$GODOT_DIR" && cd "$GODOT_DIR"
+          curl -sL -o g.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VER/Godot_v${GODOT_VER}_macos.universal.zip"
+          unzip -q g.zip && rm g.zip
+          curl -sL -o t.tpz "https://github.com/godotengine/godot/releases/download/$GODOT_VER/Godot_v${GODOT_VER}_export_templates.tpz"
+          unzip -q -j t.tpz templates/ios.zip templates/version.txt -d tpl && rm t.tpz
+
+      - name: Vorlage einrichten
+        run: |
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VER/-/.}"
+          mkdir -p "$T" && cp "$GODOT_DIR"/tpl/* "$T"/
+
+      - name: Import-Cache
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: import-${{ hashFiles('godot/assets/**', 'godot/project.godot') }}
+          restore-keys: import-
+
+      - name: Grundlage der IPA holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ios-latest -p base.pck -p base_id.txt
+          cp base_id.txt godot/build_id.txt
+
+      - name: Patch exportieren
+        run: |
+          G="$GODOT_DIR/Godot.app/Contents/MacOS/Godot"
+          mkdir -p logs
+          "$G" --headless --path godot --import > logs/import.log 2>&1 || true
+          "$G" --headless --path godot --export-patch "iOS" ../kd_patch.pck --patches ../base.pck > logs/patch.log 2>&1 || true
+          tail -20 logs/patch.log
+          test -s kd_patch.pck
+          SHA=$(shasum -a 256 kd_patch.pck | cut -d' ' -f1)
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/update-latest/kd_patch.pck"
+          printf '{"ver": %s, "base": "%s", "sha256": "%s", "size": %s, "url": "%s", "commit": "%s"}\n' \
+            "$GITHUB_RUN_NUMBER" "$(cat base_id.txt | tr -d '[:space:]')" "$SHA" "$(stat -f%z kd_patch.pck)" "$URL" "${GITHUB_SHA::7}" > kd_update.json
+          cat kd_update.json
+
+      - name: Release "update-latest" aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete update-latest --yes --cleanup-tag || true
+          gh release create update-latest kd_patch.pck kd_update.json logs/patch.log \
+            --title "Spiel-Update" --notes "Patch aus ${GITHUB_SHA::7} für IPA $(cat base_id.txt). Die App holt ihn beim Start." --prerelease

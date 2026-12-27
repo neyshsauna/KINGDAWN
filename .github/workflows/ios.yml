@@ -54,8 +54,11 @@ jobs:
         run: |
           G="$GODOT_DIR/Godot.app/Contents/MacOS/Godot"
           mkdir -p build/ios logs
+          echo "${GITHUB_RUN_ID}" > godot/build_id.txt   # Kennung dieser IPA: Updates (update.yml) passen nur zu genau ihr
           "$G" --headless --path godot --import > logs/import.log 2>&1 || true
           "$G" --headless --path godot --export-release "iOS" ../build/ios/Kingdawn.ipa > logs/export.log 2>&1 || true
+          "$G" --headless --path godot --export-pack "iOS" ../base.pck > logs/basepack.log 2>&1 || true   # Grundlage für kleine Update-Patches
+          cp godot/build_id.txt base_id.txt
           tail -20 logs/export.log
           test -d build/ios/Kingdawn.xcodeproj
 
@@ -76,7 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ios-latest --yes --cleanup-tag || true
-          gh release create ios-latest Kingdawn.ipa logs/export.log logs/xcode.log \
+          gh release create ios-latest Kingdawn.ipa base.pck base_id.txt logs/export.log logs/xcode.log \
             --title "iOS-Testversion" --notes "Automatisch gebaut aus ${GITHUB_SHA::7}. Installation mit Sideloadly." --prerelease
 
       - name: Bei Fehler Logs hochladen

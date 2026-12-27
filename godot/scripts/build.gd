@@ -364,7 +364,9 @@ func sow_menu(p: Dictionary) -> void:
 ## Welche Bauteile den Boden ebnen: alles mit Grundfläche (Häuser, Felder, Ställe, Mühle, Brunnen, Werkstätten …),
 ## nicht Zäune/Mauern (folgen dem Gelände), Belagerungsgeräte, Steg, Fallen, Pechnase, Graben und Kleinkram
 const NO_LEVEL := [27, 28, 10, 11, 12, 15, 29, 34, 58, 59, 60, 62, 63, 64, 65, 66]
-func levels(id: int) -> bool: return id not in NO_LEVEL and float(PD[id]["w"]) * float(PD[id]["d"]) >= 3.0
+func levels(id: int) -> bool:
+	if world.vox and id in [27, 28, 10, 11, 12, 15]: return true   # Würfelstil: auch Palisaden/Mauern je Stück eben, sonst stecken sie in den Stufen
+	return id not in NO_LEVEL and float(PD[id]["w"]) * float(PD[id]["d"]) >= 3.0
 
 ## Bauen: Boden unter dem Grundriss auf eine Höhe ebnen (mit Nachbarhäusern abgestimmt) und sanft auslaufen lassen
 func _level_site(id: int, pos: Vector3, rot: float) -> void:
@@ -372,9 +374,9 @@ func _level_site(id: int, pos: Vector3, rot: float) -> void:
 	for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
 		var q := Vector3(o.x * PD[id]["w"] * 0.45, 0, o.y * PD[id]["d"] * 0.45).rotated(Vector3.UP, rot)
 		sm += world.h(pos.x + q.x, pos.z + q.z)
-	var hh: float = snappedf(world.village_level(pos.x, pos.z, sm / 5.0), 0.05)
+	var hh: float = snappedf(world.village_level(pos.x, pos.z, sm / 5.0), world.VX if world.vox else 0.05)   # Würfelstil: genau auf eine Blockoberkante
 	if hh < world.WATER_H + 0.3: return
-	var r: float = Vector2(PD[id]["w"], PD[id]["d"]).length() * 0.5 + 0.8
+	var r: float = Vector2(PD[id]["w"], PD[id]["d"]).length() * 0.5 + (0.05 if world.vox and id in [27, 28, 10, 11] else 0.8)   # Mauerstücke: Kerne berühren sich nur an den Enden → am Hang Stufe je Stück
 	world.apply_pad([pos.x, pos.z, r, hh, world.pad_edge_for(pos.x, pos.z, r, hh)])
 	ghost.position.y = hh
 

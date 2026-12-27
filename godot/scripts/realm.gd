@@ -817,6 +817,7 @@ func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, k
 	# Koppel an der hinteren Ecke gegenüber
 	var pp: Vector3 = at.call(-R * 0.36, -s * R * 0.5)
 	if free.call(pp, 2.9):
+		world.level_here(pp.x, pp.z, 3.6)   # Würfelstil: Koppel eben
 		var pen: Node3D = Pieces.pen(); pen.scale = Vector3(0.7, 1.0, 0.7)
 		pen.position = Vector3(pp.x - c.x, world.node_ground(pen, pp) - c.y, pp.z - c.z); pen.rotation.y = face + (PI * 0.5 if s > 0 else -PI * 0.5); root.add_child(pen); world.settle_parts(pen)
 		world.add_obstacle(pp, 2.6)

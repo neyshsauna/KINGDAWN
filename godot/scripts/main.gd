@@ -101,6 +101,8 @@ func _on_node_added(n: Node) -> void:   # Würfelstil: jedes eingefügte Datei-M
 
 func _ready() -> void:
 	Nah.aktiv = true
+	if FileAccess.file_exists("user://update/start.lock"):   # boot.gd: Start mit Update hat geklappt, sobald das Spiel 20 s läuft
+		get_tree().create_timer(20.0).timeout.connect(func(): DirAccess.remove_absolute("user://update/start.lock"))
 	if vox and not OS.has_environment("KD_NOVOXMESH"): get_tree().node_added.connect(_on_node_added)
 	get_tree().node_added.connect(_pfx_add)
 	var I18n = load("res://scripts/i18n.gd")
@@ -232,6 +234,7 @@ func _ready() -> void:
 		if s.begins_with("--crtest="): _crtest(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--farmtest="): _farmtest(s.substr(11)); return
+		if s.begins_with("--bauhang="): _bauhang(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
 	for s in a:
@@ -455,6 +458,7 @@ func _pad_h(x: float, z: float, v: float) -> float:
 		var d := Vector2(x - p[0], z - p[1]).length(); var ed: float = _pad_edge(p)
 		if d >= p[2] + ed: continue
 		var w := smoothstep(p[2] + ed, p[2], d)
+		if vox and d <= p[2]: return float(p[3])   # Würfelstil: im Kern gilt die älteste Fläche allein → jede bebaute Fläche bleibt genau eben
 		sw += w; swh += w * float(p[3]); mw = maxf(mw, w)
 	return v if sw <= 0.0 else lerpf(v, swh / sw, mw)
 
@@ -511,6 +515,21 @@ func level_ground() -> void:
 	surv.wear("spade"); skills.gain("build")
 	sound.play("drop", Vector3(c.x, hh, c.z))
 	fx_hit(Vector3(c.x, hh + 0.2, c.z), Color(0.42, 0.3, 0.18))
+
+## Würfelstil: Boden unter einem Grundriss (Kreis r) auf EINE Blockhöhe ebnen → nichts schwebt über tieferen Blöcken,
+## nichts steckt in höheren (Zäune, Gehege, Felder). Höhe = Mittel des Bodens, aufs Blockraster gerundet. gen: beim
+## Weltaufbau (6. Feld = nicht speichern, entsteht beim Laden neu). Ohne Würfelstil nichts tun.
+func level_here(x: float, z: float, r: float, gen := true) -> float:
+	if not vox: return h(x, z)
+	var sm := 0.0; var n := 0
+	for o in [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		sm += h(x + o.x * r * 0.7, z + o.y * r * 0.7); n += 1
+	var hh := snappedf(village_level(x, z, sm / n), VX)
+	if hh < WATER_H + 0.3: return h(x, z)
+	var p := [x, z, r, hh, pad_edge_for(x, z, r, hh)]
+	if gen: p.append(1.0)
+	apply_pad(p)
+	return hh
 
 ## Pad einbauen und alles in der Nähe anpassen: Geländekacheln, Kollision, Rasen-Höhenkarte,
 ## Pflanzen/Blumen/Steine wandern mit dem Boden (keine schwebenden Blumen), Bäume im Kern werden gerodet.
@@ -3677,7 +3696,10 @@ func _ridetest(path: String) -> void:
 	tod = 0.42
 	var base := HUT_POS + Vector3(16, 0, 14)
 	clear_area(base, 12.0)
-	var pen: Dictionary = build.add(20, Vector3(base.x, h(base.x, base.z), base.z), 0.0)
+	build.ghost = Node3D.new(); build.ghost.position = Vector3(base.x, h(base.x, base.z), base.z)   # wie beim echten Bauen: Boden ebnen
+	build._level_site(20, build.ghost.position, 0.0)
+	var pen: Dictionary = build.add(20, build.ghost.position, 0.0)
+	build.ghost.free(); build.ghost = null
 	surv.add("a_pferd", 1); farm.use(pen)
 	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.3, base.z + 8.0)
 	player.yaw = PI * 0.15; player.pitch = -0.2
@@ -3808,13 +3830,55 @@ func _deftest(path: String) -> void:
 	print("DEF Fisch gefangen: ", surv.count("fish") - f0)
 	get_tree().quit()
 
+## Später bauen am Hang (Würfelstil): Gehege, Palisaden, Hütte, Kiste wie mit try_place auf die steilste Stelle nahe der Hütte,
+## dann Schwebe-Prüfung nur dieser Teile und Bilder. Nichts darf in der Luft hängen oder in höheren Blöcken stecken.
+func _bauhang(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	tod = 0.42; _apply_tod(); ui.visible = false
+	var best := HUT_POS; var bs := 0.0
+	for gx in range(-12, 13):
+		for gz in range(-12, 13):
+			var q := HUT_POS + Vector3(gx * 4.0, 0, gz * 4.0)
+			if q.distance_to(HUT_POS) < 14.0 or in_lake(q, 8.0) or h(q.x, q.z) < WATER_H + 2.0 or h(q.x - 8, q.z - 7) < WATER_H + 1.0: continue
+			var d := absf(h(q.x + 4, q.z) - h(q.x - 4, q.z)) + absf(h(q.x, q.z + 4) - h(q.x, q.z - 4))
+			if d > bs and d < 4.5: bs = d; best = q
+	best.y = h(best.x, best.z); clear_area(best, 14.0)
+	print("BAUHANG Stelle ", best, " Hang ", snappedf(bs, 0.01))
+	var items := [[20, Vector3(0, 0, 0), 0.0], [27, Vector3(-7, 0, -6), 0.0], [27, Vector3(-3, 0, -6), 0.0], [28, Vector3(1, 0, -6), 0.0], [54, Vector3(8, 0, 2), 0.3], [27, Vector3(-7, 0, 6), PI / 2]]
+	var nodes := []
+	for it in items:
+		var gp: Vector3 = best + it[1]; gp.y = h(gp.x, gp.z)
+		build.ghost = Node3D.new(); build.ghost.position = gp
+		if build.levels(it[0]): build._level_site(it[0], build.ghost.position, it[2])
+		var d: Dictionary = build.add(it[0], build.ghost.position, it[2])
+		nodes.append(d["node"]); build.ghost.free(); build.ghost = null
+	await get_tree().create_timer(2.0).timeout
+	var bad := 0
+	for n in nodes:
+		for mi in (n as Node).find_children("*", "GeometryInstance3D", true, false):
+			var ab: AABB = (mi as VisualInstance3D).get_aabb()
+			ab = (mi as Node3D).global_transform * ab
+			if ab.size.y < 0.05: continue
+			var g := ground_span(ab.position.x + 0.1, ab.position.z + 0.1, ab.end.x - 0.1, ab.end.z - 0.1)
+			if mi.get_parent() == n and ab.position.y > g.x + 0.12 and ab.position.y < g.y + 0.6: bad += 1; print("BAUHANG schwebt ", n.name, "/", mi.name, " ", snappedf(ab.position.y - g.x, 0.01))
+			if absf(g.y - g.x) > 0.01 and ab.size.x < 6.0: print("BAUHANG uneben unter ", n.name, "/", mi.name, " ", g)
+	print("BAUHANG fertig, schwebend ", bad)
+	player.global_position = best + Vector3(0, 1, 14)
+	await _look_shot(path + "_a.png", best + Vector3(-4, 7, 15), best)
+	await _look_shot(path + "_b.png", best + Vector3(14, 6, -10), best)
+	get_tree().quit()
+
 func _farmtest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	for c in creatures.list.duplicate(): creatures.remove(c)
 	tod = 0.42
 	var base := HUT_POS + Vector3(16, 0, 14)
 	clear_area(base, 12.0)
-	var pen: Dictionary = build.add(20, Vector3(base.x, h(base.x, base.z), base.z), 0.0)
+	build.ghost = Node3D.new(); build.ghost.position = Vector3(base.x, h(base.x, base.z), base.z)   # wie beim echten Bauen: Boden ebnen
+	build._level_site(20, build.ghost.position, 0.0)
+	var pen: Dictionary = build.add(20, build.ghost.position, 0.0)
+	build.ghost.free(); build.ghost = null
 	player.global_position = Vector3(base.x, h(base.x, base.z) + 0.3, base.z + 7.0)
 	player.yaw = 0.0; player.pitch = -0.3; player.model_yaw = 0.0
 	surv.add("coin", 200)
@@ -6442,9 +6506,10 @@ func _keyart(path: String) -> void:
 		var shore := sea + dir * 13.0
 		while h(shore.x, shore.z) < WATER_H + 0.2 and shore.distance_to(HUT_POS) > 3.0: shore += dir   # trockener Sand
 		var sd := dir.cross(Vector3.UP)
+		clear_area(shore + dir * 4.0 + sd * 2.0, 7.0)   # keine Baumkrone vor der Kamera
 		await go.call(shore, sea)
 		await pose.call("Idle", "hand")
-		await _ka(path + "_strand.png", gnd.call(shore + dir * 3.2 + sd * 1.6) + Vector3(0, 1.5, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 3.5, 42.0)
+		await _ka(path + "_strand.png", gnd.call(shore + dir * 5.6 + sd * 2.4) + Vector3(0, 2.1, 0), gnd.call(shore - dir * 14.0) + Vector3(0, 0.6, 0), 6.0, 42.0)   # Würfelfiguren: weiter weg, Held ganz im Bild
 		free.call()
 	# 2 Heer vor der Burg im Abendlicht, Held vorn
 	if not fs.is_empty() and only in ["", "kampf", "heer"]:
@@ -6508,16 +6573,17 @@ func _keyart(path: String) -> void:
 		clear_area(b + Vector3(0, 0, -7), 8.0)
 		var d = creatures.spawn("hirsch", gnd.call(b + Vector3(1.5, 0, -14))); d.rotation.y = PI * 0.5
 		if creatures.has_method("set_process"): creatures.set_process(false)
-		var jc := b + Vector3(-3.2, 0, 2.6)   # von links hinten: Bogenarm und Bogen sichtbar
+		var jc := b + Vector3(-4.6, 0, 4.6)   # von links hinten: Bogenarm und Bogen sichtbar (Würfelfigur ganz im Bild)
 		clear_veg_rect(jc + Vector3(1.0, 0, -1.5), 0.0, 3.0, 3.0)
 		for k in 6: clear_area(jc.lerp(b + Vector3(1.5, 0, -14), k / 5.0), 3.5)   # freie Sicht Kamera → Hirsch
+		clear_area(b, 5.0); clear_area(jc, 5.0)   # keine Krone über dem Helden
 		await pose.call("Bow_Draw", "bow")
 		await get_tree().create_timer(0.6).timeout
 		var jap := _ka_manual([player.model])
 		(player.model.anim as AnimationPlayer).seek(0.0, true)
 		_ka_step = func(_k: int): for ap in jap: (ap as AnimationPlayer).advance(1.0 / 40.0)   # Sehne wird langsam gezogen
 		if OS.get_environment("KAMOV") != "1": (player.model.anim as AnimationPlayer).advance(0.9)   # Standbild: Bogen gespannt
-		await _ka(path + "_jagd.png", gnd.call(jc) + Vector3(0, 1.7, 0), gnd.call(b + Vector3(1.6, 0, -9)) + Vector3(0, 1.1, 0), 13.0, 42.0, 1.6)   # Held rechts im Bild, Hirsch links dahinter
+		await _ka(path + "_jagd.png", gnd.call(jc) + Vector3(0, 2.0, 0), gnd.call(b + Vector3(1.6, 0, -9)) + Vector3(0, 1.1, 0), 13.0, 42.0, 1.6)   # Held rechts im Bild, Hirsch links dahinter
 		_ka_step = Callable()   # über die Schulter: Held links, Hirsch frei
 		creatures.set_process(true)
 		free.call()
