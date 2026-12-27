@@ -11,8 +11,10 @@ var rang := 0
 var tag := 0           # letzter Soldtag
 var heim := -1         # Ort, in dem man startet
 var reich := -1
+var feldzug              # feldzug.gd (Heerzüge mit der Legion)
 
-func setup(w) -> void: world = w
+func setup(w) -> void:
+	world = w; feldzug = load("res://scripts/feldzug.gd").new(); feldzug.name = "Feldzug"; add_child(feldzug); feldzug.setup(w)
 func an() -> bool: return v != ""
 func raenge() -> Array: return Volk.V[v]["raenge"]
 func rangname() -> String: return String(raenge()[rang][0]) if an() else ""
@@ -102,9 +104,17 @@ func erobert(pl: Dictionary) -> void:
 	if not an(): return
 	if not herrscher():
 		pl["own"] = false; world.realm._set_realm(pl, reich, true)
-		var i: int = world.realm.places.find(pl); world.diplomacy.war.erase(i); world.diplomacy.allied[i] = true; world.diplomacy.rel[i] = 60
 	else: pl["realm"] = reich
 	verdienst(70, "Festung erobert")
+
+## Ein Ort wechselt das Reich (realm._set_realm): eigene Orte sind verbündet, verlorene nicht mehr
+func ort_wechsel(pl: Dictionary, alt: int, k: int) -> void:
+	if not an() or alt == k: return
+	var i: int = world.realm.places.find(pl); var D = world.diplomacy
+	if k == reich:
+		D.war.erase(i); D.allied[i] = true; D.rel[i] = 60
+		if herrscher(): pl["own"] = true; pl["cq"] = world.clock
+	elif alt == reich: D.allied.erase(i); D.rel[i] = -40
 
 func bereit_fuer_thron() -> bool: return an() and rang == raenge().size() - 2 and ver >= int(raenge()[-1][1])
 
@@ -157,10 +167,12 @@ func karte(box: VBoxContainer) -> void:
 		hv.add_child(ui.lbl("Verdienst: Aufträge +18, Feinde +1 bis +40, eroberte Festung +70", 13, UT.TEXT_DIM))
 	hv.add_child(ui.lbl(tr("Sold %d Münzen am Tag · Trupp %d Mann") % [int(raenge()[rang][2]), trupp()], 14, UT.GREEN))
 	box.add_child(hc)
+	feldzug.karte(box)
 
-func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich} if an() else {}
+func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state()} if an() else {}
 func load_state(d: Dictionary) -> void:
 	v = String(d.get("v", ""))
 	if not Volk.V.has(v): v = ""; return
 	ver = int(d.get("ver", 0)); rang = clampi(int(d.get("rang", 0)), 0, raenge().size() - 1); tag = int(d.get("tag", 0)); heim = int(d.get("heim", -1)); reich = int(d.get("reich", -1))
+	feldzug.load_state(d.get("fz", {}))
 	kleidung.call_deferred()

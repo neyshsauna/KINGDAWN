@@ -276,6 +276,7 @@ func _ready() -> void:
 		if s.begins_with("--biomtest"): _biomtest(s.substr(11)); return
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
+		if s.begins_with("--volkfeldtest"): _volkfeldtest(s.substr(15)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
 		if s.begins_with("--siegetest="): _siegetest(s.substr(12)); return
@@ -8559,3 +8560,131 @@ func _volktest(art: String) -> void:
 	var bx := VBoxContainer.new(); add_child(bx); diplomacy.fill(bx); ok.call("Reich-Seite zeigt Laufbahn", bx.get_child_count() > 2)
 	for i in 30: await get_tree().process_frame
 	print("VOLK fertig"); get_tree().quit()
+
+## Test Feldzüge im Volk-Modus: --volkfeldtest (Regeln), --volkfeldtest=<bild> (dazu Bilder)
+func _volkfeldtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ok := func(t: String, b: bool) -> void: print("FELD ", t, ": ", "OK" if b else "FEHLER")
+	var L = laufbahn; var R = realm
+	tod = 0.42; weather.forced = 0; R._war_t = 1e9; L.start("rom"); L.verdienst(40); surv.god = true
+	if path == "": await _feldschlacht(ok)
+	# C: ganzer Feldzug – Ruf, antreten, marschieren, stürmen
+	var F = L.feldzug; var bild := path != ""
+	var mit := func() -> void:   # Spieler läuft in seiner Lücke mit
+		if F.an() and int(F.zug["st"]) != F.WEHR: var q: Vector3 = F.zug["p"]; player.global_position = Vector3(q.x, h(q.x, q.z) + 0.1, q.z)
+	player.global_position = R.places[L.heim]["pos"] + Vector3(3, 1, 3); F.zug = {}; F._t = 0.0; tod = 0.42
+	await get_tree().create_timer(0.5).timeout
+	ok.call("C Reich ruft zum Feldzug", F.an() and int(F.zug["st"]) == F.SAMMELN and F.text() != "" and F.ziel() != Vector3.INF)
+	var ver0: int = L.ver; var tp: Dictionary = F.ort(); print("FELD C Ziel %s, %d m, Tor zu %s, Besatzung %d" % [tp["nm"], int((tp["pos"] as Vector3).distance_to(F.zug["p"])), R.gate_closed(tp), tp["guards"].size()])
+	mit.call(); await get_tree().create_timer(4.0).timeout
+	ok.call("C angetreten, %d Mann stehen bereit" % F.zug["u"].size(), F.zug["dabei"] and F.zug["u"].size() == F.MANN and F.zug["u"].all(func(u): return L.eigen(u) and u.foe != player))
+	if bild: await _feldbild(path + "_sammeln.png", 7.0, 3.2)
+	var sv = JSON.parse_string(JSON.stringify(L.save_state())); L.load_state(sv)
+	ok.call("C übersteht Speichern und Laden", F.an() and F.zug["dabei"] and int(F.zug["n"]) == F.MANN and F.zug["p"].distance_to(player.global_position) < 2.0)
+	for u in creatures.list.duplicate(): if u.has_meta("fz") and not F.zug["u"].has(u): creatures.remove(u)
+	F.zug["t"] = 0.5; await get_tree().create_timer(1.5).timeout; ok.call("C Legion marschiert", int(F.zug["st"]) == F.MARSCH)
+	var start: Vector3 = F.zug["p"]; Engine.time_scale = 4.0; var schlacht := false; var block := false; var weit := 0.0; var abst := []
+	var cn := 0
+	for i in 1500:
+		await get_tree().create_timer(0.5).timeout
+		if not F.an(): break
+		mit.call(); tod = 0.42; surv.hp = surv.max_hp()
+		if int(F.zug["st"]) == F.MARSCH:
+			weit = start.distance_to(F.zug["p"]); cn += 1
+			if cn % 8 == 0: abst.append(F.zug["u"].map(func(u): return Vector2(u.position.x - F.zug["p"].x, u.position.z - F.zug["p"].z).length()).max())
+			if cn == 6 and bild: Engine.time_scale = 1.0; await get_tree().create_timer(2.0).timeout; await _feldbild(path + "_marsch.png", 9.0, 3.5); _feldsprung(tp)
+		if int(F.zug["st"]) == F.SCHLACHT:
+			if not schlacht: print("FELD C Schlacht beginnt nach %d m, %d Mann" % [int(weit), F.zug["u"].size()])
+			schlacht = true
+			if F.dicht() and not block and F.zug["u"].filter(func(u): return is_instance_valid(u) and u.position.distance_to(F.zug["p"]) < 3.5).size() >= 5:
+				block = true; print("FELD C Schildblock steht vor dem Tor")
+				if bild: Engine.time_scale = 1.0; await _feldbild(path + "_tor.png", 7.0, 3.0); await _feldbild(path + "_tor2.png", -6.0, 6.5); Engine.time_scale = 4.0
+	Engine.time_scale = 1.0
+	print("FELD C größter Abstand zur Reihe (m): ", abst.map(func(x): return snappedf(x, 0.1)))
+	ok.call("C Marsch kommt an und die Schlacht beginnt", schlacht); ok.call("C Schildblock vor dem Tor", block or not tp.has("gtor"))
+	ok.call("C Feldzug endet, Verdienst +%d" % (L.ver - ver0), not F.an() and L.ver >= ver0 + 10)
+	print("FELD C Ausgang: ", "SIEG" if L.eigener_ort(tp) else "Niederlage")
+	if L.eigener_ort(tp): ok.call("C eroberte Burg ist verbündet und nicht dein Eigentum", diplomacy.allied.has(R.places.find(tp)) and not tp["own"] and not diplomacy.war.has(R.places.find(tp)))
+	# D: nicht mitgehen
+	player.global_position = R.places[L.heim]["pos"] + Vector3(3, 1, 3); R.camps = []; ver0 = L.ver; ok.call("D nächster Ruf", F.rufen())
+	F.zug["p"] += Vector3(0, 0, 0); F.zug["dabei"] = false; F.zug["t"] = 0.0; player.global_position = F.zug["p"] + Vector3(60, 0, 0); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3; await get_tree().create_timer(1.0).timeout
+	ok.call("D Legion zieht ohne dich, kein Verlust", not F.an() and R.camps.size() == 1 and int(R.camps[0]["k"]) == L.reich and L.ver == ver0)
+	for c in R.camps: R._camp_despawn(c)
+	R.camps = []
+	# E: Ort verteidigen
+	var hm: Dictionary = R.places[L.heim]; var fk: int = (L.reich + 1) % R.realms.size(); player.global_position = hm["pos"] + Vector3(3, 1, 3)
+	R.camps.append({"k": fk, "ti": L.heim, "p": hm["pos"] + Vector3(70, 0, 0), "units": [], "n": 3}); F.wehr(L.heim, 3); ver0 = L.ver
+	ok.call("E Ruf zur Verteidigung", F.an() and int(F.zug["st"]) == F.WEHR); Engine.time_scale = 3.0
+	for i in 60:
+		await get_tree().create_timer(1.0).timeout
+		if not F.an(): break
+		player.global_position = hm["pos"] + Vector3(3, 1, 3); surv.hp = surv.max_hp()
+		if i > 8:
+			for u in (R.battle.get("units", []) as Array).duplicate(): if is_instance_valid(u) and u.alive(): u.take_damage(25.0, player)
+	Engine.time_scale = 1.0
+	ok.call("E Dorf gehalten, Verdienst +%d" % (L.ver - ver0), not F.an() and L.eigener_ort(hm) and L.ver >= ver0 + 20)
+	# F: Legat wählt das Ziel
+	L.verdienst(maxi(0, 600 - L.ver)); var bx := VBoxContainer.new(); add_child(bx); F.karte(bx)
+	ok.call("F Legat sieht Ziele zur Auswahl (%d)" % (bx.get_child_count() - 1), L.rangname() == "Legat" and bx.get_child_count() > 1); bx.queue_free()
+	if bild: var body: VBoxContainer = ui.window("Reich", "_realm", 900.0, "", 640.0); diplomacy.fill(body); await get_tree().create_timer(1.0).timeout; await _shot(path + "_reich.png"); ui.close_window()
+	player.global_position = hm["pos"] + Vector3(3, 1, 3); ok.call("F Ziel bestimmt, Legion sammelt sich", F.rufen(F.ziele(hm["pos"])[0])); F.zurueckrufen(); ok.call("F zurückgerufen", not F.an())
+	print("FELD fertig"); get_tree().quit()
+
+## Bild der Legion von vorn (z > 0) oder hinten (z < 0)
+func _feldbild(path: String, z: float, y: float) -> void:
+	var F = laufbahn.feldzug; var p: Vector3 = F.zug["p"]; var d: Vector3 = F.zug["dir"]; var v := p + d.rotated(Vector3.UP, 0.45) * z
+	v.y = maxf(h(v.x, v.z), h(p.x, p.z)) + y; player.visible = true; player.model_yaw = atan2(d.x, d.z) + PI
+	await _look_shot(path, v, p + Vector3(0, 1.0, 0))
+
+## Nur für Bilder: Legion ans Ziel versetzen (der Marsch dauert beim Rendern zu lange)
+func _feldsprung(tp: Dictionary) -> void:
+	var Z: Dictionary = laufbahn.feldzug.zug; var o: Vector3 = tp["gate"] - tp["pos"]; o.y = 0; o = o.normalized()
+	var p: Vector3 = tp["pos"] + o * 66.0; p.y = h(p.x, p.z); Z["p"] = p; Z["dir"] = -o; Z["weg"] = [tp["pos"]]; var i := 0
+	for u in Z["u"]: var q: Vector3 = laufbahn.feldzug._reihe(i); u.position = Vector3(q.x, h(q.x, q.z), q.z); i += 1
+	player.global_position = p
+
+## Teil A und B: Heere des eigenen Volks an Burg und Dorf
+func _feldschlacht(ok: Callable) -> void:
+	var L = laufbahn; var R = realm
+	var burg: Dictionary = R.places.filter(func(p): return p["t"] == "f" and not L.eigener_ort(p) and not p.get("cap", false))[0]
+	var out: Vector3 = burg["gate"] - burg["pos"]; out.y = 0; out = out.normalized()
+	# A: römisches Heer stürmt eine Burg, Spieler steht daneben
+	var p0: Vector3 = burg["gate"] + out * 22.0 + out.cross(Vector3.UP) * 14.0; player.global_position = Vector3(p0.x, h(p0.x, p0.z) + 0.5, p0.z)
+	var us := []
+	for i in 7:
+		var q: Vector3 = burg["gate"] + out * (18.0 + i / 3 * 2.0) + out.cross(Vector3.UP) * (i % 3 - 1) * 2.0; q.y = h(q.x, q.z)
+		us.append(creatures.spawn("soldat", q, {"volk": "rom", "herald": L.farbe()}))
+	R._battle_start(burg, L.reich, us)
+	Engine.time_scale = 3.0
+	var kampf := false; var tor := false
+	for i in 80:
+		await get_tree().create_timer(3.0).timeout
+		kampf = kampf or us.any(func(u): return is_instance_valid(u) and u.alive() and u.foe != null and is_instance_valid(u.foe) and u.foe != player)
+		tor = tor or float(burg.get("ghp", 100.0)) < 99.0 or bool(burg.get("gbroken", false))
+		if R.battle.is_empty(): break
+	print("FELD A Angreifer übrig ", us.filter(func(u): return is_instance_valid(u) and u.alive()).size(), " Tor ", burg.get("ghp"), " Reich ", burg["realm"])
+	ok.call("A Legion greift das Tor an", tor); ok.call("A Legion kämpft gegen die Besatzung", kampf)
+	# B: Dorf – Dorfwachen und Legionäre kämpfen gegeneinander; ein Treffer daneben macht Kameraden nicht zu Feinden
+	Engine.time_scale = 1.0
+	var dorf: Dictionary = R.places.filter(func(p): return p["t"] == "v" and not L.eigener_ort(p) and not p.has("work"))[0]
+	dorf["stage"] = maxi(1, int(dorf.get("stage", 0))); R._village_guards(dorf)
+	player.global_position = dorf["pos"] + Vector3(6, 1, 12); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
+	us = []
+	for i in 4:
+		var q: Vector3 = dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": "rom", "herald": L.farbe()}))
+	R._battle_start(dorf, L.reich, us)
+	var gs: Array = settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == dorf["nm"])
+	var w0: float = gs.map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0); var a0: float = us.map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
+	var w1 := w0; var a1 := a0
+	for i in 60:   # nur solange die Schlacht läuft messen, danach räumt das Spiel die Kämpfer weg
+		await get_tree().create_timer(1.0).timeout
+		if R.battle.is_empty(): break
+		w1 = gs.filter(func(g): return is_instance_valid(g) and g.alive()).map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0)
+		a1 = us.filter(func(u): return is_instance_valid(u) and u.alive()).map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
+	print("FELD B Wachen %d (%.0f → %.0f)  Legion %.0f → %.0f  Schlacht läuft noch: %s" % [gs.size(), w0, w1, a0, a1, not R.battle.is_empty()])
+	ok.call("B Legionäre bekämpfen die Dorfwachen", w1 < w0); ok.call("B Dorfwachen wehren sich", a1 < a0)
+	R.battle = {}
+	for u in us: if is_instance_valid(u): creatures.remove(u)
+	var pp: Vector3 = player.global_position
+	var rf = creatures.spawn("soldat", pp + Vector3(2, 0, 0), {"volk": "rom", "herald": L.farbe()}); var ff = creatures.spawn("soldat", pp + Vector3(-2, 0, 0), {})
+	ff.take_damage(1.0, player); ok.call("B Kamerad bleibt Freund, wenn du daneben kämpfst", L.eigen(rf)); creatures.remove(rf); creatures.remove(ff)

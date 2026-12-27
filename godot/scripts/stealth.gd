@@ -104,7 +104,7 @@ func update(c, dt: float, dpl: float) -> bool:
 func _shout(c) -> void:
 	world.sound.play("swing", c.position + Vector3(0, 1.6, 0), -4.0, 0.6)
 	for o in world.creatures.list:
-		if o == c or not is_instance_valid(o) or not o.alive() or not humanoid(o) or o.spec.get("ai", "") != "hostile": continue
+		if o == c or not is_instance_valid(o) or not o.alive() or not humanoid(o) or o.spec.get("ai", "") != "hostile" or world.creatures._kam(o): continue
 		if o.position.distance_to(c.position) < 18.0:
 			o.aware = maxf(o.aware, 1.0); o.alert = true; o.last_seen = c.last_seen
 			_icon(o)
@@ -149,7 +149,7 @@ func takedown_target():
 	var best = null; var bd := 1.9
 	for c in world.creatures.list:
 		if not is_instance_valid(c) or not c.alive() or not humanoid(c) or c.spec.get("ai", "") != "hostile": continue
-		if float(c.spec.get("hp", 100)) > 220.0 or c.get("alert") == true or c.raid: continue   # Bosse und Alarmierte nicht
+		if float(c.spec.get("hp", 100)) > 220.0 or c.get("alert") == true or c.raid or world.creatures._kam(c): continue   # Bosse und Alarmierte nicht
 		var to := Vector3(pp.x - c.position.x, 0, pp.z - c.position.z)
 		var d := to.length()
 		if d > bd or absf(pp.y - c.position.y) > 1.2: continue

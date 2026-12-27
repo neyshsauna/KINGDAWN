@@ -122,6 +122,8 @@ func _update_mark(dt: float) -> void:
 		_tgt = Vector3.INF
 		if idx < G.size() and (G[idx][3] as Callable).is_valid() and bool(world.opt("guide")):
 			_tgt = G[idx][3].call()
+		var fz: Vector3 = world.laufbahn.feldzug.ziel()
+		if fz != Vector3.INF: _tgt = fz   # Feldzug geht vor
 	var cam: Camera3D = world.get_viewport().get_camera_3d()
 	var show: bool = _tgt != Vector3.INF and cam != null and world.ui.visible and not world.ui.open and not (world.map and world.map.visible)
 	var dist := 0.0
@@ -162,7 +164,8 @@ func _process(dt: float) -> void:
 	if world.story and world.story.lbl and world.story.lbl.has_meta("head"):
 		var empty: bool = world.story.lbl.text == ""
 		world.story.lbl.visible = not empty and not _small; world.story.lbl.get_meta("head").visible = not empty and not _small
-	var qtx: String = world.quests.text()
+	var qtx: String = world.laufbahn.feldzug.text()
+	if qtx == "": qtx = world.quests.text()
 	q_lbl.text = qtx; q_lbl.visible = qtx != "" and not _small; q_head.visible = q_lbl.visible
 	while idx < G.size() and G[idx][1].call():
 		var rew: int = G[idx][2]

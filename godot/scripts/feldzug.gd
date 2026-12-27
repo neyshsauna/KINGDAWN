@@ -1,0 +1,259 @@
+extends Node
+## Feldzüge im Volk-Modus (27.12., Wunsch des Besitzers): ab Legionär ruft dein Reich dich zum Heer.
+## Sammeln → gemeinsam marschieren (Straße) → Burg stürmen (am Tor als Schildkröte) → Verdienst und Beute. Wer nicht mitgeht, verliert nichts.
+## Ab Legat wählst du das Ziel selbst (HTML „Feldzug planen“). Wird ein Ort deines Reichs angegriffen, wirst du dorthin gerufen.
+## Die Schlacht selbst läuft über realm._battle_start/_battle_tick, ohne dich zieht das Heer als normaler Feldzug (realm.camps) weiter.
+
+enum {SAMMELN, MARSCH, SCHLACHT, WEHR}
+const MANN := 9             # Anführer + 8 Mann
+const TEMPO := 2.3          # m/s im Gleichschritt
+const EILE := 4.0           # läufst du voraus, zieht die Legion nach
+const LOHN := {"dabei": 10, "sieg": 25, "wehr": 20}
+const PLANER := 5           # ab diesem Rang (Legat) wählst du das Ziel
+var world
+var zug := {}               # st, ti (Zielort), p (Sammel-/Marschpunkt), dir, t, n (Mann), u (Einheiten), dabei, weg
+var _t := 150.0             # bis zum nächsten Ruf
+
+func setup(w) -> void: world = w
+func an() -> bool: return not zug.is_empty()
+func ort() -> Dictionary: return world.realm.places[int(zug["ti"])]
+func _fern(p: Vector3) -> float:   # Abstand Spieler → Punkt (in der Höhle: unendlich)
+	if world.caves and world.caves.current >= 0: return 1e9
+	var pp: Vector3 = world.player.global_position; return Vector2(pp.x - p.x, pp.z - p.z).length()
+
+# ---------- Rufen ----------
+## Fremde Burgen, nächste zuerst; Königsburgen erst, wenn keine andere mehr steht
+func ziele(von: Vector3) -> Array:
+	var L = world.laufbahn
+	var a: Array = world.realm.places.filter(func(q): return q["t"] == "f" and not q["own"] and not L.eigener_ort(q))
+	var b: Array = a.filter(func(q): return not q.get("cap", false))
+	if not b.is_empty(): a = b
+	a.sort_custom(func(x, y): return (x["pos"] as Vector3).distance_squared_to(von) < (y["pos"] as Vector3).distance_squared_to(von))
+	return a
+
+func rufen(pl = null) -> bool:
+	var L = world.laufbahn; var pp: Vector3 = world.player.global_position
+	var meine: Array = world.realm.places.filter(func(q): return L.eigener_ort(q))
+	if meine.is_empty(): return false
+	meine.sort_custom(func(x, y): return (x["pos"] as Vector3).distance_squared_to(pp) < (y["pos"] as Vector3).distance_squared_to(pp))
+	var von: Vector3 = meine[0]["pos"]
+	if pl == null:
+		var z := ziele(von)
+		if z.is_empty(): return false
+		pl = z[0]
+	var dir: Vector3 = pl["pos"] - von; dir.y = 0; dir = dir.normalized()
+	var p := _platz_vor(von, dir)
+	zug = {"st": SAMMELN, "ti": world.realm.places.find(pl), "p": p, "dir": dir, "t": 120.0 + _fern(p) / 3.0, "n": MANN, "u": [], "dabei": false, "weg": []}
+	world.ui.banner(tr("Feldzug gegen %s") % pl["nm"], tr("Die Legion sammelt sich bei %s (%d m). Tritt an, wenn du mitgehen willst.") % [meine[0]["nm"], int(_fern(p))], "_swords", L.farbe())
+	return true
+
+## Freier, ebener Platz vor dem Ort für den Sammelplatz
+func _platz_vor(c: Vector3, dir: Vector3) -> Vector3:
+	for r in [32.0, 38.0, 44.0, 52.0]:
+		for a in [0.0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2.0, -2.0]:
+			var q: Vector3 = c + dir.rotated(Vector3.UP, a) * r; q.y = world.h(q.x, q.z)
+			var frei := true
+			for k in 8:
+				var e: Vector3 = q + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 3.5
+				frei = frei and world.walkable(e) and absf(world.h(e.x, e.z) - q.y) < 1.5
+			if frei and world.walkable(q): return q
+	return c + dir * 32.0
+
+## Ein fremdes Heer zieht gegen einen Ort deines Reichs (realm._realm_wars)
+func wehr(ti: int, n: int) -> void:
+	var pl: Dictionary = world.realm.places[ti]
+	if an(): return world.toast(tr("⚔ Feinde ziehen gegen %s!") % pl["nm"])
+	zug = {"st": WEHR, "ti": ti, "p": pl["pos"], "dir": Vector3.FORWARD, "t": 0.0, "n": 0, "u": [], "dabei": false, "weg": []}
+	world.ui.banner(tr("%s wird angegriffen!") % pl["nm"], tr("%d Feinde sind unterwegs. Hilf bei der Verteidigung (%d m), wenn du kannst.") % [n, int(_fern(pl["pos"]))], "_swords", Color(0.85, 0.3, 0.25))
+
+# ---------- Ablauf ----------
+func _process(dt: float) -> void:
+	var L = world.laufbahn
+	if L == null or not L.an() or world.player == null: return
+	if not an():
+		if L.rang < 1 or L.herrscher(): return
+		_t -= dt
+		if _t > 0.0 or world.player_dead or not world.is_day() or (world.caves and world.caves.current >= 0) or not world.realm.battle.is_empty() or (world.angriff and not world.angriff.wave.is_empty()): return
+		if not rufen(): _t = 120.0
+		return
+	match int(zug["st"]):
+		SAMMELN: _sammeln(dt)
+		MARSCH: _marsch(dt)
+		SCHLACHT: _schlacht()
+		WEHR: _wehr()
+
+func _truppe() -> Array:
+	zug["u"] = (zug["u"] as Array).filter(func(u): return is_instance_valid(u) and u.alive())
+	return zug["u"]
+
+func _aufstellen() -> void:
+	var L = world.laufbahn
+	for i in int(zug["n"]):
+		var q := _reihe(i); q.y = world.h(q.x, q.z)
+		var u = world.creatures.spawn("ritter" if i == 0 else "soldat", q, {"volk": L.v, "herald": L.farbe()})
+		u.set_meta("fz", true); u.yaw = atan2(zug["dir"].x, zug["dir"].z); zug["u"].append(u)
+
+func _sammeln(dt: float) -> void:
+	var d := _fern(zug["p"])
+	if (zug["u"] as Array).is_empty():
+		if d < 140.0: _aufstellen()
+	elif _truppe().is_empty(): return _ende()   # am Sammelplatz überfallen und gefallen
+	if d < 12.0 and not zug["dabei"] and not world.player_dead:
+		zug["dabei"] = true; zug["t"] = minf(zug["t"], 10.0)
+		world.toast(tr("Du bist angetreten. Abmarsch nach %s in 10 Sekunden.") % ort()["nm"])
+	zug["t"] = float(zug["t"]) - dt
+	if zug["t"] > 0.0: return
+	if not zug["dabei"] or d > 60.0: return _ohne_dich()
+	zug["st"] = MARSCH; zug["n"] = _truppe().size()
+	world.sound.ui("ok", 0.0)
+	world.toast(tr("Die Legion marschiert! Dein Platz ist in der ersten Reihe."))
+
+func _marsch(dt: float) -> void:
+	var p: Vector3 = zug["p"]; var d := _fern(p); var pl := ort()
+	if d > 170.0 or world.player_dead: return _ohne_dich()
+	if (zug["u"] as Array).is_empty(): _aufstellen()   # nach dem Laden
+	var us := _truppe()
+	if us.is_empty(): return _ende()
+	zug["n"] = us.size()
+	if world.laufbahn.eigener_ort(pl):
+		world.toast(tr("%s gehört inzwischen uns. Die Legion rückt ab.") % pl["nm"]); return _ende()
+	if (zug["weg"] as Array).is_empty(): zug["weg"] = world.roads.route(p, pl["pos"]) if world.roads else [pl["pos"]]
+	var weg: Array = zug["weg"]
+	# Abkürzen: Wegpunkte hinter uns überspringen
+	while weg.size() > 1 and (Vector2(weg[0].x - p.x, weg[0].z - p.z).length() < 3.0 or p.distance_squared_to(weg[1]) < (weg[0] as Vector3).distance_squared_to(weg[1])): weg.pop_front()
+	var ri: Vector3 = weg[0] - p; ri.y = 0
+	var pp: Vector3 = world.player.global_position; var vor: float = Vector3(pp.x - p.x, 0, pp.z - p.z).dot(zug["dir"])
+	var m := Vector3.ZERO
+	for u in us: m += u.position
+	m /= us.size()
+	var halt: bool = (d > 30.0 and vor < 0.0) or Vector2(m.x - p.x, m.z - p.z).length() > 13.0   # auf dich bzw. auf Kämpfende warten
+	if not halt and ri.length() > 0.1:
+		zug["dir"] = (zug["dir"] as Vector3).slerp(ri.normalized(), clampf(dt * 2.0, 0.0, 1.0)).normalized() if absf((zug["dir"] as Vector3).dot(ri.normalized())) < 0.999 else ri.normalized()
+		var v := EILE if vor > 9.0 else TEMPO
+		if world.h(p.x, p.z) < world.WATER_H: v *= 3.0
+		p += ri.normalized() * minf(v * dt, ri.length()); p.y = world.h(p.x, p.z); zug["p"] = p
+	var rest: Vector3 = pl["pos"] - p; rest.y = 0
+	if rest.length() < 60.0 and world.realm.battle.is_empty(): _angriff(pl, us)
+
+func _angriff(pl: Dictionary, us: Array) -> void:
+	var D = world.diplomacy; var i: int = zug["ti"]
+	D.allied.erase(i); D.truce.erase(i); D.war[i] = true; D.rel[i] = mini(-40, int(D.rel.get(i, 0)))
+	zug["st"] = SCHLACHT
+	world.realm._battle_start(pl, world.laufbahn.reich, us)
+	if pl.has("gate"): zug["p"] = us[0].get_meta("btgoal"); zug["dir"] = ((pl["gate"] - zug["p"]) * Vector3(1, 0, 1)).normalized()
+
+func _schlacht() -> void:
+	var B: Dictionary = world.realm.battle; var pl := ort()
+	if not B.is_empty() and B["pl"] == pl: return
+	if _fern(pl["pos"]) > 130.0: return _ende()
+	var L = world.laufbahn
+	if L.eigener_ort(pl):
+		var geld := 20 + 10 * int(L.rang)
+		for u in _truppe(): u.home = pl["pos"]
+		world.surv.add("coin", geld, false)
+		world.ui.banner(tr("Sieg! %s gehört uns") % pl["nm"], tr("+%d Verdienst  ·  Beute: %d Münzen") % [LOHN["dabei"] + LOHN["sieg"], geld], "_crown", L.farbe())
+		_ende(); L.verdienst(LOHN["dabei"] + LOHN["sieg"])
+	else:
+		world.ui.banner(tr("Der Sturm auf %s ist gescheitert") % pl["nm"], tr("+%d Verdienst, weil du dabei warst") % LOHN["dabei"], "_swords", Color(0.8, 0.3, 0.25))
+		_ende(); L.verdienst(LOHN["dabei"])
+
+func _wehr() -> void:
+	var R = world.realm; var pl := ort(); var ti: int = zug["ti"]; var L = world.laufbahn
+	if not R.battle.is_empty() and R.battle["pl"] == pl:
+		if _fern(pl["pos"]) < 90.0: zug["dabei"] = true
+		return
+	if L.eigener_ort(pl) and R.camps.any(func(c): return int(c["ti"]) == ti):
+		for c in R.camps: if int(c["ti"]) == ti and _fern(c["p"]) < 40.0 and not (c["units"] as Array).is_empty(): zug["dabei"] = true   # vor dem Ort abgefangen
+		return
+	var da: bool = zug["dabei"]
+	_ende()
+	if da and L.eigener_ort(pl): L.verdienst(LOHN["wehr"], "Ort verteidigt")
+
+## Du bist nicht dabei: die Legion zieht als normales Heer weiter (Ausgang wie jeder Reichskrieg)
+func _ohne_dich() -> void:
+	var R = world.realm; var us := _truppe()
+	for u in us: u.remove_meta("fz"); R._mark_unit(u, ort())
+	R.camps.append({"k": world.laufbahn.reich, "ti": zug["ti"], "p": zug["p"], "units": us, "n": maxi(int(zug["n"]), 1)})
+	world.toast(tr("Die Legion zieht ohne dich nach %s.") % ort()["nm"])
+	zug["u"] = []; _ende()
+
+func _ende() -> void:
+	for u in _truppe():
+		u.remove_meta("fz"); u.raid = false
+		if int(zug["st"]) != SCHLACHT: get_tree().create_timer(40.0).timeout.connect(func(): if is_instance_valid(u): world.creatures.remove(u))   # nach einer Schlacht räumt realm auf
+	zug = {}; _t = randf_range(300.0, 480.0)
+
+func zurueckrufen() -> void:
+	if not an() or int(zug["st"]) > MARSCH: return
+	world.toast(tr("Die Legion kehrt um.")); _ende()
+
+# ---------- Ordnung ----------
+func dicht() -> bool: return an() and int(zug["st"]) == SCHLACHT and world.realm.gate_closed(ort())
+## Spieler steht im Block der Schildkröte
+func geschuetzt() -> bool: return dicht() and _fern(zug["p"]) < 2.6
+
+func _reihe(i: int) -> Vector3:
+	var fw: Vector3 = zug["dir"]; var sd := Vector3(-fw.z, 0, fw.x); var p: Vector3 = zug["p"]
+	if dicht(): return p - fw * float(i / 3) * 1.25 + sd * (i % 3 - 1) * 1.25   # eng, aber ohne dass sich Schilde durchdringen
+	if i == 0: return p + fw * 2.4   # Anführer
+	var k := i if i >= 2 else 0      # Platz 1 (Mitte der ersten Reihe) bleibt für dich frei
+	return p - fw * float(k / 3) * 1.8 + sd * (k % 3 - 1) * 1.5
+
+## Verhalten eines Legionärs im Zug (creature._hostile)
+func schritt(u) -> void:
+	u.aware = 0.0; u.alert = false
+	var p: Vector3 = zug["p"]; var f = world.creatures.nearest_hostile(u.position, 7.0 if dicht() else 14.0)
+	if f and dicht() and f.position.distance_to(ort()["pos"]) < float(ort().get("R", 20.0)) - 1.0: f = null   # hinter der Mauer
+	if f and f.position.distance_to(p) < 24.0:
+		var fp: Vector3 = f.global_position; u._chase(f, Vector2(fp.x - u.position.x, fp.z - u.position.z).length(), fp); return
+	u.foe = null
+	var z := _reihe(maxi((zug["u"] as Array).find(u), 0)); var d := Vector2(z.x - u.position.x, z.z - u.position.z).length()
+	if d > 0.7:
+		u._steer_to(z, clampf(d * 1.6, 1.0, 4.8)); u.state = "wander"
+		if d < float(u.get_meta("ad", 1e9)) - 0.5: u.set_meta("ad", d); u.set_meta("at", 0.0)
+		else:   # hängt fest: nach 4 s ohne Fortschritt aufrücken
+			u.set_meta("at", float(u.get_meta("at", 0.0)) + get_process_delta_time())
+			if float(u.get_meta("at")) > 4.0 and d > 8.0 and world.h(z.x, z.z) > world.WATER_H: u.position = Vector3(z.x, world.h(z.x, z.z), z.z); u.set_meta("ad", 1e9)
+	else:
+		u.speed = 0.0; u.state = "idle"; u.set_meta("ad", 1e9); u.yaw = lerp_angle(u.yaw, atan2(zug["dir"].x, zug["dir"].z), 0.15)
+
+# ---------- Anzeige ----------
+func ziel() -> Vector3:   # Wegweiser
+	if not an(): return Vector3.INF
+	return (zug["p"] if int(zug["st"]) != SCHLACHT or dicht() else ort()["pos"]) + Vector3(0, 2.0, 0)
+
+func text() -> String:
+	if not an(): return ""
+	var nm: String = ort()["nm"]
+	match int(zug["st"]):
+		SAMMELN: return tr("Feldzug gegen %s: Tritt bei der Legion an (noch %d s)") % [nm, int(zug["t"])]
+		MARSCH: return tr("Marschiere mit der Legion nach %s") % nm
+		SCHLACHT: return (tr("Bleib im Schildblock, bis das Tor von %s bricht") if dicht() else tr("Stürme %s und besiege die Besatzung")) % nm
+	return tr("Verteidige %s") % nm
+
+## Reich-Seite: laufender Feldzug, ab Legat Zielwahl
+func karte(box: VBoxContainer) -> void:
+	var L = world.laufbahn; var ui = world.ui
+	if L.rang < 1: box.add_child(ui.lbl("Ab Legionär ruft dich dein Reich zu Feldzügen.", 14, ui.UT.TEXT_DIM)); return
+	box.add_child(ui._section("Feldzug", "Mitgehen +10 Verdienst, Sieg +25, einen Ort verteidigen +20"))
+	if an():
+		var weg: bool = L.rang >= PLANER and int(zug["st"]) <= MARSCH
+		box.add_child(ui.card_row("_swords", ort()["nm"], text(), {}, "Zurückrufen" if weg else "", true, func(): zurueckrufen(); ui.close_window())); return
+	if L.rang < PLANER: box.add_child(ui.lbl("Gerade ruht die Legion. Ab Legat wählst du das Ziel selbst.", 14, ui.UT.TEXT_DIM)); return
+	var pp: Vector3 = world.player.global_position; var staerke: float = MANN + world.realm.army_alive().size()
+	for pl in ziele(pp).slice(0, 5):
+		var g: int = (pl.get("guards", []) as Array).filter(func(q): return is_instance_valid(q) and q.alive()).size()
+		var q: float = staerke / maxf(1.0, g + 4.0)
+		var ch: String = tr("gut") if q >= 1.5 else (tr("offen") if q >= 0.9 else tr("schlecht"))
+		box.add_child(ui.card_row("_realm", pl["nm"], tr("%d m · Besatzung %d · Chance %s") % [int(_fern(pl["pos"])), g, ch], {}, "Angreifen", world.realm.battle.is_empty(), func(): ui.close_window(); rufen(pl)))
+
+# ---------- Spielstand ----------
+func save_state() -> Dictionary:
+	if not an(): return {"t": _t}
+	return {"t": _t, "st": mini(int(zug["st"]), MARSCH) if int(zug["st"]) != WEHR else WEHR, "ti": zug["ti"], "p": [zug["p"].x, zug["p"].z], "dir": [zug["dir"].x, zug["dir"].z], "zt": zug["t"], "n": _truppe().size() if not (zug["u"] as Array).is_empty() else zug["n"], "da": zug["dabei"]}
+
+func load_state(d: Dictionary) -> void:
+	_t = float(d.get("t", 150.0)); zug = {}
+	if not d.has("ti") or int(d["ti"]) >= world.realm.places.size(): return
+	var p := Vector3(d["p"][0], 0, d["p"][1]); p.y = world.h(p.x, p.z)
+	zug = {"st": int(d["st"]), "ti": int(d["ti"]), "p": p, "dir": Vector3(d["dir"][0], 0, d["dir"][1]), "t": float(d["zt"]), "n": int(d["n"]), "u": [], "dabei": bool(d["da"]), "weg": []}

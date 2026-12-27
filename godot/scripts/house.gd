@@ -24,6 +24,7 @@ static func glow() -> StandardMaterial3D:
 static var _snow: ShaderMaterial
 static var _snow_immer: ShaderMaterial
 static func snow_roofs(tree: SceneTree, on: bool) -> void:
+	_winter = on
 	if _snow == null: _snow = ShaderMaterial.new(); _snow.shader = load("res://shaders/snowcap.gdshader")
 	if _snow_immer == null:   # Schneeland: das ganze Jahr verschneit
 		_snow_immer = ShaderMaterial.new(); var sh := Shader.new(); sh.code = _snow.shader.code.replace("global uniform float season_snow;", "const float season_snow = 1.0;"); _snow_immer.shader = sh
@@ -40,13 +41,13 @@ static func snow_roofs(tree: SceneTree, on: bool) -> void:
 			if icn: (hn as Node).add_child(icn)
 		elif not an and ic: ic.queue_free()
 
-static func _snow_on() -> bool:
-	return float(RenderingServer.global_shader_parameter_get("season_snow")) > 0.3
-static func snow_roofs_one(hn: Node3D, on: bool) -> void:
+static var _winter := false   # letzter Stand aus snow_roofs (Shader-Werte sind nur im Editor lesbar)
+static func snow_roofs_one(hn: Node3D) -> void:
+	var bk := Biome.bei(hn.global_position); var on := bk == Biome.SCHNEE or (_winter and bk == Biome.GRAS)
 	var top: float = (hn.get_meta("half") as Vector3).y - 1.8
 	for g in hn.find_children("*", "GeometryInstance3D", true, false):
 		if g is GPUParticles3D or g is CPUParticles3D: continue
-		(g as GeometryInstance3D).material_overlay = _snow if on else null
+		(g as GeometryInstance3D).material_overlay = (_snow_immer if bk == Biome.SCHNEE else _snow) if on else null
 		if on: (g as GeometryInstance3D).set_instance_shader_parameter("min_h", top)
 
 ## Eiszapfen an beiden Traufen (Dach fällt zu den Langseiten ±X ab): eine MultiMesh je Haus, nur aus der Nähe
@@ -722,7 +723,7 @@ func _vary() -> void:
 	var hsh := absi(int(floor(o.x * 3.1)) * 73856093 ^ int(floor(o.z * 3.1)) * 19349663)
 	if Models.vox:
 		load("res://scripts/vox_house.gd").build(self, hsh)
-		if _snow != null and _snow_on(): snow_roofs_one(self, true)   # Winter schon aktiv → Schnee auch auf die neue Hülle
+		if _snow != null: snow_roofs_one(self)   # Winter schon aktiv → Schnee auch auf die neue Hülle
 		return
 	var roof_m: Material = _roof_mat(hsh % 10)
 	var tints := {"Plaster": PLASTER_T[hsh % 5], "RoundTiles": ROOF_T[(hsh / 5) % 4], "WoodTrim": WOOD_T[(hsh / 20) % 3], "Brick": STONE_T[(hsh / 60) % 3], "RockTrim": STONE_T[(hsh / 60) % 3]}
