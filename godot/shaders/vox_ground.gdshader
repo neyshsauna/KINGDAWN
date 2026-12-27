@@ -43,7 +43,7 @@ void fragment(){
 	// Grundfarben (sRGB)
 	vec3 grass = mix(vec3(0.32, 0.48, 0.19), vec3(0.42, 0.55, 0.22), n) * mix(0.97, 1.03, bj);
 	grass = mix(grass, grass * vec3(1.12, 1.0, 0.7), season_summer * 0.5);
-	grass = mix(grass, vec3(0.62, 0.48, 0.18) * mix(0.85, 1.1, n2), season_autumn * 0.6);
+	grass = mix(grass, vec3(0.5, 0.47, 0.2) * mix(0.85, 1.1, n2), season_autumn * 0.4);   // Herbst: olivbraun statt Senfgelb
 	vec3 dirt = vec3(0.47, 0.34, 0.22) * mix(0.96, 1.04, bj);
 	vec3 stone = vec3(0.50, 0.50, 0.50) * mix(0.85, 1.1, bj);
 	vec3 sandc = vec3(0.8, 0.72, 0.52) * mix(0.92, 1.05, bj);

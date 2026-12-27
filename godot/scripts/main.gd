@@ -635,7 +635,8 @@ func _build_env() -> void:
 	if vox:   # Würfelstil (27.12.): kräftiger, warmer Look wie Tellus – mehr Kontrast, satte aber nicht grelle Farben, goldener Dunst
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 0.9; env.tonemap_white = 6.0
 		env.adjustment_saturation = 1.02; env.adjustment_contrast = 1.08; env.adjustment_brightness = 1.0
-		env.fog_depth_begin = 40.0; env.fog_depth_end = 300.0; env.fog_depth_curve = 1.4; env.fog_density = 0.62; env.fog_aerial_perspective = 0.55; env.fog_sky_affect = 0.4; env.fog_sun_scatter = 0.45
+		env.fog_depth_begin = 40.0; env.fog_depth_end = 300.0; env.fog_depth_curve = 1.4; env.fog_density = 0.9;   # Ferne geht ganz im Dunst auf (kein harter grüner Streifen vor den Bergen)
+		env.fog_aerial_perspective = 0.55; env.fog_sky_affect = 0.4; env.fog_sun_scatter = 0.45
 		env.glow_intensity = 0.55; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 		env.ssao_radius = 0.6; env.ssao_intensity = 0.9   # zusätzlich zur Würfel-AO: Kontakt unter Figuren/Objekten
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
@@ -766,7 +767,7 @@ func _apply_tod() -> void:
 			env.fog_light_color = env.fog_light_color.lerp(Color(0.84, 0.88, 0.95) * d, sw * 0.6)
 	if vox:   # Würfelstil: goldene Sonne, kühlere tiefere Schatten (Würfelkanten lesbar), warmer Dunst
 		sun.light_color = Color(1.0, 0.9, 0.76).lerp(Color(1.0, 0.6, 0.32), warm); sun.light_energy = 2.0 * d
-		env.ambient_light_color = Color(0.2, 0.25, 0.42).lerp(Color(0.5, 0.58, 0.78), d); env.ambient_light_energy = 0.5 + 0.42 * d
+		env.ambient_light_color = Color(0.3, 0.37, 0.62).lerp(Color(0.5, 0.58, 0.78), d); env.ambient_light_energy = 0.82 + 0.1 * d   # Nacht: blaues Mondlicht, Würfel bleiben lesbar (vorher schwarze Umrisse)
 		sun.shadow_opacity = 0.9; sun.shadow_blur = 1.0
 		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.86, 0.82, 0.74).lerp(Color(1.0, 0.72, 0.48), warm), d)
 		if seasons:
@@ -786,9 +787,11 @@ func _build_horizon() -> void:
 render_mode fog_disabled, specular_disabled;
 uniform vec3 haze = vec3(0.8, 0.8, 0.8);
 uniform float amt = 0.5;
+uniform float foot = -40.0;   // unten ganz im Dunst, nach oben klarer: die Berge wachsen aus dem Nebel
 varying vec3 col;
-void vertex() { col = COLOR.rgb; }
-void fragment() { vec3 c = pow(mix(col, haze, amt), vec3(2.2)); ALBEDO = c; EMISSION = c * 0.25; ROUGHNESS = 1.0; }"""   # etwas Eigenlicht: im Web wurde die Schattenseite schwarz
+varying float wy;
+void vertex() { col = COLOR.rgb; wy = VERTEX.y; }
+void fragment() { float a = mix(0.97, amt, smoothstep(foot, foot + 45.0, wy)); vec3 c = pow(mix(col, haze, a), vec3(2.2)); ALBEDO = c; EMISSION = c * 0.25; ROUGHNESS = 1.0; }"""   # etwas Eigenlicht: im Web wurde die Schattenseite schwarz
 	var rng := RandomNumberGenerator.new(); rng.seed = 7
 	var ph := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
 	var far: float = 330.0   # innerhalb der kleinsten Sichtweite (350 m)
@@ -890,7 +893,7 @@ func _build_horizon_vox(sh: Shader, far: float, ph: Array, rng: RandomNumberGene
 				for q in [fa + Vector3(0, nh, 0), ba + Vector3(0, nh, 0), ba + Vector3(0, top, 0), fa + Vector3(0, nh, 0), ba + Vector3(0, top, 0), fa + Vector3(0, top, 0)]:
 					st.set_color(cs); st.add_vertex(q)
 		st.generate_normals()
-		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.24 if ring[3] == 0.0 else 0.14)
+		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.24 if ring[3] == 0.0 else 0.14); mat.set_shader_parameter("foot", -6.0)
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
 		horizon.add_child(mi)
@@ -4891,6 +4894,7 @@ func _jahreszeitenbild(path: String) -> void:
 	for si in 4:
 		seasons.forced = si; seasons._last = -1
 		await get_tree().create_timer(4.0).timeout
+		while imp and imp.baking: await get_tree().process_frame   # Bildtafeln der Jahreszeit fertig backen lassen
 		await _shot(path + "_%d.png" % si)
 		var fx = get_node("WinterFX")
 		print("JZ %d: Schmetterlinge sichtbar %d · Laub/Blüten fallen %s" % [si, fx._bfly.filter(func(b): return b.visible).size(), fx._fall.emitting])
@@ -7809,6 +7813,7 @@ func _stimmigtest() -> void:
 ## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=1] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
 func _gelaendebild(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
+	while imp and not imp.done and imp.baking: await get_tree().process_frame   # Baum-Bildtafeln fertig, sonst fehlt der ferne Wald
 	hud.visible = false; ui.visible = false; goals.card.get_parent().visible = false; player.set_physics_process(false); player.visible = false
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5

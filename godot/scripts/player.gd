@@ -537,6 +537,10 @@ static func vm_arm_meshes(slv := [VM_CLOTH, 0.0]) -> Array:
 	a.mesh = am; a.material_override = skin
 	var sl := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.06; sm.bottom_radius = 0.066; sm.height = 1.0; sm.radial_segments = 8
 	sl.mesh = sm; sl.material_override = cloth
+	if Models.vox:   # Würfelstil: eckiger Arm wie die Würfelfiguren (Länge 1, wird von _vm_rod gestreckt)
+		var ab := BoxMesh.new(); ab.size = Vector3(0.095, 1.0, 0.095); a.mesh = ab
+		var sb := BoxMesh.new(); sb.size = Vector3(0.125, 1.0, 0.125); sl.mesh = sb
+		for mi in [a, sl]: mi.set_meta("vox", true)   # nicht nachträglich feinrastern (wird jedes Bild neu gestreckt)
 	for mi in [a, sl]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return [a, sl]
 
