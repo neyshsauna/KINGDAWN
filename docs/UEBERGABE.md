@@ -1,6 +1,8 @@
-# Kingdawn – Übergabe (Stand 25.12.2026, Version 3.83)
+# Kingdawn – Übergabe (Stand 27.12.2026, Version 3.84)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**27.12. Große Welt, Schritt 2 (3.84):** Figuren, Dorfplätze und Kleinteile laden ebenfalls über `nah.gd`. `merge.gd` kopiert Würfelteile (Netz-Meta `vox`) nicht mehr, sondern zeichnet sie mehrfach (MultiMesh, Meta `gleich`) bzw. fasst nur Kleinkram unter 10.000 Eckpunkten zusammen. Boden-Kollision nur 5×5 Kacheln um den Spieler (`main._koll_stream`), Gelände-Raster und Fernkacheln auf allen Kernen (`_auf_kernen`), A*-Raster einmal für alle Straßen. Mit dem Zusammenfassen der Flächen (Chat „Kingdawn“): 512 m 62 → 16 s und 2,2 → 0,8 GB, 1024 m 95 → 30 s und 2,2 → 0,9 GB, 1536 m 48 s (Server, headless; iPhone ungemessen).
 
 **27.12. Große Welt, Schritt 1 (Orte):** `scripts/nah.gd` baut die Würfel-Netze von Burgen, Mauern und Häusern erst in der Nähe (Hintergrund-Faden) und gibt sie weit weg wieder frei. Knoten, Kollision und Bewohner sind weiter immer da. Neue schwere Netze: `Nah.add([Knoten], Callable → [Netze], Umkreis)`, der Callable darf nur feste Daten lesen. Gemessen (512 m, headless): Aufbau 54 → 37 s, Speicher 1.296 → 996 MB. Test: `--seed=7 --ortbild=<bild>`. **Baumstämme** hängen je 32-m-Feld an einem eigenen Körper statt alle an einem (1024 m: 47 s → 0,1 s). Ganze Welt jetzt: 512 m 39 s / 1,0 GB, 1024 m 96 s / 1,4 GB, 1536 m 153 s / 1,9 GB (Server, headless). Offen: Figuren-Netze, Pflanzen und Kollision je Chunk, Grenze von 16 Orten in `realm.gd`.
 
