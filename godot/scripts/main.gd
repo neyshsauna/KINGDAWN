@@ -101,6 +101,8 @@ func _on_node_added(n: Node) -> void:   # Würfelstil: jedes eingefügte Datei-M
 
 func _ready() -> void:
 	Nah.aktiv = true
+	if FileAccess.file_exists("user://update/start.lock"):   # boot.gd: Start mit Update hat geklappt, sobald das Spiel 20 s läuft
+		get_tree().create_timer(20.0).timeout.connect(func(): DirAccess.remove_absolute("user://update/start.lock"))
 	if vox and not OS.has_environment("KD_NOVOXMESH"): get_tree().node_added.connect(_on_node_added)
 	get_tree().node_added.connect(_pfx_add)
 	var I18n = load("res://scripts/i18n.gd")
