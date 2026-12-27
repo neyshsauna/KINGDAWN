@@ -2,7 +2,7 @@ extends Control
 ## Start der App: holt einmal pro Start das neueste Spiel-Update (Patch-.pck aus dem GitHub-Release "update-latest"),
 ## lädt es über das Spiel aus der IPA und startet dann main.tscn. Ohne Netz oder Update: normal weiter.
 ## Nur auf dem iPhone/iPad (oder mit KD_UPDATE_URL zum Testen). Diese Datei selbst ändert sich nur mit einer neuen IPA.
-## Absturzschutz: stürzt ein Start mit Patch ab (start.lock bleibt liegen), fliegt der Patch raus und diese Version wird übersprungen.
+## Absturzschutz: kommen zwei Starts mit Patch hintereinander nicht durch (start.lock zählt mit), fliegt der Patch raus und diese Version wird übersprungen.
 
 const URL := "https://github.com/neyshsauna/KINGDAWN/releases/download/update-latest/kd_update.json"
 const DIR := "user://update/"
@@ -15,20 +15,21 @@ func _ready() -> void:
 	var base := _base_id()
 	var pk := DIR + "kd_patch.pck"
 	var st: Dictionary = _json_file(DIR + "stand.json")   # {ver, base} des installierten Patches
-	if FileAccess.file_exists(DIR + "start.lock"):   # letzter Start mit Patch kam nicht durch
+	var tries := int(FileAccess.get_file_as_string(DIR + "start.lock")) if FileAccess.file_exists(DIR + "start.lock") else 0
+	if tries >= 2:   # erst beim zweiten Mal: ein einzelner Abbruch kann auch vom Spieler kommen (App gleich wieder zugemacht)
 		_save(DIR + "kaputt.txt", str(int(st.get("ver", 0))))
-		_wipe(); st = {}
+		_wipe(); st = {}; tries = 0
 	if str(st.get("base", base)) != base: _wipe(); st = {}   # neue IPA installiert → alter Patch passt nicht mehr
 	var man: Dictionary = await _get_manifest(OS.get_environment("KD_UPDATE_URL") if OS.has_environment("KD_UPDATE_URL") else URL)
 	var kaputt := FileAccess.get_file_as_string(DIR + "kaputt.txt") if FileAccess.file_exists(DIR + "kaputt.txt") else ""
 	if not man.is_empty() and str(man.get("base", "")) == base and int(man.get("ver", 0)) > int(st.get("ver", 0)) and str(int(man.get("ver", 0))) != kaputt.strip_edges():
 		if await _download(str(man["url"]), DIR + "neu.pck") and FileAccess.get_sha256(DIR + "neu.pck") == str(man.get("sha256", "")):
 			DirAccess.rename_absolute(DIR + "neu.pck", pk)
-			st = {"ver": int(man["ver"]), "base": base}; _save(DIR + "stand.json", JSON.stringify(st))
+			st = {"ver": int(man["ver"]), "base": base}; tries = 0; _save(DIR + "stand.json", JSON.stringify(st))
 		else:
 			DirAccess.remove_absolute(DIR + "neu.pck")
 	if FileAccess.file_exists(pk) and not st.is_empty():
-		_save(DIR + "start.lock", "1")   # main.gd löscht es, sobald das Spiel läuft
+		_save(DIR + "start.lock", str(tries + 1))   # main.gd löscht es, sobald das Spiel läuft
 		if not ProjectSettings.load_resource_pack(pk, true): _wipe()
 	_start()
 
