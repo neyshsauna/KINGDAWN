@@ -483,6 +483,7 @@ const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten r
 const VM_SKIN := Color(0.78, 0.56, 0.4)
 const VM_FIST_Y := 0.06
 const VM_LONG := {"hoe": 0.42, "spade": 0.4, "spear": 0.62}   # Griffhöhe am Stiel in der Ego-Sicht
+const VM_VORN := {"axe": 2.1, "pick": 2.1, "ham": 2.1, "hoe": 3.67, "whammer": 2.7, "baxe": 2.7}   # Drehung um den Stiel, bis der Kopf nach vorn zeigt
 const VM_CLOTH := Color(0.27, 0.47, 0.24)
 const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
 const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
@@ -500,6 +501,12 @@ func _vm_build() -> void:
 		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
 		_vm.tree_exiting.connect(func(): if is_instance_valid(_vm_arm): _vm_arm.queue_free(); if is_instance_valid(_vm_slv): _vm_slv.queue_free())
 	_vm_tick(0.0, 0.0)
+	vm_zeigen(vm_an)
+
+var vm_an := true   # im Titel/Menü aus; gilt auch für Hände, die erst danach fertig gebaut werden
+func vm_zeigen(on: bool) -> void:
+	vm_an = on
+	for n in [_vm, _vm_arm, _vm_slv]: if is_instance_valid(n): n.visible = on
 
 ## Hand-Gruppe der Ego-Sicht: Werkzeug + Faust; Griffstelle des Werkzeugs (weapons.HOLD) sitzt mitten in der Faust,
 ## Knauf/Stielende schaut unten heraus. Auch für tools/vmview.gd.
@@ -518,6 +525,7 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 		elif sw: t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
 		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
 		elif k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
+		if VM_VORN.has(k): t.rotation.y = float(VM_VORN[k])   # Schneide/Spitze in Schlagrichtung nach vorn zur Bildmitte (Vorlage hielt sie quer wie ein T)
 		var gy: float = float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
 		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
 		h.add_child(t)

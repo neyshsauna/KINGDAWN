@@ -20,7 +20,7 @@ func _hud(on: bool) -> void:
 	if world.hud: world.hud.get_parent().visible = on
 	if world.touch: world.touch.visible = on and world.touch.on
 	if world.goals and world.goals.card: world.goals.card.get_parent().visible = on
-	if world.player and world.player._vm: world.player._vm.visible = on   # Ego-Hand nicht im Menü
+	if world.player: world.player.vm_zeigen(on)   # Ego-Hand nicht im Menü
 
 func _panel(w := 560.0) -> VBoxContainer:
 	_hud(false)
@@ -30,7 +30,13 @@ func _panel(w := 560.0) -> VBoxContainer:
 	var pc := PanelContainer.new()
 	pc.custom_minimum_size = Vector2(w, 0); root.add_child(pc)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 12); pc.add_child(v)
-	var ctr := func(): if is_instance_valid(pc): pc.position = (root.get_viewport_rect().size - pc.size) * 0.5
+	# Umbrechender Text ohne feste Breite macht das Fenster endlos hoch: Knöpfe lägen außerhalb des Bildschirms
+	v.child_entered_tree.connect(func(c): if c is Label and c.autowrap_mode != TextServer.AUTOWRAP_OFF and c.custom_minimum_size.x < 1.0: c.custom_minimum_size.x = w - 70.0)
+	var ctr := func():
+		if not is_instance_valid(pc): return
+		var vs := root.get_viewport_rect().size
+		pc.scale = Vector2.ONE * minf(1.0, (vs.y - 16.0) / maxf(pc.size.y, 1.0))   # passt immer ganz aufs Handy
+		pc.position = (vs - pc.size * pc.scale) * 0.5
 	pc.resized.connect(ctr); root.resized.connect(ctr)   # auch beim Drehen des Handys
 	return v
 
@@ -95,10 +101,12 @@ func show_volk() -> void:
 		b.pressed.connect(func(): _new_game(false, false, k)); h.add_child(b)
 	_btn(v, "Zurück", func(): show_title())
 
+var _slot_vor := -1   # Platz vor „Neues Spiel“: wer abbricht, spielt wieder dort weiter
 func _new_game(war: bool, learn := false, volk := "") -> void:
 	Engine.set_meta("volk_new", volk)
 	Engine.set_meta("war_new", war); Engine.set_meta("learn", learn)
 	var S = world.surv
+	if _slot_vor < 0: _slot_vor = S.slot()
 	if not FileAccess.file_exists(S.path()): return show_create()
 	for k in [1, 2, 3]:
 		if not FileAccess.file_exists(S.path(k)): S.set_slot(k); return show_create()
@@ -133,7 +141,7 @@ func show_slots() -> void:
 				S.remove_save(k); show_slots())
 		else:
 			var nb := Button.new(); nb.text = "Neues Spiel"; nb.custom_minimum_size = Vector2(170, 56 if hb else 46); h.add_child(nb)
-			nb.pressed.connect(func(): S.set_slot(k); Engine.set_meta("war_new", false); Engine.set_meta("volk_new", ""); show_create())
+			nb.pressed.connect(func(): _slot_vor = S.slot(); S.set_slot(k); Engine.set_meta("war_new", false); Engine.set_meta("volk_new", ""); show_create())
 	var io := HBoxContainer.new(); io.add_theme_constant_override("separation", 10); v.add_child(io)
 	var imp := Button.new(); imp.text = "Spielstand importieren"; imp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; imp.custom_minimum_size.y = 50; io.add_child(imp)
 	imp.pressed.connect(func(): show_import())
@@ -158,7 +166,7 @@ func _item(v: Control, t: String, f: Callable, sub := "") -> Button:
 	if sub != "":
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		var sl: Label = world.ui.lbl(sub, 14, UT.TEXT_DIM); sl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		sl.position = Vector2(30, 46); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(sl)
+		sl.position = Vector2(26, 52); sl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(sl)
 		b.add_theme_constant_override("content_margin_top", 0)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.text = "   " + tr(t) + "\n "
 	b.mouse_entered.connect(func(): b.grab_focus(); world.sound.play("click2") if world.sound else null)
@@ -253,6 +261,7 @@ func _title_restore() -> void:
 
 func show_title() -> void:
 	mode = "title"; world.get_tree().paused = true
+	if _slot_vor >= 0: world.surv.set_slot(_slot_vor); _slot_vor = -1
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_hud(false)
 	if root: root.queue_free()
@@ -264,7 +273,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 3.90  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 3.91  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -289,7 +298,9 @@ func show_title() -> void:
 	var keys: Label = world.ui.lbl("↑ ↓  wählen     Enter  bestätigen", 13, Color(UT.TEXT_DIM, 0.75)); root.add_child(keys); keys.visible = not touch
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size; var ins: Vector4 = world.safe_ins()
-		v.position = Vector2(maxf(56.0, vs.x * 0.05) + ins.x, maxf(20.0 + ins.y, (vs.y - v.size.y) * 0.45))
+		var frei := vs.y - 44.0 - ins.y   # unten steht die Versionszeile
+		v.scale = Vector2.ONE * minf(1.0, (frei - 8.0) / maxf(v.size.y, 1.0))   # niedrige Handys: ganzes Menü verkleinern statt unten abschneiden
+		v.position = Vector2(maxf(56.0, vs.x * 0.05) + ins.x, ins.y + maxf(8.0, (frei - v.size.y * v.scale.y) * 0.45))
 		hint.position = Vector2(28 + ins.x, vs.y - 26 - ins.w * 0.5)
 		keys.position = Vector2(vs.x - keys.size.x - 32, vs.y - 32)
 		side.offset_right = minf(820.0, vs.x * 0.62)
@@ -307,8 +318,10 @@ func _vgrad() -> Texture2D:
 func _confirm_new() -> void:
 	var v := _panel()
 	_head(v, "Neues Spiel beginnen?")
-	var l: Label = world.ui.lbl("Dein bisheriger Spielstand wird dabei überschrieben.", 18); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(l)
-	_btn(v, "Ja, neu anfangen", func(): show_create())
+	var l: Label = world.ui.lbl("Alle Plätze sind belegt. Welcher Spielstand soll überschrieben werden?", 18); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(l)
+	for k in [1, 2, 3]:
+		var b := _btn(v, "%s %d  ·  %s" % [tr("Platz"), k, _save_info(k)], func(): world.surv.set_slot(k); show_create())
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_btn(v, "Zurück", func(): show_title())
 
 # ---------- Charakter-Erstellung ----------
