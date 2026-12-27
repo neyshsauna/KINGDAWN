@@ -352,12 +352,6 @@ func show_create() -> void:
 	sway.tween_property(_pv_holder, "rotation:y", 0.55, 4.0).from(-0.55).set_trans(Tween.TRANS_SINE)
 	sway.tween_property(_pv_holder, "rotation:y", -0.55, 4.0).set_trans(Tween.TRANS_SINE)
 	_preview()
-	var fig_name: Label = UT.title_label("", 24, UT.TEXT); fig_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_name)
-	var fig_txt: Label = world.ui.lbl("", 16, UT.TEXT_DIM); fig_txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; fig_txt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; lv.add_child(fig_txt)
-	var show_fig := func():
-		for f in PkChar.PLAYER:
-			if f[0] == look.get("pk", "Elf_Archer"): fig_name.text = tr(String(f[1])); fig_txt.text = tr(FIG_TXT.get(f[0], ""))
-	show_fig.call()
 	var name := LineEdit.new(); name.text = look["name"]; name.placeholder_text = "Name"; name.custom_minimum_size = Vector2(0, 56 if touch else 48)
 	name.add_theme_font_size_override("font_size", 24 if touch else 21); name.max_length = 18; name.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -379,46 +373,65 @@ func show_create() -> void:
 				var r = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(tr("Wie heißt du?")), JSON.stringify(name.text)], true)
 				if r is String and r.strip_edges() != "":
 					name.text = r.strip_edges().left(18); look["name"] = name.text)
-	# rechts: Figuren als Bildkarten + Haarfarben + Start
+	# rechts: Würfel-Baukasten (nur Aussehen, Ausrüstung erspielt man) – Reihen wie in der HTML-Fassung plus Frisur/Bart/Körperbau
 	var rv := VBoxContainer.new(); rv.add_theme_constant_override("separation", 10); rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hb.add_child(rv)
-	rv.add_child(_sub("Figur"))
-	var grid := HFlowContainer.new(); grid.add_theme_constant_override("h_separation", 6); grid.add_theme_constant_override("v_separation", 6); rv.add_child(grid)
-	var cards := []
-	var hair_row := []   # Überschrift + Farbknöpfe; nur sichtbar, wenn die Figur Haare zeigt
-	var hair_vis := func(): for n in hair_row: n.visible = look.get("pk", "Elf_Archer") in HAIR_PK
-	var cw := clampf((pw - ph * 0.82 - 90.0) / 9.0 - 6.0, 62.0, 86.0)
-	for f in PkChar.PLAYER:
-		var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"
-		b.custom_minimum_size = Vector2(cw, cw * 1.36); b.tooltip_text = tr(String(f[1]))
-		var pt := TextureRect.new(); pt.texture = load("res://assets/ui/portraits/%s.png" % f[0]); pt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; pt.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(pt)
-		pt.set_anchors_preset(Control.PRESET_FULL_RECT); pt.offset_left = 4; pt.offset_right = -4; pt.offset_top = 4; pt.offset_bottom = -18
-		var nl: Label = world.ui.lbl(tr(String(f[1])), 12 if cw < 74 else 13, UT.TEXT); nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; nl.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(nl)
-		nl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); nl.offset_top = -20; nl.offset_bottom = -3; nl.clip_text = true
-		b.button_pressed = look.get("pk", "Elf_Archer") == f[0]
-		cards.append(b); grid.add_child(b)
-		b.pressed.connect(func():
-			look["pk"] = f[0]; look["male"] = not f[0] in ["Elf_Archer", "Queen"]
-			for o in cards: o.set_pressed_no_signal(o == b)
-			show_fig.call(); hair_vis.call()
-			_preview())
-	var hsub: Control = _sub("Haarfarbe"); rv.add_child(hsub)
-	var cr := HBoxContainer.new(); cr.add_theme_constant_override("separation", 10); rv.add_child(cr)
-	hair_row.append_array([hsub, cr]); hair_vis.call()
-	var sw := []
-	for c in HCOL:
-		var b := Button.new(); b.toggle_mode = true; b.custom_minimum_size = Vector2(54, 54) if touch else Vector2(44, 44); b.tooltip_text = tr(c)
-		var n := StyleBoxFlat.new(); n.bg_color = HCOL_C[c]; n.set_corner_radius_all(40); n.set_border_width_all(3); n.border_color = Color(0.86, 0.9, 0.96, 0.3)
-		var on := n.duplicate(); on.border_color = UT.GOLD; on.set_border_width_all(4)
-		for st in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(st, n)
-		b.add_theme_stylebox_override("pressed", on); b.add_theme_stylebox_override("hover_pressed", on)
-		b.button_pressed = look["hair_color"] == c
-		sw.append(b); cr.add_child(b)
-		b.pressed.connect(func():
-			look["hair_color"] = c
-			for o in sw: o.set_pressed_no_signal(o == b)
-			_preview())
+	var scr := ScrollContainer.new(); scr.size_flags_vertical = Control.SIZE_EXPAND_FILL; scr.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scr.custom_minimum_size.y = ph; rv.add_child(scr)
+	var ov := VBoxContainer.new(); ov.add_theme_constant_override("separation", 8); ov.size_flags_horizontal = Control.SIZE_EXPAND_FILL; scr.add_child(ov)
+	_kit_defaults()
+	var redo := []   # Reihen neu markieren (nach Zufall)
+	var beard_row := []
+	var opt_row := func(title: String, key: String, labels: Array, vals: Array) -> void:
+		ov.add_child(_sub(title))
+		var fl := HFlowContainer.new(); fl.add_theme_constant_override("h_separation", 6); fl.add_theme_constant_override("v_separation", 6); ov.add_child(fl)
+		var bs := []
+		for k in labels.size():
+			var b := Button.new(); b.toggle_mode = true; b.theme_type_variation = "TabButton"; b.text = tr(String(labels[k]))
+			b.custom_minimum_size = Vector2(0, 52 if touch else 42); b.add_theme_font_size_override("font_size", 17 if touch else 15)
+			bs.append(b); fl.add_child(b)
+			b.pressed.connect(func():
+				look[key] = vals[k]
+				if key == "male": for n in beard_row: n.visible = look["male"]
+				for o in bs: o.set_pressed_no_signal(o == b)
+				_preview())
+		var mark := func(): for k in bs.size(): bs[k].set_pressed_no_signal(look.get(key) == vals[k])
+		mark.call(); redo.append(mark)
+		if key == "k_bart": beard_row.append_array([ov.get_child(ov.get_child_count() - 2), fl])
+	var col_row := func(title: String, key: String, cols: Array, vals: Array) -> void:
+		ov.add_child(_sub(title))
+		var fl := HFlowContainer.new(); fl.add_theme_constant_override("h_separation", 8); fl.add_theme_constant_override("v_separation", 8); ov.add_child(fl)
+		var bs := []
+		for k in cols.size():
+			var b := Button.new(); b.toggle_mode = true; b.custom_minimum_size = Vector2(52, 52) if touch else Vector2(42, 42)
+			var n := StyleBoxFlat.new(); n.bg_color = cols[k]; n.set_corner_radius_all(40); n.set_border_width_all(3); n.border_color = Color(0.86, 0.9, 0.96, 0.3)
+			var on := n.duplicate(); on.border_color = UT.GOLD; on.set_border_width_all(4)
+			for st in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(st, n)
+			b.add_theme_stylebox_override("pressed", on); b.add_theme_stylebox_override("hover_pressed", on)
+			bs.append(b); fl.add_child(b)
+			b.pressed.connect(func():
+				look[key] = vals[k]
+				for o in bs: o.set_pressed_no_signal(o == b)
+				_preview())
+		var mark := func(): for k in bs.size(): bs[k].set_pressed_no_signal(look.get(key) == vals[k])
+		mark.call(); redo.append(mark)
+	opt_row.call("Geschlecht", "male", ["Mann", "Frau"], [true, false])
+	opt_row.call("Körperbau", "k_bau", ["Schlank", "Normal", "Kräftig"], [0, 1, 2])
+	col_row.call("Hautton", "k_haut", VoxChar.SKIN, range(VoxChar.SKIN.size()))
+	col_row.call("Augen", "k_augen", VoxChar.EYES, range(VoxChar.EYES.size()))
+	opt_row.call("Frisur", "k_frisur", ["Kurz", "Seitenscheitel", "Lang", "Zopf", "Locken", "Dutt", "Irokese", "Glatze", "Pferdeschwanz"], VoxChar.FRISUREN + ["pferd"])
+	col_row.call("Haarfarbe", "hair_color", HCOL.map(func(c): return HCOL_C[c]), HCOL)
+	opt_row.call("Bart", "k_bart", ["Keiner", "Stoppeln", "Schnauzer", "Kinnbart", "Vollbart", "Langer Bart"], VoxChar.BAERTE)
+	for n in beard_row: n.visible = look["male"]
+	col_row.call("Kleidung", "k_kleid", VoxChar.KLEID, range(VoxChar.KLEID.size()))
+	col_row.call("Fraktion – Farbe deiner Soldaten und Wachen", "fc", load("res://scripts/realm.gd").ARMS_COL, range(load("res://scripts/realm.gd").ARMS_COL.size()))
+	var rnd := Button.new(); rnd.text = tr("Zufälliges Aussehen"); rnd.custom_minimum_size.y = 52 if touch else 44; ov.add_child(rnd)
+	rnd.pressed.connect(func():
+		_kit_random()
+		for m in redo: m.call()
+		for n in beard_row: n.visible = look["male"]
+		_preview())
+	var ov2 := ov   # Schwierigkeit/Weltgröße kommen mit in die Liste
+	rv = ov2
 	rv.add_child(_sub("Schwierigkeit"))
 	var dr := HBoxContainer.new(); dr.add_theme_constant_override("separation", 8); rv.add_child(dr)
 	var dbs := []
@@ -444,14 +457,28 @@ func show_create() -> void:
 			b.pressed.connect(func():
 				look["ws"] = wi
 				for o in wbs: o.set_pressed_no_signal(o == b))
-	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; rv.add_child(fill)
-	var br := HBoxContainer.new(); br.add_theme_constant_override("separation", 10); rv.add_child(br)
+	var br := HBoxContainer.new(); br.add_theme_constant_override("separation", 10); scr.get_parent().add_child(br)
 	var bk := Button.new(); bk.text = "Zurück"; bk.custom_minimum_size = Vector2(160, 58 if touch else 52); bk.pressed.connect(func(): show_title()); br.add_child(bk)
 	var go := Button.new(); go.text = "Weiter"; go.theme_type_variation = "PrimaryButton"; go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.custom_minimum_size.y = 58 if touch else 52; go.add_theme_font_size_override("font_size", 22); br.add_child(go)
 	go.pressed.connect(func():
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())
+
+## Baukasten: Standardwerte (auch für Spielstände von vorher) und Zufall
+func _kit_defaults() -> void:
+	if look.has("k_frisur"): return
+	look["k_bau"] = 1; look["k_haut"] = 1; look["k_augen"] = 0; look["k_frisur"] = "kurz" if look.get("male", true) else "zopf"
+	look["k_bart"] = ""; look["k_kleid"] = 0; look["fc"] = 0; look["k_seed"] = randi() % 100000
+	if not look.has("hair_color"): look["hair_color"] = "braun"
+	look.erase("pk")
+
+func _kit_random() -> void:
+	look["male"] = randf() < 0.5
+	look["k_bau"] = [0, 1, 1, 2].pick_random(); look["k_haut"] = randi() % VoxChar.SKIN.size(); look["k_augen"] = randi() % VoxChar.EYES.size()
+	look["k_frisur"] = (VoxChar.FRISUREN + ["pferd"]).pick_random() if look["male"] else ["lang", "zopf", "dutt", "locken", "pferd", "kurz"].pick_random()
+	look["hair_color"] = HCOL.pick_random(); look["k_bart"] = VoxChar.BAERTE.pick_random() if look["male"] else ""
+	look["k_kleid"] = randi() % VoxChar.KLEID.size(); look["k_seed"] = randi() % 100000
 
 ## Figuren, bei denen Haare oder Bart zu sehen sind (Ritter, Paladin, Zauberer, Nekromant tragen Helm/Kapuze)
 const HAIR_PK := ["Elf_Archer", "Dwarf_Warrior", "Hunter", "Blacksmith", "Queen"]
@@ -466,7 +493,8 @@ func _spot() -> Texture2D:
 func _preview() -> void:
 	if not is_instance_valid(_pv_holder): return
 	for c in _pv_holder.get_children(): c.queue_free()
-	var ch: Character = Character.make({"pk": look.get("pk", "Elf_Archer"), "male": look.get("male", true), "hair_color": look.get("hair_color", "braun")})
+	_kit_defaults()
+	var ch: Character = Character.make(look.duplicate())
 	ch.process_mode = Node.PROCESS_MODE_ALWAYS
 	_pv_holder.add_child(ch)
 

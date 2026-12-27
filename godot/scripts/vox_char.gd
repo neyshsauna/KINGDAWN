@@ -7,6 +7,11 @@ class_name VoxChar
 const PX := 0.055
 const SKIN := [Color(0.95, 0.78, 0.62), Color(0.88, 0.68, 0.52), Color(0.76, 0.55, 0.38), Color(0.56, 0.38, 0.25), Color(0.38, 0.25, 0.17)]
 const HAIRC := [Color(0.12, 0.09, 0.07), Color(0.26, 0.16, 0.1), Color(0.45, 0.28, 0.15), Color(0.72, 0.56, 0.3), Color(0.62, 0.28, 0.14), Color(0.6, 0.6, 0.6)]
+const EYES := [Color(0.25, 0.38, 0.6), Color(0.32, 0.22, 0.13), Color(0.28, 0.46, 0.3), Color(0.42, 0.45, 0.48)]   # blau, braun, grün, grau
+## Baukasten (Charakter-Erstellung, 27.12.): Frisuren, Bärte, Körperbau, Kleidungsfarben
+const FRISUREN := ["kurz", "seite", "lang", "zopf", "locken", "dutt", "irokese", "glatze"]
+const BAERTE := ["", "stoppeln", "schnauz", "kinn", "voll", "lang"]
+const KLEID := [Color(0.62, 0.55, 0.42), Color(0.55, 0.2, 0.17), Color(0.22, 0.34, 0.55), Color(0.27, 0.42, 0.24), Color(0.45, 0.3, 0.52), Color(0.68, 0.52, 0.2), Color(0.3, 0.3, 0.32), Color(0.85, 0.82, 0.74)]
 const STEEL := Color(0.62, 0.64, 0.68)
 const CHAIN := Color(0.5, 0.52, 0.55)
 static var _mat: StandardMaterial3D
@@ -53,7 +58,15 @@ static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
 		"shirt": tint.call(Color(0.78, 0.71, 0.56)), "vest": null, "pants": tint.call(Color(0.36, 0.33, 0.24)), "boot": Color(0.33, 0.22, 0.14),
 		"belt": Color(0.24, 0.15, 0.09), "sleeve": true, "skirt": null, "apron": null, "hat": "", "helm": "", "armor": "", "tabard": null, "tab2": null,
 		"robe": null, "trim": null, "mask": null, "ears": false, "short": false, "cape": null}
+	if p.has("hairst"): o["hairst"] = String(p["hairst"])
+	if p.has("beardst"): o["beard"] = String(p["beardst"]) == "voll"; o["beardst"] = String(p["beardst"])
+	if p.has("eyes"): o["eyes"] = EYES[clampi(int(p["eyes"]), 0, EYES.size() - 1)]
+	o["build"] = int(p.get("build", 1)); o["female"] = p.get("female", false)
 	match pk:
+		"Spieler":   # eigene Figur aus dem Baukasten: schlichte Tunika in der gewählten Farbe, Hose, Gürtel, Wickelschuhe
+			var kc: Color = KLEID[clampi(int(p.get("cloth", 0)), 0, KLEID.size() - 1)]
+			o["shirt"] = kc; o["pants"] = Color(0.34, 0.28, 0.2) if kc.v > 0.3 else Color(0.4, 0.33, 0.24); o["boot"] = Color(0.36, 0.24, 0.15)
+			if o["female"]: o["skirt"] = kc.darkened(0.12); o["skirt_y"] = 3
 		"Hunter", "Elf_Archer":
 			o["shirt"] = tint.call(Color(0.32, 0.45, 0.24)); o["pants"] = Color(0.38, 0.29, 0.18); o["vest"] = Color(0.42, 0.28, 0.16)
 			if pk == "Elf_Archer": o["ears"] = true; o["hat"] = "kapuze"; o["hoodc"] = Color(0.24, 0.36, 0.2); o["hairst"] = "lang"; o["hair"] = Color(0.82, 0.7, 0.42)
@@ -89,7 +102,8 @@ static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
 			if pk == "Skeleton_Lich": o["robe"] = Color(0.17, 0.12, 0.22); o["trim"] = Color(0.45, 0.24, 0.58); o["hat"] = "krone"; o["cape"] = Color(0.13, 0.09, 0.17)
 		"Rock_Golem", "Earth_Golem", "Iron_Golem":
 			o["kind"] = "golem"; o["skin"] = {"Rock_Golem": Color(0.50, 0.49, 0.47), "Earth_Golem": Color(0.44, 0.34, 0.24), "Iron_Golem": Color(0.46, 0.48, 0.52)}[pk]
-	if o.has("kind"): o["beard"] = false; o["hairst"] = "keins"
+	if o.has("kind"): o["beard"] = false; o["hairst"] = "keins"; o["beardst"] = ""
+	if o["female"]: o["beard"] = false; o["beardst"] = ""
 	if rng.randf() < 0.25 and o["vest"] == null and pk in ["Hunter", "Blacksmith"]: o["vest"] = Color(0.4, 0.27, 0.16)
 	# Ausrüstung des Spielers/Bewohners (Wear-Zustand)
 	var arm := String(st.get("arm", ""))
@@ -142,6 +156,14 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 	var top: Callable = cloth.call(shirt if robe == null else robe as Color)
 	_put(v, -4, 3, 9, 13, -2, 1, top, "spine001")
 	_put(v, -4, 3, 14, 19, -2, 1, top, "spine003")
+	if int(o.get("build", 1)) == 2:   # kräftig: breiterer Rumpf, Bauch
+		_put(v, -5, -5, 9, 19, -2, 1, top, "spine003"); _put(v, 4, 4, 9, 19, -2, 1, top, "spine003")
+		_put(v, -3, 2, 10, 14, 2, 2, top, "spine001")
+	if o.get("female", false):   # Frau: angedeutete Brust, schmalere Taille
+		_put(v, -3, 2, 16, 17, 2, 2, top, "spine003")
+		for x in [-4, 3]:
+			for y in range(11, 14):
+				for z in range(-2, 2): v.erase(Vector3i(x, y, z))
 	if o["vest"] != null and armor == "":   # Weste/Mantel vorn offen, Hemd in der Mitte sichtbar
 		var vc := func(x: int, y: int, z: int) -> Color: return _j(rng, o["shirt"], 0.03) if (z == 1 and x >= -1 and x <= 0) else _j(rng, o["vest"], 0.04)
 		_put(v, -4, 3, 10, 13, -2, 1, vc, "spine001"); _put(v, -4, 3, 14, 19, -2, 1, vc, "spine003")
@@ -186,9 +208,12 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 		var a0 := 4 if side == 1 else -9; var a1 := 8 if side == 1 else -5
 		var f0 := 9 if side == 1 else -12; var f1 := 11 if side == 1 else -10
 		var h0 := 12 if side == 1 else -14; var h1 := 13 if side == 1 else -13
-		_put(v, a0, a1, 15, 18, -2, 1, ac, "upper_arm" + s)
-		_put(v, f0, f1, 15, 18, -2, 1, ac, "forearm" + s)
-		_put(v, h0, h1, 15, 18, -1, 1, ac, "hand" + s)
+		var slim: bool = o.get("female", false) or int(o.get("build", 1)) == 0   # schlank: Arme 3 statt 4 Würfel dick
+		var thick: bool = int(o.get("build", 1)) == 2
+		_put(v, a0, a1, 15, 18 if not slim else 17, -2 if not slim else -1, 1, ac, "upper_arm" + s)
+		_put(v, f0, f1, 15, 18 if not slim else 17, -2 if not slim else -1, 1, ac, "forearm" + s)
+		_put(v, h0, h1, 15, 18 if not slim else 17, -1, 1, ac, "hand" + s)
+		if thick: _put(v, a0, a1, 15, 18, 2, 2, ac, "upper_arm" + s)
 		if armor == "platte":   # Schulterplatte
 			_put(v, a0 - (0 if side == 1 else 1), a1 - (2 if side == 1 else 1), 19, 19, -3, 2, STEEL.lightened(0.1), "upper_arm" + s)
 	# Hals + Kopf: y 20..29 (spine006), x −5..4, z −5..4
@@ -207,12 +232,15 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 
 static func _face(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
 	var z := 4   # Gesichtsseite
-	var eye: Color = [Color(0.25, 0.35, 0.55), Color(0.3, 0.22, 0.14), Color(0.3, 0.45, 0.3)][rng.randi() % 3]
+	var eye: Color = o["eyes"] if o.has("eyes") else [Color(0.25, 0.35, 0.55), Color(0.3, 0.22, 0.14), Color(0.3, 0.45, 0.3)][rng.randi() % 3]
 	for e in [[-3, -2], [2, 1]]:   # Augen: außen weiß, innen Iris
 		v[Vector3i(e[0], 25, z)] = [Color(0.95, 0.95, 0.93), "spine006"]; v[Vector3i(e[1], 25, z)] = [eye, "spine006"]
 		for xx in e: v[Vector3i(xx, 26, z)] = [(o["hair"] as Color).darkened(0.2), "spine006"]   # Brauen
 	v[Vector3i(-1, 24, z + 1)] = [(o["skin"] as Color).darkened(0.1), "spine006"]; v[Vector3i(0, 24, z + 1)] = [(o["skin"] as Color).darkened(0.06), "spine006"]   # Nase
-	for x in range(-1, 1): v[Vector3i(x, 22, z)] = [(o["skin"] as Color).darkened(0.35).lerp(Color(0.55, 0.2, 0.2), 0.4), "spine006"]   # Mund
+	for x in range(-1, 1): v[Vector3i(x, 22, z)] = [(o["skin"] as Color).darkened(0.35).lerp(Color(0.55, 0.2, 0.2), 0.4 if not o.get("female", false) else 0.7), "spine006"]   # Mund
+	if o.get("female", false):   # Wimpern außen, Wangen etwas rosig
+		v[Vector3i(-4, 26, z)] = [(o["hair"] as Color).darkened(0.35), "spine006"]; v[Vector3i(3, 26, z)] = [(o["hair"] as Color).darkened(0.35), "spine006"]
+		for e in [-4, 3]: v[Vector3i(e, 23, z)] = [(o["skin"] as Color).lerp(Color(0.85, 0.45, 0.42), 0.25), "spine006"]
 	if o["ears"]:
 		for s in [5, -6]: v[Vector3i(s, 25, 0)] = [o["skin"], "spine006"]; v[Vector3i(s, 26, -1)] = [o["skin"], "spine006"]
 	if o["beard"]:
@@ -223,7 +251,29 @@ static func _face(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 				if y == 23 and x > -3 and x < 2: continue
 				v[Vector3i(x, y, z)] = [_j(rng, bc, 0.05), "spine006"]
 		for x in range(-3, 3): v[Vector3i(x, 20, z)] = [_j(rng, bc, 0.05), "spine006"]
-	elif o.get("schnauz", false):   # Schnurrbart
+	elif String(o.get("beardst", "")) in ["stoppeln", "kinn", "lang"]:
+		var bc2 := (o["hair"] as Color).darkened(0.05)
+		match String(o["beardst"]):
+			"stoppeln":   # Dreitagebart: Haut am Kiefer gesprenkelt dunkler
+				for x in range(-5, 5):
+					for y in range(21, 24):
+						if (y == 22 and (x == -1 or x == 0)) or (y == 23 and x > -3 and x < 2): continue
+						if (x * 7 + y * 3) % 3 != 0: v[Vector3i(x, y, z)] = [(o["skin"] as Color).lerp(bc2, 0.45), "spine006"]
+			"kinn":   # Kinnbart mit Schnauzer
+				for x in range(-3, 3): v[Vector3i(x, 23, z)] = [_j(rng, bc2, 0.05), "spine006"]
+				for x in range(-2, 2):
+					v[Vector3i(x, 21, z)] = [_j(rng, bc2, 0.05), "spine006"]; v[Vector3i(x, 20, z)] = [_j(rng, bc2, 0.05), "spine006"]
+				v[Vector3i(-1, 19, z)] = [_j(rng, bc2, 0.05), "spine006"]; v[Vector3i(0, 19, z)] = [_j(rng, bc2, 0.05), "spine006"]
+			"lang":   # langer Bart bis auf die Brust (hängt am Kopf, schwingt mit)
+				for x in range(-5, 5):
+					for y in range(21, 24):
+						if y == 22 and (x == -1 or x == 0): continue
+						if y == 23 and x > -3 and x < 2: continue
+						v[Vector3i(x, y, z)] = [_j(rng, bc2, 0.05), "spine006"]
+				for y in range(14, 21):
+					var wd := 4 - maxi(0, (17 - y)) if y < 17 else 4
+					for x in range(-wd, wd): v[Vector3i(x, y, z)] = [_j(rng, bc2, 0.05).darkened(0.06 if (x + y) % 3 == 0 else 0.0), "spine006"]
+	elif o.get("schnauz", false) or String(o.get("beardst", "")) == "schnauz":   # Schnurrbart
 		for x in range(-3, 3): v[Vector3i(x, 23, z)] = [_j(rng, (o["hair"] as Color).darkened(0.05), 0.05), "spine006"]
 	if o["mask"] != null:
 		for x in range(-5, 5):
@@ -285,6 +335,16 @@ static func _hair(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 	var st: String = o["hairst"]
 	if o["helm"] in ["topfhelm"]: return
 	var hc: Color = o["hair"]
+	if st == "irokese":   # Seiten kurz rasiert (Haut mit Haarschatten), hoher Kamm in der Mitte vom Stirn bis Nacken
+		var shave := (o["skin"] as Color).lerp(hc, 0.3)
+		for x in range(-5, 5):
+			for z in range(-5, 5): v[Vector3i(x, 31, z)] = [_j(rng, shave, 0.03), "spine006"]
+		for z in range(-6, 5):
+			for y in range(31, 37 - (2 if z < -4 or z > 2 else 0)):
+				for x in [-1, 0]: v[Vector3i(x, y, z)] = [_j(rng, hc, 0.06).darkened(0.08 if y == 31 else 0.0), "spine006"]
+		for y in range(26, 31):
+			for x in [-1, 0]: v[Vector3i(x, y, -6)] = [_j(rng, hc, 0.06), "spine006"]
+		return
 	if st == "glatze":   # Haarkranz hinten und an den Seiten
 		for x in range(-5, 5):
 			for y in range(24, 28): v[Vector3i(x, y, -6)] = [_j(rng, hc, 0.06), "spine006"]
@@ -292,7 +352,7 @@ static func _hair(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 			for z in range(-5, 1):
 				for y in range(24, 28): v[Vector3i(s, y, z)] = [_j(rng, hc, 0.06), "spine006"]
 		return
-	var cap := 31 if (o["helm"] == "" and o["hat"] in ["", "krone"]) else 27   # unter Hut/Helm kein Haar über der Krempe
+	var cap := 32 if (o["helm"] == "" and o["hat"] in ["", "krone"]) else 27   # unter Hut/Helm kein Haar über der Krempe
 	var h := func(x: int, y: int, z: int) -> void: if y <= cap: v[Vector3i(x, y, z)] = [_j(rng, hc, 0.06), "spine006"]
 	for x in range(-5, 5):
 		for z in range(-5, 5): h.call(x, 31, z)   # Oberkopf eine Lage drauf
@@ -300,7 +360,7 @@ static func _hair(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 	for x in range(-5, 5): h.call(x, 30, 4); h.call(x, 30, 5) if rng.randf() < 0.4 else null   # Stirnfransen
 	for s in [5, -6]:
 		for z in range(-5, 3):
-			for y in range(26 if st == "kurz" else 22, 31): h.call(s, y, z)
+			for y in range(26 if st in ["kurz", "dutt", "pferd"] else 22, 31): h.call(s, y, z)   # Dutt/Pferdeschwanz: Seiten straff zurück
 	if st == "seite":
 		for x in range(-5, -1): h.call(x, 29, 4)
 	if st == "lang" or st == "zopf":
@@ -308,6 +368,21 @@ static func _hair(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 			for y in range(18, 24): h.call(x, y, -6)
 	if st == "zopf":
 		for y in range(13, 18): h.call(-1, y, -7); h.call(0, y, -7)
+	if st == "locken":   # Locken: unregelmäßige Lage obendrauf, Seiten bis zum Kinn, kleine Büschel
+		for x in range(-6, 6):
+			for z in range(-6, 5):
+				if (x * 5 + z * 3) % 4 != 0: h.call(x, 32 if cap >= 32 else 31, z) if cap > 31 else null
+		for s2 in [5, -6]:
+			for z in range(-6, 3):
+				for y in range(21, 31): if (y + z) % 3 != 0: h.call(s2 + (1 if s2 > 0 else -1), y, z) if (y + z * 2) % 4 == 0 else h.call(s2, y, z)
+		for x in range(-5, 5):
+			for y in range(21, 31): h.call(x, y, -7) if (x + y) % 3 == 0 else null
+	if st == "dutt":   # Haar straff nach hinten, Knoten am Hinterkopf
+		for x in range(-2, 2):
+			for y in range(27, 31):
+				for z in [-7, -8]: h.call(x, y, z)
+	if st == "pferd":   # Pferdeschwanz
+		for y in range(19, 29): h.call(-1, y, -7); h.call(0, y, -7)
 
 static func _head_gear(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
 	var put := func(x: int, y: int, z: int, c: Color) -> void: v[Vector3i(x, y, z)] = [c, "spine006"]
@@ -493,3 +568,6 @@ static func _mesh(v: Dictionary) -> ArrayMesh:
 				st.set_bones(PackedInt32Array([b, 0, 0, 0])); st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
 				st.add_vertex(qs[i] + off)
 	return st.commit()
+
+static func _is_hair(c: Color, hc: Color) -> bool:   # Würfel gehört zum Haar (Farbe nahe der Haarfarbe, ±Körnung)
+	return absf(c.r - hc.r) < 0.09 and absf(c.g - hc.g) < 0.09 and absf(c.b - hc.b) < 0.09

@@ -234,6 +234,7 @@ func _ready() -> void:
 		if s.begins_with("--crtest="): _crtest(s.substr(9)); return
 	for s in a:
 		if s.begins_with("--farmtest="): _farmtest(s.substr(11)); return
+		if s.begins_with("--erstellbild="): _erstellbild(s.substr(14)); return
 		if s.begins_with("--bauhang="): _bauhang(s.substr(10)); return
 	for s in a:
 		if s.begins_with("--deftest="): _deftest(s.substr(10)); return
@@ -2352,7 +2353,9 @@ func _build_player() -> void:
 	player_look = {"male": true, "hair": "SimpleParted", "beard": true, "hair_color": "dunkelbraun", "name": "Ansgar"}
 	if FileAccess.file_exists("user://new_look.json"):
 		var nl = JSON.parse_string(FileAccess.get_file_as_string("user://new_look.json"))
-		if typeof(nl) == TYPE_DICTIONARY: player_look = nl
+		if typeof(nl) == TYPE_DICTIONARY:
+			player_look = nl
+			if nl.has("fc"): Engine.set_meta("new_fc", int(nl["fc"]))   # Fraktionsfarbe aus der Erstellung → Wappen (realm.gd)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://new_look.json"))
 	elif FileAccess.file_exists(load("res://scripts/survival.gd").path()):
 		var sv = load("res://scripts/survival.gd").read_save()
@@ -3465,6 +3468,17 @@ func sleep_in_bed(p: Dictionary) -> void:
 
 
 ## Test Lebewesen: alle Arten in einer Reihe, dann Kampf
+## Charakter erstellen (Würfel-Baukasten): Startbild, dann dreimal Zufall
+func _erstellbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	title.show_create()
+	for k in 4:
+		await get_tree().create_timer(2.5).timeout
+		await RenderingServer.frame_post_draw
+		await _shot(path + "_%d.png" % k)
+		title._kit_random(); title._preview()
+	get_tree().quit()
+
 func _uitest(path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	tod = 0.42

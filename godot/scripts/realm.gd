@@ -40,6 +40,7 @@ var _grow_t := 20.0
 
 func setup(w) -> void:
 	world = w
+	if Engine.has_meta("new_fc"): arms["c"] = int(Engine.get_meta("new_fc")); Engine.remove_meta("new_fc")   # neue Welt: Fraktion aus der Charakter-Erstellung
 	EVS = JSON.parse_string(FileAccess.get_file_as_string("res://data/original_forschung.json"))["EVS"]
 	if world.SIZE > 320.0: _setup_big()
 	else: _setup_small()
