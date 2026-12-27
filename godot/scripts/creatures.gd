@@ -408,7 +408,7 @@ func _grid_build() -> void:
 	_grid_f = Engine.get_process_frames(); _grid.clear(); _hostiles.clear()
 	for o in list:
 		if not is_instance_valid(o) or not o.alive(): continue
-		if o.spec.get("ai", "") == "hostile" and not (world.laufbahn and world.laufbahn.eigen(o)): _hostiles.append(o)
+		if o.spec.get("ai", "") == "hostile" and not _kam(o): _hostiles.append(o)
 		var k := Vector2i(floori(o.position.x * 0.5), floori(o.position.z * 0.5))
 		if _grid.has(k): (_grid[k] as Array).append(o)
 		else: _grid[k] = [o]
@@ -436,6 +436,7 @@ func near_prey(c, r: float) -> Variant:
 		if is_instance_valid(pr) and pr.alive(): return pr
 	var hunts: Array = c.spec.get("hunts", [])
 	var best = null; var bd := r
+	if c.has_meta("btf") and world.realm.gate_closed(world.realm.places[int(c.get_meta("btf"))]): return null   # erst das Tor, die Besatzung ist hinter der Mauer
 	if c.has_meta("btf"):   # Heer stürmt eine Burg: kämpft gegen deren Besatzung
 		var fpl: Dictionary = world.realm.places[int(c.get_meta("btf"))]
 		for g in fpl.get("guards", []):
@@ -454,6 +455,9 @@ func near_prey(c, r: float) -> Variant:
 			if is_instance_valid(s) and s.alive() and s.has_meta("vguard") and s.villager == String(c.get_meta("bt")):
 				var d0: float = c.position.distance_to(s.position)
 				if d0 < bd + 30.0: bd = d0; best = s
+		if c.has_meta("btown"):   # greift deinen Ort an: dein Trupp zählt mit
+			for u in world.realm.army_alive():
+				if c.position.distance_to(u.position) < bd: bd = c.position.distance_to(u.position); best = u
 		return best
 	# Feinde greifen auch dein Heer an
 	if world.realm and (c.fortress < 0 or (world.diplomacy and world.diplomacy.hostile(c.fortress))):
@@ -478,9 +482,14 @@ func near_prey(c, r: float) -> Variant:
 ## Getroffen → Nachbarn derselben Gruppe greifen mit an
 func alarm(c) -> void:
 	for o in list:
-		if o == c or not o.alive(): continue
+		if o == c or not o.alive() or (_kam(o) and not _kam(c)): continue
 		if o.kind == c.kind and o.position.distance_to(c.position) < 16.0 and o.spec.get("ai", "") != "passive":
 			o.aggro = true; o.aware = 1.2; o.alert = true; o.last_seen = world.player.global_position
+
+## Soldat deines Volks (Volk-Modus)
+func _kam(c) -> bool: return world.laufbahn != null and world.laufbahn.eigen(c)
+## Deine Schläge und Pfeile gehen an Kameraden vorbei, solange ihr zusammen kämpft
+func _mitkaempfer(c) -> bool: return _kam(c) and (c.has_meta("fz") or not world.realm.battle.is_empty())
 
 func died(c, by) -> void:
 	if world.story: world.story.on_death(c, by)
@@ -534,7 +543,7 @@ func in_front(pos: Vector3, fwd: Vector3, reach: float, want_dead := false) -> V
 		if not is_instance_valid(c): continue
 		if want_dead != (c.state == "carcass"): continue
 		if not want_dead and not c.alive(): continue
-		if c.has_meta("army") or c.spec.get("ai", "") == "ally": continue   # eigene Soldaten nicht anvisieren
+		if c.has_meta("army") or c.spec.get("ai", "") == "ally" or _mitkaempfer(c): continue   # eigene Soldaten nicht anvisieren
 		var d := Vector3(c.position.x - pos.x, 0, c.position.z - pos.z)
 		var l := d.length()
 		if l > reach + float(c.spec.get("height", 1.0)) * 0.3: continue
@@ -553,14 +562,14 @@ func hit_cone(pos: Vector3, fwd: Vector3, reach: float, dmg: float, by) -> int:
 		var l := d.length()
 		if l > reach + 0.4: continue
 		if l > 0.3 and d.normalized().dot(Vector3(fwd.x, 0, fwd.z).normalized()) < 0.4: continue
-		if c.has_meta("army") or c.spec.get("ai", "") in ["ally", "pet"]: continue   # eigene Leute nicht treffen
+		if c.has_meta("army") or c.spec.get("ai", "") in ["ally", "pet"] or _mitkaempfer(c): continue   # eigene Leute nicht treffen
 		c.take_damage(dmg, by); n += 1
 	return n
 
 ## Pfeil: erstes Lebewesen nahe der Flugbahn
 func hit_point(p: Vector3, r: float) -> Variant:
 	for c in list:
-		if not is_instance_valid(c) or not c.alive() or c.has_meta("army"): continue
+		if not is_instance_valid(c) or not c.alive() or c.has_meta("army") or _mitkaempfer(c): continue
 		var hgt: float = float(c.spec.get("height", 1.0))
 		var cp: Vector3 = c.position
 		if Vector2(p.x - cp.x, p.z - cp.z).length() < r + hgt * 0.25 and p.y > cp.y - 0.2 and p.y < cp.y + hgt + 0.2:
@@ -589,7 +598,7 @@ func find_game(center: Vector3, r: float, hunter) -> Variant:
 
 func hostile_near(p: Vector3, r: float) -> bool:
 	for c in list:
-		if c.alive() and c.spec.get("ai", "") == "hostile" and c.position.distance_to(p) < r: return true
+		if c.alive() and c.spec.get("ai", "") == "hostile" and c.position.distance_to(p) < r and not _kam(c): return true
 	return false
 
 func save_state() -> Dictionary:

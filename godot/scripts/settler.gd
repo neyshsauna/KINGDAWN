@@ -180,6 +180,7 @@ func tick(dt: float) -> void:
 				_move(dt); return
 		if has_meta("vguard"):   # Dorfwache: verteidigt das Dorf gegen Angreifer und Raubtiere
 			var vf = world.creatures.nearest_hostile(position, 18.0)
+			if vf == null: vf = world.realm.battle_foe(villager, position, 18.0)
 			if vf and vf.position.distance_to(wander_home) < 40.0:
 				_show_tool("sword"); _fight(vf, dt); _move(dt); return
 		_wanderer(dt); _move(dt); return

@@ -1359,7 +1359,7 @@ func _wall_archers(dt: float) -> void:
 			var cd: float = float(a.get_meta("cd", 0.0)) - dt
 			if cd <= 0.0:
 				cd = randf_range(2.2, 3.2)
-				if tg == null: _arrow_at(_bow_hand(a), pp + Vector3(0, 1.2, 0))
+				if tg == null: _arrow_at(_bow_hand(a), pp + Vector3(0, 1.2, 0), not (world.laufbahn.feldzug.geschuetzt() and randf() < 0.6))   # Schildkröte fängt Pfeile ab
 				elif int(squad(tg).get("o", 0)) == O_CREW and int((squad(tg).get("eng", {}) as Dictionary).get("id", 0)) == 58 and randf() < 0.75:
 					_arrow_at(_bow_hand(a), tp + Vector3(0, 2.8, 0), false)   # prallt am Dach des Rammbocks ab
 				else: world.defense._arrow(_bow_hand(a), tg, 6.0)
@@ -1459,6 +1459,7 @@ func _realm_wars(dt: float) -> void:
 	if _war_t > 0.0: return
 	_war_t = randf_range(300.0, 480.0)
 	var k := randi() % realms.size()
+	if world.laufbahn.an() and world.laufbahn.rang > 0 and k == world.laufbahn.reich: return   # dein Volk ruft dich selbst (feldzug.gd)
 	var forts: Array = places.filter(func(q): return q["t"] == "f" and not q["own"] and int(q.get("realm", -1)) == k)
 	if forts.is_empty(): return
 	var best = null; var bd := 1e9; var src: Vector3 = Vector3.ZERO
@@ -1480,6 +1481,7 @@ func _realm_wars(dt: float) -> void:
 		var eta: int = int((dir.length() - 30.0) / CAMP_SPD)
 		world.ui.banner(tr("Angriff auf %s!") % best["nm"], tr("%s schickt %d Mann – Ankunft in etwa %d Min. Verteidige deinen Ort (Karte: rote Linie).") % [tr(String(realms[k]["nm"])), n, maxi(1, eta / 60)], "_swords", Color(0.9, 0.3, 0.25))
 		if world.sound: world.sound.ui("error", 2.0)
+	elif world.laufbahn.eigener_ort(best): world.laufbahn.feldzug.wehr(places.find(best), n)
 	else: world.toast(tr("⚔ %s zieht mit einem Heer (%d Mann) gegen %s.") % [tr(String(realms[k]["nm"])), n, best["nm"]])
 
 ## Ankunft eines Feldzugs fern vom Spieler: Ausgang wird ausgewürfelt
@@ -1547,7 +1549,7 @@ func _camp_spawn(c: Dictionary) -> void:
 
 func _mark_unit(u, pl: Dictionary) -> void:
 	u.raid = true; u.set_meta("bt", pl["nm"]); u.set_meta("btgoal", pl["pos"]); u.home = pl["pos"]
-	if pl["own"]: u.set_meta("btown", true)   # greift deinen Ort an → dein Heer wehrt sich
+	if pl["own"] or (world.laufbahn.eigener_ort(pl) and not world.laufbahn.eigen(u)): u.set_meta("btown", true)   # greift deinen Ort an → dein Heer wehrt sich
 	if pl["t"] == "f" and not pl["own"]:
 		u.set_meta("btf", places.find(pl))
 		if pl.has("gate"):   # erst zum Tor, dann in den Burghof (sonst rennen sie gegen die Mauer)
@@ -1570,7 +1572,8 @@ func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
 		pl["own"] = false
 		world.ui.banner(tr("%s verloren!") % pl["nm"], tr("%s hat deinen Ort erobert. Hol ihn dir zurück.") % tr(String(realms[k]["nm"])), "_swords", Color(0.85, 0.3, 0.25))
 		fame = maxi(0, fame - 10)
-	pl["realm"] = k
+	var alt := int(pl.get("realm", -1)); pl["realm"] = k
+	if world.laufbahn: world.laufbahn.ort_wechsel(pl, alt, k)
 	_set_flag(pl, realm_col(pl))
 	if pl["t"] == "f": _fort_garrison(pl)
 	if pl.has("work"): WT.garrison(self, pl)
@@ -1771,6 +1774,14 @@ func _battle_start(pl: Dictionary, k: int, given: Array = []) -> void:
 	battle = {"pl": pl, "k": k, "units": units, "t": 150.0 if pl["t"] == "v" else 220.0}
 	world.ui.banner(tr("Schlacht bei %s") % pl["nm"], (tr("%s greift an – die Dorfwachen verteidigen") if pl["t"] == "v" else tr("%s stürmt die Burg – die Besatzung verteidigt")) % tr(String(realms[k]["nm"])), "_swords", Color(0.85, 0.35, 0.25))
 
+## Nächster Angreifer in der laufenden Schlacht um diesen Ort (auch Kämpfer deines Volks, die nearest_hostile auslässt)
+func battle_foe(ort: String, p: Vector3, r: float) -> Variant:
+	if battle.is_empty() or battle["pl"]["nm"] != ort: return null
+	var best = null; var bd := r
+	for u in battle["units"]:
+		if is_instance_valid(u) and u.alive() and u.position.distance_to(p) < bd: bd = u.position.distance_to(p); best = u
+	return best
+
 ## Burgschlacht: Mauerschützen schießen auf die Angreifer
 func _fort_archers(pl: Dictionary, units: Array, dt: float) -> void:
 	for a in pl.get("archers", []):
@@ -1812,6 +1823,9 @@ func _battle_tick(dt: float) -> void:
 				else: u.set_meta("btgoal", pl["pos"])
 		if at_gate > 0: gate_hit(pl, at_gate * dt * 1.2, false)
 	else: guards = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.alive() and q.has_meta("vguard") and q.villager == pl["nm"])
+	if world.laufbahn.eigener_ort(pl) and not pl["own"]:   # du und dein Trupp verteidigen mit
+		guards = guards + army_alive().filter(func(u): return u.position.distance_to(pl["pos"]) < 45.0)
+		if not world.player_dead and world.player.global_position.distance_to(pl["pos"]) < 45.0: guards.append(world.player)
 	var near_r := 14.0 if pl["t"] == "v" else 36.0   # Burg: Mauerring
 	var near: int = alive_u.filter(func(u): return u.position.distance_to(pl["pos"]) < near_r).size()
 	var res := ""
@@ -2023,6 +2037,7 @@ func army_foe(p: Vector3, r: float) -> Variant:
 		if not c.alive() or c.spec.get("ai", "") not in ["hostile", "siege", "ram"]: continue
 		if c.fortress >= 0 and world.diplomacy and not world.diplomacy.hostile(c.fortress): continue
 		if c.has_meta("bt") and not c.aggro and not c.has_meta("btown"): continue
+		if world.laufbahn and world.laufbahn.eigen(c): continue   # Volk-Modus: Kameraden
 		var d: float = c.position.distance_to(p)
 		if d < bd: bd = d; best = c
 	return best

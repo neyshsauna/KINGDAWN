@@ -39,7 +39,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	if _t < 0.25: return
 	_t = 0.0
-	var hostile: Array = world.creatures.list.filter(func(c): return c.alive() and c.spec.get("ai", "") == "hostile")
+	var hostile: Array = world.creatures.list.filter(func(c): return c.alive() and c.spec.get("ai", "") == "hostile" and not world.creatures._kam(c))
 	radar_marks.clear()
 	if has_radar():
 		var base: Vector3 = world.settlers.base()

@@ -391,7 +391,9 @@ func _defensive(dpl: float, pp: Vector3) -> void:
 func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 	var ar: float = float(spec.get("aggro_r", 14.0)) * (1.5 if not world.is_day() else 1.0)
 	if world.player_dead: ar = 0.0
-	if world.laufbahn and world.laufbahn.eigen(self): return _kamerad(ar)
+	if world.laufbahn and world.laufbahn.eigen(self):   # Heer deines Volks kämpft wie jedes Heer, nur nicht gegen dich
+		if has_meta("fz") and (not has_meta("bt") or world.laufbahn.feldzug.dicht()): return world.laufbahn.feldzug.schritt(self)
+		if not has_meta("bt"): return _kamerad(ar)
 	# Ziel wählen: Spieler, sonst nächster Siedler/Tier in Reichweite (Wölfe jagen auch Wild)
 	var tgt = null; var td := 1e9
 	var st = world.stealth
@@ -401,10 +403,11 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 			if Vector2(last_seen.x - position.x, last_seen.z - position.z).length() > 1.5: _steer_to(last_seen, float(spec.get("walk", 1.5)) * 1.15); state = "wander"
 			else: speed = 0.0; yaw += dt * 1.2   # umschauen
 			return
-	elif (dpl < ar * (0.6 if st and st.sneak else 1.0) and not has_meta("bt")) or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl   # Heere anderer Reiche greifen dich nur an, wenn du sie angreifst
+	elif (dpl < ar * (0.6 if st and st.sneak else 1.0) and (not has_meta("bt") or has_meta("btown"))) or (aggro and dpl < ar * 2.0): tgt = world.player; td = dpl   # Heere anderer Reiche greifen dich nur an, wenn du sie angreifst
 	if tgt == null and mgr.has_method("near_prey"):
 		var pr = mgr.near_prey(self, ar)
 		if pr: tgt = pr; td = Vector2(pr.global_position.x - position.x, pr.global_position.z - position.z).length()
+	if tgt != null and fortress >= 0 and _hinter_tor(tgt.global_position): tgt = null; aggro = false
 	if tgt != null and (raid or position.distance_to(home) < float(spec.get("leash", 40.0)) or aggro):
 		_chase(tgt, td, tgt.global_position)
 		return
@@ -416,6 +419,11 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 		aggro = false
 		return
 	_wander()
+
+## Burgwache drinnen, Ziel draußen, Tor zu: sie bleibt im Hof, statt durch das geschlossene Tor zu laufen
+func _hinter_tor(z: Vector3) -> bool:
+	var pl: Dictionary = world.realm.places[fortress]; var r: float = float(pl.get("R", 20.0)) - 1.0
+	return position.distance_to(pl["pos"]) < r and z.distance_to(pl["pos"]) > r and world.realm.gate_closed(pl)
 
 ## Soldat deines Volks (Volk-Modus): lässt dich in Ruhe, verteidigt seinen Ort gegen echte Feinde
 func _kamerad(ar: float) -> void:
@@ -474,7 +482,7 @@ func _wander() -> void:
 			var r: float = float(spec.get("roam", 18.0))
 			for i in 6:
 				var g := home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
-				if world.walkable(g): goal = g; break
+				if world.walkable(g) and not (fortress >= 0 and _hinter_tor(g)): goal = g; break
 	if state == "wander": _steer_to(goal, float(spec.get("walk", 1.4)))
 	else: speed = 0.0
 
@@ -551,6 +559,7 @@ func _move(dt: float) -> void:
 func take_damage(dmg: float, from) -> void:
 	if state in ["dead", "carcass"]: return
 	if has_meta("army") and world.realm and world.realm.turtle(self): dmg *= 0.4   # Schildkröte
+	if has_meta("fz") and world.laufbahn.feldzug.dicht(): dmg *= 0.4
 	if world.realm and world.realm.is_mine(self): dmg /= world.realm.tr_h()   # Truppenausbildung Leben
 	if has_meta("ziel"):   # Turnier-Zielscheibe: zählt nur Treffer
 		world.events.target_hit(self); return
