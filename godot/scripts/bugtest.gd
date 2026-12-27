@@ -1,6 +1,7 @@
 extends Node
-## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu
+## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel
 ## Hinweis: ohne Grafik (--headless) stürzt Godot beim Weltaufbau großer Welten etwa bei jedem 8. Lauf ab (Netze auf mehreren Threads, nur im Dummy-Treiber; mit Vulkan 0×). Dann einfach neu starten.
+## titel: alle Titelfenster in Handygröße – jeder Knopf muss auf dem Bildschirm liegen, Ego-Hand unsichtbar
 ## dauer: 5-fache Zeit durch alle Orte und Jahreszeiten (Lecks, verlorene Figuren) · fuellen, dann neu im selben Spielstandordner: Spielstand vor/nach dem Laden vergleichen
 ## place: Gelände im Haus, Überschneidungen, Bäume in Häusern · spalt: Lücke neben Burgtoren (muss leer sein)
 ## tang: Modelle mit kaputten Tangenten (weiße Striche) · menues: drückt jeden Knopf aller Reiter (danach auf SCRIPT ERROR achten)
@@ -223,3 +224,27 @@ func _vgl(a, b, p: String) -> void:
 	elif a != b: print("NEU anders ", p, " ", str(a).left(60), " → ", str(b).left(60))
 
 func nix() -> void: pass   # nur Weltaufbau, zum Suchen seltener Abstürze beim Laden
+
+func titel() -> void:
+	var T = w.title; var S = w.surv; w.touch.on = true
+	S.save_game(); var js := FileAccess.get_file_as_string(S.path())
+	for k in [1, 2, 3]: S.write_save(js, k)
+	var schlecht := 0; var bild := OS.get_environment("KD_TITELBILD")
+	for gr in [Vector2i(2576, 1185), Vector2i(1334, 750), Vector2i(2388, 1668)]:   # großes iPhone, kleines iPhone, iPad
+		get_tree().root.size = gr; w.apply_opts()
+		for f in ["show_title", "_confirm_new", "show_volk", "show_slots", "show_create", "show_options", "show_achievements", "show_credits", "show_import", "show_log", "show_pause"]:
+			if f in ["show_options", "show_credits"]: T.call(f, "title")
+			else: T.call(f)
+			await wait(1.2)
+			var vs: Vector2 = T.root.get_viewport_rect().size; var n := 0
+			for b in T.root.find_children("*", "BaseButton", true, false):
+				if not b.is_visible_in_tree(): continue
+				var u: Node = b; while u != T.root and not (u is ScrollContainer): u = u.get_parent()
+				if u is ScrollContainer: b = u   # im Rollfeld: das Feld selbst muss sichtbar sein
+				var r: Rect2 = b.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, b.size); n += 1
+				if not Rect2(Vector2.ZERO, vs).grow(1.0).encloses(r): schlecht += 1; print("TITEL ", gr, " ", f, " außerhalb: ", b.name, " ", b.get("text"), " ", r)
+			if n == 0: schlecht += 1; print("TITEL ", gr, " ", f, " ohne Knopf")
+			w.player.set_first_person(true); w.player.set_tool("pick"); await wait(0.3)
+			if w.player._vm and w.player._vm.visible: schlecht += 1; print("TITEL ", f, " Ego-Hand sichtbar")
+			if bild != "" and gr.x == 2576: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s_%s.png" % [bild, f])
+	print("TITEL Fehler: ", schlecht)
