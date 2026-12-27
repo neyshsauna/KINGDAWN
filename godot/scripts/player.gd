@@ -566,6 +566,9 @@ func _vm_tick(dt: float, hs: float) -> void:
 	else:
 		_vm.rotation = Vector3(_vm_hr.x - s * 1.4, _vm_hr.y, _vm_hr.z + (s * 0.55 if _vm_mel else 0.0))
 		_vm.position = Vector3(0.3, -0.36, -0.65 - s * 0.12)
+		if _vm_rng and shot_age < 0.35:   # Rückstoß nach dem Schuss: kurz nach hinten und hoch, dann zurück
+			var kk := 1.0 - smoothstep(0.0, 0.35, shot_age)
+			_vm.rotation.x += kk * 0.22; _vm.position.z += kk * 0.07
 	_vm.position.y = -0.36 + sin(_vm_t) * boba * 0.012
 	if _vm_arm:
 		var fist: Vector3 = _vm.transform * Vector3(0, 0.03, 0)

@@ -4588,10 +4588,19 @@ func _waffenbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false
 	for c in creatures.list.duplicate(): creatures.remove(c)
-	for t in ["sword", "axe", "bow", "torch"]:
+	for t in ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
 		player.set_tool(t); player.set_first_person(true)
 		await get_tree().create_timer(0.8).timeout
 		await _shot("%s_ego_%s.png" % [path, t])
+		if t in ["sword", "axe"]:   # Schlag in der Ego-Sicht: Treffer-Moment
+			player.atk_w = player.WPN[t]; player.atk_t = float(player.WPN[t][3]) * 0.95
+			player.set_physics_process(false); player._vm_tick(0.0, 0.0)
+			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw   # _shot nimmt das letzte fertige Bild
+			await _shot("%s_ego_%s_hieb.png" % [path, t]); player.atk_t = -1.0; player.set_physics_process(true)
+		if t == "bow":   # direkt nach dem Schuss: Rückstoß
+			player.shot_age = 0.08; player.set_physics_process(false); player._vm_tick(0.0, 0.0)
+			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
+			await _shot("%s_ego_bow_schuss.png" % path); player.set_physics_process(true)
 	player.set_first_person(false)
 	var p: Vector3 = player.global_position; var f := Vector3(-sin(float(player.yaw)), 0, -cos(float(player.yaw))); var sd := f.cross(Vector3.UP)
 	for t in ["sword", "axe", "spear", "gsword"]:

@@ -68,6 +68,7 @@ static func _raster(mi: MeshInstance3D, t: Transform3D, v: Dictionary) -> void:
 			base = sm.albedo_color if sm.albedo_texture == null else sm.albedo_color * Color(0.62, 0.43, 0.26)
 			use_vc = sm.vertex_color_use_as_albedo or sm.albedo_texture != null
 			if sm.emission_enabled: base = base.lerp(sm.emission, 0.5)
+			elif sm.metallic > 0.5: base = base * 0.82   # Metall wirkt im Würfel-Licht sonst fast weiß
 		var n := idx.size() if idx.size() > 0 else vs.size()
 		for i in range(0, n - 2, 3):
 			var i0 := idx[i] if idx.size() > 0 else i; var i1 := idx[i + 1] if idx.size() > 0 else i + 1; var i2 := idx[i + 2] if idx.size() > 0 else i + 2
