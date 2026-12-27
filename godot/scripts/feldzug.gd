@@ -44,7 +44,7 @@ func rufen(pl = null) -> bool:
 	var dir: Vector3 = pl["pos"] - von; dir.y = 0; dir = dir.normalized()
 	var p := _platz_vor(von, dir)
 	zug = {"st": SAMMELN, "ti": world.realm.places.find(pl), "p": p, "dir": dir, "t": 120.0 + _fern(p) / 3.0, "n": MANN, "u": [], "dabei": false, "weg": []}
-	world.ui.banner(tr("Feldzug gegen %s") % pl["nm"], tr("Die Legion sammelt sich bei %s (%d m). Tritt an, wenn du mitgehen willst.") % [meine[0]["nm"], int(_fern(p))], "_swords", L.farbe())
+	world.ui.banner(tr("Feldzug gegen %s") % pl["nm"], tr("Das Heer sammelt sich bei %s (%d m). Tritt an, wenn du mitgehen willst.") % [meine[0]["nm"], int(_fern(p))], "_swords", L.farbe())
 	return true
 
 ## Freier, ebener Platz vor dem Ort für den Sammelplatz
@@ -106,7 +106,7 @@ func _sammeln(dt: float) -> void:
 	if not zug["dabei"] or d > 60.0: return _ohne_dich()
 	zug["st"] = MARSCH; zug["n"] = _truppe().size()
 	world.sound.ui("ok", 0.0)
-	world.toast(tr("Die Legion marschiert! Dein Platz ist in der ersten Reihe."))
+	world.toast(tr("Das Heer marschiert! Dein Platz ist in der ersten Reihe."))
 
 func _marsch(dt: float) -> void:
 	var p: Vector3 = zug["p"]; var d := _fern(p); var pl := ort()
@@ -116,7 +116,7 @@ func _marsch(dt: float) -> void:
 	if us.is_empty(): return _ende()
 	zug["n"] = us.size()
 	if world.laufbahn.eigener_ort(pl):
-		world.toast(tr("%s gehört inzwischen uns. Die Legion rückt ab.") % pl["nm"]); return _ende()
+		world.toast(tr("%s gehört inzwischen uns. Das Heer rückt ab.") % pl["nm"]); return _ende()
 	if (zug["weg"] as Array).is_empty(): zug["weg"] = world.roads.route(p, pl["pos"]) if world.roads else [pl["pos"]]
 	var weg: Array = zug["weg"]
 	# Abkürzen: Wegpunkte hinter uns überspringen
@@ -174,7 +174,7 @@ func _ohne_dich() -> void:
 	var R = world.realm; var us := _truppe()
 	for u in us: u.remove_meta("fz"); R._mark_unit(u, ort())
 	R.camps.append({"k": world.laufbahn.reich, "ti": zug["ti"], "p": zug["p"], "units": us, "n": maxi(int(zug["n"]), 1)})
-	world.toast(tr("Die Legion zieht ohne dich nach %s.") % ort()["nm"])
+	world.toast(tr("Das Heer zieht ohne dich nach %s.") % ort()["nm"])
 	zug["u"] = []; _ende()
 
 func _ende() -> void:
@@ -185,7 +185,7 @@ func _ende() -> void:
 
 func zurueckrufen() -> void:
 	if not an() or int(zug["st"]) > MARSCH: return
-	world.toast(tr("Die Legion kehrt um.")); _ende()
+	world.toast(tr("Das Heer kehrt um.")); _ende()
 
 # ---------- Ordnung ----------
 func dicht() -> bool: return an() and int(zug["st"]) == SCHLACHT and world.realm.gate_closed(ort())
@@ -226,20 +226,20 @@ func text() -> String:
 	if not an(): return ""
 	var nm: String = ort()["nm"]
 	match int(zug["st"]):
-		SAMMELN: return tr("Feldzug gegen %s: Tritt bei der Legion an (noch %d s)") % [nm, int(zug["t"])]
-		MARSCH: return tr("Marschiere mit der Legion nach %s") % nm
+		SAMMELN: return tr("Feldzug gegen %s: Tritt beim Heer an (noch %d s)") % [nm, int(zug["t"])]
+		MARSCH: return tr("Marschiere mit dem Heer nach %s") % nm
 		SCHLACHT: return (tr("Bleib im Schildblock, bis das Tor von %s bricht") if dicht() else tr("Stürme %s und besiege die Besatzung")) % nm
 	return tr("Verteidige %s") % nm
 
 ## Reich-Seite: laufender Feldzug, ab Legat Zielwahl
 func karte(box: VBoxContainer) -> void:
 	var L = world.laufbahn; var ui = world.ui
-	if L.rang < 1: box.add_child(ui.lbl("Ab Legionär ruft dich dein Reich zu Feldzügen.", 14, ui.UT.TEXT_DIM)); return
+	if L.rang < 1: box.add_child(ui.lbl(tr("Ab dem Rang %s ruft dich dein Reich zu Feldzügen.") % tr(String(L.raenge()[1][0])), 14, ui.UT.TEXT_DIM)); return
 	box.add_child(ui._section("Feldzug", "Mitgehen +10 Verdienst, Sieg +25, einen Ort verteidigen +20"))
 	if an():
 		var weg: bool = L.rang >= PLANER and int(zug["st"]) <= MARSCH
 		box.add_child(ui.card_row("_swords", ort()["nm"], text(), {}, "Zurückrufen" if weg else "", true, func(): zurueckrufen(); ui.close_window())); return
-	if L.rang < PLANER: box.add_child(ui.lbl("Gerade ruht die Legion. Ab Legat wählst du das Ziel selbst.", 14, ui.UT.TEXT_DIM)); return
+	if L.rang < PLANER: box.add_child(ui.lbl(tr("Gerade ruht das Heer. Ab dem Rang %s wählst du das Ziel selbst.") % tr(String(L.raenge()[PLANER][0])), 14, ui.UT.TEXT_DIM)); return
 	var pp: Vector3 = world.player.global_position; var staerke: float = MANN + world.realm.army_alive().size()
 	for pl in ziele(pp).slice(0, 5):
 		var g: int = (pl.get("guards", []) as Array).filter(func(q): return is_instance_valid(q) and q.alive()).size()

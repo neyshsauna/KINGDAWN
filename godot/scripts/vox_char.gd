@@ -223,6 +223,8 @@ static func _face(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> v
 				if y == 23 and x > -3 and x < 2: continue
 				v[Vector3i(x, y, z)] = [_j(rng, bc, 0.05), "spine006"]
 		for x in range(-3, 3): v[Vector3i(x, 20, z)] = [_j(rng, bc, 0.05), "spine006"]
+	elif o.get("schnauz", false):   # Schnurrbart
+		for x in range(-3, 3): v[Vector3i(x, 23, z)] = [_j(rng, (o["hair"] as Color).darkened(0.05), 0.05), "spine006"]
 	if o["mask"] != null:
 		for x in range(-5, 5):
 			for y in range(21, 24): v[Vector3i(x, y, z)] = [_j(rng, o["mask"], 0.04), "spine006"]
@@ -343,6 +345,30 @@ static func _head_gear(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator)
 				for i in range(-6, 6):
 					for y in range(32, 35 if absi(i * 2 + 1) < 9 else 34):
 						for d in [-1, 0]: put.call(i if o["kamm"] == "quer" else d, y, d if o["kamm"] == "quer" else i, _j(rng, kr, 0.06))
+		"boerk":   # Janitscharen-Mütze: Goldband, hoher weißer Filz, der hinten auf den Nacken fällt
+			var wf := Color(0.94, 0.92, 0.86); var gb := Color(0.86, 0.68, 0.26)
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					for y in range(27, 30):
+						if absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11: put.call(x, y, z, gb if y != 28 else Color(0.70, 0.16, 0.13))
+			for x in range(-5, 5):
+				for y in range(30, 38):
+					for z in range(-5, 5 - (y - 30) / 3): put.call(x, y, z, _j(rng, wf, 0.03))
+				for y in range(20, 37):
+					for z in [-7, -6]: put.call(x, y, z, _j(rng, wf.darkened(0.05), 0.03).darkened(0.07 if x % 3 == 0 else 0.0))
+			for y in range(28, 35): put.call(-1, y, 6 if y < 30 else 5, gb); put.call(0, y, 6 if y < 30 else 5, gb)   # Löffelhalter vorn
+		"spitzhelm":   # Stahlhelm mit Turbanwulst, Nasenschutz und Kettengeflecht
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					var ra := Vector2(x + 0.5, z + 0.5).length()
+					for y in range(27, 30): if absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11: put.call(x, y, z, _j(rng, Color(0.93, 0.90, 0.83), 0.04).darkened(0.08 if (x + z + y) % 3 == 0 else 0.0))
+					for y in range(30, 40): if ra < 7.0 - (y - 30) * 0.68: put.call(x, y, z, STEEL.lightened(0.10 if (x + 6) % 3 == 0 else 0.0) if y != 30 else Color(0.86, 0.68, 0.26))
+			for y in range(24, 28): put.call(-1, y, 6 if y == 27 else 5, STEEL); put.call(0, y, 6 if y == 27 else 5, STEEL)
+			for y in range(20, 27):
+				for x in range(-6, 6): put.call(x, y, -6, CHAIN.lightened(0.1) if (x + y) % 2 == 0 else CHAIN)
+				for z in range(-5, 2):
+					for x in [-6, 5]: put.call(x, y, z, CHAIN.lightened(0.1) if (z + y) % 2 == 0 else CHAIN)
+			for y in range(40, 43): put.call(0, y, 0, Color(0.86, 0.68, 0.26))
 		"topfhelm":   # geschlossener Helm mit Sehschlitz und Atemlöchern
 			for x in range(-6, 6):
 				for z in range(-6, 6):
@@ -371,6 +397,26 @@ static func _head_gear(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator)
 						var shell := absi(x * 2 + 1) >= 11 or z == -6 or y == 32
 						if shell and not (z >= 3 and y < 29 and absi(x * 2 + 1) < 11): put.call(x, y, z, _j(rng, kc, 0.04).darkened(0.05))
 			for x in range(-5, 5): put.call(x, 31, 5, _j(rng, kc, 0.04))   # Kapuzenrand über der Stirn
+		"turban", "turban_gross":
+			var tc: Color = o.get("turbanc", Color(0.93, 0.90, 0.83)); var g := 1 if o["hat"] == "turban_gross" else 0
+			for x in range(-8, 8):
+				for z in range(-8, 8):
+					var ra := Vector2(x + 0.5, z + 0.5).length()
+					for y in range(28, 34 + g * 2):
+						var rm: float = [6.6, 7.4, 7.4, 6.8, 5.6, 4.0][y - 28] if g == 0 else [6.6, 7.6, 8.2, 8.2, 7.6, 6.4, 5.0, 3.4][y - 28]
+						if ra < rm and (y > 30 or absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11): put.call(x, y, z, _j(rng, tc, 0.03).darkened(0.12 if (x + z + y * 2) % 4 == 0 else 0.0))   # gewickelte Falten
+			for x in range(-2, 2):
+				for z in range(-2, 2): put.call(x, 34 + g * 2, z, Color(0.66, 0.14, 0.13))   # rote Kappe in der Mitte
+			if g == 1:   # Sultan: Edelstein mit Federbusch
+				for x in range(-1, 1):
+					put.call(x, 30, 8, Color(0.86, 0.68, 0.26)); put.call(x, 31, 8, Color(0.10, 0.55, 0.40)); put.call(x, 32, 8, Color(0.86, 0.68, 0.26))
+					for y in range(33, 40): put.call(x, y, 7 if y < 37 else 6, Color(0.95, 0.94, 0.90) if y % 2 == 0 else Color(0.84, 0.82, 0.76))
+		"kappe":   # kleine runde Filzkappe
+			var kf: Color = Color(0.62, 0.14, 0.12) if o["vest"] == null or (o["vest"] as Color).r < 0.5 else Color(0.16, 0.30, 0.34)
+			for x in range(-6, 6):
+				for z in range(-6, 6):
+					for y in range(28, 33):
+						if Vector2(x + 0.5, z + 0.5).length() < (8.2 if y < 32 else 5.6) and (y >= 31 or absi(x * 2 + 1) >= 11 or absi(z * 2 + 1) >= 11): put.call(x, y, z, _j(rng, kf, 0.04) if y != 28 else Color(0.86, 0.68, 0.26))
 		"lorbeer":
 			for x in range(-6, 6):
 				for z in range(-6, 6):

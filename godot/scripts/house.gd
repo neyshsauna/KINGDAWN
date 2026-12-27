@@ -57,6 +57,7 @@ static func _icicles(hn) -> MultiMeshInstance3D:
 		_ice_mesh = CylinderMesh.new(); _ice_mesh.top_radius = 0.045; _ice_mesh.bottom_radius = 0.0; _ice_mesh.height = 1.0; _ice_mesh.radial_segments = 5; _ice_mesh.rings = 1
 		var m := StandardMaterial3D.new(); m.albedo_color = Color(0.86, 0.93, 1.0, 0.93); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.roughness = 0.08; m.metallic_specular = 0.9; m.rim_enabled = true; m.rim = 0.4; _ice_mesh.material = m
+	if Volk.flach(Volk.von(hn)): return null
 	# Traufe aus dem echten Dach ablesen: Ziegel-Mesh, äußerste Kante unten (Flachdach/ohne Ziegel: keine Eiszapfen)
 	var rb := AABB(); var found := false
 	for mi in (hn as Node).find_children("*", "MeshInstance3D", true, false):

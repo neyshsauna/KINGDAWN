@@ -41,7 +41,7 @@ static func _tip(n: Node3D, w: float, h: float, d: float, m: String, y: float) -
 ## Stielwaffen/-werkzeuge werden umgedreht (+Y des Gegenstands zeigt dann aus der Daumenseite der Faust)
 ## und so verschoben, dass die Faust an der Griffstelle sitzt. Wert = Höhe der Griffstelle im Gegenstand.
 const HOLD := {"sword": -0.09, "gsword": -0.145, "sword2": -0.095, "sword3": -0.1, "bsword": -0.08, "wsword": -0.085,
-	"knife": -0.095, "spear": 0.0, "ham": -0.04, "whammer": -0.08, "spade": 0.42, "hoe": 0.0, "club": -0.04, "mace": -0.07, "baxe": -0.08, "axe": 0.09, "pick": 0.09, "torch": 0.08}
+	"saebel": -0.09, "knife": -0.095, "spear": 0.0, "ham": -0.04, "whammer": -0.08, "spade": 0.42, "hoe": 0.0, "club": -0.04, "mace": -0.07, "baxe": -0.08, "axe": 0.09, "pick": 0.09, "torch": 0.08}
 static func hold(n: Node3D, k: String) -> Node3D:
 	if Models.vox: load("res://scripts/vox_items.gd").convert(n)   # Würfelstil: fein gerastert, dünne Teile einen Würfel dick
 	if HOLD.has(k):
@@ -76,6 +76,13 @@ static func make(k: String) -> Node3D:
 		"gsword": return _blade(0.98, 0.055, 0.3, 0.26, "steel", "gold", "leather")
 		"sword2": return _blade(0.78, 0.055, 0.22, 0.16, "obsid", "iron", "leather")
 		"sword3": return _blade(0.84, 0.056, 0.26, 0.17, "star", "gold", "leather")
+		"saebel":   # Krummsäbel: die Klinge biegt sich nach hinten und wird vorn breiter
+			var n := Node3D.new(); var p := Vector3(0, 0.03, 0); var a := 0.10
+			_cyl(n, 0.019, 0.017, 0.14, "leather", Vector3(0, -0.07, 0)); _box(n, Vector3(0.06, 0.035, 0.035), "gold", Vector3(-0.015, -0.155, 0)); _box(n, Vector3(0.19, 0.03, 0.04), "gold", Vector3(0, 0.015, 0))
+			for i in 8:
+				var l := 0.095; var d := Vector3(-sin(a), cos(a), 0)
+				_box(n, Vector3(0.046 + (0.012 if i in [5, 6] else 0.0) - (0.02 if i == 7 else 0.0), l + 0.015, 0.008), "steel", p + d * l * 0.5, Vector3(0, 0, a)); p += d * l; a += 0.0 if i < 2 else -0.13
+			return n
 		"bsword": return _blade(0.6, 0.05, 0.16, 0.13, "bronze", "bronze", "leather")
 		"wsword":
 			var w := _blade(0.62, 0.05, 0.17, 0.14, "wood", "darkwood", "leather"); return w
@@ -148,13 +155,17 @@ static func strap(sh: Node3D) -> Node3D:
 		sh.position = Vector3(float(e[0]), float(e[1]), float(e[2])); sh.rotation_degrees = Vector3(float(e[3]), float(e[4]), float(e[5]))
 	else:
 		# außen am Unterarm (Arm verschwindet dahinter), Spitze des Wappenschilds nach unten
-		sh.rotation_degrees = Vector3(0, 90, 180); sh.position = Vector3(-0.08, 0.12, 0.0)
+		sh.rotation_degrees = Vector3(0, -90, 180); sh.position = Vector3(-0.08, 0.12, 0.0)
 	return sh
 
 static func shield(k: String, col: Color) -> Node3D:
 	if k == "round": return load("res://scripts/norse.gd").shield(col)
 	var n := Node3D.new()
 	var cm := mat(col.to_html())
+	if k == "kalkan":   # runder Reiterschild: Stahlbuckel, Goldring, Farbe des Reichs
+		for e in [[0.33, 0.04, Color(0.80, 0.60, 0.38), 0.0], [0.33, 0.02, Color(0.86, 0.70, 0.28), 0.03], [0.29, 0.02, col, 0.05], [0.17, 0.02, Color(0.86, 0.70, 0.28), 0.07], [0.13, 0.02, col.darkened(0.2), 0.09]]: _cyl(n, e[0], e[0], e[1], (e[2] as Color).to_html(), Vector3(0, 0, e[3]), Vector3(PI / 2, 0, 0), 16)
+		_cyl(n, 0.07, 0.03, 0.12, "steel", Vector3(0, 0, 0.12), Vector3(PI / 2, 0, 0), 10)
+		return n
 	if k == "scutum":   # großer, gewölbter Schild der Legion
 		_box(n, Vector3(0.36, 1.0, 0.05), col.to_html(), Vector3(0, 0.02, 0.03))
 		for s in [-1.0, 1.0]:

@@ -120,6 +120,13 @@ func _setup_big() -> void:
 			var gras: float = Biome.anteile(caps[k].x, caps[k].z)[0]
 			if gras > bg: bg = gras; rk = k
 		realms[rk].merge({"nm": Volk.V["rom"]["nm"], "col": Volk.V["rom"]["col"], "volk": "rom"}, true)
+		if world.terr >= 5 and K > 1:   # Osmanen: das Reich, dessen Hauptstadt der Wüste am nächsten liegt
+			var ok := -1; var bw := -INF; var wr := Vector2(cos(Biome._ban[2]), sin(Biome._ban[2])) if Biome.an else Vector2.RIGHT
+			for k in K:
+				if k == rk: continue
+				var w: float = Biome.anteile(caps[k].x, caps[k].z)[2] * 3.0 + Vector2(caps[k].x, caps[k].z).normalized().dot(wr)
+				if w > bw: bw = w; ok = k
+			realms[ok].merge({"nm": Volk.V["osm"]["nm"], "col": Volk.V["osm"]["col"], "volk": "osm"}, true)
 	var near_realm := func(q: Vector3) -> int:
 		var bi := 0; var bd := 1e9
 		for k in K:
@@ -238,7 +245,9 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	_village_layout(pl, c, a0, rng)
 	_plaza(root, c, 5.0)
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y + 0.12, 0); root.add_child(well)
-	world.add_obstacle(c, 1.4)
+	var bh: Node3D = Volk.brunnenhaus(volk_reich(realm_i))
+	if bh: bh.position = Vector3(0, world.h(c.x, c.z) - c.y, 0); root.add_child(bh); load("res://scripts/voxelize.gd").run(world, root, [bh])
+	world.add_obstacle(c, 1.4 if bh == null else 1.75)
 	_market(pl)
 	var sp: Vector3 = pl["msp"]
 	world.no_grass_px(c, 7.0)
@@ -319,8 +328,10 @@ func _market(pl: Dictionary) -> void:
 	for k in mini(picks.size(), 2):
 		var sp: Vector3 = picks[k][1]
 		var face := atan2(c.x - sp.x, c.z - sp.z) + rng.randf_range(-0.12, 0.12)
-		var stall: Node3D = Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
+		var basar: Node3D = Volk.stand(volk_von(pl), rng)
+		var stall: Node3D = basar if basar else Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
 		stall.position = Vector3(sp.x - c.x, world.node_ground(stall, sp) - c.y + 0.05, sp.z - c.z); stall.rotation.y = face; root.add_child(stall)
+		if basar: basar.position.y = world.h(sp.x, sp.z) - c.y; load("res://scripts/voxelize.gd").run(world, root, [basar])
 		world.add_obstacle(sp, 0.9)
 		var fw := Vector3(sin(face), 0, cos(face)); var rt := Vector3(fw.z, 0, -fw.x)
 		for j in 2:
@@ -1544,7 +1555,7 @@ func _camp_spawn(c: Dictionary) -> void:
 		var sp: Vector3 = c["p"] + Vector3(-dir.z, 0, dir.x) * (i % 3 - 1) * 1.8 - dir * int(i / 3) * 2.2
 		sp.y = world.h(sp.x, sp.z)
 		if sp.y < world.WATER_H: continue
-		var u = world.creatures.spawn("berittener" if i == 0 else "soldat", sp, {"volk": volk_reich(int(c["k"])), "herald": realms[int(c["k"])]["col"]})
+		var u = world.creatures.spawn("berittener" if i < int(Volk.V.get(volk_reich(int(c["k"])), {}).get("reiter", 1)) else "soldat", sp, {"volk": volk_reich(int(c["k"])), "herald": realms[int(c["k"])]["col"]})
 		_mark_unit(u, pl); units.append(u)
 	c["units"] = units
 
