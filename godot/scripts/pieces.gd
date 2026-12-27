@@ -130,6 +130,11 @@ const FU := "res://assets/furniture/"
 
 ## Modell laden und auf die Grundfläche w×d (Meter) einpassen, Ursprung unten mittig
 static func fit(path: String, w: float, d: float, keep_h := true) -> Node3D:
+	var mn := path.get_file().get_basename()
+	if Moebel.hat(mn):   # Würfelstil: von Hand gebaute Fassung in echter Größe
+		var mk := Moebel.knoten(mn, path.begins_with(FU))
+		if w < 0.3: mk.scale = Vector3.ONE * (w / 0.42)   # Eimer in der Hand
+		return mk
 	var s: Node3D = (load(path) as PackedScene).instantiate()
 	var n := Node3D.new(); n.add_child(s)
 	var bb := AABB(); var first := true

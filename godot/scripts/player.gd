@@ -483,6 +483,7 @@ const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten r
 const VM_SKIN := Color(0.78, 0.56, 0.4)
 const VM_FIST_Y := 0.06
 const VM_LONG := {"hoe": 0.42, "spade": 0.4, "spear": 0.62}   # Griffhöhe am Stiel in der Ego-Sicht
+const VM_KOPF := {"axe": 115.0, "pick": 112.0, "ham": 115.0, "whammer": 115.0, "baxe": 115.0, "hoe": 200.0}   # Kopf in Schlagrichtung (nach vorn), leicht schräg, damit man ihn sieht
 const VM_CLOTH := Color(0.27, 0.47, 0.24)
 const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
 const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
@@ -518,6 +519,7 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 		elif sw: t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
 		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
 		elif k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
+		if VM_KOPF.has(k): t.rotation.y = deg_to_rad(VM_KOPF[k])
 		var gy: float = float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
 		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
 		h.add_child(t)

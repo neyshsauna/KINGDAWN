@@ -315,7 +315,8 @@ func _market(pl: Dictionary) -> void:
 		var aa := TAU * k / 32.0
 		for rr in [3.9, 4.6]:
 			var q: Vector3 = c + Vector3(cos(aa), 0, sin(aa)) * float(rr)
-			if world.walkable(q) and not world.in_lake(q, 1.5): opts.append([clear.call(q), q, aa])
+			var gs: Vector2 = world.ground_span(q.x - 0.8, q.z - 0.8, q.x + 0.8, q.z + 0.8)
+			if world.walkable(q) and not world.in_lake(q, 1.5): opts.append([float(clear.call(q)) - (3.0 if gs.y - gs.x > 0.05 else 0.0), q, aa])   # Stände lieber eben
 	opts.sort_custom(func(x, y): return x[0] > y[0])
 	var picks := []
 	for o in opts:
@@ -338,7 +339,10 @@ func _market(pl: Dictionary) -> void:
 			var g: String = goods[rng.randi() % goods.size()]
 			var gp: Vector3 = sp + fw * 1.05 + rt * (j - 0.5) * 0.9
 			var n: Node3D = Pieces.fit(Pieces.PR + g, 0.55, 0.5)
-			n.position = Vector3(gp.x - c.x, world.node_ground(n, gp) - c.y + 0.05, gp.z - c.z); n.rotation.y = face + rng.randf_range(-0.4, 0.4); root.add_child(n)
+			var ff: Vector3 = world.flacher_fleck(gp, 0.35, func(p: Vector3) -> bool: return p.distance_to(gp) < 0.6)
+			if ff == Vector3.INF: n.free(); continue
+			gp = ff
+			n.position = Vector3(gp.x - c.x, gp.y - c.y + 0.05, gp.z - c.z); n.rotation.y = face + rng.randf_range(-0.4, 0.4); root.add_child(n)
 		var cp: Vector3 = sp + fw * 1.75
 		if not pl.has("spots"): pl["spots"] = []
 		pl["spots"].append({"k": "markt", "p": cp, "f": face + PI})
@@ -526,10 +530,17 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 	var put := func(path: String, w: float, d: float, lp: Vector3, ry: float, obs: float) -> void:
 		var wp: Vector3 = xf * lp
 		if Vector2(wp.x - c.x, wp.z - c.z).length() > 21.5 or world.in_lake(wp, 1.0): return
+		var hf := maxf(w, d) * 0.5
+		if world.vox and hf < 1.1:   # Kleinkram: ebener Fleck neben dem Haus oder gar nicht (sonst halb versunken oder schwebend)
+			var inv := xf.affine_inverse()
+			wp = world.flacher_fleck(wp, hf, func(p: Vector3) -> bool:
+				var l: Vector3 = inv * p
+				return absf(l.x) > wd * 0.5 + hf * 0.8 or absf(l.z) > dd * 0.5 + hf * 0.8)
+			if wp == Vector3.INF: return
 		var n: Node3D = Pieces.fit(path, w, d)
-		n.position = Vector3(wp.x - c.x, world.node_ground(n, wp, rot + ry) - c.y, wp.z - c.z); n.rotation.y = rot + ry
+		n.position = Vector3(wp.x - c.x, (wp.y if world.vox and hf < 1.1 else world.node_ground(n, wp, rot + ry)) - c.y, wp.z - c.z); n.rotation.y = rot + ry
 		root.add_child(n)
-		if obs > 0.0: world.add_obstacle(wp, obs)
+		if maxf(obs, hf * 0.8) > 0.2 and not path.contains("Fence"): world.add_obstacle(wp, maxf(obs, hf * 0.8))   # niemand läuft durch Fässer und Bänke
 	var spot := func(k: String, lp: Vector3, ldir: Vector3) -> void:   # Arbeitsplatz für Bewohner (settler._village_life)
 		var wp: Vector3 = xf * lp; var dv: Vector3 = xf.basis * ldir
 		if world.walkable(wp): pl["spots"].append({"k": k, "p": wp, "f": atan2(dv.x, dv.z)})
@@ -593,7 +604,9 @@ func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
 	hn.set_meta("nomerge", true)   # jedes Haus für sich zusammenfassen → später aufstockbar
 	if world.vox and hn.is_inside_tree():   # Bank, Fass, Kisten vor dem Haus auf das Gelände setzen (nicht auf Bodenhöhe des Hauses)
 		for c in hn.get_children():
-			if c is Node3D and c.has_meta("aussen"): world.settle_aussen(c)
+			if c is Node3D and c.has_meta("aussen"):
+				world.settle_aussen(c)
+				if c.visible: world.add_obstacle(c.global_position, 0.45 if String(c.name).contains("Barrel") else 0.6)
 	load("res://scripts/merge.gd").merge(hn)
 	for m in hn.find_children("*", "GeometryInstance3D", true, false):
 		view_range(m, 210.0); (m as GeometryInstance3D).visibility_range_end_margin = 10.0

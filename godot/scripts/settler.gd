@@ -564,10 +564,58 @@ func _wake() -> void:
 	asleep = false; visible = true; state = "idle"; t = 0.0
 
 # ---------- Bewegung ----------
+var _weg: Array = []          # Wegpunkte (wege.gd)
+var _weg_z := Vector3.INF     # Ziel, für das der Weg gilt
+var _weg_t := 0.0             # Uhrzeit der letzten Suche
+var _hang_p := Vector3.INF    # Festhänge-Wächter: Ort und Uhrzeit der letzten Probe, Ausweichen bis
+var _hang_t := 0.0
+var _hang_n := 0
+var _aus_t := 0.0
+var _aus_s := 1.0
+
 func _steer_to(p: Vector3, spd: float) -> void:
 	var d := Vector3(p.x - position.x, 0, p.z - position.z)
-	if d.length() < 0.5: speed = 0.0; return
-	_steer_dir(d.normalized(), spd)
+	if d.length() < 0.4: speed = 0.0; return
+	if world.wege == null or d.length() > 60.0: _steer_dir(d.normalized(), spd); return
+	var now: float = world.clock
+	if now - _hang_t > 1.2:   # kaum vorangekommen (jemand steht im Weg): kurz seitlich ausweichen und neu suchen
+		if _hang_p != Vector3.INF and now - _hang_t < 2.5 and _hang_p.distance_to(position) < spd * 0.25:
+			_aus_t = now + 0.7
+			_aus_s = -_aus_s; _weg_z = Vector3.INF; _hang_n += 1
+			if _hang_n >= 4 and not recruited:   # Ziel ist nicht erreichbar: etwas anderes tun
+				_hang_n = 0; speed = 0.0; state = "idle"; t = randf_range(2.0, 4.0)
+				if not vwork.is_empty(): _life_end()
+				_hang_p = position; _hang_t = now; return
+		else: _hang_n = maxi(0, _hang_n - 1)
+		_hang_p = position; _hang_t = now
+	if _weg_z.distance_to(p) > 1.5 or now - _weg_t > (8.0 if not _weg.is_empty() else 1.0):
+		if now - _weg_t > 0.4 or _weg_z == Vector3.INF:
+			_weg = world.wege.weg(_weg_mitte(), position, p); _weg_z = p; _weg_t = now
+	while _weg.size() > 1 and Vector2(_weg[0].x - position.x, _weg[0].z - position.z).length() < 0.6: _weg.pop_front()
+	if _weg.is_empty(): _steer_dir(d.normalized(), spd); return
+	var w: Vector3 = _weg[0]; var wd := Vector3(w.x - position.x, 0, w.z - position.z)
+	if wd.length() < 0.3:   # Wegende, aber nicht am Ziel (kein Durchkommen): etwas anderes tun
+		speed = 0.0; _weg_z = Vector3.INF
+		if d.length() > 2.0 and not recruited:
+			state = "idle"; t = randf_range(2.0, 5.0)
+			if not vwork.is_empty(): _life_end()
+		return
+	var dir := wd.normalized()
+	if now < _aus_t: dir = dir.rotated(Vector3.UP, 1.1 * _aus_s)
+	yaw = lerp_angle(yaw, atan2(dir.x, dir.z), 0.3); speed = spd
+
+func _weg_mitte() -> Vector3:   # Mitte des Orts, dessen Raster gilt
+	if recruited or villager == "": return mgr.base() if recruited else (wander_home if wander_home != Vector3.ZERO else position.snapped(Vector3.ONE * 32.0))
+	var pl = world.realm.place_by_name(villager)
+	return pl["pos"] if pl != null else wander_home
+
+## Steht in einem Hindernis (geschoben, gebaut, gespawnt): zum nächsten freien Fleck hinaus
+func _raus() -> Vector3:
+	for r in [0.4, 0.8, 1.2, 1.8, 2.5, 3.5, 5.0]:
+		for k in 12:
+			var q: Vector3 = position + Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0)) * r
+			if world.walkable(q): return q
+	return position
 
 func _steer_dir(dir: Vector3, spd: float) -> void:
 	for a in [0.0, 0.5, -0.5, 1.0, -1.0, 1.7, -1.7, 2.5, -2.5]:
@@ -580,8 +628,16 @@ func _move(dt: float) -> void:
 	if perch > -1e8 and speed > 0.0: _unperch()   # anderer Auftrag (Essen, Folgen …): erst vom Posten herunter
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
 	var np := position + v * dt
-	if speed > 0.0 and not world.walkable(np, position): np = position; t = minf(t, 0.3)
-	np = world.creatures.separate(self, np) if perch < -1e8 else position
+	if perch < -1e8:
+		if not world.walkable(position):
+			var q: Vector3 = _raus(); np = position + (q - position).limit_length(1.6 * dt)
+		else:
+			if speed > 0.0 and not world.walkable(np):   # an der Kante entlanggleiten statt stehen bleiben
+				var nx := Vector3(np.x, 0, position.z); var nz := Vector3(position.x, 0, np.z)
+				np = nx if world.walkable(nx) else (nz if world.walkable(nz) else position)
+			var sp: Vector3 = world.creatures.separate(self, np)
+			if world.walkable(sp): np = sp   # nie in Wände und Möbel schieben lassen
+	else: np = position
 	np.y = world.h(np.x, np.z) if perch < -1e8 else perch
 	position = np
 	model.rotation.y = yaw

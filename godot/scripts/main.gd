@@ -156,6 +156,7 @@ func _ready() -> void:
 	fishing = load("res://scripts/fishing.gd").new(); fishing.name = "Fishing"; add_child(fishing); fishing.setup(self)
 	boat = load("res://scripts/boat.gd").new(); boat.name = "Boat"; add_child(boat); boat.setup(self)
 	harbor = load("res://scripts/harbor.gd").new(); harbor.name = "Harbor"; add_child(harbor); harbor.setup(self)
+	wege = load("res://scripts/wege.gd").new(); wege.name = "Wege"; add_child(wege); wege.setup(self)
 	ride = load("res://scripts/ride.gd").new(); ride.name = "Ride"; add_child(ride); ride.setup(self)
 	seasons = load("res://scripts/seasons.gd").new(); seasons.name = "Seasons"; add_child(seasons); seasons.setup(self)
 	rewards = load("res://scripts/rewards.gd").new(); rewards.name = "Rewards"; add_child(rewards); rewards.setup(self)
@@ -277,6 +278,10 @@ func _ready() -> void:
 		if s.begins_with("--biomtest"): _biomtest(s.substr(11)); return
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
+		if s == "--dorftest": _dorftest(); return
+		if s.begins_with("--dorfbild="): _dorfbild(s.substr(11)); return
+		if s.begins_with("--hausschau="): _hausschau(s.substr(12)); return
+		if s == "--kramtest": _kramtest(); return
 		if s.begins_with("--volkfeldtest"): _volkfeldtest(s.substr(15)); return
 		if s.begins_with("--thronetest="): _thronetest(s.substr(13)); return
 		if s.begins_with("--shoptest="): _shoptest(s.substr(11)); return
@@ -779,6 +784,7 @@ func _apply_tod() -> void:
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
+	House.scheibe().albedo_color = Color(0.07, 0.09, 0.16).lerp(Color(0.74, 0.86, 0.95), d)
 	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
 	if comic:   # warmes Goldlicht wie in den Vorlagebildern (16.12.)
@@ -929,6 +935,17 @@ func settle_parts(n: Node3D) -> void:
 ## Außenteil eines Hauses (Bank, Fass, Holzstapel; Fuß = eigener Ursprung): auf den tiefsten Block darunter setzen.
 ## Über den Ursprung, weil die Netze im Würfelstil erst im Hintergrund entstehen (beim Aufstellen noch leer).
 func settle_aussen(n: Node3D) -> bool:
+	var hn := n.get_parent() as Node3D
+	if hn != null and "w" in hn and "d" in hn:   # am Haus: ebenen Fleck entlang der Wand suchen, sonst weglassen (halb versunken oder schwebend sieht kaputt aus)
+		var hb := hn.global_transform; var l0: Vector3 = hb.affine_inverse() * n.global_position; var hw := float(hn.w) * 0.5; var hd := float(hn.d) * 0.5
+		var half := 0.42 if String(n.name).contains("Barrel") else 0.75
+		var q := flacher_fleck(n.global_position, half, func(p: Vector3) -> bool:
+			var l: Vector3 = hb.affine_inverse() * p
+			var frei := absf(l.x) > hw + half * 0.55 or absf(l.z) > hd + half * 0.55   # nicht in der Wand
+			return frei and not (l.z > hd and l.x < -hw + 1.9 + half) and Vector2(l.x - l0.x, l.z - l0.z).length() < 1.3)   # nie vor der Tür
+		n.visible = q != Vector3.INF
+		if q != Vector3.INF: n.global_position = q
+		return true
 	if settle_whole(n, true): return true   # Netze schon da (zusammengefasst): nach ihrer echten Grundfläche
 	var p := n.global_position
 	var g := ground_span(p.x - 0.8, p.z - 0.8, p.x + 0.8, p.z + 0.8)
@@ -1047,6 +1064,17 @@ func ground_span(x0: float, z0: float, x1: float, z1: float) -> Vector2:
 		for j in range(j0, j1 + 1):
 			var y := vq(i, j); lo = minf(lo, y); hi = maxf(hi, y)
 	return Vector2(lo, hi)
+
+## Nächster Fleck um p, auf dem ein Gegenstand (halbe Breite) ganz auf EINER Blockhöhe steht; INF = keiner in 1,25 m
+func flacher_fleck(p: Vector3, half: float, erlaubt := Callable()) -> Vector3:
+	for r in [0.0, 0.25, 0.5, 0.75, 1.0, 1.25]:
+		for k in (12 if r > 0.0 else 1):
+			var q: Vector3 = p + Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0)) * r
+			var g := ground_span(q.x - half, q.z - half, q.x + half, q.z + half)
+			if g.y - g.x > 0.05 or g.x < WATER_H + 0.05: continue
+			if erlaubt.is_valid() and not erlaubt.call(q): continue
+			return Vector3(q.x, g.x, q.z)
+	return Vector3.INF
 
 ## Fuß eines Netzes: Kasten der Eckpunkte in den untersten 0,25 m (das, was den Boden berührt)
 var _foot := {}
@@ -1592,6 +1620,7 @@ var farm                 # farm.gd (Tierhaltung im Gehege)
 var stealth              # stealth.gd (Schleichen, Sichtkegel, leises Ausschalten)
 var orchard              # orchard.gd (Obstbäume: Äpfel, Birnen, Kirschen)
 var fishing              # fishing.gd (Angeln)
+var wege                 # wege.gd (Wegsuche der Bewohner)
 var ride                 # ride.gd (Reiten)
 var seasons              # seasons.gd (Jahreszeiten)
 var caves                # caves.gd (Höhlen mit Erz)
@@ -4588,11 +4617,11 @@ func _waffenbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false
 	for c in creatures.list.duplicate(): creatures.remove(c)
-	for t in ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
+	for t in ["axe", "pick", "ham", "hoe", "whammer", "baxe"] if OS.has_environment("KD_NUR") else ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
 		player.set_tool(t); player.set_first_person(true)
 		await get_tree().create_timer(0.8).timeout
 		await _shot("%s_ego_%s.png" % [path, t])
-		if t in ["sword", "axe"]:   # Schlag in der Ego-Sicht: Treffer-Moment
+		if t in ["sword", "axe", "pick"]:   # Schlag in der Ego-Sicht: Treffer-Moment
 			player.atk_w = player.WPN[t]; player.atk_t = float(player.WPN[t][3]) * 0.95
 			player.set_physics_process(false); player._vm_tick(0.0, 0.0)
 			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw   # _shot nimmt das letzte fertige Bild
@@ -4601,7 +4630,7 @@ func _waffenbild(path: String) -> void:
 			player.shot_age = 0.08; player.set_physics_process(false); player._vm_tick(0.0, 0.0)
 			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw
 			await _shot("%s_ego_bow_schuss.png" % path); player.set_physics_process(true)
-	for t in ["sword", "axe"]:   # Ablauf eines Hiebs in 8 Bildern (flüssig? springt etwas?)
+	for t in (["sword", "axe"] if not OS.has_environment("KD_NUR") else ["pick"]):   # Ablauf eines Hiebs in 8 Bildern (flüssig? springt etwas?)
 		player.set_tool(t); player.set_first_person(true); await get_tree().create_timer(0.5).timeout
 		player.set_physics_process(false); player.atk_w = player.WPN[t]
 		for k in 8:
@@ -4611,7 +4640,7 @@ func _waffenbild(path: String) -> void:
 		player.atk_t = -1.0; player.set_physics_process(true)
 	player.set_first_person(false)
 	var p: Vector3 = player.global_position; var f := Vector3(-sin(float(player.yaw)), 0, -cos(float(player.yaw))); var sd := f.cross(Vector3.UP)
-	for t in ["sword", "axe", "spear", "gsword"]:
+	for t in (["sword", "axe", "spear", "gsword"] if not OS.has_environment("KD_NUR") else ["pick", "axe"]):
 		player.set_tool(t); await get_tree().create_timer(0.4).timeout
 		player.set_physics_process(false)
 		var an: String = player.WPN[t][2]
@@ -8740,3 +8769,125 @@ func _feldschlacht(ok: Callable) -> void:
 	var pp: Vector3 = player.global_position
 	var rf = creatures.spawn("soldat", pp + Vector3(2, 0, 0), {"volk": _tv(), "herald": L.farbe()}); var ff = creatures.spawn("soldat", pp + Vector3(-2, 0, 0), {})
 	ff.take_damage(1.0, player); ok.call("B Kamerad bleibt Freund, wenn du daneben kämpfst", L.eigen(rf)); creatures.remove(rf); creatures.remove(ff)
+
+## Dorfleben messen: wer will laufen und kommt nicht voran? (--dorftest, KD_ORTE = Zahl der Dörfer)
+func _dorftest() -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; weather.forced = 0; Engine.time_scale = 3.0
+	var orte: Array = realm.places.filter(func(p): return p["t"] == "v")
+	var summe := 0; var lauf := 0; var drin := 0; var probe := 0; var fest_max := {}
+	for pl in orte.slice(0, int(OS.get_environment("KD_ORTE")) if OS.get_environment("KD_ORTE") != "" else 4):
+		var c: Vector3 = pl["pos"]; player.global_position = Vector3(c.x + 1.0, h(c.x, c.z) + 14.0, c.z); player.set_physics_process(false); tod = 0.35
+		await get_tree().create_timer(3.0).timeout
+		while not wege.gitter(c)["fertig"]: await get_tree().process_frame   # auf dem Weg ins Dorf ist es längst fertig
+		var leute: Array = settlers.list.filter(func(s): return is_instance_valid(s) and s.villager == pl["nm"])
+		var merk := {}; var fest := {}; var bei := {}
+		for i in 60:   # 60 × 2 s Spielzeit
+			await get_tree().create_timer(2.0).timeout; tod = 0.35
+			for s in leute:
+				if not is_instance_valid(s): continue
+				probe += 1
+				if not walkable(s.position): drin += 1; bei[s.nm] = "im Hindernis"
+				var will: bool = (s.vwork.has("phase") and int(s.vwork["phase"]) in [0, 2]) or (s.vwork.is_empty() and s.state == "go" and Vector2(s.goal.x - s.position.x, s.goal.z - s.position.z).length() > 1.0)
+				if will and merk.has(s) and merk[s][1]:
+					lauf += 1
+					if (merk[s][0] as Vector3).distance_to(s.position) < 0.5:
+						summe += 1; fest[s.nm] = int(fest.get(s.nm, 0)) + 1
+						if OS.has_environment("KD_FEST") and randf() < 0.12:
+							var zi: Vector3 = s.goal if s.vwork.is_empty() else (s.vwork["to"] if s.vwork.has("to") and int(s.vwork["phase"]) == 0 else (s.vwork["spot"]["p"] if s.vwork.has("spot") and int(s.vwork["phase"]) == 0 else s.vwork.get("home", s.wander_home)))
+							print("DORF fest: ", s.nm, " r ", snappedf(c.distance_to(s.position), 0.1), " Ziel r ", snappedf(c.distance_to(zi), 0.1), " Abstand ", snappedf(s.position.distance_to(zi), 0.1), " Weg ", s._weg.size(), " ", s.vwork.get("k", ""), " ph ", s.vwork.get("phase", "-"), " tempo ", s.speed, " frei ", walkable(zi))
+				merk[s] = [s.position, will]
+		fest_max[pl["nm"]] = [leute.size(), fest, bei]
+	Engine.time_scale = 1.0
+	for k in fest_max: print("DORF ", k, " Leute ", fest_max[k][0], " fest (je 2 s) ", fest_max[k][1], " ", fest_max[k][2])
+	var t0 := Time.get_ticks_usec(); var gt: Dictionary = wege.gitter(orte[0]["pos"]); gt["i"] = 0; gt["alt"] = 99.0
+	for i in 40: wege._process(0.016)
+	var t1 := Time.get_ticks_usec(); for i in 40: wege.weg(orte[0]["pos"], orte[0]["pos"] + Vector3(-14, 0, 6), orte[0]["pos"] + Vector3(15, 0, -9))
+	print("DORF Zeit: Raster %.2f ms je Bild (nur beim Aufbau), ein Weg %.2f ms" % [(t1 - t0) / 40000.0, (Time.get_ticks_usec() - t1) / 40000.0])
+	print("DORF ERGEBNIS: %d von %d Laufproben ohne Fortschritt (%.1f %%), %d von %d Proben im Hindernis" % [summe, lauf, 100.0 * summe / maxf(1.0, lauf), drin, probe])
+	get_tree().quit()
+
+## Kleinkram an Häusern: schwebt oder versinkt etwas? (--kramtest) Prüft nach dem Laden und nachdem man wirklich im Dorf war
+func _kramtest() -> void:
+	await get_tree().create_timer(3.0).timeout
+	surv.god = true
+	var messen := func(wann: String) -> void:
+		var n := 0; var schlecht := []
+		for pl in realm.places:
+			if pl["t"] != "v": continue
+			var kand := []
+			for a in (pl["node"] as Node).get_children():
+				if a.has_method("add_ramp"):
+					for b in a.get_children(): if b.has_meta("aussen"): kand.append(b)
+				elif a is Node3D and not a.has_meta("nah") and not a is MultiMeshInstance3D: kand.append(a)
+				elif a is MultiMeshInstance3D: kand.append(a)
+			for k in kand:
+				var kisten := []
+				if not (k as Node3D).visible: continue   # kein ebener Fleck: weggelassen
+				for m in (k as Node).find_children("*", "GeometryInstance3D", true, false) + ([k] if k is GeometryInstance3D else []):
+					if m is MeshInstance3D and (m as MeshInstance3D).mesh: kisten.append([k.name, (m as Node3D).global_transform * (m as MeshInstance3D).mesh.get_aabb()])
+					elif m is MultiMeshInstance3D and (m as MultiMeshInstance3D).multimesh and (m as MultiMeshInstance3D).multimesh.mesh:
+						var mm := (m as MultiMeshInstance3D).multimesh
+						for i in mm.instance_count: kisten.append([String(k.name) + "/" + String(m.name) + "#" + str(i) + " " + mm.mesh.resource_name, (m as Node3D).global_transform * mm.get_instance_transform(i) * mm.mesh.get_aabb()])
+				for e in kisten:
+					var ab: AABB = e[1]
+					if ab.size.length() > 3.0 or ab.size.length() < 0.35 or ab.size.x < 0.01: continue
+					if not ["Barrel", "Crate", "Bench", "Bag", "Bucket", "Cart", "Holz", "Klein"].any(func(w): return String(e[0]).contains(w)): continue
+					n += 1; var mi := ab.get_center(); var bo := vq(floori(mi.x / VX), floori(mi.z / VX)); var d := ab.position.y - bo
+					if d > 0.12 and d < 2.0 or d < -0.35: schlecht.append([d, e[0], pl["nm"], ab.size, mi])
+		schlecht.sort_custom(func(x, y): return absf(x[0]) > absf(y[0]))
+		print("KRAM ", wann, ": ", n, " Teile, daneben ", schlecht.size())
+		for s in schlecht.slice(0, 14): print("KRAM   %.2f m  %s  in %s  Größe %s  bei %s" % s)
+	messen.call("nach dem Laden")
+	for pl in realm.places.filter(func(p): return p["t"] == "v").slice(0, 5):
+		player.global_position = pl["pos"] + Vector3(2, 1, 6); await get_tree().create_timer(5.0).timeout
+	messen.call("nach Besuch")
+	get_tree().quit()
+
+## Häuser außen und innen ansehen (--hausschau=<pfad>, KD_HAUS="4x6,6x6b,4x4" nur diese, KD_ART=wohnen/taverne/…)
+func _hausschau(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0
+	for c in creatures.list.duplicate(): creatures.remove(c)
+	var p := _biom_platz(0, HUT_POS); clear_area(p, 24.0); player.visible = false
+	var art := OS.get_environment("KD_ART") if OS.get_environment("KD_ART") != "" else "wohnen"
+	var i := 0; var hs := []
+	for t in (OS.get_environment("KD_HAUS") if OS.get_environment("KD_HAUS") != "" else "4x6,6x6b,4x4").split(","):
+		var hn: Node3D = load("res://scripts/house.gd").make(int(t[0]), int(t[2]), "brick" if t.contains("b") else "plaster", art, int(t.get_slice("+", 1)) if t.contains("+") else 0)
+		var q := p + Vector3(i * 11.0 - 11.0, 0, 0); q.y = load("res://scripts/house.gd").ground_top(self, q, 0.0, int(t[0]), int(t[2])) + 0.08
+		hn.position = q; add_child(hn); hn._vary(); hn.add_ramp(0.1); hs.append([hn, t]); i += 1
+		var tri := 0
+		for m in hn.find_children("*", "MeshInstance3D", true, false): if (m as MeshInstance3D).mesh: tri += (m as MeshInstance3D).mesh.get_faces().size() / 3
+		for m in hn.find_children("*", "MultiMeshInstance3D", true, false): tri += (m as MultiMeshInstance3D).multimesh.mesh.get_faces().size() / 3 * (m as MultiMeshInstance3D).multimesh.instance_count
+		var kk := []   # stehen Möbel ineinander? (Grundflächen der Kollisionskisten)
+		for cs in hn.find_children("*", "CollisionShape3D", true, false):
+			var sb: Node = cs.get_parent()
+			if sb is StaticBody3D and sb.collision_layer == 2: kk.append([String(sb.get_parent().name), (hn.global_transform.affine_inverse() * (cs as Node3D).global_transform) * AABB(-(cs as CollisionShape3D).shape.size * 0.5, (cs as CollisionShape3D).shape.size)])
+		for x in kk.size():
+			for z in range(x + 1, kk.size()):
+				var sn: AABB = (kk[x][1] as AABB).intersection(kk[z][1]); if minf(sn.size.x, minf(sn.size.y, sn.size.z)) > 0.06: print("HAUS ineinander ", t, " ", art, ": ", kk[x][0], " + ", kk[z][0], " ", sn.size)
+			var kb: AABB = kk[x][1]; if kb.position.y < 1.0 and String(kk[x][0]) != "Barrel" and kb.position.x < -hn.w * 0.5 + 1.55 and kb.end.x > -hn.w * 0.5 + 0.6 and kb.end.z > hn.d * 0.5 - 1.1 and kb.position.z < hn.d * 0.5: print("HAUS vor der Tür: ", t, " ", art, " ", kk[x][0])
+		print("HAUS ", t, " innen/außen ohne Hülle: ", tri, " Dreiecke")
+	player.global_position = p + Vector3(0, 0.5, 12); await get_tree().create_timer(3.0).timeout
+	for e in hs:
+		var hn: Node3D = e[0]; var o: Vector3 = hn.global_position; var w2: float = hn.w * 0.5; var d2: float = hn.d * 0.5
+		player.global_position = o + Vector3(0, 0.3, d2 + 6.0)
+		await _look_shot("%s_%s_aussen.png" % [path, e[1]], o + Vector3(w2 + 3.2, 3.0, d2 + 5.5), o + Vector3(0, 1.9, 0))
+		player.global_position = o + Vector3(-w2 + 1.0, 0.3, d2 - 1.2)
+		await _look_shot("%s_%s_innen1.png" % [path, e[1]], o + Vector3(-w2 + 0.75, 1.75, d2 - 0.5), o + Vector3(w2 * 0.45, 0.8, -d2 * 0.6))
+		if hn.floors == 0: await _look_shot("%s_%s_innen2.png" % [path, e[1]], o + Vector3(-w2 + 0.9, 1.9, -d2 + 0.7), o + Vector3(w2 * 0.6, 0.7, d2 * 0.4))
+		else: await _look_shot("%s_%s_oben.png" % [path, e[1]], o + Vector3(w2 - 0.9, 3.12 + 1.8, -d2 + 0.8), o + Vector3(-w2 * 0.5, 3.12 + 0.6, d2 * 0.5))
+	print("HAUS fertig"); get_tree().quit()
+
+## Ein Dorf mit neuen Häusern von mehreren Seiten (--dorfbild=<pfad>)
+func _dorfbild(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false; weather.forced = 0; seasons.forced = 0; player.visible = false
+	var i := 0
+	for pl in realm.places.filter(func(p): return p["t"] == "v" and not p.has("work") and realm.volk_von(p) == OS.get_environment("KD_VOLK")).slice(0, 2):
+		var c: Vector3 = pl["pos"]; player.global_position = c + Vector3(2, 1, 6); await get_tree().create_timer(5.0).timeout
+		for k in 3:
+			var d := Vector3(cos(k * 2.1 + 0.6), 0, sin(k * 2.1 + 0.6)); var v: Vector3 = c + d * [9.0, 15.0, 11.0][k]; v.y = h(v.x, v.z) + [2.0, 6.0, 2.2][k]
+			await _look_shot("%s_%d_%d.png" % [path, i, k], v, c - d * 5.0 + Vector3(0, 1.2, 0))
+		i += 1
+	print("DORFBILD fertig"); get_tree().quit()
