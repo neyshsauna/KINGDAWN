@@ -431,11 +431,13 @@ func dress() -> void:
 	var back := ""
 	if (sv.owns("shield") or sv.owns("shield2")) and not sv.eq["shX"] and sh_ok() == "": back = "shield2" if sv.owns("shield2") else "shield"
 	var st := {"arm": sv.arm_e(), "hat": sv.hat_on(), "coat": sv.coat_on(), "boot": sv.boot_on(), "shb": back}
+	if not (wd.laufbahn and wd.laufbahn.an()):   # Kleidung je Fortschritt: Lager = Gestrandet … Stadt = Herrschaft, König (am Thron) = Königreich
+		st["z"] = 4 if (wd.realm and wd.realm.rank >= 5) else clampi(wd.settlers.stage if wd.settlers else 0, 0, 3)
 	var arms: Dictionary = wd.realm.arms if wd.realm else {}
 	var key := str(st) + str(arms)
 	if key == _dress_k and model.has_meta("wear_key"): return   # jedes Bild nur vergleichen, neu bauen nur bei Änderung
 	_dress_k = key
-	if st["arm"] != "" and wd.realm:
+	if (st["arm"] != "" or int(st.get("z", 0)) >= 3) and wd.realm:
 		st["c1"] = wd.realm.my_col(); st["c2"] = wd.realm.ARMS_COL[int(arms.get("c2", 8)) % wd.realm.ARMS_COL.size()]; st["crest"] = wd.realm.arms_tex()
 	st["k"] = key
 	Wear.apply(model, st)

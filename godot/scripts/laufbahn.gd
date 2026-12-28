@@ -70,7 +70,7 @@ func kleidung() -> void:
 	var m = world.player.model
 	if not an() or m == null or not m.has_meta("pk_p"): return
 	var p: Dictionary = (m.get_meta("pk_p") as Dictionary).duplicate()
-	p["volk"] = v; p["rolle"] = "koenig" if herrscher() else ("ritter" if rang >= 3 else ("wache" if rang >= 1 else "bauer"))
+	p["volk"] = v; p["rolle"] = "koenig" if herrscher() else ("ritter" if rang >= 3 else ("wache" if rang >= 1 else "bauer")); p["rang"] = rang
 	m.set_meta("pk_p", p); m.remove_meta("wear_key"); world.player._dress_k = ""; world.player.dress()
 
 # ---------- Verdienst und Rang ----------
