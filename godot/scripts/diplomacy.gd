@@ -191,7 +191,7 @@ func _send_caravan() -> void:
 	if cands.is_empty() or world.settlers.settlers().size() < 1: return
 	var vi: int = cands.pick_random()
 	var p: Vector3 = world.realm.places[vi]["pos"] + Vector3(0, 0, 8)
-	caravan = world.creatures.spawn("karawane", Vector3(p.x, world.h(p.x, p.z), p.z))
+	caravan = world.creatures.karawane(Vector3(p.x, world.h(p.x, p.z), p.z))
 	caravan.set_meta("from", vi)
 	caravan.home = world.settlers.base()
 	if world.roads: caravan.route = world.roads.route(caravan.global_position, caravan.home)

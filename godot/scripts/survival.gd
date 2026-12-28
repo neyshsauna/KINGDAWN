@@ -62,7 +62,7 @@ const NM := {"wsk2": "Großer Wasserschlauch", "meal": "Eintopf", "scar": "Dampf
 	"bnd": "Verband", "wsk": "Wasserschlauch", "spear": "Speer", "sword2": "Obsidianschwert", "gsword": "Zweihänder", "whammer": "Kriegshammer",
 	"xbow": "Armbrust", "saddle": "Sattel", "seed_w": "Weizensaat",
 	"boat": "Ruderboot", "plank": "Bretter", "brick": "Ziegel", "steel": "Stahl", "spice": "Gewürze", "glass": "Glas", "musket": "Muskete", "rifle": "Gewehr", "repeat": "Repetiergewehr",
-	"a_huhn": "Huhn (lebend)", "a_schaf": "Schaf (lebend)", "a_kuh": "Kuh (lebend)", "a_pferd": "Pferd",
+	"a_huhn": "Huhn (lebend)", "a_schaf": "Schaf (lebend)", "a_kuh": "Kuh (lebend)", "a_pferd": "Pferd", "a_kamel": "Kamel",
 	"star": "Sternenerz", "sword3": "Sternenklinge", "a_pute": "Truthahn (lebend)",
 	"spade": "Spaten", "wsword": "Holzschwert", "club": "Stachelkeule", "torch": "Fackel", "bow": "Bogen", "sword": "Eisenschwert",
 }

@@ -29,6 +29,8 @@ var SPEC := {
 	# Tiere der Biome (Namen aus der HTML-Fassung); shortcut: umgefärbte Fuchs-/Wolf-Modelle, bis es Würfeltiere gibt
 	"polarfuchs": {"nm": "Polarfuchs", "biom": 1, "model": A + "Fox.glb", "fuss": 1.78, "scale": 0.16, "rot": 0.0, "height": 0.5, "hp": 12, "ai": "passive", "fell": "polar",
 		"walk": 1.2, "run": 7.0, "flee_r": 10.0, "roam": 20.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
+	"kamel": {"nm": "Kamel", "biom": 2, "model": A + "Camel.scn", "scale": 1.0, "rot": 0.0, "height": 2.2, "hp": 60, "ai": "passive",
+		"walk": 1.3, "run": 6.0, "flee_r": 4.0, "roam": 16.0, "carcass": true, "loot": {"hide": 3, "meat": [4, 6]}},
 	"polarwolf": {"nm": "Polarwolf", "biom": 1, "model": A + "Wolf.glb", "scale": 0.11, "rot": 90.0, "height": 0.85, "hp": 40, "ai": "hostile", "fell": "polar",
 		"walk": 1.6, "run": 6.8, "run_anim": 1.8, "dmg": 9, "reach": 1.5, "atk_cd": 1.3, "atk_len": 0.6, "hit_at": 0.25, "aggro_r": 13.0,
 		"leash": 45.0, "roam": 24.0, "carcass": true, "hunts": ["polarfuchs", "wildschaf"], "loot": {"hide": 2, "meat": 1, "bone": [0, 1]}, "anims": {"attack": "Walking"}},
@@ -182,7 +184,7 @@ func _tint(n: Node3D, col: Color) -> void:
 			m.set_surface_override_material(s, nm)
 
 const WILD := {"hirsch": 9, "fuchs": 4, "huhn": 6, "wildschwein": 4, "wildschaf": 6, "hund": 3}
-const WILD_BIOM := {"polarfuchs": 4, "kitfuchs": 5}   # nur in Welten mit Biomen
+const WILD_BIOM := {"polarfuchs": 4, "kitfuchs": 5, "kamel": 6}   # nur in Welten mit Biomen
 ## In welchen Gebieten eine Art lebt (HTML: jede Art nur in ihrem Gebiet; Waldtiere auch im Dschungel, Wildschafe auch im Schnee)
 func _heimat(k: String, p: Vector3) -> bool:
 	var b := Biome.bei(p)
@@ -191,7 +193,7 @@ func _heimat(k: String, p: Vector3) -> bool:
 func wild() -> Dictionary:
 	if not Biome.an: return WILD
 	var d := WILD.duplicate(); d.merge(WILD_BIOM); return d
-const HERD := {"hirsch": 3, "wildschaf": 3, "huhn": 3, "hund": 1}
+const HERD := {"hirsch": 3, "wildschaf": 3, "huhn": 3, "hund": 1, "kamel": 3}
 func _spawn_wildlife() -> void:
 	var c: Vector3 = world.HUT_POS
 	var W := wild()
@@ -424,7 +426,10 @@ func separate(c, np: Vector3) -> Vector3:
 				if o == c or not is_instance_valid(o): continue
 				var d := Vector2(np.x - o.position.x, np.z - o.position.z)
 				var l := d.length()
-				if l < 0.9 and l > 0.001: np += Vector3(d.x, 0, d.y) / l * (0.9 - l) * 0.5
+				if l < 0.9 and l > 0.001:
+					var weg := Vector3(d.x, 0, d.y) / l * (0.9 - l) * 0.5
+					np += weg
+					if c.speed > 0.3: np += Vector3(-weg.z, 0, weg.x)   # Gegenverkehr: beide weichen zur selben Seite aus statt sich festzuschieben
 	var pp: Vector3 = world.player.global_position
 	var dp := Vector2(np.x - pp.x, np.z - pp.z)
 	if dp.length() < 0.8 and dp.length() > 0.001: np += Vector3(dp.x, 0, dp.y) / dp.length() * (0.8 - dp.length())
@@ -510,6 +515,27 @@ func died(c, by) -> void:
 			world.surv.add("coin", 25); world.surv.add("ibar", 2); world.surv.add("arw", 6)
 			world.toast("Banditenlager ausgehoben! Du findest Münzen, Eisen und Pfeile in ihren Kisten.")
 			if world.events and randf() < 0.6: world.events.new_treasure()
+
+## Reittier zähmen (HTML tameHorse): aus der Hand füttern, bis es vertraut. Danach steht es als Reittier bereit oder wartet auf ein Gehege
+const FUTTER := [["carrot", 30.0, "Karotte"], ["wheat", 22.0, "Weizen"], ["berry", 12.0, "Beeren"]]
+func feed_mount(c) -> void:
+	for f in FUTTER:
+		if world.surv.count(f[0]) <= 0: continue
+		world.surv.inv[f[0]] -= 1; world.surv.changed.emit()
+		var v: float = minf(100.0, float(c.get_meta("trust", 0.0)) + f[1] * randf_range(0.75, 1.25)); c.set_meta("trust", v)
+		world.sound.play("cloth", c.global_position + Vector3(0, 1.5, 0), -4.0, 1.2)
+		if v < 100.0: c.home = c.position; c.goal = c.position; return world.toast(tr("%s frisst %s aus deiner Hand. Vertrauen: %d %%") % [tr(String(c.spec["nm"])), tr(f[2]), int(v)])
+		var p: Vector3 = c.global_position; var art: String = c.kind; var yw: float = c.yaw; remove(c)
+		if world.ride.stall(art, p, yw): world.toast(tr("Das Kamel vertraut dir jetzt! Mit einem Sattel (Werkbank) kannst du es reiten (H)."))
+		else: world.surv.add(world.farm.item(art), 1); world.toast(tr("Das Kamel vertraut dir jetzt! Du hast schon ein Reittier draußen – setz das Kamel in ein Gehege."))
+		return
+	world.toast(tr("Kamele fressen Karotten, Weizen oder Beeren. Du hast nichts dabei."))
+
+## Karawane; in der Wüste ziehen Kamele statt Pferde
+func karawane(p: Vector3, opts := {}) -> Node3D:
+	var o := opts.duplicate()
+	if Biome.bei(p) == Biome.WUESTE: o.merge({"model": A + "Camel.scn", "scale": 1.0, "height": 2.2, "sattel": true})
+	return spawn("karawane", p, o)
 
 ## Hund mit Knochen zähmen: folgt dem Spieler und beißt Feinde in seiner Nähe
 func tame(c, quiet := false) -> void:

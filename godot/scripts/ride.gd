@@ -6,6 +6,10 @@ extends Node3D
 const HORSE := "res://assets/animals/Horse.glb"
 const SCALE := 0.25
 const SADDLE_H := 0.92
+const KAMEL_H := 1.72        # Sitzhöhe auf dem Höcker
+var art := "pferd"          # "pferd" oder "kamel"
+func nm() -> String: return tr("Kamel" if art == "kamel" else "Pferd")
+func sitz() -> float: return KAMEL_H if art == "kamel" else SADDLE_H
 
 var world
 var riding := false
@@ -16,11 +20,21 @@ var free_pos = null          # Vector3, wenn das Pferd frei herumsteht
 func setup(w) -> void:
 	world = w
 
+## Gezähmtes Tier wird zum Reittier, wenn noch keins draußen ist
+func stall(a: String, p: Vector3, yaw: float) -> bool:
+	if free_pos != null or (riding and vehicle == "horse"): return false
+	art = a; _make(); world.add_child(horse)
+	horse.global_position = Vector3(p.x, world.h(p.x, p.z), p.z); horse.rotation.y = yaw
+	free_pos = horse.global_position; return true
+
 func _make() -> void:
-	if horse: return
-	horse = Node3D.new(); horse.name = "Pferd"
-	var m: Node3D = (load(HORSE) as PackedScene).instantiate()
-	m.scale = Vector3.ONE * SCALE; horse.add_child(m)
+	if horse and horse.get_meta("art") == art:
+		if horse.get_parent(): horse.get_parent().remove_child(horse)
+		return
+	if horse: horse.queue_free()
+	horse = Node3D.new(); horse.name = "Pferd"; horse.set_meta("art", art)
+	var m: Node3D = (load("res://assets/animals/Camel.scn" if art == "kamel" else HORSE) as PackedScene).instantiate()
+	m.scale = Vector3.ONE * (1.0 if art == "kamel" else SCALE); horse.add_child(m)
 	ap = m.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap: ap.play("Idle")
 
@@ -29,7 +43,7 @@ func has_horse() -> bool:
 
 func _pen_horse() -> bool:
 	for p in world.build.placed:
-		if int(p["id"]) == 20 and "pferd" in p["store"].get("an", []): return true
+		if int(p["id"]) == 20 and p["store"].get("an", []).any(func(a): return a in world.farm.REITTIER): return true
 	return false
 
 func near_free(r := 4.0) -> bool:
@@ -56,10 +70,11 @@ func toggle() -> void:
 	if free_pos != null:
 		# Pfiff: das freie Pferd kommt herbei
 		free_pos = null
-		mount(); world.toast("Pfiff! Dein Pferd kommt angetrabt.")
+		mount(); world.toast(tr("Pfiff! Dein %s kommt angetrabt.") % nm())
 		return
-	if world.farm.take_horse():
-		mount(); world.toast("Pfiff! Dein Pferd kommt aus dem Gehege.")
+	var neu: String = world.farm.take_horse()
+	if neu != "":
+		art = neu; mount(); world.toast(tr("Pfiff! Dein %s kommt aus dem Gehege.") % nm())
 		return
 	world.toast("Du hast kein Pferd. Kauf eins beim Dorfhändler und setz es ins Gehege.")
 
@@ -71,8 +86,9 @@ func mount() -> void:
 	horse.position = Vector3.ZERO
 	riding = true; free_pos = null
 	if is_instance_valid(_post): _post.queue_free()
-	pl.model.position.y = SADDLE_H
-	pl.cam_dist = maxf(pl.cam_dist, 4.6)
+	pl.model.position.y = sitz()
+	if art == "kamel": horse.get_child(0).get_node("Koerper/Sattel").visible = true
+	pl.cam_dist = maxf(pl.cam_dist, 5.4 if art == "kamel" else 4.6)
 	world.sound.play("cloth", pl.global_position + Vector3(0, 1, 0), -2.0, 0.8)
 
 func dismount() -> void:
@@ -122,7 +138,7 @@ func animate(hs: float, model_yaw: float) -> void:
 	if not riding or horse == null: return
 	horse.rotation.y = model_yaw + PI
 	# Reiter sitzt mittig im Sattel (Versatz in Blickrichtung des Pferdes)
-	world.player.model.position = Vector3(0, SADDLE_H, 0) + Basis(Vector3.UP, model_yaw) * Vector3(0, 0, -0.28)
+	world.player.model.position = Vector3(0, sitz(), 0) + Basis(Vector3.UP, model_yaw) * Vector3(0, 0, 0.0 if art == "kamel" else -0.28)
 	if ap == null: return
 	var a := "Idle" if hs < 0.3 else ("Walk" if hs < 6.5 else "Run")
 	if ap.current_animation != a: ap.play(a, 0.25)
@@ -131,12 +147,12 @@ func animate(hs: float, model_yaw: float) -> void:
 func save_state() -> Dictionary:
 	var p = world.player.global_position if riding and vehicle == "horse" else free_pos
 	var cp = world.player.global_position if riding and vehicle == "car" else car_pos
-	return {"out": [p.x, p.y, p.z] if p != null else [], "riding": riding and vehicle == "horse", "car": [cp.x, cp.y, cp.z] if cp != null else [], "ct": coal_t}
+	return {"out": [p.x, p.y, p.z] if p != null else [], "riding": riding and vehicle == "horse", "art": art, "car": [cp.x, cp.y, cp.z] if cp != null else [], "ct": coal_t}
 
 func load_state(d: Dictionary) -> void:
 	var o: Array = d.get("out", [])
 	if o.size() == 3:
-		_make(); world.add_child(horse)
+		art = String(d.get("art", "pferd")); _make(); world.add_child(horse)
 		free_pos = Vector3(o[0], o[1], o[2]); horse.global_position = free_pos
 		if bool(d.get("riding", false)): mount()
 		else: _tie(free_pos, horse.rotation.y - PI)

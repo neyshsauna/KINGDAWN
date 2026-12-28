@@ -146,6 +146,9 @@ static func _at(R, pl: Dictionary, n: Node3D, p: Vector3, rot := 0.0, obst := 0.
 
 static func _prop(R, pl: Dictionary, f: String, p: Vector3, size: float, rot := 0.0, obst := 0.0) -> Node3D:
 	var P = load("res://scripts/pieces.gd")
+	if size < 1.1:   # Fässer, Kisten: ebener Fleck, sonst versinken sie an der Stufe halb im Boden
+		var q: Vector3 = R.world.flacher_fleck(p, size * 0.6)
+		if q != Vector3.INF: p = q
 	return _at(R, pl, P.fit(P.PR + f + ".gltf", size, size), p, rot, obst)
 
 static func _mat(col: Color, rough := 0.9) -> StandardMaterial3D:
@@ -503,7 +506,7 @@ static func _send_cart(R, pl: Dictionary) -> void:
 		var q: Vector3 = c + dg.rotated(Vector3.UP, (t % 6 - 2.5) * 0.35) * (9.0 + int(t / 6) * 3.0)
 		if world.walkable(q) and world.walkable(q + dg * 1.0, q) and world.walkable(q + dg * 2.0, q + dg): sp = q; break
 	sp.y = world.h(sp.x, sp.z)
-	var cart = world.creatures.spawn("karawane", sp, {"nm": "Lieferkarren", "walk": 1.45, "run": 1.45})
+	var cart = world.creatures.karawane(sp, {"nm": "Lieferkarren", "walk": 1.45, "run": 1.45})
 	cart.home = goal
 	if world.roads: cart.route = world.roads.route(sp, goal)
 	cart.set_meta("wt_cart", true)

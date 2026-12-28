@@ -69,7 +69,7 @@ func _layout() -> void:
 		btns["block"] = [Vector2(vs.x - 150, vs.y - 160), 28.0, "Blocken"]
 	btns["sneak"] = [Vector2(vs.x - 222, vs.y - 132), 28.0, "Schleichen"]
 	if world.ride and world.ride.has_horse():
-		btns["horse"] = [Vector2(vs.x - 208, vs.y - 62), 28.0, "Absitzen" if world.ride.riding else "Pferd"]
+		btns["horse"] = [Vector2(vs.x - 208, vs.y - 62), 28.0, "Absitzen" if world.ride.riding else world.ride.nm()]
 	if world.target.get("k", "") == "piece" and world.surv.equipped() == "ham":
 		btns["demolish"] = [Vector2(vs.x - 58, vs.y - 250), 28.0, "Abreißen"]
 

@@ -31,7 +31,10 @@ static func build(hn: Node3D, seed: int) -> void:
 	for m in [ii, si]:
 		m.position = o; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.layers = 1 | House.INNEN_EBENE
 		m.visibility_range_end = 26.0; m.set_meta("vr", 26.0); root.add_child(m)
-	Nah.add([mi, gi, di, fi, ii, si], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow(), Volk.von(hn), House.scheibe(), Moebel.innen_mat()))
+	# Echte Fenster: nah durchsichtige Scheiben und offene Wand, erst ab 20 m eine dichte Scheibe (dort ist die Einrichtung ausgeblendet)
+	var gf := MeshInstance3D.new(); gf.name = "GlasFern"; gf.material_override = hn.glow(); gf.position = o; gf.visibility_range_begin = 20.0
+	gf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gf)
+	Nah.add([mi, gi, di, fi, ii, si, gf], _netze.bind(w, d, int(hn.floors), hn.style == "brick", seed, Vox.mat(), hn.glow(), Volk.von(hn), House.scheibe(), Moebel.innen_mat()))
 
 ## Läuft im Hintergrund-Faden (nah.gd): nur feste Daten, keine Knoten
 static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Material, glow: Material, volk := "", scheibe: Material = null, innen: Material = null) -> Array:
@@ -43,7 +46,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 	var roof: Array = ROOFS[r.randi() % ROOFS.size()]
 	var vh := Volk.haus(volk, r)   # Völker bauen anders (volk.gd): eigene Farben, kein Fachwerk
 	if not vh.is_empty(): plaster = vh["putz"]; wood = vh["holz"]; stone = vh["stein"]; shut = vh["laden"]; roof = vh["dach"]; brick = false
-	var v := {}; var glass := {}; var door := {}; var fein := {}
+	var v := {}; var glass := {}; var fern := {}; var door := {}; var fein := {}
 	var put := func(i: int, j: int, k: int, c: Color) -> void: v[Vector3i(i, j, k)] = c
 	# Öffnungen: [Seite, Feld, Geschoss, "tuer"/"fenster"]
 	var holes := {}
@@ -82,7 +85,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 				if kind == "tuer" and fa >= 2 and fa <= 5 and jr <= 8: continue
 				if kind == "fenster" and fa >= 2 and fa <= 5 and jr >= 4 and jr <= 8:
 					var g: Vector3i = at.call(s, a, j)
-					glass[g] = Color(0.2, 0.24, 0.3)
+					fern[g] = Color(0.2, 0.24, 0.3)
 					continue
 				if brick:
 					var li := absi((((a + (j % 2) * 2 + s * 5) / 3) * 374761393) ^ (j * 668265263)) % 5   # Bruchstein im Verband: ein Ton je Stein
@@ -167,7 +170,7 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 	for q in [-1, 2]: door[Vector3i(6, 8, q)] = Color(0.80, 0.63, 0.28); door[Vector3i(6, 9, q)] = Color(0.80, 0.63, 0.28)   # Griff
 	var inn := _innen(r, NX, NZ, fl, holes, vh, wood)
 	return [Vox.mesh_from(v, S, mat), Vox.mesh_from(glass, S, glow) if not glass.is_empty() else null, Vox.mesh_from(door, S * 0.5, mat),
-		Vox.mesh_from(fein, S * 0.5, mat), Vox.mesh_from(inn[0], S * 0.5, innen), Vox.mesh_from(inn[1], S * 0.5, scheibe)]
+		Vox.mesh_from(fein, S * 0.5, mat), Vox.mesh_from(inn[0], S * 0.5, innen), Vox.mesh_from(inn[1], S * 0.5, scheibe), Vox.mesh_from(fern, S, glow)]
 
 # ---------- Feine Schicht (0,125 m) ----------
 ## Feine Zelle vor der Wand: Seite s, a = entlang, j = Höhe, out = Abstand nach außen (0 = direkt auf der Wand)
@@ -189,7 +192,7 @@ static func _fenster(f: Dictionary, r: RandomNumberGenerator, NX: int, NZ: int, 
 	for i in range(-1, 9):
 		for j in range(-1, 11):
 			var rand := i == -1 or i == 8 or j == -1 or j == 10
-			if rand or i in [2, 5] or j in [3, 6]: f[_aussen(NX, NZ, s, a + i, y + j, 0)] = hell if rand else hell.darkened(0.1)
+			if rand or i in [2, 5] or j == 6: f[_aussen(NX, NZ, s, a + i, y + j, 0)] = hell if rand else hell.darkened(0.1)
 	for i in [-4, -3, -2, 9, 10, 11]:
 		for j in 10:
 			var innen: bool = i in [-3, 10] and j > 0 and j < 9
@@ -260,8 +263,7 @@ static func _innen(r: RandomNumberGenerator, NX: int, NZ: int, fl: int, holes: D
 					var p: Vector3i = [Vector3i(a, 0, Z - 3), Vector3i(X - 1 - a, 0, 2), Vector3i(2, 0, a), Vector3i(X - 3, 0, Z - 1 - a)][s]; p.y = lv * H + j
 					if art == "fenster":
 						if fa >= 4 and fa < 12 and j >= 8 and j < 18:
-							if fa in [6, 9] or j in [11, 14]: c = hell.darkened(0.1)
-							else: gl[p] = Color(1, 1, 1); continue
+							gl[p] = Color(1, 1, 1); continue   # Sprossen sitzen nur außen, sonst sieht man kaum hinaus
 						elif fa >= 3 and fa < 13 and j >= 7 and j < 19: c = hell
 					v[p] = c
 	var yd := (fl + 1) * H

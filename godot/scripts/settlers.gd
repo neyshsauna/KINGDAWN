@@ -218,7 +218,7 @@ func _process(dt: float) -> void:
 			continue
 		if d < 35.0: s.tick(dt)
 		elif d < 110.0:   # Mittelfeld: jedes 2. Bild (versetzt)
-			if (Engine.get_process_frames() + s.get_instance_id()) % 2 == 0: s.tick(minf(dt * 2.0, 0.1))
+			if (Engine.get_process_frames() + s.get_instance_id()) % 2 == 0: s.tick(minf(dt * 2.0, 0.4))
 		elif ft: s.tick(0.4)
 		var vis: bool = d < 150.0 and not s.asleep
 		if s.visible != vis: s.visible = vis

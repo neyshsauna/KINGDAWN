@@ -736,15 +736,20 @@ func _process(_dt: float) -> void:
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var t: Transform3D
 	if first_person:
-		t = Transform3D(rot, global_position + Vector3(0, 1.62, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
+		t = Transform3D(rot, global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
 	else:
 		var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
-		var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y, 0)
+		var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y + _auge() - 1.62, 0)
 		if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
 		var want := pivot + rot * Vector3(0, 0, 1) * _cd
 		if _indoor: want.y = minf(want.y, _ceil - 0.3)
 		t = Transform3D(rot, want)
 	cam.global_transform = t; _cam_last = cam.global_transform
+
+## Augenhöhe: im Sattel höher (auf dem Kamel steckte die Kamera sonst im Hals)
+func _auge() -> float:
+	var rd = get_parent().get("ride")
+	return 1.62 if rd == null or not rd.riding or rd.vehicle == "car" else rd.sitz() + 1.25
 
 func update_cam(dt := 0.016) -> void:
 	if cine_cam and cine_eye != Vector3.INF:   # Zwischensequenz: weich zur festen Einstellung
@@ -754,13 +759,13 @@ func update_cam(dt := 0.016) -> void:
 		return
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	if first_person:
-		cam.global_transform = Transform3D(rot, global_position + Vector3(0, 1.62, 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
+		cam.global_transform = Transform3D(rot, global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
 		_cam_last = cam.global_transform
 		return
 	_cam_scan_t -= dt
 	if _cam_scan_t <= 0.0: _cam_scan_t = 0.15; _cam_scan()
 	var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
-	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y, 0)
+	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y + _auge() - 1.62, 0)
 	if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
 	var back: Vector3 = rot * Vector3(0, 0, 1)
 	var dist_t: float = _room_d if _indoor else (3.1 if cine_cam else cam_dist)

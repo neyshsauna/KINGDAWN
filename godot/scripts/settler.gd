@@ -162,7 +162,7 @@ func _play(n: String, blend := 0.2, spd := 1.0) -> void:
 
 # ---------------- Steuerung ----------------
 func tick(dt: float) -> void:
-	t -= dt; atk_cd -= dt
+	t -= dt; atk_cd -= dt; _dt = dt
 	if not recruited:
 		if villager == "_cap": speed = 0.0; _play("Zombie_Idle"); return   # im Käfig (quests.gd)
 		if villager == "_hurt": speed = 0.0; _play("Death01"); return   # verletzter Reisender liegt am Boden (begegnung.gd)
@@ -364,7 +364,9 @@ func _idle_near_base() -> void:
 # ---------- Berufe ----------
 func _arrive(p: Vector3, r := 1.3) -> bool:
 	var d := Vector2(p.x - position.x, p.z - position.z).length()
-	if d <= r: speed = 0.0; yaw = atan2(p.x - position.x, p.z - position.z); return true
+	# Ziel selbst ist verbaut (Brunnen, Baum, Marktstand): am nächsten freien Fleck gilt man als angekommen
+	var davor: bool = d < r + 2.5 and _weg.size() == 1 and _weg_z.distance_to(p) < 1.5 and Vector2(_weg[0].x - position.x, _weg[0].z - position.z).length() < 0.5
+	if d <= r or davor: speed = 0.0; yaw = atan2(p.x - position.x, p.z - position.z); return true
 	_steer_to(p, WALK); return false
 
 func _job_wood(dt: float) -> void:
@@ -571,17 +573,23 @@ var _hang_p := Vector3.INF    # Festhänge-Wächter: Ort und Uhrzeit der letzten
 var _hang_t := 0.0
 var _hang_n := 0
 var _aus_t := 0.0
+var _dt := 0.016   # Takt des letzten tick(): Drehen und Wegpunkte hängen an der Zeit, nicht an der Bildrate
+var _fein_t := 0.0
+var _steer_t := 0.0
 var _aus_s := 1.0
 
 func _steer_to(p: Vector3, spd: float) -> void:
 	var d := Vector3(p.x - position.x, 0, p.z - position.z)
 	if d.length() < 0.4: speed = 0.0; return
-	if world.wege == null or d.length() > 60.0: _steer_dir(d.normalized(), spd); return
+	if world.wege == null or d.length() > 110.0: _steer_dir(d.normalized(), spd); return
 	var now: float = world.clock
-	if now - _hang_t > 1.2:   # kaum vorangekommen (jemand steht im Weg): kurz seitlich ausweichen und neu suchen
-		if _hang_p != Vector3.INF and now - _hang_t < 2.5 and _hang_p.distance_to(position) < spd * 0.25:
-			_aus_t = now + 0.7
-			_aus_s = -_aus_s; _weg_z = Vector3.INF; _hang_n += 1
+	if now - _steer_t > 0.4: _hang_p = position; _hang_t = now   # läuft gerade erst los
+	_steer_t = now
+	if now - _hang_t > 0.8:   # kaum vorangekommen (jemand steht im Weg): kurz seitlich ausweichen und neu suchen
+		if _hang_p != Vector3.INF and now - _hang_t < 2.5 and _hang_p.distance_to(position) < spd * 0.2:
+			if now < _fein_t: _aus_t = now + 0.6; _aus_s = -_aus_s
+			_fein_t = now + 6.0   # erst genau Feld für Feld laufen, hilft das nicht: seitlich ausweichen
+			_weg_z = Vector3.INF; _hang_n += 1
 			if _hang_n >= 4 and not recruited:   # Ziel ist nicht erreichbar: etwas anderes tun
 				_hang_n = 0; speed = 0.0; state = "idle"; t = randf_range(2.0, 4.0)
 				if not vwork.is_empty(): _life_end()
@@ -590,19 +598,19 @@ func _steer_to(p: Vector3, spd: float) -> void:
 		_hang_p = position; _hang_t = now
 	if _weg_z.distance_to(p) > 1.5 or now - _weg_t > (8.0 if not _weg.is_empty() else 1.0):
 		if now - _weg_t > 0.4 or _weg_z == Vector3.INF:
-			_weg = world.wege.weg(_weg_mitte(), position, p); _weg_z = p; _weg_t = now
-	while _weg.size() > 1 and Vector2(_weg[0].x - position.x, _weg[0].z - position.z).length() < 0.6: _weg.pop_front()
+			_weg = world.wege.weg(_weg_mitte(), position, p, now < _fein_t); _weg_z = p; _weg_t = now
+	while _weg.size() > 1 and Vector2(_weg[0].x - position.x, _weg[0].z - position.z).length() < maxf(0.25, spd * _dt * 0.75): _weg.pop_front()
 	if _weg.is_empty(): _steer_dir(d.normalized(), spd); return
 	var w: Vector3 = _weg[0]; var wd := Vector3(w.x - position.x, 0, w.z - position.z)
 	if wd.length() < 0.3:   # Wegende, aber nicht am Ziel (kein Durchkommen): etwas anderes tun
 		speed = 0.0; _weg_z = Vector3.INF
-		if d.length() > 2.0 and not recruited:
+		if not recruited:
 			state = "idle"; t = randf_range(2.0, 5.0)
 			if not vwork.is_empty(): _life_end()
 		return
 	var dir := wd.normalized()
 	if now < _aus_t: dir = dir.rotated(Vector3.UP, 1.1 * _aus_s)
-	yaw = lerp_angle(yaw, atan2(dir.x, dir.z), 0.3); speed = spd
+	yaw = lerp_angle(yaw, atan2(dir.x, dir.z), 1.0 - pow(0.7, _dt * 60.0)); speed = minf(spd, wd.length() / maxf(_dt, 0.001)) if _weg.size() == 1 else spd   # nicht übers Ziel hinaus
 
 func _weg_mitte() -> Vector3:   # Mitte des Orts, dessen Raster gilt
 	if recruited or villager == "": return mgr.base() if recruited else (wander_home if wander_home != Vector3.ZERO else position.snapped(Vector3.ONE * 32.0))

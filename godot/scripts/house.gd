@@ -582,10 +582,10 @@ func _licht(p: Vector3, e := 1.5) -> void:
 	li.light_cull_mask = INNEN_EBENE; li.shadow_enabled = false; li.position = p; add_child(li)
 	li.distance_fade_enabled = true; li.distance_fade_begin = 22.0; li.distance_fade_length = 6.0
 
-## Fensterscheiben von innen: Himmel am Tag, dunkel in der Nacht (main._apply_tod)
+## Fensterscheiben: durchsichtig, leicht getönt nach Tageszeit (main._apply_tod)
 static var _scheibe: StandardMaterial3D
 static func scheibe() -> StandardMaterial3D:
-	if _scheibe == null: _scheibe = StandardMaterial3D.new(); _scheibe.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _scheibe.albedo_color = Color(0.74, 0.86, 0.95)
+	if _scheibe == null: _scheibe = StandardMaterial3D.new(); _scheibe.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _scheibe.albedo_color = Color(0.74, 0.86, 0.95, 0.16); _scheibe.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return _scheibe
 
 ## ---------- Eigenheim (nur für den Spieler, Siedler schlafen hier nicht) ----------

@@ -64,13 +64,17 @@ func _freie(g: Dictionary, id: Vector2i) -> Vector2i:   # nächste freie Zelle (
 	return Vector2i(-1, -1)
 
 func linie_frei(g: Dictionary, von: Vector3, nach: Vector3) -> bool:
-	var a: AStarGrid2D = g["a"]; var d := Vector2(nach.x - von.x, nach.z - von.z); var n := maxi(1, ceili(d.length() / (Z * 0.5)))
+	# Körperbreite mitprüfen: Mitte und beide Schultern, sonst streift die Abkürzung die Ecke des Nachbarfelds
+	var a: AStarGrid2D = g["a"]; var d := Vector2(nach.x - von.x, nach.z - von.z); var n := maxi(1, ceili(d.length() / (Z * 0.4)))
+	var q := Vector3(-d.y, 0, d.x).normalized() * 0.3
 	for i in range(1, n + 1):
-		if a.is_point_solid(zelle(g, von + (nach - von) * (float(i) / n))): return false
+		var m := von + (nach - von) * (float(i) / n)
+		if a.is_point_solid(zelle(g, m)) or a.is_point_solid(zelle(g, m + q)) or a.is_point_solid(zelle(g, m - q)): return false
 	return true
 
 ## Weg als Punktliste, ohne unnötige Ecken; leer = kein Raster oder kein Weg
-func weg(c: Vector3, von: Vector3, nach: Vector3) -> Array:
+## fein = Zelle für Zelle, ohne Abkürzung über Ecken (wenn jemand hängen geblieben ist)
+func weg(c: Vector3, von: Vector3, nach: Vector3, fein := false) -> Array:
 	var g := gitter(c)
 	if not g["fertig"]: return []
 	var s := _freie(g, zelle(g, von)); var z := _freie(g, zelle(g, nach))
@@ -79,8 +83,8 @@ func weg(c: Vector3, von: Vector3, nach: Vector3) -> Array:
 	if ids.is_empty(): return []
 	var pts := ids.map(func(id): return punkt(g, id)); var out := []; var p := von; var i := 0
 	while i < pts.size():
-		var j := mini(i + 14, pts.size() - 1)
+		var j := i if fein else mini(i + 14, pts.size() - 1)
 		while j > i and not linie_frei(g, p, pts[j]): j -= 1
 		out.append(pts[j]); p = pts[j]; i = j + 1
-	if ids[-1] == z and Vector2(nach.x - p.x, nach.z - p.z).length() < 4.0: out.append(nach)
+	if ids[-1] == z and Vector2(nach.x - p.x, nach.z - p.z).length() < 4.0 and world.walkable(nach) and linie_frei(g, p, nach): out.append(nach)   # Ziel verbaut (Brunnen, Baum): davor stehen bleiben
 	return out

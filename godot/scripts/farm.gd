@@ -11,10 +11,12 @@ const KIND := {
 	"kuh": {"nm": "Kuh", "model": A + "Cow.glb", "scale": 0.28, "prod": "milk", "every": 90.0, "price": 35, "walk": "WalkSlow", "idle": "Idle"},
 	"pute": {"nm": "Truthahn", "model": A + "Chicken.glb", "scale": 0.075, "tint": Color(0.36, 0.24, 0.17), "prod": "egg", "every": 120.0, "price": 25, "walk": "Walk", "idle": "Eating"},
 	"pferd": {"nm": "Pferd", "model": A + "Horse.glb", "scale": 0.25, "prod": "", "every": 0.0, "price": 60, "walk": "WalkSlow", "idle": "Idle"},
+	"kamel": {"nm": "Kamel", "model": A + "Camel.scn", "scale": 1.0, "prod": "", "every": 0.0, "price": 80, "walk": "WalkSlow", "idle": "Idle"},   # nur wild in der Wüste zu zähmen, kein Kauf
 }
 const FEED := ["wheat", "carrot", "potato", "berry"]
 const MAX_AN := 8          # Web v2.12: 8 Tiere, höchstens 3 Arten (je Art ein Abteil)
 const MAX_SP := 3
+const REITTIER := ["pferd", "kamel"]
 const BREED := 480.0       # Nachwuchs alle 8 Min, wenn 2 gleiche Tiere satt sind
 const MAX_PR := 8
 
@@ -39,7 +41,7 @@ static func species(an: Array) -> Array:
 ## Abteil je Art: 0 vorne (groß), 1 hinten links, 2 hinten rechts → Bereich [xmin, xmax, zmin, zmax]
 func _section(p: Dictionary, kind: String) -> Array:
 	var i: int = species(p["store"].get("an", [])).find(kind)
-	var m: float = {"kuh": 0.55, "pferd": 0.55, "schaf": 0.2}.get(kind, 0.0)   # große Tiere halten mehr Abstand, sonst steckt der Körper im Zaun
+	var m: float = {"kuh": 0.55, "pferd": 0.55, "kamel": 0.7, "schaf": 0.2}.get(kind, 0.0)   # große Tiere halten mehr Abstand, sonst steckt der Körper im Zaun
 	var s: Array = [[-3.2, 3.2, 0.6, 3.2], [-3.2, -0.6, -3.2, -0.6], [0.6, 3.2, -3.2, -0.6]][clampi(i, 0, 2)]
 	return [s[0] + m, s[1] - m, s[2] + m, s[3] - m]
 
@@ -100,12 +102,12 @@ func _tick(p: Dictionary, dt: float) -> void:
 		st["br"] = BREED
 		if st.get("hirt", false):   # Hirte (Web): von jeder Art bleiben 3, der Rest wird Fleisch fürs Lager
 			for kd in species(an):
-				while an.count(kd) > 3 and kd != "pferd":
+				while an.count(kd) > 3 and not kd in REITTIER:
 					an.erase(kd); world.settlers.put("meat", _meat(kd))
 			st["an"] = an; _sync(p, _key(p))
 		if an.size() < MAX_AN and int(st.get("feed", 0)) > 0:
 			for kd in species(an):
-				if an.count(kd) >= 2 and kd != "pferd":
+				if an.count(kd) >= 2 and not kd in REITTIER:
 					an.append(kd); st["an"] = an; st["feed"] = int(st["feed"]) - 1
 					if world.player.global_position.distance_to(p["pos"]) < 60.0: world.toast(tr("Nachwuchs im Gehege: ein junges %s!") % tr(String(KIND[kd]["nm"])))
 					break
@@ -167,18 +169,19 @@ func use(p: Dictionary) -> void:
 			world.surv.changed.emit()
 			world.toast("%d Futter in den Trog gelegt." % n)
 
-## Pferd aus einem Gehege holen (zum Reiten) – gibt true zurück, wenn eins da war
-func take_horse() -> bool:
+## Reittier aus einem Gehege holen: Art oder "" (keins da)
+func take_horse() -> String:
 	for p in _pens():
 		var an: Array = p["store"].get("an", [])
-		var i := an.find("pferd")
-		if i >= 0:
+		for i in an.size():
+			if not an[i] in REITTIER: continue
+			var art: String = an[i]
 			an.remove_at(i)
 			var tt: Array = p["store"].get("t", [])
 			if i < tt.size(): tt.remove_at(i)
 			_sync(p, _key(p))
-			return true
-	return false
+			return art
+	return ""
 
 func return_horse() -> bool:
 	for p in _pens():
@@ -251,7 +254,7 @@ func _animate(dt: float) -> void:
 
 
 # ---------------- Gehege-Menü (Web: Tier kaufen / verkaufen / herausführen / schlachten / Hirte) ----------------
-func _meat(kd: String) -> int: return {"huhn": 1, "pute": 2, "schaf": 3, "kuh": 5, "pferd": 4}.get(kd, 1)
+func _meat(kd: String) -> int: return {"huhn": 1, "pute": 2, "schaf": 3, "kuh": 5, "pferd": 4, "kamel": 5}.get(kd, 1)
 
 func menu(p: Dictionary) -> void:
 	var ui = world.ui; var st: Dictionary = p["store"]; var an: Array = st.get("an", [])
@@ -261,6 +264,7 @@ func menu(p: Dictionary) -> void:
 	if act != "": row.call(text(p).split("  ·  ")[0].replace("E  ", ""), "", {}, true, func(): use(p); ui.close_window())
 	body.add_child(ui._section("Tier kaufen", "%d Münzen dabei" % world.surv.count("coin")))
 	for kd in KIND:
+		if kd == "kamel": continue
 		var pr: int = KIND[kd]["price"]
 		var nw: bool = kd != "pute" or world.research == null or world.research.has("nw")   # Truthahn erst nach „Seeweg in die Neue Welt“
 		var ok: bool = nw and an.size() < MAX_AN and (kd in an or species(an).size() < MAX_SP) and world.surv.count("coin") >= pr
@@ -280,7 +284,7 @@ func menu(p: Dictionary) -> void:
 					match mode:
 						"sell": world.surv.add("coin", sp)
 						"out": world.surv.add(item(kd), 1)
-						"kill": world.surv.add("meat", _meat(kd)); if kd in ["schaf", "kuh", "pferd"]: world.surv.add("hide", 1)
+						"kill": world.surv.add("meat", _meat(kd)); if kd in ["schaf", "kuh", "pferd", "kamel"]: world.surv.add("hide", 1)
 					world.surv.changed.emit(); _sync(p, _key(p)); ui.close_window(); menu(p))
 				h.add_child(b)
 	var hb := bool(st.get("hirt", false))

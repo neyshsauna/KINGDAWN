@@ -116,6 +116,7 @@ func _build_model() -> void:
 		add_child(model)
 		ap = model.find_child("AnimationPlayer", true, false)
 		_map_anims()
+		if spec.get("sattel", false): model.get_node("Koerper/Sattel").visible = true
 		if spec.has("skin_fix"): _recolor_skin()
 	world.animlod.register(ap, self)
 	if spec.has("role") or spec.has("pk"): base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)

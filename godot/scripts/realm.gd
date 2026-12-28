@@ -535,7 +535,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		var hf := maxf(w, d) * 0.5
 		if world.vox and hf < 1.1:   # Kleinkram: ebener Fleck neben dem Haus oder gar nicht (sonst halb versunken oder schwebend)
 			var inv := xf.affine_inverse()
-			wp = world.flacher_fleck(wp, hf, func(p: Vector3) -> bool:
+			wp = world.flacher_fleck(wp, hf * 1.25, func(p: Vector3) -> bool:
 				var l: Vector3 = inv * p
 				return absf(l.x) > wd * 0.5 + hf * 0.8 or absf(l.z) > dd * 0.5 + hf * 0.8)
 			if wp == Vector3.INF: return
@@ -1309,7 +1309,7 @@ func load_state(d: Dictionary) -> void:
 	for e in goods_cars: if is_instance_valid(e[0]): world.creatures.remove(e[0])
 	goods_cars = []
 	for g in d.get("gc", []):   # Karawanen unterwegs weiterziehen lassen
-		var c = world.creatures.spawn("karawane", Vector3(float(g[2]), world.h(float(g[2]), float(g[3])), float(g[3])))
+		var c = world.creatures.karawane(Vector3(float(g[2]), world.h(float(g[2]), float(g[3])), float(g[3])))
 		c.home = world.settlers.base()
 		if world.roads: c.route = world.roads.route(c.global_position, c.home)
 		c.set_meta("own_goods", true); c.set_meta("amb_chk", true)
@@ -2455,7 +2455,7 @@ func send_goods(pl: Dictionary) -> void:
 	var wh: Dictionary = pl.get("wh", {})
 	if wh.is_empty(): return world.toast("Das Lager von %s ist leer." % pl["nm"])
 	var p: Vector3 = pl["pos"] + Vector3(0, 0, 8)
-	var c = world.creatures.spawn("karawane", Vector3(p.x, world.h(p.x, p.z), p.z))
+	var c = world.creatures.karawane(Vector3(p.x, world.h(p.x, p.z), p.z))
 	c.home = world.settlers.base()
 	if world.roads: c.route = world.roads.route(c.global_position, c.home)
 	c.set_meta("own_goods", true)

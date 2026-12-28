@@ -283,6 +283,7 @@ func _ready() -> void:
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
+		if s.begins_with("--kameltest"): _kameltest(s.substr(12)); return
 		if s.begins_with("--dorfbild="): _dorfbild(s.substr(11)); return
 		if s.begins_with("--hausschau="): _hausschau(s.substr(12)); return
 		if s == "--kramtest": _kramtest(); return
@@ -788,7 +789,7 @@ func _apply_tod() -> void:
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
-	House.scheibe().albedo_color = Color(0.07, 0.09, 0.16).lerp(Color(0.74, 0.86, 0.95), d)
+	House.scheibe().albedo_color = Color(0.07, 0.09, 0.16, 0.16).lerp(Color(0.74, 0.86, 0.95, 0.16), d)
 	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
 	if comic:   # warmes Goldlicht wie in den Vorlagebildern (16.12.)
@@ -1040,6 +1041,14 @@ func _settle_mm(mmi: MultiMeshInstance3D) -> int:
 			if ob.position.y > top - 0.15 and ob.position.y < top + 0.3 and ob.intersects(AABB(Vector3(fw.position.x, ob.position.y - 0.01, fw.position.z), Vector3(fw.size.x, 0.02, fw.size.z))): holds = true; break
 		var g := ground_span(fw.position.x + 0.05, fw.position.z + 0.05, fw.end.x - 0.05, fw.end.z - 0.05)
 		var y0 := fw.position.y
+		# Fass/Kiste steht auf einer Stufe, weil ein Garten oder Feld nebenan den Boden nach dem Aufstellen geebnet hat: auf ebenen Fleck daneben statt halb in die Erde
+		if not holds and maxf(fw.size.x, fw.size.z) < 1.2 and full.size.y > 0.4 and full.size.y < 1.4 and Moebel.hat(mm.mesh.resource_name):
+			var mi := fw.get_center()
+			if g.y - g.x > 0.05 and absf(g.y - y0) < 0.6:
+				var q := flacher_fleck(Vector3(mi.x, 0, mi.z), maxf(fw.size.x, fw.size.z) * 0.5); var hin := gt * t
+				if q == Vector3.INF: hin.basis = Basis.from_scale(Vector3.ONE * 0.001)
+				else: hin.origin += Vector3(q.x - mi.x, q.y - y0, q.z - mi.z)
+				mm.set_instance_transform(i, gi * hin); n += 1; continue
 		if not (y0 > g.x + 0.02 and y0 < g.y + 0.6 and y0 > WATER_H + 0.05): continue
 		var wt := gt * t
 		if holds:   # trägt etwas (Pfosten unter Riegel): nicht verschieben, sondern nach unten bis auf den Block verlängern
@@ -1740,6 +1749,7 @@ func target_text(tg: Dictionary) -> String:
 			if c.kind == "hund":
 				if c.spec.get("ai", "") == "pet": return "E  Dein Hund: Befehle"
 				return "E  Mit einem Knochen zähmen" if surv.count("bone") > 0 else "Streunender Hund – mit einem Knochen könntest du ihn zähmen"
+			if c.kind == "kamel" and surv.equipped() == "hand": return tr("E  Kamel füttern und zähmen – Vertrauen %d %%") % int(c.get_meta("trust", 0.0))
 			if c.kind in LURE and surv.equipped() == "hand" and not c.has_meta("lured"): return "E  %s anlocken (1 Nahrung) – führe es ins Gehege" % c.spec.get("nm", c.kind)
 			if c.has_meta("lured"): return "%s folgt dir – führe es ins Gehege" % c.spec.get("nm", c.kind)
 			return "E  Angreifen: %s" % c.spec.get("nm", c.kind)
@@ -1864,6 +1874,7 @@ func interact(pl) -> void:
 				if surv.count("bone") > 0:
 					surv.inv["bone"] -= 1; surv.changed.emit(); creatures.tame(tg["c"])
 				return
+			if tg["c"].kind == "kamel" and surv.equipped() == "hand": creatures.feed_mount(tg["c"]); return
 			if tg["c"].kind in LURE and surv.equipped() == "hand":
 				if tg["c"].has_meta("lured"): return
 				lure(tg["c"]); return
@@ -8986,13 +8997,13 @@ func _dorftest() -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; weather.forced = 0; Engine.time_scale = 3.0
 	var orte: Array = realm.places.filter(func(p): return p["t"] == "v")
-	var summe := 0; var lauf := 0; var drin := 0; var probe := 0; var fest_max := {}
+	var summe := 0; var lauf := 0; var drin := 0; var probe := 0; var lang := 0; var fest_max := {}
 	for pl in orte.slice(0, int(OS.get_environment("KD_ORTE")) if OS.get_environment("KD_ORTE") != "" else 4):
 		var c: Vector3 = pl["pos"]; player.global_position = Vector3(c.x + 1.0, h(c.x, c.z) + 14.0, c.z); player.set_physics_process(false); tod = 0.35
 		await get_tree().create_timer(3.0).timeout
 		while not wege.gitter(c)["fertig"]: await get_tree().process_frame   # auf dem Weg ins Dorf ist es längst fertig
 		var leute: Array = settlers.list.filter(func(s): return is_instance_valid(s) and s.villager == pl["nm"])
-		var merk := {}; var fest := {}; var bei := {}
+		var merk := {}; var fest := {}; var bei := {}; var reihe := {}
 		for i in 60:   # 60 × 2 s Spielzeit
 			await get_tree().create_timer(2.0).timeout; tod = 0.35
 			for s in leute:
@@ -9000,13 +9011,18 @@ func _dorftest() -> void:
 				probe += 1
 				if not walkable(s.position): drin += 1; bei[s.nm] = "im Hindernis"
 				var will: bool = (s.vwork.has("phase") and int(s.vwork["phase"]) in [0, 2]) or (s.vwork.is_empty() and s.state == "go" and Vector2(s.goal.x - s.position.x, s.goal.z - s.position.z).length() > 1.0)
+				if s.has_meta("vguard") and creatures.nearest_hostile(s.position, 20.0) != null: will = false   # Wache kämpft gerade
+				if not will: reihe[s] = 0
 				if will and merk.has(s) and merk[s][1]:
 					lauf += 1
 					if (merk[s][0] as Vector3).distance_to(s.position) < 0.5:
 						summe += 1; fest[s.nm] = int(fest.get(s.nm, 0)) + 1
-						if OS.has_environment("KD_FEST") and randf() < 0.12:
+						reihe[s] = int(reihe.get(s, 0)) + 1
+						if reihe[s] == 2: lang += 1
+						if OS.has_environment("KD_FEST"):
 							var zi: Vector3 = s.goal if s.vwork.is_empty() else (s.vwork["to"] if s.vwork.has("to") and int(s.vwork["phase"]) == 0 else (s.vwork["spot"]["p"] if s.vwork.has("spot") and int(s.vwork["phase"]) == 0 else s.vwork.get("home", s.wander_home)))
-							print("DORF fest: ", s.nm, " r ", snappedf(c.distance_to(s.position), 0.1), " Ziel r ", snappedf(c.distance_to(zi), 0.1), " Abstand ", snappedf(s.position.distance_to(zi), 0.1), " Weg ", s._weg.size(), " ", s.vwork.get("k", ""), " ph ", s.vwork.get("phase", "-"), " tempo ", s.speed, " frei ", walkable(zi))
+							print("DORF fest: ", s.nm, " r ", snappedf(c.distance_to(s.position), 0.1), " Ziel r ", snappedf(c.distance_to(zi), 0.1), " Abstand ", snappedf(s.position.distance_to(zi), 0.1), " Weg ", s._weg.size(), " ", s.vwork.get("k", ""), " ph ", s.vwork.get("phase", "-"), " tempo ", s.speed, " frei ", walkable(zi), " Reihe ", reihe[s], " foe ", s.get("foe") != null, " state ", s.state, " hang ", s._hang_n, " bewegt ", snappedf((merk[s][0] as Vector3).distance_to(s.position), 0.01))
+					else: reihe[s] = 0
 				merk[s] = [s.position, will]
 		fest_max[pl["nm"]] = [leute.size(), fest, bei]
 	Engine.time_scale = 1.0
@@ -9015,7 +9031,7 @@ func _dorftest() -> void:
 	for i in 40: wege._process(0.016)
 	var t1 := Time.get_ticks_usec(); for i in 40: wege.weg(orte[0]["pos"], orte[0]["pos"] + Vector3(-14, 0, 6), orte[0]["pos"] + Vector3(15, 0, -9))
 	print("DORF Zeit: Raster %.2f ms je Bild (nur beim Aufbau), ein Weg %.2f ms" % [(t1 - t0) / 40000.0, (Time.get_ticks_usec() - t1) / 40000.0])
-	print("DORF ERGEBNIS: %d von %d Laufproben ohne Fortschritt (%.1f %%), %d von %d Proben im Hindernis" % [summe, lauf, 100.0 * summe / maxf(1.0, lauf), drin, probe])
+	print("DORF ERGEBNIS: %d von %d Laufproben ohne Fortschritt (%.1f %%), %d von %d Proben im Hindernis, %d-mal länger als 4 s gestanden" % [summe, lauf, 100.0 * summe / maxf(1.0, lauf), drin, probe, lang])
 	get_tree().quit()
 
 ## Kleinkram an Häusern: schwebt oder versinkt etwas? (--kramtest) Prüft nach dem Laden und nachdem man wirklich im Dorf war
@@ -9086,6 +9102,14 @@ func _hausschau(path: String) -> void:
 		await _look_shot("%s_%s_aussen.png" % [path, e[1]], o + Vector3(w2 + 3.2, 3.0, d2 + 5.5), o + Vector3(0, 1.9, 0))
 		player.global_position = o + Vector3(-w2 + 1.0, 0.3, d2 - 1.2)
 		await _look_shot("%s_%s_innen1.png" % [path, e[1]], o + Vector3(-w2 + 0.75, 1.75, d2 - 0.5), o + Vector3(w2 * 0.45, 0.8, -d2 * 0.6))
+		if OS.has_environment("KD_FENSTER"):   # hinausschauen, von außen hinein, nachts
+			await _look_shot("%s_%s_fa.png" % [path, e[1]], o + Vector3(w2 - 1.0, 1.7, d2 - 1.7), o + Vector3(w2 - 1.0, 1.55, d2 + 6.0))
+			await _look_shot("%s_%s_fb.png" % [path, e[1]], o + Vector3(w2 - 0.4, 1.75, d2 + 2.4), o + Vector3(w2 - 1.2, 1.3, 0))
+			var alt := tod; tod = 0.93; _apply_tod(); await get_tree().create_timer(0.5).timeout
+			await _look_shot("%s_%s_fc.png" % [path, e[1]], o + Vector3(w2 + 2.5, 1.9, d2 + 6.0), o + Vector3(0, 1.4, 0))
+			await _look_shot("%s_%s_fd.png" % [path, e[1]], o + Vector3(w2 + 12, 4.0, d2 + 24.0), o + Vector3(0, 1.4, 0))
+			await _look_shot("%s_%s_fe.png" % [path, e[1]], o + Vector3(w2 - 0.9, 1.8, d2 - 0.9), o + Vector3(-w2, 1.0, -d2))
+			tod = alt; _apply_tod()
 		if hn.floors == 0: await _look_shot("%s_%s_innen2.png" % [path, e[1]], o + Vector3(-w2 + 0.9, 1.9, -d2 + 0.7), o + Vector3(w2 * 0.6, 0.7, d2 * 0.4))
 		else: await _look_shot("%s_%s_oben.png" % [path, e[1]], o + Vector3(w2 - 0.9, 3.12 + 1.8, -d2 + 0.8), o + Vector3(-w2 * 0.5, 3.12 + 0.6, d2 * 0.5))
 	print("HAUS fertig"); get_tree().quit()
@@ -9102,3 +9126,49 @@ func _dorfbild(path: String) -> void:
 			await _look_shot("%s_%d_%d.png" % [path, i, k], v, c - d * 5.0 + Vector3(0, 1.2, 0))
 		i += 1
 	print("DORFBILD fertig"); get_tree().quit()
+
+## Kamele: Vorkommen, Zähmen, Reiten, Speichern, Gehege, Karawane (--kameltest[=<bild>], Bilder nur mit Grafik)
+func _kameltest(path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var ok := func(t: String, b: bool) -> void: print("KAMEL ", t, ": ", "OK" if b else "FEHLER")
+	surv.god = true; tod = 0.42; _apply_tod(); weather.forced = 0; seasons.forced = 0
+	var wild: Array = creatures.list.filter(func(c): return c.kind == "kamel")
+	ok.call("wild in der Welt (%d)" % wild.size(), wild.size() >= 3)
+	ok.call("alle in der Wüste", wild.filter(func(k): return Biome.bei(k.position) != Biome.WUESTE).is_empty())
+	var c = wild[0]; c.set_process(false); var p: Vector3 = c.position
+	player.global_position = p + Vector3(2.2, 0.6, 2.2); player.yaw = PI * 0.25; await get_tree().create_timer(4.0).timeout
+	if path != "":
+		ui.visible = false; player.visible = false; player.set_physics_process(false)
+		for o in creatures.list.duplicate(): if o.kind != "kamel": creatures.remove(o)
+		await _look_shot(path + "_1wild.png", p + Vector3(4.5, 2.0, 5.0), p + Vector3(0, 1.2, 0)); c.set_process(true); player.visible = true; player.set_physics_process(true)
+	surv.inv["carrot"] = 0; surv.inv["wheat"] = 0; surv.inv["berry"] = 0
+	creatures.feed_mount(c); ok.call("ohne Futter kein Vertrauen", float(c.get_meta("trust", 0.0)) == 0.0)
+	surv.add("carrot", 12, false); var n := 0
+	while is_instance_valid(c) and c in creatures.list and n < 12: creatures.feed_mount(c); n += 1
+	ok.call("gezähmt nach %d Karotten" % n, ride.free_pos != null and ride.art == "kamel" and n >= 3)
+	if is_instance_valid(ride.horse): player.global_position = ride.horse.global_position + Vector3(1.5, 0.4, 0)
+	ride.toggle(); ok.call("ohne Sattel kein Reiten", not ride.riding)
+	surv.give_tool("saddle"); ride.toggle(); ok.call("aufgesessen", ride.riding and ride.art == "kamel")
+	await get_tree().create_timer(0.4).timeout; var p0: Vector3 = player.global_position
+	Input.action_press("move_f"); await get_tree().create_timer(1.2).timeout
+	if path != "":
+		player.set_physics_process(false); ride.ap.pause()
+		for k in 3:
+			var q: Vector3 = player.global_position; var s := Basis(Vector3.UP, player.model_yaw) * Vector3([3.6, 2.6, -2.0][k], 2.2, [0.2, -3.4, 3.6][k])
+			await _look_shot(path + "_2reiten%d.png" % k, q + s, q + Vector3(0, 1.7, 0))
+	player.set_physics_process(true); ride.ap.play(); Input.action_release("move_f"); ok.call("reitet (%.1f m)" % p0.distance_to(player.global_position), p0.distance_to(player.global_position) > 2.0)
+	if path != "":
+		player.set_first_person(true); await get_tree().create_timer(0.6).timeout; await _shot(path + "_3ego.png"); player.set_first_person(false)
+	var st: Dictionary = ride.save_state(); ok.call("Spielstand merkt Kamel", st["art"] == "kamel" and st["riding"])
+	ride.dismount(); await get_tree().create_timer(0.6).timeout; ok.call("abgesessen, steht bereit", not ride.riding and ride.free_pos != null)
+	if path != "": var q2: Vector3 = ride.free_pos; await _look_shot(path + "_4steht.png", q2 + Vector3(3.5, 2.0, 3.5), q2 + Vector3(0, 1.2, 0))
+	st["riding"] = false; ride.load_state(JSON.parse_string(JSON.stringify(st))); ok.call("nach dem Laden wieder da", ride.free_pos != null and ride.horse.get_meta("art") == "kamel")
+	var alt := JSON.parse_string(JSON.stringify(st)) as Dictionary; alt.erase("art"); ride.load_state(alt); ok.call("alter Stand ohne Feld = Pferd", ride.horse.get_meta("art") == "pferd")
+	var z = creatures.spawn("kamel", p); surv.add("carrot", 12, false); n = 0
+	while is_instance_valid(z) and z in creatures.list and n < 12: creatures.feed_mount(z); n += 1
+	ok.call("zweites Tier kommt ins Inventar", surv.count("a_kamel") == 1)
+	var pen := {"id": 20, "pos": p, "rot": 0.0, "store": {}}; build.placed.append(pen); farm.use(pen)
+	ok.call("ins Gehege gesetzt", pen["store"].get("an", []) == ["kamel"]); ok.call("aus dem Gehege geholt", farm.take_horse() == "kamel" and pen["store"]["an"].is_empty()); build.placed.erase(pen)
+	var kw = creatures.karawane(p); ok.call("Karawane in der Wüste mit Kamel", String(kw.spec["model"]).ends_with("Camel.scn") and kw.model.get_node("Koerper/Sattel").visible)
+	var kg = creatures.karawane(Vector3(HUT_POS.x + 8, h(HUT_POS.x + 8, HUT_POS.z), HUT_POS.z)); ok.call("Karawane im Grasland mit Pferd", String(kg.spec["model"]).ends_with("Horse.glb"))
+	print("KAMEL fertig"); get_tree().quit()
