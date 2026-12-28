@@ -8840,6 +8840,7 @@ func _volktest(art: String) -> void:
 	var b = creatures.spawn("bandit", player.global_position + Vector3(4, 0, 0)); creatures.died(b, player); creatures.remove(b); ok.call("Bandit +3", L.ver == 21)
 	var le = creatures.spawn("soldat", player.global_position + Vector3(4, 0, 0), {"volk": _tv(), "herald": L.farbe()}); creatures.died(le, player); creatures.remove(le); ok.call("eigener Legionär bringt nichts", L.ver == 21)
 	L.verdienst(20); ok.call("Legionär mit Schwert, Schild, Rüstung", L.rang == 1 and surv.owns("sword") and surv.owns("shield") and surv.owns("arm2" if L.v == "rom" else "arm") and surv.arm_e() == ("arm2" if L.v == "rom" else "arm"))
+	ok.call("Volk-Stärken wirken (Schutz %.2f, Tempo %.2f)" % [surv.arm_f(), L.wert("tempo")], is_equal_approx(surv.arm_f(), (0.35 if L.v == "rom" else 0.55) * float(Volk.V[L.v]["werte"]["schutz"])) and L.wert("tempo") == float(Volk.V[L.v]["werte"]["tempo"]))
 	ok.call("trägt jetzt Uniform", String(player.model.get_meta("pk_p").get("rolle", "")) == "wache")
 	L.verdienst(230 - L.ver); await get_tree().process_frame
 	ok.call("Zenturio führt 5 Mann (%d)" % R.army_alive().size(), L.rang == 3 and R.army_alive().size() == 5 and R.army_alive().all(func(u): return u.spec.get("volk", "") == _tv()))

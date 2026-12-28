@@ -97,6 +97,9 @@ func show_volk() -> void:
 		tv.add_child(UT.title_label(e["leute"], 24, UT.GOLD))
 		var il: Label = world.ui.lbl(e["info"], 15, UT.TEXT_DIM); il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; il.custom_minimum_size.x = pw - 290.0; tv.add_child(il)
 		var rl: Label = world.ui.lbl("  →  ".join(e["raenge"].map(func(x): return tr(String(x[0])))), 14, UT.TEXT); rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; rl.custom_minimum_size.x = pw - 290.0; tv.add_child(rl)
+		for pm in [["plus", "+ ", UT.GREEN], ["minus", "− ", Color(0.95, 0.5, 0.42)]]:   # Stärken und Schwächen
+			for t in e.get(pm[0], []):
+				var sl: Label = world.ui.lbl(pm[1] + tr(String(t)), 15, pm[2]); sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sl.custom_minimum_size.x = pw - 290.0; tv.add_child(sl)
 		var b := Button.new(); b.text = "Wählen"; b.theme_type_variation = "PrimaryButton"; b.custom_minimum_size = Vector2(150, 56); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func(): _new_game(false, false, k)); h.add_child(b)
 	_btn(v, "Zurück", func(): show_title())

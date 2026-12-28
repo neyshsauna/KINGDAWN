@@ -16,6 +16,8 @@ var feldzug              # feldzug.gd (Heerzüge mit der Legion)
 func setup(w) -> void:
 	world = w; feldzug = load("res://scripts/feldzug.gd").new(); feldzug.name = "Feldzug"; add_child(feldzug); feldzug.setup(w)
 func an() -> bool: return v != ""
+## Stärke/Schwäche des Volks (volk.gd "werte"): schutz (Schaden, den du nimmst), schaden, tempo, ausdauer (Sprint-Verbrauch)
+func wert(k: String) -> float: return float(Volk.V[v].get("werte", {}).get(k, 1.0)) if an() and Volk.V.has(v) else 1.0
 func raenge() -> Array: return Volk.V[v]["raenge"]
 func rangname() -> String: return String(raenge()[rang][0]) if an() else ""
 func herrscher() -> bool: return an() and rang == raenge().size() - 1
