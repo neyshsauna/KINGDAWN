@@ -85,6 +85,7 @@ func cap() -> float:
 	if carry_t > 0.0: c += 60.0
 	return c
 func load_kg() -> float:
+	if leicht: return 0.0
 	var w := 0.0
 	for k in inv: w += int(inv[k]) * float(WT.get(k, 0.0))
 	for t in tools: w += float(WTT.get(t, 0.0))
@@ -105,6 +106,8 @@ var hotbar: Array = ["hand", "", "", "", "", "", "", "", ""]
 var sel := 0
 var hp := 100.0
 var god := false   # Admin: kein Schaden, kein Hunger/Durst
+var gratis := false   # Admin: Bauen und Herstellen kostet nichts
+var leicht := false   # Admin: Gewicht zählt nicht
 var hun := 100.0
 var thr := 100.0
 var sta := 100.0
@@ -208,11 +211,13 @@ func avail(k: String) -> int:
 	return n
 
 func has_cost(c: Dictionary) -> bool:
+	if gratis: return true
 	for k in c:
 		if count(k) < int(c[k]) and avail(k) < int(c[k]): return false
 	return true
 
 func pay(c: Dictionary) -> void:
+	if gratis: return
 	for k in c:
 		var need := int(c[k]) - count(k)
 		inv[k] = maxi(0, count(k) - int(c[k]))
@@ -333,6 +338,7 @@ func max_craft(r: Dictionary) -> int:
 		if owns(String(r["id"])) and not DUR.has(String(r["id"])): return 0
 		return 1 if has_cost(r["c"]) else 0
 	var m := 99
+	if gratis: return m
 	for k in r["c"]: m = mini(m, maxi(count(k), avail(k)) / maxi(int(r["c"][k]), 1))
 	return m
 

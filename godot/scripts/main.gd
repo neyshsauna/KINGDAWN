@@ -5598,14 +5598,23 @@ func _testlichtung(path: String) -> void:
 func _admintest(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	admin.open(); await get_tree().create_timer(1.0).timeout; await _shot(path + "_fenster.png")
+	var such := func(t: String) -> Button:
+		for b in ui.modal.find_children("*", "Button", true, false): if (b as Button).text.begins_with(t) and not b.is_queued_for_deletion(): return b
+		return null
 	var n0 := 0
-	for t in ["Gott", "Alle W", "+50", "Alles", "Winter"]:   # Gott baut das Fenster neu → Knöpfe jedes Mal frisch suchen
-		for b in ui.find_children("*", "Button", true, false):
-			if is_instance_valid(b) and (b as Button).text.begins_with(t): (b as Button).pressed.emit(); n0 += 1; break
+	for t in ["Unverw", "Alles kost", "Ohne G", "Holz", "Essen", "Beeren", "Tiere", "Waffen", "Steinaxt", "Steinaxt", "Eisenschwert", "Rüstung", "Eisenrüstung"]:
+		var b: Button = such.call(t)
+		if b: b.pressed.emit(); n0 += 1
+		else: print("ADMIN Knopf fehlt: ", t)
+		if t in ["Holz", "Eisenrüstung", "Beeren"]: await get_tree().create_timer(0.6).timeout; await _shot(path + "_%s.png" % {"Holz": "roh", "Eisenrüstung": "ruest", "Beeren": "essen"}[t])
 		await get_tree().process_frame
-	await get_tree().create_timer(2.0).timeout
 	var hp0: float = surv.hp; damage_player(30.0, null)
-	print("ADMIN %d Knöpfe · Gott=%s · Schaden ignoriert=%s · Werkzeuge %d · Holz %d · Forschung %d/%d · Jahreszeit %d" % [n0, surv.god, surv.hp == hp0, surv.tools.size(), surv.count("wood"), research.done.size(), research.TECH.size(), seasons.forced])
+	var gut: bool = n0 == 13 and surv.god and surv.hp == hp0 and surv.count("wood") >= 10 and surv.tier_of("axe") >= 2 and surv.owns("sword") and surv.owns("arm2") and surv.has_cost({"steel": 999}) and surv.max_craft(surv.recipes.filter(func(r): return r.has("out"))[0]) in [0, 99] and surv.load_kg() == 0.0
+	surv.gratis = false; surv.leicht = false
+	gut = gut and not surv.has_cost({"steel": 999}) and surv.load_kg() > 0.0
+	print("ADMIN %s · %d Knöpfe · Inventar %s" % ["OK" if gut else "FEHLER", n0, surv.inv])
+	(such.call("Rucksack leeren") as Button).pressed.emit(); (such.call("Wirklich") as Button).pressed.emit()
+	print("ADMIN leeren %s" % ("OK" if surv.count("wood") == 0 and surv.owns("axe") else "FEHLER"))
 	get_tree().quit()
 
 ## Alle vier Jahreszeiten mittags an der Testlichtungs-Stelle (Nutzer 19.12.)
