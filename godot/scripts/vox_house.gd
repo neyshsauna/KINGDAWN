@@ -204,7 +204,7 @@ static func _fenster(f: Dictionary, r: RandomNumberGenerator, NX: int, NZ: int, 
 	for i in range(-1, 9):
 		for j in range(-1, 11):
 			var rand := i == -1 or i == 8 or j == -1 or j == 10
-			if rand or i in [2, 5] or j == 6: f[_aussen(NX, NZ, s, a + i, y + j, 0)] = hell if rand else hell.darkened(0.1)
+			if rand or j == 6: f[_aussen(NX, NZ, s, a + i, y + j, 0)] = hell if rand else hell.darkened(0.1)   # nur ein Kämpfer quer: man sieht durch (vorher 6 Felder)
 	for i in [-4, -3, -2, 9, 10, 11]:
 		for j in 10:
 			var innen: bool = i in [-3, 10] and j > 0 and j < 9

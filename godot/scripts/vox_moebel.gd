@@ -7,6 +7,7 @@ class_name Moebel
 const S := 0.0625
 const H := Color(0.57, 0.42, 0.28); const D := Color(0.38, 0.27, 0.18); const L := Color(0.71, 0.57, 0.40)
 const EISEN := Color(0.34, 0.35, 0.38); const STAHL := Color(0.62, 0.64, 0.68); const MESS := Color(0.80, 0.63, 0.28)
+const ESSE_ST := Color(0.47, 0.45, 0.43)   # Esse: grauer Feldstein (Schmiede ist rußig, nicht cremefarben)
 const TON := Color(0.68, 0.42, 0.29); const LEINEN := Color(0.90, 0.86, 0.77); const STEIN := Color(0.60, 0.57, 0.53)
 const TUCH := [Color(0.62, 0.22, 0.18), Color(0.24, 0.38, 0.52), Color(0.34, 0.46, 0.27), Color(0.72, 0.52, 0.22)]
 const BUCH := [Color(0.55, 0.18, 0.16), Color(0.20, 0.32, 0.46), Color(0.26, 0.42, 0.28), Color(0.64, 0.48, 0.20), Color(0.40, 0.24, 0.38)]
@@ -236,14 +237,28 @@ static func _form(n: String, v: Dictionary, g: Dictionary, art: int) -> void:
 						if not rand and y > 2 and y != 48: continue
 						if y >= 2 and y < 15 and x >= -6 and x < 6 and z > -6: continue   # Feueröffnung
 						var li := y / 3; var i := (x + z + (li % 2) * 2) / 4 + li * 5
-						var t: float = [1.0, 0.90, 1.08, 0.95][posmod(i, 4)] * (0.86 if y % 3 == 0 else 1.0)
-						v[Vector3i(x, y, z)] = Color(STEIN.r * t, STEIN.g * t, STEIN.b * t)
+						var t: float = [1.0, 0.88, 1.06, 0.93][posmod(i, 4)] * (0.8 if y % 3 == 0 else 1.0)   # Fuge dunkler
+						var sc := Color(0.5, 0.49, 0.47).lerp(Color(0.56, 0.52, 0.46), float(posmod(i * 7, 5)) / 4.0)   # Bruchstein grau, nicht cremefarben
+						if y >= 15 and y < 23 and absi(x) < 8 and z > -6 + tz - 3: sc = sc.lerp(Color(0.16, 0.14, 0.13), clampf(1.0 - float(y - 15) / 8.0, 0.0, 1.0) * 0.7)   # Ruß über der Öffnung
+						v[Vector3i(x, y, z)] = Color(sc.r * t, sc.g * t, sc.b * t)
 			_b(v, -6, 2, -6, 6, 15, -5, Color(0.17, 0.14, 0.13)); _b(v, -7, 2, -5, -6, 15, 5, Color(0.24, 0.20, 0.18)); _b(v, 6, 2, -5, 7, 15, 5, Color(0.24, 0.20, 0.18))
 			_b(v, -7, 15, -5, 7, 17, 6, STEIN.darkened(0.12)); _b(v, -11, 20, -6, 11, 22, 8, D)   # Sturz, Kaminsims
 			_b(v, -11, 0, 6, 11, 1, 10, STEIN.darkened(0.08))   # Funkenplatte
-			for i in 3: _b(v, -4 + i, 2 + i, -3 + i * 2, 4 - i, 4 + i, -1 + i * 2, Color(0.26, 0.17, 0.12))
-			for f in [[-4, 3, 0, 3], [-2, 4, 1, 5], [0, 4, 2, 4], [2, 3, 1, 5], [3, 3, 3, 2], [-1, 4, -2, 4], [1, 4, -3, 3]]: _b(g, f[0], f[1], f[2], f[0] + 1, f[1] + f[3], f[2] + 1, Color(1.0, 0.56, 0.14) if f[3] < 4 else Color(1.0, 0.82, 0.34)); _b(g, f[0] + 1, f[1], f[2], f[0] + 2, f[1] + f[3] - 2, f[2] + 1, Color(1.0, 0.42, 0.10))
-			_b(v, 0, 11, 0, 1, 15, 1, EISEN); _rund(v, 0.5, 0.5, 2.6, 8, 11, EISEN)   # Kessel am Haken
+			for x in range(-6, 6):   # Glutbett über die ganze Breite: helle und dunkelrote Kohlen, dazwischen Asche
+				for z in range(-5, 4):
+					var hh := absi((x * 73856093) ^ (z * 19349663)) % 7
+					if hh == 0: v[Vector3i(x, 2, z)] = Color(0.3, 0.28, 0.27)
+					else: g[Vector3i(x, 2, z)] = [Color(1.0, 0.72, 0.28), Color(1.0, 0.45, 0.1), Color(0.75, 0.16, 0.04), Color(0.45, 0.08, 0.03), Color(1.0, 0.58, 0.16), Color(0.9, 0.3, 0.06)][hh - 1]
+			for lg in [[-5, 3, -2, 5, 5, 0], [-4, 5, -4, -2, 7, 3], [1, 5, -4, 3, 7, 3]]:   # Scheite: einer quer, zwei schräg darauf; Stirnseiten hell
+				_b(v, lg[0], lg[1], lg[2], lg[3], lg[4], lg[5], Color(0.28, 0.18, 0.11)); _b(v, lg[0], lg[1], lg[2], lg[0] + 1, lg[4], lg[5], Color(0.55, 0.4, 0.24))
+			for tg in [[-3, 8, 0], [0, 10, -1], [3, 7, 0], [-5, 4, 1], [5, 4, -1], [1, 5, 1]]:   # Flammenzungen: einzeln, nach oben schmaler, leicht schwankend
+				for y in range(4, 4 + tg[1]):
+					var t := float(y - 4) / float(tg[1]); var br := int(round(lerpf(1.2, 0.0, t)))
+					var cx: int = tg[0] + int(round(sin(float(y) * 0.9 + tg[0]) * t * 1.2))
+					var fc := Color(1.0, 0.8, 0.32).lerp(Color(1.0, 0.5, 0.1), clampf(t * 1.6, 0.0, 1.0)).lerp(Color(0.9, 0.22, 0.05), clampf(t * 2.2 - 1.2, 0.0, 1.0))
+					for fx in range(cx - br, cx + br + 1):
+						for fz in range(tg[2] - br, tg[2] + br + 1): g[Vector3i(fx, y, fz)] = fc.darkened(0.12 * (absi(fx - cx) + absi(fz - tg[2])))
+			_b(v, 0, 12, -4, 1, 15, -3, EISEN); _rund(v, 0.5, -3.5, 2.2, 9, 12, EISEN)   # Kessel hinten am Haken, die Flammen davor bleiben frei
 			_rund(v, -7.0, 2.0, 1.8, 22, 25, TON); _kerze(v, g, 6, 22, 2, 3); _b(v, -2, 22, -4, 3, 28, -3, H); _b(v, -1, 23, -3, 2, 27, -2, TUCH[2])
 		"Teppich":
 			_b(v, -14, 0, -10, 14, 1, 10, tu); _b(v, -12, 0, -8, 12, 1, 8, tu.lightened(0.35)); _b(v, -11, 0, -7, 11, 1, 7, tu.darkened(0.12))
@@ -291,16 +306,22 @@ static func _form(n: String, v: Dictionary, g: Dictionary, art: int) -> void:
 				_b(v, x0 + 5, 7, 4, x0 + 7, 8, 7, MESS); _b(v, x0 + 5, 8, 6, x0 + 6, 10, 7, D)
 			for z in [-5, 3]: _b(v, -14, 0, z, 14, 3, z + 2, D); for x in [-14, -1, 12]: _b(v, x, 3, z, x + 2, 6, z + 2, D)
 		"Esse":   # Schmiedefeuer mit Rauchfang; Rückseite −Z
-			_b(v, -11, 0, -8, 11, 11, 8, STEIN, 1, 3); _weg(v, -5, 0, 2, 5, 7, 8); _b(v, -5, 0, 2, 5, 7, 3, Color(0.16, 0.14, 0.13))
-			_b(v, -11, 11, -8, 11, 13, 8, STEIN.darkened(0.12)); _weg(v, -8, 11, -5, 8, 13, 6); _b(v, -8, 10, -5, 8, 12, 6, Color(0.15, 0.13, 0.12))
-			for x in range(-6, 6, 2):
-				for z in range(-3, 4, 2): var kk := posmod(x * 3 + z * 5, 7); _b(g if kk < 4 else v, x, 12, z, x + 2, 13 + int(kk == 5), z + 2, [Color(1.0, 0.40, 0.10), Color(0.92, 0.28, 0.08), Color(1.0, 0.62, 0.18), Color(0.80, 0.20, 0.06)][kk] if kk < 4 else Color(0.14, 0.12, 0.12))
-			_b(v, -11, 13, -8, 11, 27, -7, STEIN.darkened(0.2), 1, 3)
+			_b(v, -11, 0, -8, 11, 11, 8, ESSE_ST, 1, 3); _weg(v, -5, 0, 2, 5, 7, 8); _b(v, -5, 0, 2, 5, 7, 3, Color(0.16, 0.14, 0.13))
+			_b(v, -11, 11, -8, 11, 13, 8, ESSE_ST.darkened(0.12)); _weg(v, -8, 11, -5, 8, 13, 6); _b(v, -8, 10, -5, 8, 12, 6, Color(0.15, 0.13, 0.12))
+			for x in range(-7, 7):   # Kohlen einzeln, in der Mitte gehäuft und am hellsten, außen dunkel und erloschen
+				for z in range(-4, 5):
+					var dm := Vector2(x + 0.5, z * 1.2).length(); var kk := absi((x * 73856093) ^ (z * 19349663)) % 9
+					var hy := 12 + (1 if dm < 3.2 else 0)
+					if dm > 5.5 or kk == 0: v[Vector3i(x, 12, z)] = Color(0.12, 0.11, 0.11) if kk % 2 == 0 else Color(0.2, 0.19, 0.18); continue
+					var hot := clampf(1.0 - dm / 6.0, 0.0, 1.0) * (0.6 + 0.4 * float(kk % 3) / 2.0)
+					var kc := Color(0.35, 0.06, 0.02).lerp(Color(0.95, 0.35, 0.08), clampf(hot * 1.6, 0.0, 1.0)).lerp(Color(1.0, 0.85, 0.45), clampf(hot * 2.0 - 1.0, 0.0, 1.0))
+					for y in range(12, hy + 1): g[Vector3i(x, y, z)] = kc
+			_b(v, -11, 13, -8, 11, 27, -7, ESSE_ST.darkened(0.2), 1, 3)
 			for y in range(27, 49):
 				var hx := maxi(5, 12 - (y - 27)); var tz := maxi(9, 16 - (y - 27))
 				for x in range(-hx, hx):
 					for z in range(-8, -8 + tz):
-						if x == -hx or x == hx - 1 or z == -9 + tz or y == 27: v[Vector3i(x, y, z)] = STEIN.darkened(0.10 if (y / 3 + x / 4) % 2 == 0 else 0.0) if y > 28 else EISEN
+						if x == -hx or x == hx - 1 or z == -9 + tz or y == 27: v[Vector3i(x, y, z)] = ESSE_ST.darkened(0.10 if (y / 3 + x / 4) % 2 == 0 else 0.0).lerp(Color(0.15, 0.13, 0.12), clampf(0.75 - float(y - 28) / 18.0, 0.0, 0.75) if z == -9 + tz else 0.0) if y > 28 else EISEN   # Haube unten verrußt
 			_weg(v, -10, 27, -7, 10, 28, 6)
 			_b(v, 11, 6, -4, 16, 11, 4, Color(0.36, 0.23, 0.15)); _b(v, 12, 11, -3, 16, 12, 3, H); _b(v, 16, 8, -1, 20, 10, 1, D); _b(v, 12, 0, -3, 14, 6, 3, D)   # Blasebalg
 			_b(v, -10, 13, 3, -9, 14, 12, D); _b(v, -7, 13, 1, -6, 14, 11, EISEN)
