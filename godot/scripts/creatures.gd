@@ -206,7 +206,7 @@ func _spawn_wildlife() -> void:
 			if hp == Vector3.INF or not _heimat(k, hp): continue
 			for j in mini(int(HERD.get(k, 1)), n):
 				var p := hp + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
-				if not world.walkable(p): p = hp
+				if not world.walkable(p) or not _heimat(k, p): p = hp
 				spawn(k, Vector3(p.x, world.h(p.x, p.z), p.z)); n -= 1
 	# Wolfsrudel weit weg vom Start
 	for pack in roundi(2 * world.area_f()):
