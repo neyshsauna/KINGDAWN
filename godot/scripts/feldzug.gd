@@ -78,7 +78,9 @@ func _process(dt: float) -> void:
 		if L.rang < 1 or L.herrscher(): return
 		_t -= dt
 		if _t > 0.0 or world.player_dead or not world.is_day() or (world.caves and world.caves.current >= 0) or not world.realm.battle.is_empty() or (world.angriff and not world.angriff.wave.is_empty()): return
-		if not rufen(): _t = 120.0
+		var w = L.weg   # der erste Feldzug geht gegen die Burg aus dem Brief
+		var erste = world.realm.places[w.fb] if w.laeuft() and w.fb >= 0 and not world.realm.places[w.fb]["own"] and not L.eigener_ort(world.realm.places[w.fb]) else null
+		if not rufen(erste): _t = 120.0
 		return
 	match int(zug["st"]):
 		SAMMELN: _sammeln(dt)
@@ -187,7 +189,8 @@ func _ende() -> void:
 	for u in _truppe():
 		u.remove_meta("fz"); u.raid = false; SchildMod.an_figur(u, 0)
 		if int(zug["st"]) != SCHLACHT: get_tree().create_timer(40.0).timeout.connect(func(): if is_instance_valid(u): world.creatures.remove(u))   # nach einer Schlacht räumt realm auf
-	zug = {}; _t = randf_range(300.0, 480.0)
+	var da: bool = zug.get("dabei", false); var gek: bool = int(zug["st"]) == SCHLACHT
+	zug = {}; _t = randf_range(300.0, 480.0); world.laufbahn.weg.feldzug_ende(da, gek)
 
 func zurueckrufen() -> void:
 	if not an() or int(zug["st"]) > MARSCH: return

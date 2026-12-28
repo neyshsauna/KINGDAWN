@@ -5,19 +5,23 @@ extends Node3D
 
 const Pieces := preload("res://scripts/pieces.gd")
 const UT := preload("res://scripts/ui_theme.gd")
-const COIN := {"bring": 20, "hunt": 30, "band": 35, "free": 40, "exp": 25, "cap": 80, "gob": 40}
+const COIN := {"bring": 20, "hunt": 30, "band": 35, "free": 40, "exp": 25, "cap": 80, "gob": 40, "dieb": 25}
+## Ab welcher Stufe es den Auftrag gibt (28.12., Wunsch des Besitzers): erst Waffe und leichte Aufträge, Lager später. Siehe stufe()
+const AB := {"bring": 0, "exp": 0, "hunt": 1, "dieb": 1, "band": 2, "free": 3, "gob": 3, "cap": 3}
+const WAFFEN := ["spear", "sword", "sword2", "sword3", "club", "gsword", "whammer", "bow", "xbow", "musket", "rifle", "repeat"]
 const BRING := {"wood": 15, "stone": 12, "hide": 4, "food": 12}
 const CRAFT := {"ibar": [3, [8, 16]], "cloth": [3, [31]], "leather": [3, [32]], "brick": [8, [47]], "steel": [2, [48]]}   # Ware → [Menge, Werkstätten]: nur wenn du sie herstellen kannst
 const CRAFT_COIN := 45
-const REL := {"bring": 5, "exp": 5, "hunt": 8, "band": 8, "free": 10, "cap": 15, "gob": 10}   # Beziehung zum Dorf des Auftraggebers
+const REL := {"bring": 5, "exp": 5, "hunt": 8, "band": 8, "free": 10, "cap": 15, "gob": 10, "dieb": 6}   # Beziehung zum Dorf des Auftraggebers
 const GOODS := {"wood": 15, "stone": 12, "ore": 6, "ration": 12, "hide": 4}
 const BEASTS := ["wolf", "hoehlenwolf", "polarwolf"]
-const FOES := ["bandit", "soldat", "ritter", "berittener", "soeldner", "nordmann", "kraehe", "jarl", "herzog"]
+const FOES := ["bandit", "dieb", "soldat", "ritter", "berittener", "soeldner", "nordmann", "kraehe", "jarl", "herzog"]
 
 var world
 var q := {}            # laufender Auftrag: ty, p (Ort des Auftraggebers), dazu k/n (bringen), n/b (besiegen), id (Ziel)
 var off := {}          # Ort → [Tag, zwei Angebote]; nicht gespeichert
 var done_n := 0
+var kampf_n := 0       # erledigte Kampfaufträge
 var vis := {}          # besuchte Orte (id → true), für „Erkunde …“
 var freed := {}        # Lager-Index → true
 var cages := []        # je Lager: {npc, node, pos}
@@ -34,6 +38,7 @@ func _process(dt: float) -> void:
 	var pp: Vector3 = world.player.global_position
 	for o in _pois():
 		if not vis.has(o[0]) and Vector2(o[1].x - pp.x, o[1].z - pp.z).length() < 40.0: vis[o[0]] = true
+	if not q.is_empty() and q["ty"] == "dieb" and dieb(Vector3(q["x"], 0, q["z"]), "auftrag"): q["tot"] = true
 	if not q.is_empty() and q["ty"] != "bring" and is_done(): _reward()
 	_marks()
 
@@ -56,13 +61,28 @@ func _poi(id: String) -> Array:
 		if o[0] == id: return o
 	return []
 
+## 0 ohne richtige Waffe · 1 Waffe: Wölfe, einzelner Dieb · 2 dazu Schild oder Rüstung und ein Kampfauftrag: Banditen · 3 Rüstung und drei Kampfaufträge: Lager, Festung
+## Im Volk-Modus zählt die Waffe erst nach der Übung beim Waffenmeister.
+func stufe() -> int:
+	var s = world.surv; var W = world.laufbahn.weg
+	if not WAFFEN.any(func(t): return s.owns(t)) or (W.laeuft() and W.st < W.MELDEN): return 0
+	var ruest: bool = s.owns("arm") or s.owns("arm2")
+	if kampf_n < 1 or not (ruest or s.owns("shield") or s.owns("shield2")): return 1
+	return 3 if ruest and kampf_n >= 3 else 2
+
+const HINWEIS := ["Gefährliche Aufträge bekommst du erst mit einer richtigen Waffe, zum Beispiel einem Speer.",
+	"Gegen Banditen schicke ich dich erst mit Schild oder Rüstung und nach dem ersten Kampfauftrag.",
+	"Lager und Festungen kommen später: mit Rüstung und drei erledigten Kampfaufträgen."]
+
 func _new(ty: String) -> Dictionary:
 	match ty:
 		"bring":
 			var goods := BRING.keys() + CRAFT.keys().filter(func(c): return CRAFT[c][1].any(func(b): return world.build.find_any(b)))
+			if stufe() < 1: goods.erase("hide")   # Felle gibt es nur für Jäger
 			var k: String = goods.pick_random()
 			return {"ty": ty, "k": k, "n": BRING[k] if BRING.has(k) else CRAFT[k][0]}
 		"hunt": return {"ty": ty, "n": 2, "b": _kills(BEASTS)}
+		"dieb": return {"ty": ty}   # Versteck kommt bei der Annahme dazu
 		"band": return {"ty": ty, "n": 3, "b": _kills(FOES)}
 		"free":
 			for i in cages.size():
@@ -100,19 +120,24 @@ func _reached(e: Dictionary) -> bool:
 		"exp": return vis.has(e["id"])
 		"gob": return world.goblins.camps[int(e["id"])]["cl"] >= 0
 		"cap": return world.realm.places[int(e["id"])]["own"]
+		"dieb": return e.get("tot", false)
 	return false
 
 ## Zwei verschiedene Aufträge, einen Tag lang dieselben (sonst könnte man durch Neuansprechen würfeln)
 func offers(i: int) -> Array:
-	var o: Array = off.get(i, [-1, []])
-	if int(o[0]) != world.creatures.day or o[1].any(_reached):
-		var l := []; var tys := COIN.keys(); tys.shuffle()
+	var o: Array = off.get(i, [-1, [], 0])
+	if int(o[0]) != world.creatures.day or int(o[2]) != stufe() or o[1].any(_reached):
+		var l := []; var sf := stufe(); var tys := COIN.keys().filter(func(t): return int(AB[t]) <= sf); tys.shuffle()
 		for ty in tys:
 			var e := _new(ty)
 			if e.is_empty(): continue
 			e["p"] = i; l.append(e)
 			if l.size() == 2: break
-		o = [world.creatures.day, l]; off[i] = o
+		if l.size() == 1:   # nichts mehr zu erkunden: zweimal bringen, verschiedene Waren
+			for k in 12:
+				var e := _new("bring")
+				if e["k"] != l[0].get("k", ""): e["p"] = i; l.append(e); break
+		o = [world.creatures.day, l, sf]; off[i] = o
 	return o[1]
 
 func text() -> String:
@@ -126,6 +151,7 @@ func describe(e: Dictionary) -> String:
 		"band": return tr("Besiege 3 Banditen oder feindliche Wachen")
 		"free": return tr("Befreie den Gefangenen im Banditenlager")
 		"exp": return tr("Erkunde: %s") % tr(String(_poi(e["id"])[2]))
+		"dieb": return tr("Stell einen einzelnen Dieb vor dem Dorf")
 		"gob": return tr("Hebe das Goblin-Lager aus")
 		"cap": return tr("Nimm die Festung %s ein") % world.realm.places[int(e["id"])]["nm"]
 	return ""
@@ -140,10 +166,12 @@ func target() -> Vector3:
 		"exp": return _poi(q["id"])[1]
 		"gob": return world.goblins.camps[int(q["id"])]["pos"]
 		"cap": return world.realm.places[int(q["id"])]["pos"]
+		"dieb": return Vector3(q["x"], world.h(q["x"], q["z"]), q["z"])
 	return Vector3.INF
 
 func accept(npc, e: Dictionary) -> void:
 	q = e; off.erase(int(e["p"]))
+	if q["ty"] == "dieb": var dp := dieb_ort(world.realm.places[int(q["p"])]); q["x"] = dp.x; q["z"] = dp.z
 	if q.has("b"): q["b"] = _kills(BEASTS if q["ty"] == "hunt" else FOES)   # erst ab jetzt zählen
 	world.sound.ui("ok")
 	world.toast("%s: „%s.“ – Belohnung wartet!" % [npc.nm, text()])
@@ -151,7 +179,7 @@ func accept(npc, e: Dictionary) -> void:
 
 ## Abbrechen kostet nichts, auch keine Beziehung
 func cancel() -> void:
-	q = {}; world.sound.ui("ok"); world.toast("Auftrag abgebrochen."); world.surv.save_game()
+	q = {}; _dieb_weg("auftrag"); world.sound.ui("ok"); world.toast("Auftrag abgebrochen."); world.surv.save_game()
 
 func hand_in() -> void:
 	if q.is_empty() or q["ty"] != "bring" or not is_done(): return
@@ -173,11 +201,64 @@ func _reward() -> void:
 		D.rel[pi] = mini(100, int(D.rel.get(pi, 0)) + int(REL[q["ty"]]))
 		world.laufbahn.auftrag(world.realm.places[pi])
 		r += " · " + tr("Beziehung zu %s: %d") % [world.realm.places[pi]["nm"], D.rel[pi]]
+	if int(AB[q["ty"]]) > 0: kampf_n += 1
 	q = {}; done_n += 1
 	world.skills.gain("quest", 30)
 	world.sound.ui("ok")
 	world.toast(tr("Auftrag erfüllt! %s") % r)
 	s.save_game()
+
+# ---------------- Einzelner Dieb ----------------
+var _lager := {}       # wer → {"c": Dieb, "node": Beute am Boden}
+
+## Versteck 45 bis 80 m vor dem Dorf: eben, trocken, nicht bei Lagern oder anderen Orten
+func dieb_ort(pl: Dictionary) -> Vector3:
+	var c: Vector3 = pl["pos"]; var best := c + Vector3(50, 0, 0); var bw := 1e9
+	for k in 160:
+		var q := c + Vector3(cos(k * 2.4), 0, sin(k * 2.4)) * (45.0 + float(k % 36))
+		var ok: bool = world.walkable(q)
+		for j in 8: ok = ok and world.walkable(q + Vector3(cos(j * TAU / 8.0), 0, sin(j * TAU / 8.0)) * 2.0)
+		if not ok: continue
+		var w: float = absf(world.h(q.x, q.z) - c.y) * 2.0 + randf() * 4.0
+		var g: Vector2 = world.ground_span(q.x - 1.6, q.z - 1.6, q.x + 1.6, q.z + 1.6); w += (g.y - g.x) * 10.0
+		for dx in [-1, 0, 1]:   # Lichtung statt dichter Wald: man soll ihn sehen
+			for dz in [-1, 0, 1]:
+				for ti in world._tree_grid.get(Vector2i(floori(q.x / 8.0) + dx, floori(q.z / 8.0) + dz), []):
+					if world.trees[ti]["alive"] and (world.trees[ti]["t"].origin as Vector3).distance_to(q) < 9.0: w += 4.0
+		for cp in world.creatures.camps: if (cp["pos"] as Vector3).distance_to(q) < 45.0: w += 200.0
+		for cp in world.goblins.camps: if (cp["pos"] as Vector3).distance_to(q) < 45.0: w += 200.0
+		for o in world.realm.places: if o != pl and (o["pos"] as Vector3).distance_to(q) < 45.0: w += 200.0
+		if w < bw: bw = w; best = q
+	return best
+
+## Stellt den Dieb hin, sobald man näher kommt (wird nicht gespeichert). true = besiegt
+func dieb(p: Vector3, wer: String) -> bool:
+	var d: float = Vector2(world.player.global_position.x - p.x, world.player.global_position.z - p.z).length()
+	var e: Dictionary = _lager.get(wer, {})
+	if not e.is_empty() and Vector2(e["p"].x - p.x, e["p"].z - p.z).length() > 1.0: _dieb_weg(wer); e = {}
+	if e.is_empty():
+		if d > 75.0: return false
+		p.y = world.h(p.x, p.z)
+		var n := Node3D.new(); add_child(n)
+		for b in [["Bag", Vector3(1.3, 0, 0.2), 0.5], ["Bag", Vector3(1.0, 0, 0.9), 0.5], ["Crate_Wooden", Vector3(1.9, 0, 0.9), 0.7]]:   # gestohlenes Korn
+			var fp: Vector3 = world.flacher_fleck(p + b[1], float(b[2]) * 0.5)
+			if fp == Vector3.INF: continue
+			var m: Node3D = Pieces.fit(Pieces.PR + String(b[0]) + ".gltf", b[2], b[2]); m.position = fp; n.add_child(m)
+		var c = world.creatures.spawn("dieb", p); c.home = p
+		_lager[wer] = {"c": c, "node": n, "p": p}
+		return false
+	var c = e["c"]
+	if is_instance_valid(c) and c.alive(): return false
+	if is_instance_valid(c) or d < 60.0:   # gefallen
+		var alt: Node3D = e["node"]; get_tree().create_timer(60.0).timeout.connect(func(): if is_instance_valid(alt): alt.queue_free())
+		_lager.erase(wer); return true
+	_dieb_weg(wer); return false   # aus der Ferne aufgeräumt: kommt wieder
+
+func _dieb_weg(wer: String) -> void:
+	var e: Dictionary = _lager.get(wer, {}); _lager.erase(wer)
+	if e.is_empty(): return
+	if is_instance_valid(e["c"]): world.creatures.remove(e["c"])
+	if is_instance_valid(e["node"]): e["node"].queue_free()
 
 # ---------------- Auftraggeber ----------------
 ## Dorfältester: der Vorsteher, in kleinen Welten der erste Bewohner. Arbeitsstädte und Festungen geben keine Aufträge.
@@ -205,10 +286,13 @@ func talk(npc, pl: Dictionary) -> void:
 		for e in offers(pi):
 			body.add_child(ui.card_row("_scroll", describe(e), tr("Lohn: %d Münzen, Vorräte, Beziehung +%d") % [_coins(e), REL[e["ty"]]], {}, "Annehmen", true,
 				func(): ui.close_window(); accept(npc, e)))
+		if stufe() < 3: body.add_child(ui.lbl(HINWEIS[stufe()], 14, UT.TEXT_DIM))
 	else:
 		var st := state_text()
 		body.add_child(ui.card_row("_scroll", st, text(), {}, "Abgeben" if st == "Auftrag abgeben" else "", true, func(): ui.close_window(); hand_in()))
 		body.add_child(ui.card_row("_cancel", "Auftrag abbrechen", "Kostet nichts, danach kannst du einen anderen annehmen.", {}, "Abbrechen", true, func(): ui.close_window(); cancel()))
+	world.arbeit.zeile(body, npc, pl)
+	if world.laufbahn.eigener_ort(pl) and not pl["own"]: return   # im eigenen Reich gibt es nichts abzuwerben
 	if not pl["own"]:
 		world.settlers.ui_row(body, "Schutzbrief anbieten (100 Münzen)", "Das Dorf schließt sich dir an – ab Titel Freiherr", func(): ui.close_window(); world.realm._charter(npc, pl))
 	if String(npc.nm).begins_with("Vorsteher"): return
@@ -270,10 +354,10 @@ func free_captive(npc) -> void:
 	else: world.surv.save_game()
 
 # ---------------- Speichern ----------------
-func save_state() -> Dictionary: return {"q": q, "n": done_n, "vis": vis.keys(), "fr": freed.keys()}
+func save_state() -> Dictionary: return {"q": q, "n": done_n, "kf": kampf_n, "vis": vis.keys(), "fr": freed.keys()}
 
 func load_state(d: Dictionary) -> void:
-	q = d.get("q", {}); done_n = int(d.get("n", 0))
+	q = d.get("q", {}); done_n = int(d.get("n", 0)); kampf_n = int(d.get("kf", done_n))
 	for k in d.get("vis", []): vis[String(k)] = true
 	for k in d.get("fr", []):
 		var i := int(k)
@@ -285,6 +369,7 @@ func load_state(d: Dictionary) -> void:
 	if not q.is_empty():
 		var bad: bool = not COIN.has(q.get("ty", ""))
 		match q.get("ty", ""):
+			"dieb": bad = not q.has("x")
 			"free": bad = int(q["id"]) >= cages.size()
 			"cap": bad = int(q["id"]) >= world.realm.places.size()
 			"exp": bad = _poi(String(q["id"])).is_empty()

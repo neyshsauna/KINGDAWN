@@ -27,7 +27,7 @@ static func glut_mat() -> StandardMaterial3D:
 const NAMEN := ["Table_Large", "Tisch_Klein", "Chair_1", "Stool", "Bench", "Bed", "Bed_Twin1", "Nightstand_Shelf", "Cabinet", "Bookcase_2", "Shelf_Simple", "Shelf_Small_Bottles", "Chest_Wood", "Barrel", "Barrel_Apples",
 	"Crate_Wooden", "FarmCrate_Apple", "FarmCrate_Carrot", "FarmCrate_Empty", "Bag", "Bucket_Wooden_1", "Bucket_Metal", "Workbench", "Peg_Rack", "Lantern_Wall", "Chandelier", "CandleStick", "CandleStick_Triple", "CandleStick_Stand", "Candle_1",
 	"Pot_1", "Mug", "Table_Plate", "Bottle_1", "Carrot", "Book_Stack_1", "BookGroup_Small_1", "Scroll_1", "Table_Knife", "Anvil", "Anvil_Log", "Herd", "Teppich", "Vorhang", "Bild", "Pflanze", "Geschirr", "Kraeuter", "Kleiderhaken", "Holzstapel", "Fell",
-	"Theke", "Fassregal", "Esse", "Waffenstaender", "Lagerregal", "Webstuhl", "Stoffregal", "Bottich", "Haeuterahmen"]
+	"Theke", "Fassregal", "Esse", "Waffenstaender", "Lagerregal", "Webstuhl", "Stoffregal", "Bottich", "Haeuterahmen", "Strohpuppe"]
 static func hat(n: String) -> bool: return Models.vox and n in NAMEN
 
 ## art: Farbvariante (Decke, Teppich, Vorhang …)
@@ -304,6 +304,23 @@ static func _form(n: String, v: Dictionary, g: Dictionary, art: int) -> void:
 			_weg(v, -10, 27, -7, 10, 28, 6)
 			_b(v, 11, 6, -4, 16, 11, 4, Color(0.36, 0.23, 0.15)); _b(v, 12, 11, -3, 16, 12, 3, H); _b(v, 16, 8, -1, 20, 10, 1, D); _b(v, 12, 0, -3, 14, 6, 3, D)   # Blasebalg
 			_b(v, -10, 13, 3, -9, 14, 12, D); _b(v, -7, 13, 1, -6, 14, 11, EISEN)
+		"Strohpuppe":   # Übungspuppe: Pfahl mit Fuß, Strohleib mit Seilen, Querholz als Arme, Sackkopf, alter Holzschild
+			var st := Color(0.82, 0.68, 0.36)
+			_b(v, -8, 0, -1, 8, 2, 1, D); _b(v, -1, 0, -8, 1, 2, 8, D); _b(v, -1, 2, -1, 1, 22, 1, D)
+			for y in range(9, 21):
+				var br := 4 if y in [12, 17] else (5 if y > 10 else 4)
+				for x in range(-br, br):
+					for z in range(-3, 3):
+						if absi(x * 2 + 1) > br * 2 - 2 and (z == -3 or z == 2): continue
+						v[Vector3i(x, y, z)] = Color(0.46, 0.33, 0.20) if y in [12, 17] else st.darkened([0.0, 0.10, 0.04, 0.16, 0.07][posmod(x * 3 + z * 5 + y, 5)])
+			_b(v, -13, 18, -1, 13, 20, 1, H)
+			for x in [-13, -12, 11, 12]: _b(v, x, 17, -2, x + 1, 21, 2, st.darkened(0.12))
+			for y in range(21, 28):
+				var kr := 3 if y in [21, 27] else 4
+				for x in range(-kr, kr): for z in range(-3, 3): v[Vector3i(x, y, z)] = Color(0.78, 0.69, 0.53).darkened(0.10 if (x + y + z) % 4 == 0 else 0.0)
+			_b(v, -4, 21, -3, 4, 22, 3, Color(0.46, 0.33, 0.20))
+			for x in [-3, 1]: _b(v, x, 24, 3, x + 2, 25, 4, Color(0.20, 0.15, 0.12))   # Augen
+			_b(v, 5, 12, 2, 12, 20, 3, H.darkened(0.05), 0, 2); _b(v, 7, 15, 3, 10, 18, 4, EISEN)   # Schild am linken Arm
 		"Waffenstaender":
 			_b(v, -10, 0, -3, 10, 2, 3, D); _b(v, -10, 0, -3, -8, 18, -1, D); _b(v, 8, 0, -3, 10, 18, -1, D); _b(v, -8, 14, -3, 8, 16, -1, H); _b(v, -8, 7, -3, 8, 8, -1, H)
 			for i in 4:
