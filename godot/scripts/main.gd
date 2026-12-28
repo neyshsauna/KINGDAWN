@@ -4822,11 +4822,11 @@ func _waffenbild(path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	surv.god = true; tod = 0.42; _apply_tod(); ui.visible = false
 	for c in creatures.list.duplicate(): creatures.remove(c)
-	for t in ["axe", "pick", "ham", "whammer", "spade"] if OS.has_environment("KD_NUR") else ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
+	for t in Array(OS.get_environment("KD_NUR").split(",")) if OS.get_environment("KD_NUR").length() > 1 else ["axe", "pick", "ham", "whammer", "spade"] if OS.has_environment("KD_NUR") else ["axe", "pick", "wsword", "sword", "sword2", "sword3", "gsword", "knife", "spear", "club", "ham", "whammer", "spade", "bow", "xbow", "musket", "torch", "rod"]:
 		player.set_tool(t); player.set_first_person(true)
 		await get_tree().create_timer(0.8).timeout
 		await _shot("%s_ego_%s.png" % [path, t])
-		if t in ["sword", "axe", "pick"]:   # Schlag in der Ego-Sicht: Treffer-Moment
+		if t in ["sword", "axe", "pick", "knife"]:   # Schlag in der Ego-Sicht: Treffer-Moment
 			player.atk_w = player.WPN[t]; player.atk_t = float(player.WPN[t][3]) * 0.95
 			player.set_physics_process(false); player._vm_tick(0.0, 0.0)
 			await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw   # _shot nimmt das letzte fertige Bild
