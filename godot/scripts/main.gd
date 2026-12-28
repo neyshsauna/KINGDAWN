@@ -182,6 +182,7 @@ func _ready() -> void:
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
+	_aeste()
 	settle_world()   # Würfelstil: nichts schwebt über einer tieferen Stufe
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	weather = load("res://scripts/weather.gd").new(); weather.name = "Wetter"; add_child(weather); weather.setup(self)
@@ -387,7 +388,7 @@ func _ready() -> void:
 	if not testing and world_seed != 0 and not start_set:   # neue Zufallswelt: Startgebiet wählen, dann erwachen
 		startwahl.open("neu", func(p: Vector3): _set_start(p); surv.save_game())
 	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
-		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Du hast nur deine Kleidung. An Büschen findest du Zweige, am Boden Steine – daraus machst du eine Axt (Tab → Herstellen)."
+		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Du hast nur deine Kleidung. Am Boden liegen Äste und Steine – daraus machst du eine Axt (Tab → Herstellen)."
 		if hut: get_tree().create_timer(2.0).timeout.connect(func(): toast(wt % player_look.get("name", "")))
 		else: _welcome_t = wt   # erscheint nach dem Erwachen
 
@@ -1655,11 +1656,12 @@ var player_dead := false
 var obstacles: Array = []    # [Position, Radius] – Lager usw., Lebewesen laufen außen herum
 var target := {}         # aktuelles Ziel vor dem Spieler
 var clock := 0.0         # Spielzeit in s (für Nachwachsen)
-const RES_TXT := {"kiesel": "Steine aufheben", "pilz": "Pilze sammeln", "busch": "Beeren und Zweige sammeln", "gras": "Fasern rupfen", "fels": "Stein abbauen (Spitzhacke)"}
-const RES_BACK := {"kiesel": 300.0, "pilz": 300.0, "gras": 180.0, "fels": 900.0}
+const RES_TXT := {"ast": "Äste aufheben", "kiesel": "Steine aufheben", "pilz": "Pilze sammeln", "busch": "Beeren und Zweige sammeln", "gras": "Fasern rupfen", "fels": "Stein abbauen (Spitzhacke)"}
+const RES_BACK := {"ast": 300.0, "kiesel": 300.0, "pilz": 300.0, "gras": 180.0, "fels": 900.0}
 
 func _res_kind(path: String) -> String:
 	if path.contains("Pebble_"): return "kiesel"
+	if path.contains("Branch_"): return "ast"
 	if path.contains("Mushroom_"): return "pilz"
 	if path.contains("Bush_Common"): return "busch"
 	if path.contains("Grass_Wispy_Tall") or path.contains("Grass_Common_Tall"): return "gras"
@@ -1667,6 +1669,7 @@ func _res_kind(path: String) -> String:
 	return ""
 
 func _res_show(r: Dictionary, on: bool) -> void:
+	if is_instance_valid(r.get("body")): (r["body"] as CollisionShape3D).disabled = not on
 	for p in r["parts"]:
 		(p[0] as MultiMesh).set_instance_transform(p[1], p[2] if on else Transform3D(Basis().scaled(Vector3.ZERO), (p[2] as Transform3D).origin))
 
@@ -1713,9 +1716,9 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if orchard:
 		var fi: int = orchard.in_front(pos, fwd)
 		if fi >= 0: return {"k": "fruit", "i": fi}
-	var ti := tree_in_front(pos, fwd)
-	if ti >= 0: return {"k": "tree", "i": ti}
-	var best := -1; var bd := 2.1
+	var ti := tree_in_front(pos, fwd); var axt: bool = surv.equipped() == "axe"
+	if ti >= 0 and axt: return {"k": "tree", "i": ti}
+	var best := -1; var bd := 9.0   # bestes Ziel: nah und in Blickrichtung (nicht nur das nächste, sonst gewinnt ein Kiesel am Rand)
 	var g := Vector2i(floori(pos.x / 4.0), floori(pos.z / 4.0))
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
@@ -1724,10 +1727,11 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 				if not r["alive"]: continue
 				var o: Vector3 = r["t"].origin
 				var d := Vector2(o.x - pos.x, o.z - pos.z)
-				var reach := 2.6 if r["kind"] == "fels" else 2.1
-				var dl := d.length()
-				if dl < minf(bd, reach) and (dl < 0.8 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.3):
-					bd = dl; best = i
+				var dl := d.length() - (_fels_r(r["t"]) if r["kind"] == "fels" else 0.0)   # Felsen sind fest: ab der Oberfläche messen
+				var blick := d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()); var wert := dl + (1.0 - blick) * 1.5 - (0.8 if r["kind"] == "ast" else 0.0)
+				if dl < (2.6 if r["kind"] == "ast" else 2.1) and wert < bd and (dl < 0.8 or blick > 0.3):
+					bd = wert; best = i
+	if ti >= 0 and (best < 0 or (surv.owns("axe") and not res[best]["kind"] in ["ast", "kiesel", "pilz"])): return {"k": "tree", "i": ti}   # was unter Bäumen liegt, geht ohne Axt in der Hand vor
 	if best >= 0: return {"k": "res", "i": best}
 	var ahead := pos + fwd * 1.6
 	if (caves == null or caves.current < 0) and h(ahead.x, ahead.z) < WATER_H - 0.05: return {"k": "water"}
@@ -1811,7 +1815,6 @@ func target_text(tg: Dictionary) -> String:
 			return t
 		"res":
 			var r: Dictionary = res[tg["i"]]
-			if r["kind"] == "busch" and not seasons.berries_ok(): return "Im Winter wachsen keine Beeren"
 			if r["kind"] == "busch" and r["back"] > clock: return "Hier wachsen gerade keine Beeren – gleich wieder"
 			if r["kind"] == "fels" and not surv.owns("pick"): return "Felsen: du brauchst eine Spitzhacke (Tab → Herstellen)"
 			return "E  " + RES_TXT[r["kind"]]
@@ -1905,8 +1908,6 @@ func interact(pl) -> void:
 			if r["kind"] == "fels":
 				if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
 				pl.start_swing("rock", tg["i"], r["t"])
-			elif r["kind"] == "busch" and not seasons.berries_ok():
-				toast("Im Winter tragen die Büsche keine Beeren. Leg im Herbst Vorräte an!")
 			elif r["kind"] == "busch" and r["back"] > clock:
 				toast("Hier wachsen gerade keine Beeren – komm gleich wieder.")
 			else:
@@ -1922,13 +1923,17 @@ func gather_done(kind: String, i: int) -> void:
 	var x2 := 2 if skills.roll("sammel") else 1   # Sammler: doppelte Ausbeute
 	match kind:
 		"kiesel": surv.add("stone", x2)
+		"ast": surv.add("wood", 2 * x2)   # wie HTML: +2 Holz
 		"pilz": surv.add("mush", x2)
 		"gras":
 			surv.add("fiber", x2)
 			if randf() < 0.25: surv.add("wheat", 1)
 		"busch":
-			surv.add("berry", 2 * x2); surv.add("fiber", 1); surv.add("wood", x2)   # Zweige: ohne Axt die erste Holzquelle
-			if randf() < 0.15: surv.add("carrot", 1)
+			if seasons.berries_ok(): surv.add("berry", 2 * x2)
+			else: toast("Im Winter tragen die Büsche keine Beeren, nur Zweige. Leg im Herbst Vorräte an!")
+			surv.add("fiber", 1); surv.add("wood", x2)   # Zweige: ohne Axt die erste Holzquelle
+			if not seasons.berries_ok(): pass
+			elif randf() < 0.15: surv.add("carrot", 1)
 			elif randf() < 0.12: surv.add("potato", 1)
 			r["back"] = clock + 40.0
 			return
@@ -1950,7 +1955,7 @@ func rock_hit(i: int, from: Vector3, npc = null) -> void:
 
 func _res_regrow() -> void:
 	for r in res:
-		if not r["alive"] and r["back"] <= clock:
+		if not r["alive"] and r["back"] <= clock and (r["kind"] != "fels" or player.global_position.distance_to(r["t"].origin) > 5.0):   # Fels nie um den Spieler herum
 			r["alive"] = true; _res_show(r, true)
 	# Bäume wachsen nach (15 Min), nicht direkt neben dem Spieler
 	for tr in trees:
@@ -2201,6 +2206,37 @@ func _scatter() -> void:
 	imp = load("res://scripts/impostor.gd").new()
 	imp.build(self, trees, func(p): return Models.parts(p))
 	_imp_bake()
+
+## Äste (und Kiesel um die Orte) zum Aufheben, wie in der HTML-Fassung. Nach Orten und Straßen, damit nichts davon weggeräumt wird:
+## unter Bäumen, vereinzelt überall (auch Wüste und Schnee) und ein Ring um jeden Ort, denn dort ist die Umgebung sonst leer.
+func _aeste() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 13 + 77
+	var pl := {"Branch_1": [], "Pebble_Round_2": []}; var E := SIZE * 0.47
+	var leg := func(art: String, x: float, z: float) -> void:
+		var a := rng.randf() * TAU; var y := h(x, z); var dx := cos(a) * 0.4; var dz := -sin(a) * 0.4
+		if absf(x) > E or absf(z) > E or y < WATER_H + 0.3 or absf(h(x + dx, z + dz) - y) > 0.12 or absf(h(x - dx, z - dz) - y) > 0.12 or not walkable(Vector3(x, y, z)): return
+		pl[art].append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * rng.randf_range(0.85, 1.15)), Vector3(x, y, z)))
+	for tr in trees:
+		if not tr["alive"] or rng.randf() > 0.22: continue
+		var a := rng.randf() * TAU; var r := rng.randf_range(1.3, 3.2); leg.call("Branch_1", tr["t"].origin.x + cos(a) * r, tr["t"].origin.z + sin(a) * r)
+	for i in int(200.0 * (SIZE / 320.0) * (SIZE / 320.0)): leg.call("Branch_1", rng.randf_range(-E, E), rng.randf_range(-E, E))
+	for p in realm.places:
+		for i in 34:
+			var a := rng.randf() * TAU; var r: float = float(p.get("R", 16.0)) + rng.randf_range(2.0, 22.0); leg.call("Branch_1" if i % 2 else "Pebble_Round_2", p["pos"].x + cos(a) * r, p["pos"].z + sin(a) * r)
+	for art in pl:
+		var part: Array = Models.parts("res://assets/nature/%s.gltf" % art)[0]; var cells := {}
+		for t in pl[art]:
+			var k := Vector2i(floori(t.origin.x / 64.0), floori(t.origin.z / 64.0))
+			if not cells.has(k): cells[k] = []
+			cells[k].append(t)
+		for k in cells:
+			var xs: Array = cells[k].map(func(t): return t * (part[1] as Transform3D)); var mi := _mm(part[0], xs, null, false)
+			mi.visibility_range_end = 55.0; mi.visibility_range_end_margin = 6.0; veg.append([mi, 55.0, true])
+			for j in cells[k].size():
+				var t: Transform3D = cells[k][j]; var gk := Vector2i(floori(t.origin.x / 4.0), floori(t.origin.z / 4.0))
+				if not res_grid.has(gk): res_grid[gk] = []
+				res_grid[gk].append(res.size())
+				res.append({"t": t, "kind": _res_kind(art), "parts": [[mi.multimesh, j, xs[j], part]], "alive": true, "hp": 6, "back": 0.0})
 
 ## Zufällige Blüte im Umkreis r um p (für Schmetterlinge), sonst Vector3.INF
 func flower_near(p: Vector3, r: float) -> Vector3:
@@ -2903,7 +2939,7 @@ func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-
 		for gx in range(q.x * 4, q.x * 4 + 4):
 			for i in _tree_grid.get(Vector2i(gx, gz), []):
 				var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]
-				var r: float = snappedf(0.28 * t.basis.get_scale().x, 0.05)
+				var r: float = snappedf((0.7 if String(tr["path"]).contains("JungleTree") else 0.28) * t.basis.get_scale().x, 0.05)   # Urwaldriese: dicker Stamm mit Brettwurzeln
 				if not _stamm.has(r):
 					var cy := CylinderShape3D.new(); cy.radius = r; cy.height = 4.0; _stamm[r] = cy
 				var cs := CollisionShape3D.new(); cs.shape = _stamm[r]; cs.position = t.origin + Vector3(0, 2.0, 0)
@@ -2913,7 +2949,20 @@ func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-
 				if not _stamm.has(0.3):
 					var cy := CylinderShape3D.new(); cy.radius = 0.3; cy.height = 4.0; _stamm[0.3] = cy
 				var cs := CollisionShape3D.new(); cs.shape = _stamm[0.3]; cs.position = kt["t"].origin + Vector3(0, 2.0, 0); sb.add_child(cs); kt["body"] = cs
+	for gz in range(q.y * 8, q.y * 8 + 8):   # Felsen: fest, solange sie nicht abgebaut sind
+		for gx in range(q.x * 8, q.x * 8 + 8):
+			for i in res_grid.get(Vector2i(gx, gz), []):
+				var rr: Dictionary = res[i]
+				if rr["kind"] != "fels": continue
+				var s: float = snappedf(rr["t"].basis.get_scale().x, 0.1); var key := "f%.1f" % s
+				if not _stamm.has(key):
+					var cy := CylinderShape3D.new(); cy.radius = FELS_R * s; cy.height = 0.95 * s; _stamm[key] = cy
+				var cs := CollisionShape3D.new(); cs.shape = _stamm[key]; cs.position = rr["t"].origin + Vector3(0, 0.47 * s, 0)
+				cs.disabled = not rr["alive"]; sb.add_child(cs); rr["body"] = cs
 	return sb
+
+const FELS_R := 0.8   # Radius eines Felsens bei Größe 1
+func _fels_r(t: Transform3D) -> float: return FELS_R * t.basis.get_scale().x
 
 ## Stamm fest/durchlässig (gefällt); weit weg gibt es keinen Körper, dann zählt beim Bauen "alive"
 func _baum_fest(tr: Dictionary, an: bool) -> void:
