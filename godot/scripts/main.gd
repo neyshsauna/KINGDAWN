@@ -176,6 +176,7 @@ func _ready() -> void:
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
 	goblins = load("res://scripts/goblins.gd").new(); goblins.name = "Goblins"; add_child(goblins); goblins.setup(self)
 	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
+	arbeit = load("res://scripts/arbeit.gd").new(); arbeit.name = "Arbeit"; add_child(arbeit); arbeit.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	begegnung = load("res://scripts/begegnung.gd").new(); begegnung.name = "Begegnung"; add_child(begegnung); begegnung.setup(self)
 	_ld_finish(ld)
@@ -286,6 +287,7 @@ func _ready() -> void:
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
+		if s.begins_with("--wegtest"): _wegtest(s.trim_prefix("--wegtest").trim_prefix("=")); return
 		if s.begins_with("--aufstandtest"): _aufstandtest(s.substr(15)); return
 		if s.begins_with("--kameltest"): _kameltest(s.substr(12)); return
 		if s.begins_with("--dorfbild="): _dorfbild(s.substr(11)); return
@@ -1628,6 +1630,7 @@ var beute                # lagerbeute.gd (Truhen, Kisten, Säcke in den Lagern)
 var gob_pos := []        # Lage der Goblin-Lager aus dem Spielstand (leer = neu suchen)
 var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
 var begegnung            # begegnung.gd (fahrender Händler, verletzter Reisender)
+var arbeit               # arbeit.gd (Mithelfen im Dorf)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
 var research             # research.gd (Forschung, Zeitalter)
@@ -1677,6 +1680,7 @@ func _res_show(r: Dictionary, on: bool) -> void:
 
 ## Was liegt vor dem Spieler? Reihenfolge: Tür, Baum, Sammelbares, Wasser
 func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
+	if arbeit and arbeit.an() and arbeit.nah(pos): return {"k": "arbeit"}
 	if harbor and harbor.near_ship(pos): return {"k": "ship"}
 	var bi: int = beute.near(pos) if beute else -1
 	if bi >= 0: return {"k": "beute", "i": bi}
@@ -1742,6 +1746,7 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 func target_text(tg: Dictionary) -> String:
 	if tg.is_empty() and surv.equipped() == "spade": return "E  Boden vor dir auf deine Höhe ebnen"
 	match tg.get("k", ""):
+		"arbeit": return arbeit.aufforderung()
 		"door": return "E  Tür öffnen / schließen"
 		"eladder": return "E  Leiter umstoßen"
 		"event": return events.spot_text(tg["e"])
@@ -1772,6 +1777,7 @@ func target_text(tg: Dictionary) -> String:
 			if s.villager == "_cap": return "E  %s befreien (gefangen)" % s.nm
 			if s.villager == "_hurt": return "E  %s ist verletzt – helfen" % s.nm
 			if s.trader: return "E  Handeln mit %s" % s.nm
+			if laufbahn.weg.dran(s): return "E  " + tr("Mit %s sprechen") % s.nm
 			if quests.is_giver(s): return "E  %s – %s" % [s.nm, quests.state_text()]
 			if s.villager != "": return "E  Mit %s aus %s sprechen" % [s.nm, s.villager]
 			if not s.recruited:
@@ -1840,6 +1846,7 @@ func interact(pl) -> void:
 		"cave": caves.enter(tg["i"])
 		"cave_exit": caves.leave()
 		"cave_chest": caves.open_chest()
+		"arbeit": arbeit.anpacken()
 		"beute": beute.open(tg["i"])
 		"vein":
 			if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
@@ -1918,6 +1925,7 @@ func interact(pl) -> void:
 ## Sammeln abgeschlossen (Hand)
 func gather_done(kind: String, i: int) -> void:
 	if kind == "water": surv.drink(); return
+	if kind == "arbeit": return arbeit.getan()
 	if i < 0: return
 	var r: Dictionary = res[i]
 	if not r["alive"]: return
@@ -1987,7 +1995,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "lauf": laufbahn.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -2000,7 +2008,8 @@ func load_state(d: Dictionary) -> void:
 	research.load_state(d.get("rs", {}))
 	skills.load_state(d.get("sk", {}))
 	realm.load_state(d.get("rl", {}))
-	if goals: goals.idx = int(d.get("goal", 0))
+	if goals: goals.idx = int(d.get("goal", 0)) + (1 if int(d.get("goal", 0)) >= 7 and not d.has("arb") else 0)   # Ziel „Mithelfen“ kam dazu
+	arbeit.load_state(d.get("arb", {}))
 	ride.load_state(d.get("ride", {}))
 	diplomacy.load_state(d.get("dip", {}))
 	boat.load_state(d.get("boat", {}))
@@ -3509,6 +3518,7 @@ func damage_player(dmg: float, from) -> void:
 			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
 	if from and is_instance_valid(from) and from.has_meta("duel") and surv.hp - dmg * f < 15.0:
 		return events.duel_end(false)   # Turnier: kurz vor dem Ende ausgeschieden, niemand stirbt
+	if from and is_instance_valid(from) and from.has_meta("uebung") and surv.hp - dmg * f < 20.0: return laufbahn.weg.duell_ende(false)   # Übungskampf: niemand stirbt
 	if surv.god: return   # Admin: Gott-Modus
 	surv.hp -= dmg * f
 	combat_t = 5.0
@@ -8952,7 +8962,7 @@ func _volktest(art: String) -> void:
 		ok.call("Neues Spiel aus dem Menü startet als Bürger in %s" % (R.places[L.heim]["nm"] if L.an() else "–"), L.an() and L.rang == 0 and player.global_position.distance_to(R.places[L.heim]["pos"]) < 14.0 and String(Engine.get_meta("volk_new", "")) == "")
 		get_tree().quit(); return
 	if art == "laden":
-		print("VOLK geladen ", L.save_state(), " Trupp ", R.army_alive().size()); ok.call("nach dem Laden noch Zenturio", L.an() and L.rang == 3 and L.ver == 230)
+		print("VOLK geladen ", L.save_state(), " Trupp ", R.army_alive().size()); ok.call("nach dem Laden noch Zenturio", L.an() and L.rang == 3 and L.ver == 270)
 		ok.call("Kleidung geladen", String(player.model.get_meta("pk_p").get("rolle", "")) == "ritter")
 		ok.call("Heimat ist noch römisch", L.eigener_ort(R.places[L.heim])); get_tree().quit(); return
 	ok.call("ohne Volk-Modus passiert nichts", not L.an() and L.trupp() == 0 and L.save_state().is_empty())
@@ -8977,12 +8987,12 @@ func _volktest(art: String) -> void:
 	L.verdienst(20); ok.call("Legionär mit Schwert, Schild, Rüstung", L.rang == 1 and surv.owns("sword") and surv.owns("shield") and surv.owns("arm2" if L.v == "rom" else "arm") and surv.arm_e() == ("arm2" if L.v == "rom" else "arm"))
 	ok.call("Volk-Stärken wirken (Schutz %.2f, Tempo %.2f)" % [surv.arm_f(), L.wert("tempo")], is_equal_approx(surv.arm_f(), (0.35 if L.v == "rom" else 0.55) * float(Volk.V[L.v]["werte"]["schutz"])) and L.wert("tempo") == float(Volk.V[L.v]["werte"]["tempo"]))
 	ok.call("trägt jetzt Uniform", String(player.model.get_meta("pk_p").get("rolle", "")) == "wache")
-	L.verdienst(230 - L.ver); await get_tree().process_frame
+	L.verdienst(270 - L.ver); await get_tree().process_frame
 	ok.call("Zenturio führt 5 Mann (%d)" % R.army_alive().size(), L.rang == 3 and R.army_alive().size() == 5 and R.army_alive().all(func(u): return u.spec.get("volk", "") == _tv()))
 	if art == "speichern": surv.save_game(); print("VOLK gespeichert"); get_tree().quit(); return
 	creatures.day += 1; tod = 0.4; var c0: int = surv.count("coin"); L._process(0.1); ok.call("Sold am Morgen (+%d)" % (surv.count("coin") - c0), surv.count("coin") - c0 == 15)
-	R._conquer(fremd); ok.call("eroberte Festung gehört Rom, nicht dir", not fremd["own"] and L.eigener_ort(fremd) and L.ver == 300)
-	L.verdienst(700); ok.call("ohne Thron höchstens Legat", L.rang == 5 and L.bereit_fuer_thron())
+	R._conquer(fremd); ok.call("eroberte Festung gehört Rom, nicht dir", not fremd["own"] and L.eigener_ort(fremd) and L.ver == 340)
+	L.verdienst(1400); ok.call("ohne Thron höchstens Legat", L.rang == 5 and L.bereit_fuer_thron())
 	R.villager_talk(cap["king"]); await get_tree().process_frame; ok.call("Audienz beim Kaiser öffnet sich", ui.open != null and ui.open != false); ui.close_window()
 	L.kroenen(cap["king"]); ok.call("Kaiser besitzt das ganze Reich", L.herrscher() and R.places.filter(func(p): return L.eigener_ort(p)).all(func(p): return p["own"]))
 	var bx := VBoxContainer.new(); add_child(bx); diplomacy.fill(bx); ok.call("Reich-Seite zeigt Laufbahn", bx.get_child_count() > 2)
@@ -9052,7 +9062,7 @@ func _volkfeldtest(path: String) -> void:
 	Engine.time_scale = 1.0
 	ok.call("E Dorf gehalten, Verdienst +%d" % (L.ver - ver0), not F.an() and L.eigener_ort(hm) and L.ver >= ver0 + 20)
 	# F: Legat wählt das Ziel
-	L.verdienst(maxi(0, 600 - L.ver)); var bx := VBoxContainer.new(); add_child(bx); F.karte(bx)
+	L.verdienst(maxi(0, 850 - L.ver)); var bx := VBoxContainer.new(); add_child(bx); F.karte(bx)
 	ok.call("F Legat sieht Ziele zur Auswahl (%d)" % (bx.get_child_count() - 1), L.rang == 5 and bx.get_child_count() > 1); bx.queue_free()
 	if bild: var body: VBoxContainer = ui.window("Reich", "_realm", 900.0, "", 640.0); diplomacy.fill(body); await get_tree().create_timer(1.0).timeout; await _shot(path + "_reich.png"); ui.close_window()
 	player.global_position = hm["pos"] + Vector3(3, 1, 3); ok.call("F Ziel bestimmt, Legion sammelt sich", F.rufen(F.ziele(hm["pos"])[0])); F.zurueckrufen(); ok.call("F zurückgerufen", not F.an())
@@ -9350,8 +9360,121 @@ func _aufstandtest(path: String) -> void:
 		await _look_shot(path + "_rebellen.png", g + Vector3(1.5, 2.2, 14.0), g + Vector3(0, 1.0, 6.0)); ui.visible = true; player.visible = true; player.set_physics_process(true)
 	F.zug = {}; F._t = 1e9; R._set_realm(pl, L.reich, true); ok.call("zurückerobert: Rebellen weg", not pl.get("reb", false) and L.eigener_ort(pl) and pl["loy"] == 40)
 	# Entscheidung als Legat
-	L.verdienst(700); surv.add("coin", 100, false); var bx := VBoxContainer.new(); add_child(bx); pl["loy"] = 20; A.karte(bx); ok.call("Legat sieht die Lage und darf entscheiden (%d Zeilen)" % bx.get_child_count(), bx.get_child_count() >= 4); bx.queue_free()
+	L.verdienst(900); surv.add("coin", 100, false); var bx := VBoxContainer.new(); add_child(bx); pl["loy"] = 20; A.karte(bx); ok.call("Legat sieht die Lage und darf entscheiden (%d Zeilen)" % bx.get_child_count(), bx.get_child_count() >= 4); bx.queue_free()
 	var m0: int = surv.count("coin"); A.entscheiden(pl, false); ok.call("verhandeln kostet Münzen und wirkt lange", surv.count("coin") == m0 - A.PREIS and pl["kurs"] > 0 and pl["loy"] == 32)
 	pl["loy"] = 20; A.entscheiden(pl, true); ok.call("hart: sofort ruhig, gärt weiter", pl["loy"] == 50 and pl["kurs"] < 0)
 	L.kroenen(null); await get_tree().process_frame; pl["loy"] = 13; R.ed["tax"] = 2; R.ed["wpf"] = 20; R._loyalty_tick(); ok.call("auch als Herrscher kann eine Burg abfallen", pl.get("reb", false) and not pl["own"])
 	print("AUFSTAND fertig"); get_tree().quit()
+
+## Test Leitfaden im Volk-Modus, Mithelfen, gestaffelte Aufträge: --wegtest (Regeln), --wegtest=<bild> (dazu Bilder)
+func _wegtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ok := func(t: String, b: bool) -> void: print("WEG ", t, ": ", "OK" if b else "FEHLER")
+	var L = laufbahn; var R = realm; var W = L.weg; tod = 0.4; weather.forced = 0; R._war_t = 1e9
+	var bild := path != ""
+	if bild: RenderingServer.render_loop_enabled = false   # nur die Prüfbilder zeichnen (Server ohne Grafikkarte)
+	var foto := func(n: String) -> void:
+		if not bild: return
+		RenderingServer.render_loop_enabled = true; await get_tree().create_timer(0.7).timeout; for i in 4: await get_tree().process_frame
+		await _shot(path + "_" + n + ".png"); RenderingServer.render_loop_enabled = false
+	var hin := func(p: Vector3, ab := 1.2) -> void:   # vor ein Ziel stellen und hinschauen
+		var von := p + Vector3(0, 0, ab)
+		for k in 16:
+			var q := p + Vector3(cos(k * TAU / 16.0), 0, sin(k * TAU / 16.0)) * ab
+			if walkable(q): von = q; break
+		player.global_position = Vector3(von.x, h(von.x, von.z) + 0.1, von.z); player.velocity = Vector3.ZERO
+		player.yaw = atan2(-(p.x - von.x), -(p.z - von.z)); player.model_yaw = player.yaw
+	var arten := {}
+	for pl in R.places:
+		if pl["t"] != "v" or pl.has("work"): continue
+		var k := {}
+		for sp in pl["spots"]: k[sp["k"]] = int(k.get(sp["k"], 0)) + 1
+		arten[pl["nm"]] = k
+	print("WEG Plätze ", arten)
+	# --- normaler Modus: Tag 1 ohne Münzen und Ruhm ---
+	var vd: Dictionary = R.places.filter(func(p): return arbeit.moeglich(p))[0]; var vi: int = R.places.find(vd)
+	ok.call("ohne Waffe nur bringen und erkunden", quests.stufe() == 0 and quests.offers(vi).size() == 2 and quests.offers(vi).all(func(e): return e["ty"] in ["bring", "exp"]))
+	var an: Array = arbeit.angebote(vd); print("WEG Arbeit in ", vd["nm"], " ", an)
+	ok.call("drei Arbeiten: Münzen, Essen, Werkzeug", an.size() == 3 and an[0][1][0] == "coin" and surv.EAT.has(an[1][1][0]) and an[2][1][0] in arbeit.WERK)
+	var c0: int = surv.count("coin"); var r0: int = int(diplomacy.rel.get(vi, 0)); var f0: int = R.fame
+	for a in an:
+		ok.call("Arbeit %s beginnt" % a[0], arbeit.beginnen(vd, a[0], a[1]) and arbeit.text() != "" and arbeit.ziel() != Vector3.INF)
+		if arbeit.job.get("k") == an[1][0]:
+			arbeit.job = JSON.parse_string(JSON.stringify(arbeit.save_state()))["j"]
+		for i in 40:
+			if not arbeit.an(): break
+			hin.call(arbeit.ziel(), 0.4); await get_tree().physics_frame; await get_tree().physics_frame
+			target = find_target(player.global_position, -player.global_transform.basis.z)
+			if i == 0: ok.call("Aufforderung: " + target_text(target), target.get("k") == "arbeit")
+			interact(player)
+			if i == 0: await get_tree().create_timer(0.8).timeout; await foto.call("arbeit_" + a[0])
+			while player.gather_t > 0.0: await get_tree().physics_frame
+			if i == 0 and player.tool_kind in ["bucket", "kiste"]:   # von der Seite, beim Gehen
+				if bild:
+					var gz: Vector3 = player.global_position; var gm: Vector3 = vd["pos"] + Vector3(0, 0, 4.5); gm.y = h(gm.x, gm.z)
+					player.global_position = gm; await get_tree().physics_frame; player.set_physics_process(false); player.rotation = Vector3.ZERO; player.model.rotation.y = 0.6
+					player.model.play("Walk_Carry", 0.0, 1.0); RenderingServer.render_loop_enabled = true
+					await _shot_cam(path + "_tragen_" + a[0] + ".png", gm + Vector3(-1.2, 1.5, 2.3), gm + Vector3(0, 0.95, 0)); player.set_physics_process(true); player.set_first_person(true); player.yaw = 0.5; RenderingServer.render_loop_enabled = false; await foto.call("ego_" + a[0]); player.set_first_person(false); player.global_position = gz
+		ok.call("Arbeit %s erledigt" % a[0], not arbeit.an())
+	if OS.get_environment("KD_WEG") == "tragen": get_tree().quit(); return
+	ok.call("Lohn: +8 Münzen, Essen, Werkzeug", surv.count("coin") == c0 + 8 and surv.count(an[1][1][0]) >= 3 and surv.owns(an[2][1][0]))
+	ok.call("Beziehung +6, Ruhm +3", int(diplomacy.rel[vi]) == r0 + 6 and R.fame == f0 + 3)
+	ok.call("heute ist alles getan, morgen wieder", arbeit.angebote(vd).is_empty())
+	creatures.day += 1; ok.call("am nächsten Tag gibt es neue Arbeit", arbeit.angebote(vd).size() == 3)
+	var npc = vd["npcs"].filter(func(q): return is_instance_valid(q) and not q.trader and quests.giver(vd) != q)[0]
+	R.villager_talk(npc); await foto.call("fenster_bewohner"); _click_row("Mithelfen"); await get_tree().process_frame
+	ok.call("Fenster Mithelfen", ui.open and ui.modal.find_children("*", "Button", true, false).filter(func(b): return b.text == "Anpacken").size() == 3); await foto.call("fenster_arbeit"); ui.close_window()
+	surv.give_tool("spear"); ok.call("mit Speer: leichte Aufträge", quests.stufe() == 1)
+	var lt := {}
+	for i in 60: quests.off.clear(); for e in quests.offers(vi): lt[e["ty"]] = true
+	ok.call("noch keine Banditen und Lager %s" % [lt.keys()], lt.has("dieb") and lt.has("hunt") and not lt.has("band") and not lt.has("free") and not lt.has("gob") and not lt.has("cap"))
+	surv.give_tool("shield"); quests.kampf_n = 1; ok.call("Schild und Erfahrung: Banditen", quests.stufe() == 2)
+	surv.give_tool("arm"); quests.kampf_n = 3; ok.call("Rüstung und Erfahrung: Lager und Festung", quests.stufe() == 3)
+	for t in ["spear", "shield", "arm"]: surv.tools.erase(t)
+	surv.eq["armE"] = ""; quests.kampf_n = 0; quests.off.clear()
+	# --- Volk-Modus ---
+	ok.call("Start als Volk", L.start(_tv()) and W.st == W.ANFANG and is_instance_valid(W.meister))
+	var hm: Dictionary = R.places[L.heim]; var vo = W.vorsteher()
+	ok.call("Ziel zeigt auf den Vorsteher: " + W.text(), W.ziel().distance_to(vo.global_position) < 3.0)
+	await get_tree().create_timer(1.2).timeout; ok.call("Ziel-Karte zeigt die Geschichte", goals.lbl.text == W.text()); await foto.call("start")
+	hin.call(vo.global_position, 1.5); await get_tree().process_frame; R.villager_talk(vo); await foto.call("rede_vorsteher")
+	_click_row("Ich packe mit an"); await get_tree().process_frame
+	ok.call("Hilfe im Dorf: " + arbeit.text(), W.st == W.HELFEN and arbeit.an())
+	arbeit.aufhoeren(); ok.call("abgebrochen: Vorsteher gibt neue Arbeit", W.dran(vo)); W._helfen()
+	for i in 40:
+		if not arbeit.an(): break
+		hin.call(arbeit.ziel(), 0.4); arbeit.anpacken()
+		while player.gather_t > 0.0: await get_tree().physics_frame
+	ok.call("dann zum Waffenmeister: " + W.text(), W.st == W.MEISTER and L.ver > 0)
+	ok.call("Aufträge noch ohne Kampf", quests.stufe() == 0)
+	hin.call(W.meister.global_position, 1.6); await foto.call("meister"); R.villager_talk(W.meister); await foto.call("rede_meister"); _click_row("Holzschwert nehmen"); await get_tree().process_frame
+	ok.call("Holzschwert in der Hand", W.st == W.PUPPE and surv.equipped() == "wsword")
+	var pu = creatures.list.filter(func(c): return is_instance_valid(c) and c.has_meta("puppe")); ok.call("zwei Strohpuppen", pu.size() == 2)
+	hin.call(pu[0].global_position, 1.35)
+	for i in 30:
+		if W.st != W.PUPPE: break
+		player.start_attack(); if i == 2: await get_tree().create_timer(0.35).timeout; await foto.call("puppe")
+		while player.atk_t >= 0.0: await get_tree().physics_frame
+		await get_tree().physics_frame
+	ok.call("Puppe %d-mal getroffen" % W.TREFFER, W.st == W.DUELL)
+	W.duell(); ok.call("Übungskampf läuft", is_instance_valid(W.gegner) and not W.meister.visible)
+	hin.call(W.gegner.global_position, 1.6); await get_tree().create_timer(0.8).timeout; await foto.call("duell")
+	surv.hp = 24.0; damage_player(30.0, W.gegner); ok.call("verloren: niemand stirbt, neuer Versuch", not player_dead and surv.hp >= 40.0 and W.st == W.DUELL and W.meister.visible)
+	W.duell(); W.gegner.take_damage(200.0, player); await get_tree().process_frame
+	ok.call("gewonnen: Speer und Schild", W.st == W.MELDEN and surv.owns("spear") and surv.owns("shield") and surv.equipped() == "spear")
+	hin.call(vo.global_position, 1.5); R.villager_talk(vo); await foto.call("rede_dieb"); _click_row("Den Dieb stellen"); await get_tree().process_frame
+	var dp := W.ziel() as Vector3; ok.call("Dieb %d m vor dem Dorf" % int(dp.distance_to(hm["pos"])), W.st == W.DIEB and dp.distance_to(hm["pos"]) < 95.0)
+	var sv = JSON.parse_string(JSON.stringify(L.save_state())); L.load_state(sv); ok.call("übersteht Speichern und Laden", W.st == W.DIEB and W.dz.size() == 2)
+	hin.call(dp, 6.0); surv.god = true; await get_tree().create_timer(1.5).timeout
+	var di = creatures.list.filter(func(c): return is_instance_valid(c) and c.kind == "dieb"); ok.call("ein einzelner Dieb", di.size() == 1); await foto.call("dieb")
+	if bild and di.size() > 0:
+		RenderingServer.render_loop_enabled = true; await _shot_cam(path + "_dieb2.png", dp + Vector3(3.5, 0.6, 5.0), dp + Vector3(0.8, -1.2, 0)); RenderingServer.render_loop_enabled = false
+	if di.size() > 0: di[0].take_damage(999.0, player)
+	await get_tree().create_timer(1.5).timeout; ok.call("Korn und Brief: " + W.text(), W.st == W.BRIEF)
+	hin.call(vo.global_position, 1.5); R.villager_talk(vo); await foto.call("rede_brief"); _click_row("Den Eid ablegen"); await get_tree().process_frame
+	ok.call("befördert: %s" % L.rangname(), L.rang == 1 and W.st == W.FELDZUG and surv.owns("sword")); await foto.call("eid")
+	L.feldzug._t = 0.0; await get_tree().create_timer(1.0).timeout
+	ok.call("erster Feldzug gegen die Burg aus dem Brief: " + W.text(), L.feldzug.an() and (W.fb < 0 or int(L.feldzug.zug["ti"]) == W.fb)); await foto.call("feldzug")
+	L.feldzug.zug["dabei"] = true; L.feldzug.zug["st"] = L.feldzug.SCHLACHT; L.feldzug._ende(); ok.call("danach: " + W.text(), W.st == W.FERTIG and not W.laeuft())
+	ok.call("alte Stände ohne Feld: Geschichte vorbei", (func(): W.load_state({}); return W.st == W.FERTIG).call())
+	print("WEG fertig"); get_tree().quit()

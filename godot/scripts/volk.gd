@@ -18,7 +18,7 @@ const V := {
 		"werte": {"schutz": 0.85, "schaden": 1.1, "tempo": 0.92, "ausdauer": 1.0},
 		"plus": ["Schwere Rüstung: 15 % weniger Schaden", "Gladius: 10 % mehr Schaden im Nahkampf"],
 		"minus": ["Schwer bepackt: 8 % langsamer"],
-		"raenge": [["Bürger", 0, 0, 0], ["Legionär", 40, 5, 0], ["Optio", 110, 9, 2], ["Zenturio", 220, 15, 5], ["Tribun", 380, 24, 8], ["Legat", 600, 40, 12], ["Kaiser", 900, 80, 16]],
+		"raenge": [["Bürger", 0, 0, 0], ["Legionär", 40, 5, 0], ["Optio", 120, 9, 2], ["Zenturio", 260, 15, 5], ["Tribun", 480, 24, 8], ["Legat", 850, 40, 12], ["Kaiser", 1500, 80, 16]],
 	},
 	"osm": {
 		"nm": "Osmanisches Reich", "leute": "Osmanen", "col": Color(0.07, 0.56, 0.53),
@@ -33,7 +33,7 @@ const V := {
 		"werte": {"schutz": 1.1, "schaden": 1.0, "tempo": 1.1, "ausdauer": 0.75},
 		"plus": ["Leicht und schnell: 10 % schneller", "Ausdauernd: Sprinten kostet 25 % weniger Kraft", "Doppelt so viele Reiter im Heer"],
 		"minus": ["Leichte Rüstung: 10 % mehr Schaden"],
-		"raenge": [["Bürger", 0, 0, 0], ["Janitschar", 40, 5, 0], ["Onbaşı", 110, 9, 2], ["Yüzbaşı", 220, 15, 5], ["Aga", 380, 24, 8], ["Pascha", 600, 40, 12], ["Sultan", 900, 80, 16]],
+		"raenge": [["Bürger", 0, 0, 0], ["Janitschar", 40, 5, 0], ["Onbaşı", 120, 9, 2], ["Yüzbaşı", 260, 15, 5], ["Aga", 480, 24, 8], ["Pascha", 850, 40, 12], ["Sultan", 1500, 80, 16]],
 	},
 }
 
@@ -53,7 +53,7 @@ static func leutename(v: String, nm: String, male: bool) -> String:
 ## Kämpfer eines Volks: Name, Schild und Waffen je Truppenart (creatures.spawn)
 static func kampf(sp: Dictionary, kind: String) -> void:
 	var v := String(sp.get("volk", ""))
-	if not V.has(v): return
+	if not V.has(v) or kind == "waffenmeister": return   # übt mit Holzschwert
 	if V[v]["kampf"].has(kind) and not String(sp.get("nm", "")) in ["Feldwache", "Karrenwache"]: sp["nm"] = V[v]["kampf"][kind]
 	if v == "rom":
 		if sp.get("shields", [""]) != [""] and not sp.get("horse", false): sp["shields"] = ["scutum"]

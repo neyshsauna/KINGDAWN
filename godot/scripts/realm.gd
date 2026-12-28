@@ -1082,6 +1082,7 @@ func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
 	if pl.has("work"): return WT.talk(self, npc, pl)
+	if world.laufbahn.weg.dran(npc): return world.laufbahn.weg.rede(npc)
 	if world.laufbahn.an() and world.laufbahn.eigener_ort(pl) and npc == pl.get("king") and not world.laufbahn.herrscher(): return world.laufbahn.audienz(npc)
 	if world.quests.giver(pl) == npc: return world.quests.talk(npc, pl)
 	if pl["own"]:
@@ -1092,6 +1093,10 @@ func villager_talk(npc) -> void:
 	if npc == pl.get("lord") or String(npc.nm).begins_with("Vorsteher"): return _charter(npc, pl)
 	var ui = world.ui
 	var body: VBoxContainer = ui.window("%s aus %s" % [npc.nm, pl["nm"]], "_person", 600.0, "Bauer des Dorfs")
+	world.arbeit.zeile(body, npc, pl)
+	if world.laufbahn.eigener_ort(pl):
+		if body.get_child_count() == 0: body.add_child(ui.lbl(tr("„Schön, dich zu sehen!“"), 17))
+		return
 	world.settlers.ui_row(body, "Schutzbrief anbieten (100 Münzen)", "Das Dorf schließt sich dir an – ab Titel Freiherr", func(): ui.close_window(); _charter(npc, pl))
 	world.settlers.ui_row(body, "Abwerben (25 Münzen, ungesehen!)", "Zieht heimlich zu dir – sieht dich eine Dorfwache, misslingt es", func(): ui.close_window(); poach(npc, pl))
 
