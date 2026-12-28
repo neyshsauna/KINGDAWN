@@ -1172,6 +1172,7 @@ func _mem_report() -> void:
 	var ks := by.keys(); ks.sort_custom(func(a, b): return by[a][0] > by[b][0])
 	for k in ks.slice(0, 25): print("MEM %-32s Dreiecke %8d  Netze %5d  (größtes eigenes %d)" % [k, by[k][0] / 3, by[k][1], by[k][2] / 3])
 
+var _hz_foot := -6.0
 ## Würfelstil: Horizont aus Blocksäulen – Berge mit Gras/Fels/Schnee in 4-m-Stufen, davor Waldkante aus gestuften Tannen-Silhouetten
 func _build_horizon_vox(sh: Shader, far: float, ph: Array, rng: RandomNumberGenerator) -> void:
 	for ring in [[far * 0.98, -6.0, 92.0, 0.0, 4.0, 4.5]]:   # nur Berge: die Waldkante wirkte als flache grüne Wand, echte Bäume füllen die Ferne
@@ -1215,7 +1216,7 @@ func _build_horizon_vox(sh: Shader, far: float, ph: Array, rng: RandomNumberGene
 				for q in [fa + Vector3(0, nh, 0), ba + Vector3(0, nh, 0), ba + Vector3(0, top, 0), fa + Vector3(0, nh, 0), ba + Vector3(0, top, 0), fa + Vector3(0, top, 0)]:
 					st.set_color(cs); st.add_vertex(q)
 		st.generate_normals()
-		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.24 if ring[3] == 0.0 else 0.14); mat.set_shader_parameter("foot", -6.0)
+		var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("amt", 0.24 if ring[3] == 0.0 else 0.14); mat.set_shader_parameter("foot", -6.0)   # von oben hebt _process den Fuß an (sonst glatter grüner Streifen hinter dem Weltrand)
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2000.0
 		horizon.add_child(mi)
@@ -2647,7 +2648,14 @@ func _process_body(dt: float) -> void:
 	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
 	_moon_disc_update()
-	if horizon and cam: horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
+	if horizon and cam:
+		horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
+		if vox:   # Würfelberge: je höher die Kamera, desto tiefer im Dunst der Bergfuß (von oben sieht man sonst den Weltrand)
+			var vc := get_viewport().get_camera_3d(); var cy: float = vc.global_position.y if vc else cam.global_position.y   # echte Bildkamera (Testbilder nutzen eigene)
+			var ft := lerpf(-6.0, 26.0, clampf((cy - 6.0) / 20.0, 0.0, 1.0))
+			if not is_equal_approx(ft, _hz_foot):
+				_hz_foot = ft
+				for c in horizon.get_children(): (c as MeshInstance3D).material_override.set_shader_parameter("foot", ft)
 	_combat_badge(dt)
 	_menu_blur(dt)
 	_auto_quality(dt)
@@ -8575,6 +8583,10 @@ func _gelaendebild(path: String) -> void:
 				spots = []
 				if OS.get_environment("KD_BLICK") == "fund":   # erste Fundstelle
 					for dg in events.digs.slice(0, 2): spots.append(dg["p"] + Vector3(0, 0.5, 0))
+				elif OS.get_environment("KD_BLICK") == "tiere":   # Wüsten- und Schneetiere (Kamel, Kit-/Polarfuchs, Polarwolf)
+					for kd in ["kamel", "kitfuchs", "polarfuchs", "polarwolf"]:
+						for tc in creatures.list:
+							if tc.kind == kd: spots.append(tc.global_position + Vector3(0, 0.6, 0)); tc.set_process(false); tc.set_physics_process(false); break
 				elif OS.get_environment("KD_BLICK") == "kaktus":
 					for kq in _kakteen.slice(0, 3): spots.append(kq + Vector3(0, 1.0, 0))
 				elif OS.get_environment("KD_BLICK") == "acker":   # Äcker in Orten (abgelegte Kanten, Stufen?)
@@ -8591,6 +8603,9 @@ func _gelaendebild(path: String) -> void:
 				if OS.has_environment("KD_BLICK"):
 					await _look_shot(path + "_blick%d_b.png" % i, q + Vector3(-9, 6, -3), q)
 					await _look_shot(path + "_blick%d_c.png" % i, q + Vector3(2, 10, 12), q)
+					if OS.has_environment("KD_HOCH"):   # hoch von oben: Horizont, Ufer, Ränder
+						await _look_shot(path + "_blick%d_hoch.png" % i, q + Vector3(0, 90, 150), q)
+						await _look_shot(path + "_blick%d_hoch2.png" % i, q + Vector3(0, 45, 60), q)
 	print("SPEICHER Programm %d MB · Grafik %d MB (Texturen %d, Puffer %d) · Dreiecke im Bild %d · Zeichenaufrufe %d" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576,
 		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if vox:   # Nahbild: steilste Stelle in der Nähe, aus Augenhöhe – Blöcke, Grasrand, Pixel

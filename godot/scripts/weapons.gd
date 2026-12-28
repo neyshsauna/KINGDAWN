@@ -48,7 +48,7 @@ static func hold(n: Node3D, k: String) -> Node3D:
 		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
 		if k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
 		elif k == "spear":   # je Bewegung eigener Winkel, Spitze nach vorn: Schaft berührt weder Kopf, Rumpf noch Boden (durchgerechnet mit --bugtest=speer)
-			n.rotation_degrees = Vector3(180, 0, -10); n.set_meta("poses", {"_": Vector3(180, 0, -10), "walk": Vector3(160, 0, 10), "run": Vector3(110, 0, -30), "sword": Vector3(170, 0, 40), "hit": Vector3(150, 0, 0)})
+			n.rotation_degrees = Vector3(180, 0, -10); n.set_meta("poses", {"_": Vector3(180, 0, -10), "walk": Vector3(160, 0, 10), "run": Vector3(110, 0, -30), "sword": Vector3(170, 0, 40), "hit": Vector3(150, 0, 0), "spear_stoss": Vector3(90, 0, 0)})
 		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(160, 0, 0)})
 		elif k == "hoe":   # lange Hacke: aufrecht über der Schulter getragen (180 ragte waagrecht nach hinten), beim Hacken Blatt vorn am Boden

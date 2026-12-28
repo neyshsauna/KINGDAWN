@@ -116,17 +116,10 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
   - Noch nicht ins Spiel eingebaut.
 
 ## Nächste Aufgaben (in dieser Reihenfolge)
-**22.12.: Figuren auf Eis – Priorität Spielinhalt, Grafik-Optimierung, Leistung (siehe CLAUDE.md).**
+**Stand 28.12.:** Figuren sind Würfel-Figuren aus `scripts/vox_char.gd` (Baukasten, Chat „Kingdawn“). Der alte Quaternius-/Blender-Plan und `charaktersystem/` sind überholt (siehe CLAUDE.md 26./27.12.).
 
-1. **Echte Figuren:** Zwei kostenlose CC0-Packs von quaternius.com über „Just give me the Download“ (0 €) laden:
-   - **Universal Base Characters**
-   - **Modular Character Outfits – Fantasy**
-
-   Sie haben dasselbe Humanoid-Rig wie die schon genutzte Quaternius-Animationsbibliothek (UAL).
-   - An `charaktersystem/` anbinden: Slots, Ausblendregeln, Generator, Fraktionsfarben.
-   - Aufstellung wie im Konzeptbild rendern: Bauer, Schmied, Wache, Ritter, Bogenschütze, Bandit, Priester.
-   - Fehler des KI-Konzeptbilds nicht übernehmen (Bogen, Spitzhacke beim Blocken; Waffen kommen später).
-2. Danach die neuen Figuren im Spiel einsetzen (statt PkChar) und dabei Animationen, Schleichen und Ausschalten prüfen.
+1. **Leistung auf dem iPhone messen** (FPS in Dorf, Wald, Burg, Nacht bei 100 % Auflösung), sobald der Bug-Chat ein Update ausliefert.
+2. Baukasten: Ranglooks für neue Völker (Spartaner, Nordmänner), sobald der Inhalt-Chat sie anlegt.
 3. Offen / nicht geprüft:
    - Leistung auf dem echten iPhone
    - Ausschalten bei Rittern, Skeletten und Kobolden (nicht-pk-Skelette nutzen einen Ersatz)

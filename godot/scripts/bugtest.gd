@@ -267,6 +267,7 @@ func speer() -> void:
 			var st: Transform3D = ort.call("hand_r") * sp.transform; var a := st * Vector3(0, -0.72, 0); var b := st * Vector3(0, 1.58, 0)
 			var hals: Vector3 = ort.call("spine006").origin; var kopf := hals + Vector3(0, 0.22, 0)
 			var c := Geometry3D.get_closest_points_between_segments(a, b, ort.call("spine").origin, hals)
-			if kopf.distance_to(Geometry3D.get_closest_point_to_segment(kopf, a, b)) < 0.36 or c[0].distance_to(c[1]) < 0.21 or minf(a.y, b.y) < m.global_position.y - 0.05: f += 1
+			if kopf.distance_to(Geometry3D.get_closest_point_to_segment(kopf, a, b)) < 0.36 or c[0].distance_to(c[1]) < 0.21 or minf(a.y, b.y) < m.global_position.y - 0.05:
+				f += 1; print("  SPEER %s Bild %d: Kopf %.2f Rumpf %.2f Boden %.2f" % [an, kk, kopf.distance_to(Geometry3D.get_closest_point_to_segment(kopf, a, b)), c[0].distance_to(c[1]), minf(a.y, b.y) - m.global_position.y])
 		print("SPEER ", an, " Haltung ", sp.rotation_degrees, " Berührungen ", f, " von 12"); schlecht += f
 	print("SPEER Fehler: ", schlecht)

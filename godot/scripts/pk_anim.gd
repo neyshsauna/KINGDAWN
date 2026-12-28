@@ -73,19 +73,35 @@ static func _clips() -> Dictionary:
 		"upper_armR": [[0.0, Vector3(-0.3, -0.95, 0.05)], [0.2, Vector3(-0.6, 0.0, 0.55)], [0.52, Vector3(-0.9, 0.25, 0.35)], [0.8, Vector3(-0.6, -0.5, 0.35)], [1.2, Vector3(-0.2, -0.98, 0.1)], [1.6, Vector3(-0.15, -0.98, 0.2)], [2.0, Vector3(-0.5, -0.7, 0.3)], [2.3, Vector3(-0.7, -0.4, -0.2)]],
 		"forearmR": [[0.0, Vector3(-0.1, -0.95, 0.2)], [0.2, Vector3(0.55, 0.6, 0.3)], [0.52, Vector3(-0.5, 0.75, 0.4)], [0.8, Vector3(-0.3, -0.6, 0.6)], [1.2, Vector3(-0.05, -0.98, 0.1)], [1.6, Vector3(-0.05, -0.95, 0.3)], [2.3, Vector3(-0.3, -0.3, -0.9)]]}
 	c["td_vic"] = ["idle", 2.3, false, V]
+	# Speerstoß: Speer rechts an der Hüfte bereit, Ellbogen zurück ausholen, Oberkörper dreht ein und der Arm stößt gerade nach vorn, Ausfallschritt links
+	var S := {
+		"_hip": [[0.0, Vector3(0, -0.04, 0)], [0.28, Vector3(0, -0.06, -0.03)], [0.46, Vector3(0, -0.09, 0.1)], [0.62, Vector3(0, -0.09, 0.1)], [0.9, Vector3(0, -0.04, 0)]],
+		"spine001": [[0.0, Vector3(6, 0, 0)], [0.28, Vector3(2, -14, 0)], [0.46, Vector3(14, 14, 0)], [0.62, Vector3(14, 14, 0)], [0.9, Vector3(6, 0, 0)]],
+		"spine003": [[0.0, Vector3(2, 0, 0)], [0.28, Vector3(0, -10, 0)], [0.46, Vector3(6, 10, 0)], [0.62, Vector3(6, 10, 0)], [0.9, Vector3(2, 0, 0)]],
+		"spine005": [[0.0, Vector3(-6, 0, 0)], [0.46, Vector3(-14, -12, 0)], [0.62, Vector3(-14, -12, 0)], [0.9, Vector3(-6, 0, 0)]],
+		"thighL": [[0.0, Vector3(-10, 0, 0)], [0.28, Vector3(-8, 0, 0)], [0.46, Vector3(-34, 0, 0)], [0.62, Vector3(-34, 0, 0)], [0.9, Vector3(-10, 0, 0)]],
+		"shinL": [[0.0, Vector3(14, 0, 0)], [0.46, Vector3(30, 0, 0)], [0.62, Vector3(30, 0, 0)], [0.9, Vector3(14, 0, 0)]],
+		"thighR": [[0.0, Vector3(8, 0, 0)], [0.46, Vector3(18, 0, 0)], [0.62, Vector3(18, 0, 0)], [0.9, Vector3(8, 0, 0)]],
+		"shinR": [[0.0, Vector3(10, 0, 0)], [0.46, Vector3(16, 0, 0)], [0.9, Vector3(10, 0, 0)]]}
+	S["aim"] = {
+		"upper_armR": [[0.0, Vector3(-0.5, -0.8, 0.2)], [0.28, Vector3(-0.8, -0.35, -0.5)], [0.46, Vector3(-0.12, -0.08, 1.0)], [0.62, Vector3(-0.12, -0.08, 1.0)], [0.9, Vector3(-0.5, -0.8, 0.2)]],
+		"forearmR": [[0.0, Vector3(-0.1, -0.05, 1.0)], [0.28, Vector3(-0.3, 0.0, 1.0)], [0.46, Vector3(0.0, -0.02, 1.0)], [0.62, Vector3(0.0, -0.02, 1.0)], [0.9, Vector3(-0.1, -0.05, 1.0)]],
+		"upper_armL": [[0.0, Vector3(0.35, -0.6, 0.7)], [0.28, Vector3(0.3, -0.5, 0.8)], [0.46, Vector3(0.25, -0.35, 0.9)], [0.9, Vector3(0.35, -0.6, 0.7)]],
+		"forearmL": [[0.0, Vector3(-0.3, 0.05, 1.0)], [0.46, Vector3(-0.35, 0.1, 1.0)], [0.9, Vector3(-0.3, 0.05, 1.0)]]}
+	c["spear_stoss"] = ["idle", 0.9, false, S]
 	return c
 
 static var _cache := {}   # Figur → {Clip: Animation}
 
 ## Clips in die Bibliothek der Figur legen (einmal je Modell erzeugt)
 static func has_clips(ch) -> bool:
-	return ch != null and ch.anim != null and ch.anim.has_animation("td_vic")
+	return ch != null and ch.anim != null and ch.anim.has_animation("spear_stoss")
 
 static func install(ch) -> void:
 	var ap: AnimationPlayer = ch.anim
 	if ap == null or ch.skel == null: return
 	var lib: AnimationLibrary = ap.get_animation_library("")
-	if lib == null or lib.has_animation("sneak_walk"): return
+	if lib == null or lib.has_animation("spear_stoss"): return
 	for b in ["spine", "spine005", "spine006", "toeL", "heel02L", "footL", "handL", "handR", "upper_armL", "forearmL", "upper_armR", "forearmR", "thighL", "shinL"]:
 		if ch.skel.find_bone(b) < 0: return   # anderes Skelett (Skelette, Goblins): keine eigenen Clips
 	var key := String(ch.skel.get_parent().scene_file_path) + str(ch.skel.get_bone_count())
