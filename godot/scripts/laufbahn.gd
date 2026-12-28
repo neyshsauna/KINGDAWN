@@ -84,7 +84,7 @@ func _befoerdern() -> void:
 	rang += 1
 	var s = world.surv
 	if rang == 1:
-		for t in ["sword", "shield", "arm"]: if not s.owns(t): s.give_tool(t)
+		for t in ["sword", "shield", "arm2" if v == "rom" else "arm"]: if not s.owns(t): s.give_tool(t)   # Römer kämpften in Eisen (Kette/Schienenpanzer), nie in Leder
 	elif rang == 3 and not s.owns("arm2"): s.give_tool("arm2")
 	s.add("coin", 10 * rang, false)
 	kleidung(); _auffuellen()
