@@ -47,6 +47,8 @@ static func hold(n: Node3D, k: String) -> Node3D:
 	if HOLD.has(k):
 		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
 		if k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
+		elif k == "spear":   # je Bewegung eigener Winkel, Spitze nach vorn: Schaft berührt weder Kopf, Rumpf noch Boden (durchgerechnet mit --bugtest=speer)
+			n.rotation_degrees = Vector3(180, 0, -10); n.set_meta("poses", {"_": Vector3(180, 0, -10), "walk": Vector3(160, 0, 10), "run": Vector3(110, 0, -30), "sword": Vector3(170, 0, 40), "hit": Vector3(150, 0, 0)})
 		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(160, 0, 0)})
 		elif k == "hoe":   # lange Hacke: aufrecht über der Schulter getragen (180 ragte waagrecht nach hinten), beim Hacken Blatt vorn am Boden
@@ -54,7 +56,6 @@ static func hold(n: Node3D, k: String) -> Node3D:
 		elif k == "ham":   # Hammer aufrecht in der Faust, beim Knien Kopf nach unten auf den Nagel (ausgemessen mit tools/tooltest.gd)
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "fix": Vector3(90, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
-	if k == "spear": n.rotation_degrees = Vector3(180, 0, 45)   # 45° nach außen gekippt: beim Laufen ging der Schaft sonst durch den Kopf (durchgerechnet mit --speerbild, KD_SPEERTEST=1: 0 von 40 Bildern)
 	elif k in ["bow", "lbow"]:
 		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("poses", {"_": Vector3.ZERO, "bow": Vector3(0, 0, 90)})   # pk_char._item_pose
 	else: n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02)   # Gewehre, Armbrust
