@@ -9014,6 +9014,7 @@ func _volkfeldtest(path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	ok.call("C Reich ruft zum Feldzug", F.an() and int(F.zug["st"]) == F.SAMMELN and F.text() != "" and F.ziel() != Vector3.INF)
 	var ver0: int = L.ver; var tp: Dictionary = F.ort(); print("FELD C Ziel %s, %d m, Tor zu %s, Besatzung %d" % [tp["nm"], int((tp["pos"] as Vector3).distance_to(F.zug["p"])), R.gate_closed(tp), tp["guards"].size()])
+	var tor_zu: bool = R.gate_closed(tp)   # Teil A schlägt es manchmal schon ein, dann gibt es keinen Block davor
 	mit.call(); await get_tree().create_timer(4.0).timeout
 	ok.call("C angetreten, %d Mann stehen bereit" % F.zug["u"].size(), F.zug["dabei"] and F.zug["u"].size() == F.mann() and F.zug["u"].all(func(u): return L.eigen(u) and u.foe != player))
 	if bild: await _feldbild(path + "_sammeln.png", 7.0, 3.2)
@@ -9039,12 +9040,14 @@ func _volkfeldtest(path: String) -> void:
 				if bild: Engine.time_scale = 1.0; await _feldbild(path + "_tor.png", 7.0, 3.0); await _feldbild(path + "_tor2.png", -6.0, 6.5); Engine.time_scale = 4.0
 	Engine.time_scale = 1.0
 	print("FELD C größter Abstand zur Reihe (m): ", abst.map(func(x): return snappedf(x, 0.1)))
-	ok.call("C Marsch kommt an und die Schlacht beginnt", schlacht); ok.call("C Schildblock vor dem Tor", block or not tp.has("gtor"))
+	ok.call("C Marsch kommt an und die Schlacht beginnt", schlacht); ok.call("C Schildblock vor dem Tor", block or not tor_zu)
 	ok.call("C Feldzug endet, Verdienst +%d" % (L.ver - ver0), not F.an() and L.ver >= ver0 + 10)
 	print("FELD C Ausgang: ", "SIEG" if L.eigener_ort(tp) else "Niederlage")
 	if L.eigener_ort(tp): ok.call("C eroberte Burg ist verbündet und nicht dein Eigentum", diplomacy.allied.has(R.places.find(tp)) and not tp["own"] and not diplomacy.war.has(R.places.find(tp)))
 	# D: nicht mitgehen
-	player.global_position = R.places[L.heim]["pos"] + Vector3(3, 1, 3); R.camps = []; ver0 = L.ver; ok.call("D nächster Ruf", F.rufen())
+	player.global_position = R.places[L.heim]["pos"] + Vector3(3, 1, 3); R.camps = []; ver0 = L.ver
+	if F.ziele(R.places[L.heim]["pos"]).is_empty(): aufstand.rebell(aufstand.burgen()[0])   # kleine Welt, alles erobert: das nächste Ziel ist ein Aufstand
+	ok.call("D nächster Ruf", F.rufen())
 	F.zug["p"] += Vector3(0, 0, 0); F.zug["dabei"] = false; F.zug["t"] = 0.0; player.global_position = F.zug["p"] + Vector3(60, 0, 0); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.3; await get_tree().create_timer(1.0).timeout
 	ok.call("D Legion zieht ohne dich, kein Verlust", not F.an() and R.camps.size() == 1 and int(R.camps[0]["k"]) == L.reich and L.ver == ver0)
 	for c in R.camps: R._camp_despawn(c)
@@ -9084,7 +9087,7 @@ func _feldsprung(tp: Dictionary) -> void:
 ## Teil A und B: Heere des eigenen Volks an Burg und Dorf
 func _feldschlacht(ok: Callable) -> void:
 	var L = laufbahn; var R = realm
-	var burg: Dictionary = R.places.filter(func(p): return p["t"] == "f" and not L.eigener_ort(p) and not p.get("cap", false))[0]
+	var burg: Dictionary = L.feldzug.ziele(R.places[L.heim]["pos"])[0]   # Königsburg nur, wenn es sonst keine fremde gibt
 	var out: Vector3 = burg["gate"] - burg["pos"]; out.y = 0; out = out.normalized()
 	# A: römisches Heer stürmt eine Burg, Spieler steht daneben
 	var p0: Vector3 = burg["gate"] + out * 22.0 + out.cross(Vector3.UP) * 14.0; player.global_position = Vector3(p0.x, h(p0.x, p0.z) + 0.5, p0.z)

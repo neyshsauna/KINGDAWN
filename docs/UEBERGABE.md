@@ -2,6 +2,8 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
+**28.12. Zusammengeführt als 3.97 (neuntes Update):** `grafik` (Tannenäste über Kopfhöhe, Schmelzofen, gealterte Häuser, Glas, Fern-Fassung der Inselbauten, Horizont im Titel) und `inhalt` (Volk-Leitfaden, Mithelfen, gestaffelte Aufträge, Ränge). Feldzugtest robuster: „Schildblock vor dem Tor“ fiel nur durch, wenn Teil A dasselbe Tor schon eingeschlagen hatte; sind alle Burgen erobert, nimmt Teil D einen Aufstand als Ziel. Beides waren Testfehler, keine Spielfehler. Offen für „Kingdawn“: rund 860 Zeichenaufrufe im Dorf, Ziel etwa 500; Bildrate auf dem iPhone messen.
+
 **28.12. Spielstart repariert (3.96, achtes Update):** Äste liegen wie in der HTML-Fassung am Boden (`main._aeste`, Sammelgut `ast`, +2 Holz): unter Bäumen, vereinzelt überall und als Ring um jeden Ort, dort auch Kiesel. Vorher gab es Holz ohne Axt nur an Büschen, in Wüste und Schnee also gar nicht. Büsche geben im Winter Zweige statt nichts. Felsen (`fels`) sind fest (`_stamm_koerper`, Radius `FELS_R`), Urwaldriesen haben eine breitere Stamm-Kollision. Zielwahl beim Sammeln nach Nähe und Blickrichtung, ohne Axt gehen Äste und Kiesel dem Baum vor. Bewohner laufen weiter durch Felsen (nur der Spieler stößt an). Test: `--bugtest=anfang`. Tiefe Tannenäste macht der Chat „Kingdawn“.
 **Runde ab 28.12.:** Aussehen von Häusern, Öfen und Fenstern macht in dieser Runde „Kingdawn“, Leitfaden im Volk-Modus, Ausrüstung vor dem Kampf und Arbeit ohne Vorkasse in Dörfern macht „Spielinhalt“ (Spartaner später).
 
