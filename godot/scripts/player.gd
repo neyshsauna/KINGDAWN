@@ -494,12 +494,14 @@ func _vm_build() -> void:
 	if _vm: _vm.queue_free(); _vm = null
 	_vm_arm = null; _vm_slv = null; _vm_tool = null
 	if not first_person or cam == null or model == null: return
-	_vm = vm_hand(tool_kind, _tool_node if _tool_node and is_instance_valid(_tool_node) else null)
+	var haut = (model.get_meta("pk_p") as Dictionary).get("skin") if model and model.has_meta("pk_p") else null   # Hautfarbe der eigenen Figur
+	if not haut is Color: haut = VM_SKIN
+	_vm = vm_hand(tool_kind, _tool_node if _tool_node and is_instance_valid(_tool_node) else null, haut)
 	_vm.position = VM_POS; cam.add_child(_vm)
 	_vm_rng = _vm.get_meta("rng"); _vm_mel = _vm.get_meta("mel"); _vm_hr = _vm.get_meta("hr")
 	if _vm.get_meta("arm"):
 		var slv := _sleeve(); _vm_part = float(slv[2])
-		var rods := vm_arm_meshes(slv)
+		var rods := vm_arm_meshes(slv, haut)
 		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
 		_vm.tree_exiting.connect(func(): if is_instance_valid(_vm_arm): _vm_arm.queue_free(); if is_instance_valid(_vm_slv): _vm_slv.queue_free())
 	_vm_tick(0.0, 0.0)
@@ -512,7 +514,7 @@ func vm_zeigen(on: bool) -> void:
 
 ## Hand-Gruppe der Ego-Sicht: Werkzeug + Faust; Griffstelle des Werkzeugs (weapons.HOLD) sitzt mitten in der Faust,
 ## Knauf/Stielende schaut unten heraus. Auch für tools/vmview.gd.
-static func vm_hand(k: String, src: Node3D) -> Node3D:
+static func vm_hand(k: String, src: Node3D, haut := VM_SKIN) -> Node3D:
 	var h := Node3D.new()
 	var rng := k in ["bow", "lbow", "musket", "rifle", "repeat", "xbow"]
 	var sw := k in VM_SWORDS
@@ -524,17 +526,19 @@ static func vm_hand(k: String, src: Node3D) -> Node3D:
 		var t: Node3D = src.duplicate(); t.transform = Transform3D.IDENTITY
 		if k in ["musket", "rifle", "repeat"]: t.scale = Vector3.ONE * 0.9; t.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
 		elif k == "xbow": t.scale = Vector3.ONE * 0.6; t.rotation.x = PI * 0.5
-		elif sw: t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
+		elif sw and k != "knife": t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
 		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
 		elif k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
 		if VM_VORN.has(k): t.rotation.y = float(VM_VORN[k])   # Schneide/Spitze in Schlagrichtung nach vorn zur Bildmitte (Vorlage hielt sie quer wie ein T)
-		var gy: float = float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
+		var gy: float = -0.07 if k == "knife" else float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
 		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
 		h.add_child(t)
 	if h.get_meta("arm"):
-		var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
-		var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.085, 0.1, 0.09); f.mesh = fb; f.material_override = skin; f.position = Vector3(0, VM_FIST_Y, 0); h.add_child(f)
-		var th := MeshInstance3D.new(); var tb := BoxMesh.new(); tb.size = Vector3(0.03, 0.05, 0.04); th.mesh = tb; th.material_override = skin; th.position = Vector3(-0.045, 0.1, -0.02); h.add_child(th)
+		if Models.vox: var fa := VoxHand.faust(haut); fa.position.y += VM_FIST_Y; h.add_child(fa)
+		else:
+			var skin := StandardMaterial3D.new(); skin.albedo_color = haut; skin.roughness = 0.9
+			var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.085, 0.1, 0.09); f.mesh = fb; f.material_override = skin; f.position = Vector3(0, VM_FIST_Y, 0); h.add_child(f)
+			var th := MeshInstance3D.new(); var tb := BoxMesh.new(); tb.size = Vector3(0.03, 0.05, 0.04); th.mesh = tb; th.material_override = skin; th.position = Vector3(-0.045, 0.1, -0.02); h.add_child(th)
 	for mi in h.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return h
 
@@ -548,17 +552,14 @@ func _sleeve() -> Array:
 	var skin := c.h > 0.015 and c.h < 0.12 and c.s > 0.18 and c.s < 0.7 and c.v > 0.55
 	return [c, 0.0, 0.5 if skin else 0.85]   # Figur mit langen Ärmeln: Stoff bis kurz vor die Faust
 
-static func vm_arm_meshes(slv := [VM_CLOTH, 0.0]) -> Array:
+static func vm_arm_meshes(slv := [VM_CLOTH, 0.0], haut := VM_SKIN) -> Array:
+	if Models.vox: return [VoxHand.arm(haut, 6, false), VoxHand.arm(slv[0], 9, true, float(slv[1]) > 0.0)]   # Würfelstil: Handgelenk schmaler als die Faust, Ärmel mit Bündchen
 	var skin := StandardMaterial3D.new(); skin.albedo_color = VM_SKIN; skin.roughness = 0.9
 	var cloth := StandardMaterial3D.new(); cloth.albedo_color = slv[0]; cloth.metallic = slv[1]; cloth.roughness = 0.95 - 0.5 * float(slv[1])
 	var a := MeshInstance3D.new(); var am := CylinderMesh.new(); am.top_radius = 0.042; am.bottom_radius = 0.05; am.height = 1.0; am.radial_segments = 8
 	a.mesh = am; a.material_override = skin
 	var sl := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.06; sm.bottom_radius = 0.066; sm.height = 1.0; sm.radial_segments = 8
 	sl.mesh = sm; sl.material_override = cloth
-	if Models.vox:   # Würfelstil: eckiger Arm wie die Würfelfiguren (Länge 1, wird von _vm_rod gestreckt)
-		var ab := BoxMesh.new(); ab.size = Vector3(0.095, 1.0, 0.095); a.mesh = ab
-		var sb := BoxMesh.new(); sb.size = Vector3(0.125, 1.0, 0.125); sl.mesh = sb
-		for mi in [a, sl]: mi.set_meta("vox", true)   # nicht nachträglich feinrastern (wird jedes Bild neu gestreckt)
 	for mi in [a, sl]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return [a, sl]
 
@@ -589,7 +590,7 @@ func _vm_tick(dt: float, hs: float) -> void:
 			_vm.rotation.x += kk * 0.22; _vm.position.z += kk * 0.07
 	_vm.position.y = -0.36 + sin(_vm_t) * boba * 0.012
 	if _vm_arm:
-		var fist: Vector3 = _vm.transform * Vector3(0, 0.03, 0)
+		var fist: Vector3 = _vm.transform * (Vector3(0.012, 0.03, 0.02) if Models.vox else Vector3(0, 0.03, 0))
 		_vm_rod(_vm_arm, VM_SHOULDER, fist, 1.0)
 		_vm_rod(_vm_slv, VM_SHOULDER, fist, _vm_part)
 

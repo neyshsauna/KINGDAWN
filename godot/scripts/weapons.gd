@@ -88,7 +88,7 @@ static func make(k: String) -> Node3D:
 		"bsword": return _blade(0.6, 0.05, 0.16, 0.13, "bronze", "bronze", "leather")
 		"wsword":
 			var w := _blade(0.62, 0.05, 0.17, 0.14, "wood", "darkwood", "leather"); return w
-		"knife": return _blade(0.22, 0.032, 0.08, 0.1, "steel", "iron", "darkwood")
+		"knife": return VoxHand.messer()
 		"spear":
 			var n := Node3D.new()
 			_cyl(n, 0.02, 0.018, 1.9, "wood", Vector3(0, 0.25, 0))
