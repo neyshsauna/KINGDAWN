@@ -130,6 +130,8 @@ Godot 4.5.1 („Godot_v4.5.1-stable“), Projektpfad `godot/`.
   - **Die Demo-Figuren sind nur Klotz-Platzhalter und entsprechen NICHT der Stilvorlage.**
   - Noch nicht ins Spiel eingebaut.
 
+**28.12. Chat „Kingdawn“ (Zweig `grafik`):** Tannen/Schneetannen mit Ästen ab 2,3 m (`tools/voxel/tannenmass.gd` misst). Schmelzofen von Hand im Würfelstil (`pieces._furnace_vox`), Häuser mit Steinsockel, gealtertem Putz, Balkentönen, verwitterten Läden, Glas mit Spiegelung (`scheibe.gdshader`); Vorher/Nachher: `tools/voxel/hausofen.gd`. Leistung: umgerechnete Bauwerke (`vox_items`) haben eine grobe Fern-Fassung ab 50 m und bleiben außerhalb von `merge` (Insel zeichnete aus dem Dorf 1,15 Mio. Dreiecke, jetzt 0,39 Mio.); Kleinkram ohne Schatten auf dem Handy. Messen: `WEBSIM=1 … --perftest=<p> --q=1 --perfteile` (Dreiecke je Gruppe). Dorf mit Handy-Einstellungen: 3,45 → 2,54 Mio. Dreiecke (inkl. Schatten). Horizont wird per `frame_pre_draw` nachgeführt, auch im pausierten Titel (grüner Streifen weg).
+
 ## Nächste Aufgaben (in dieser Reihenfolge)
 **Stand 28.12.:** Figuren sind Würfel-Figuren aus `scripts/vox_char.gd` (Baukasten, Chat „Kingdawn“). Der alte Quaternius-/Blender-Plan und `charaktersystem/` sind überholt (siehe CLAUDE.md 26./27.12.).
 

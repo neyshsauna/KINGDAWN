@@ -58,6 +58,7 @@ static func merge(root: Node3D) -> int:
 		root.add_child(mi)
 	for sh in klein:   # Kleinkram: ein Netz je Haus/Ort = ein Zeichenaufruf, gebaut erst in der Nähe
 		var ki := MeshInstance3D.new(); ki.name = "Klein"; ki.cast_shadow = sh; ki.set_meta("nomerge", true); root.add_child(ki)
+		if OS.has_feature("mobile") or OS.get_environment("WEBSIM") == "1": ki.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Handy: Kleinkram ohne Schatten (zweiter Durchgang, kaum sichtbar)
 		var r := 0.0
 		for e in klein[sh]: for t in e[1]: r = maxf(r, Vector2(t.origin.x, t.origin.z).length())
 		Nah.add([ki], _klein.bind(klein[sh], Vox.mat()), r)

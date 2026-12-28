@@ -81,9 +81,9 @@ static func teile(path: String) -> Array:
 	return []
 
 static func _schneetanne(r: RandomNumberGenerator, num: int) -> Array:
-	var wood := {}; var lf := {}; var hgt: int = [0, 28, 34, 40][num]; var r0: float = [0, 8.5, 10.5, 11.0][num]
+	var wood := {}; var lf := {}; var hgt: int = [0, 28, 34, 40][num]; var r0: float = [0, 7.5, 9.0, 9.5][num]
 	Vox._trunk(wood, r, int(hgt * 0.75), Color(0.33, 0.24, 0.18))
-	var y0 := int(hgt * 0.16)
+	var y0 := maxi(11, int(hgt * 0.3))   # Äste über Kopfhöhe (wie Vox._pine)
 	for y in range(y0, hgt + 1):
 		var t := float(y - y0) / float(hgt - y0); var tier := fmod(float(y - y0), 5.0) / 5.0
 		var rad: float = r0 * (1.0 - t) * (1.0 - tier * 0.45) + 0.8
