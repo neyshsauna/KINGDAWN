@@ -8,7 +8,7 @@ extends CanvasLayer
 
 const D := "res://assets/ui/loading/"
 const SCENES := [
-	["anfang", "DER ANFANG", "Du erwachst – mit nichts.", "Zweige von Büschen, Steine vom Boden – daraus baust du deine erste Axt."],
+	["anfang", "DER ANFANG", "Du erwachst – mit nichts.", "Äste und Steine vom Boden – daraus baust du deine erste Axt."],
 	["kampf", "KAMPF & EROBERUNG", "Führe dein Heer vor die feindliche Burg.", "Mit einem Schild blockst du Treffer – Rechtsklick, L2 oder LT halten."],
 	["dorf", "SIEDLUNG", "Aus einem Lager wird ein Dorf.", "Gib deinen Siedlern Berufe – dann wächst dein Dorf von allein."],
 	["jagd", "JAGD & ÜBERLEBEN", "Hunger, Durst und die Wildnis.", "Pirsch dich an – mit dem Bogen triffst du bis 24 m weit."],
