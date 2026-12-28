@@ -357,7 +357,10 @@ static func field_crops(node: Node3D, crop: String, stage: int) -> void:
 	if Models.vox and not node.is_inside_tree():   # erst im Baum kennen wir die Blöcke darunter
 		node.tree_entered.connect(func(): field_crops(node, crop, stage), CONNECT_ONE_SHOT); return
 	var w: Node = node.get_tree().root.get_node_or_null("Main") if node.is_inside_tree() else null
-	if Models.vox and w != null:   # Würfelstil: Pflanzen stehen auf dem Block darunter (Felder am Hang = kleine Terrassen, nichts schwebt)
+	if Models.vox and w != null:   # Würfelstil: eigene Würfelpflanzen dicht in den Furchenreihen
+		_field_drape(node, w)
+		_crops_vox(node, cr, crop, clampi(stage, 1, 4)); return
+	if Models.vox and w != null:
 		_field_drape(node, w)
 		var gi := node.global_transform.affine_inverse()
 		for i in xfs.size():
@@ -395,18 +398,118 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 					if absf(l.x) > 2.1 or absf(l.z) > 2.1: continue
 					var ty := int(round(w.vq(ix, iz) / 0.125)); ty0 = maxi(ty0, ty)
 					cells.append([ix * 4 + sx, iz * 4 + sz, ty, l, (ix * 7 + iz * 3 + sx + sz) % 3])
-	# eine ebene Fläche auf dem höchsten Block; wo der Boden tiefer liegt, trägt ein Erdsockel (Hochbeet) – keine Stufen, nichts schwebt
+	# eine ebene Fläche auf dem höchsten Block; wo der Boden tiefer liegt, trägt ein Erdsockel (Hochbeet) – keine Stufen, nichts schwebt.
+	# Furchen laufen gerade im Würfelraster (längs der Weltachse, die der Feldlänge am nächsten ist): Wall 2 Zellen, Furche 2 Zellen; außen ein grüner Feldrain
+	var ax := gt.basis.x.normalized(); var quer_z := absf(ax.x) >= absf(ax.z)   # Wälle laufen in x → Abstand quer in z
+	var r2 := RandomNumberGenerator.new(); r2.seed = int(cen.x * 13.0 + cen.z * 7.0)
+	var spots := []
 	for e in cells:
 		var l: Vector3 = e[3]
-		var edge := absf(l.x) > 1.95 or absf(l.z) > 1.95
-		var furrow := int(floor((l.z + 2.0) / 0.4)) % 2 == 0
-		var c := Color(0.42, 0.3, 0.19) if edge else (Color(0.3, 0.2, 0.13) if furrow else Color(0.38, 0.26, 0.17))
+		var edge := absf(l.x) > 1.85 or absf(l.z) > 1.85
+		var q: int = posmod(e[1] if quer_z else e[0], 4)   # Lage quer zu den Wällen
 		for y in range(e[2], ty0): v[Vector3i(e[0], y, e[1])] = Color(0.33, 0.23, 0.15).darkened(0.05 * float((y + e[4]) % 2))
-		v[Vector3i(e[0], ty0, e[1])] = c.darkened(0.06 * float(e[4]))
-		if edge: v[Vector3i(e[0], ty0 + 1, e[1])] = Color(0.45, 0.32, 0.2)
+		if edge:   # Feldrain: Gras mit Büscheln, ab und zu Erde
+			var gc := Color(0.24, 0.38, 0.14).lerp(Color(0.3, 0.42, 0.16), r2.randf())   # wie der Rasen daneben, nicht hellgrün
+			v[Vector3i(e[0], ty0, e[1])] = gc   # sauberer Grasstreifen (Brocken obendrauf wirkten krümelig)
+			continue
+		var wall := q == 1 or q == 2
+		var c := Color(0.33, 0.25, 0.17) if wall else Color(0.21, 0.155, 0.11)   # Wall trocken, Furche feucht-dunkel (braun, nicht rot)
+		v[Vector3i(e[0], ty0, e[1])] = c.darkened(0.05 * float(e[4]))
+		if wall:
+			v[Vector3i(e[0], ty0 + 1, e[1])] = c.lightened(0.03 * float(e[4])).darkened(0.04 if r2.randf() < 0.2 else 0.0)
+			if q == 1 and posmod(e[0] if quer_z else e[1], 2) == 0 and absf(l.x) < 1.7 and absf(l.z) < 1.7:   # Pflanzstelle: Wallmitte, alle 25 cm
+				var o := Vector3((e[0] + (0.5 if quer_z else 1.0)) * 0.125, (ty0 + 2) * 0.125, (e[1] + (1.0 if quer_z else 0.5)) * 0.125)
+				spots.append(o)
 	node.set_meta("acker_y", ty0 * 0.125 + 0.1)   # Pflanzen stehen auf dieser Fläche
+	node.set_meta("acker_spots", spots)
 	var mi := MeshInstance3D.new(); mi.name = "Acker"; mi.mesh = Vox.mesh_from(v, 0.125, Vox.mat()); mi.top_level = true; mi.set_meta("vox", true)
 	node.add_child(mi); mi.global_transform = Transform3D.IDENTITY
+
+## Würfel-Feldpflanzen (Zellen 6,25 cm): je Art und Stufe 3 Varianten, als MultiMesh auf die Pflanzstellen der Wälle
+static var _cropvox := {}
+static func _crops_vox(node: Node3D, cr: Node3D, crop: String, stage: int) -> void:
+	var spots: Array = node.get_meta("acker_spots", [])
+	if spots.is_empty(): return
+	var step := 3 if crop == "pumpkin" else (1 if crop == "wheat" else 2)   # Kürbis braucht Platz, Weizen steht dicht
+	var gi := node.global_transform.affine_inverse()
+	var per := [[], [], []]
+	for i in spots.size():
+		if i % step != 0: continue
+		var sp: Vector3 = spots[i]
+		var h := absi(int(sp.x * 97.0) * 31 + int(sp.z * 89.0) * 17)
+		per[h % 3].append(Transform3D(gi.basis.orthonormalized() * Basis(Vector3.UP, float(h % 4) * PI * 0.5), gi * sp))
+	for vi in 3:
+		if per[vi].is_empty(): continue
+		var key := "%s_%d_%d" % [crop, stage, vi]
+		if not _cropvox.has(key): _cropvox[key] = Vox.mesh_from(_crop_vox(crop, stage, vi), 0.0625, Vox.mat(1.0, 0.0, 1.0, 0.03))
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = _cropvox[key]; mm.instance_count = per[vi].size()
+		var sk := node.global_transform.basis.get_scale()   # Feld kann skaliert sein: Pflanzen nicht mitstrecken
+		for i in per[vi].size():
+			var t: Transform3D = per[vi][i]; t.basis = t.basis.scaled(Vector3(1.0 / sk.x, 1.0 / sk.y, 1.0 / sk.z))
+			mm.set_instance_transform(i, t)
+		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if crop in ["wheat", "pumpkin"] and stage >= 3 and not OS.has_feature("mobile") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cr.add_child(mmi)
+
+static func _crop_vox(crop: String, stage: int, vi: int) -> Dictionary:
+	var v := {}; var r := RandomNumberGenerator.new(); r.seed = hash(crop) + stage * 101 + vi * 7
+	var gr: Color = [Color(0.29, 0.45, 0.18), Color(0.25, 0.41, 0.16), Color(0.33, 0.47, 0.19)][vi]   # gedecktes Grün (erdig, nicht knallig)
+	match crop:
+		"wheat":   # Halme in einem Büschel; ab Stufe 3 Ähren, Stufe 4 golden und leicht geneigt
+			var hh: int = [0, 3, 7, 10, 12][stage]
+			for k in 5 + vi:
+				var bx := r.randi_range(-2, 1); var bz := r.randi_range(-2, 1); var lean := r.randi_range(-1, 1) if stage >= 3 else 0
+				var h2 := hh + r.randi_range(-2, 2)
+				for y in h2:   # Halm: unten grün, nach oben (reif) golden
+					var t := float(y) / float(maxi(h2, 1))
+					var col: Color = gr.darkened(0.1 * (1.0 - t)) if stage <= 2 else (gr.lerp(Color(0.72, 0.64, 0.3), t * (0.5 if stage == 3 else 1.0)) if stage == 3 else Color(0.62, 0.52, 0.24).lerp(Color(0.8, 0.66, 0.3), t))
+					var ox := bx + (lean if y > h2 * 0.65 else 0)
+					v[Vector3i(ox, y, bz)] = col
+					if y == int(h2 * 0.35) and stage <= 3: v[Vector3i(ox + (1 if k % 2 == 0 else -1), y, bz)] = gr   # Blatt
+				if stage >= 3:   # Ähre: 4 Zellen, 2 breit, mit Körnern (hell/dunkel)
+					var ox2 := bx + lean
+					var ec := Color(0.62, 0.6, 0.28) if stage == 3 else Color(0.85, 0.68, 0.28)
+					for y in range(h2, h2 + 4):
+						v[Vector3i(ox2, y, bz)] = ec.lightened(0.1 if y % 2 == 0 else 0.0); v[Vector3i(ox2, y, bz + 1)] = ec.darkened(0.12 if y % 2 == 0 else 0.02)
+				if stage <= 2 and y_leaf_ok(k): v[Vector3i(bx + 1, int(h2 * 0.5), bz)] = gr.lightened(0.05)   # Blatt
+		"carrot", "potato":   # gefiederte Blattbüschel; Karotte zeigt ab Stufe 4 den orangen Kopf, Rübe einen roten
+			var hh: int = [0, 2, 4, 6, 7][stage]
+			for k in 6 + vi * 2:
+				var a := r.randf() * TAU; var rr := r.randf_range(0.0, 1.6) * (0.6 + stage * 0.15)
+				var x := int(round(cos(a) * rr)); var z := int(round(sin(a) * rr))
+				var h2 := hh + r.randi_range(-1, 1)
+				var dx := signi(x) if x != 0 else (1 if k % 2 == 0 else -1); var dz := signi(z)
+				for y in h2:   # Stiel, oben gefiedert nach außen
+					var o := Vector3i(x + (dx if y > h2 / 2 else 0), y, z + (dz if y > h2 * 0.75 else 0))
+					v[o] = gr.lerp(Color(0.22, 0.4, 0.14), r.randf() * 0.5)
+					if y >= h2 / 2 and y % 2 == 1: v[o + Vector3i(dz, 0, dx)] = gr.lightened(0.06); v[o - Vector3i(dz, 0, dx)] = gr.darkened(0.06)   # Fiederblättchen
+				v[Vector3i(x + dx, h2, z + dz)] = gr.lightened(0.1)
+			if stage >= 3:
+				var kc := Color(0.92, 0.5, 0.15) if crop == "carrot" else Color(0.62, 0.18, 0.28)
+				for q in [Vector3i(0, -1, 0), Vector3i(-1, -1, 0), Vector3i(0, -1, -1), Vector3i(-1, -1, -1)]: v[q] = kc
+				if stage == 4:   # Kopf schaut aus der Erde, neben dem Laub
+					for q in [Vector3i(1, 0, 1), Vector3i(2, 0, 1), Vector3i(1, 0, 2), Vector3i(2, 0, 2), Vector3i(1, 1, 1), Vector3i(2, 1, 2)]: v[q] = kc.lightened(0.05 if q.y == 1 else 0.0)
+		"pumpkin":   # Ranken mit großen Blättern, ab Stufe 3 Kürbis (grün → orange)
+			var n := 2 + stage
+			for k in n:
+				var a := float(k) / n * TAU + r.randf() * 0.5; var d := 2 + stage
+				for t in d:
+					var p := Vector3i(int(round(cos(a) * t)), 0, int(round(sin(a) * t)))
+					v[p] = Color(0.28, 0.45, 0.18)
+				var lp := Vector3i(int(round(cos(a) * d)), 0, int(round(sin(a) * d)))
+				for dx in range(-1, 2):   # Blatt 3×3, leicht gewölbt
+					for dz in range(-1, 2): v[lp + Vector3i(dx, 1 if dx == 0 and dz == 0 else 0, dz) + Vector3i(0, 1, 0)] = gr.darkened(0.08 * absi(dx + dz))
+			if stage >= 3:
+				var pc := Color(0.45, 0.58, 0.2) if stage == 3 else Color(0.9, 0.5, 0.12)
+				var rad := 1.6 if stage == 3 else 2.6
+				for x in range(-3, 4):
+					for y in range(0, 5):
+						for z in range(-3, 4):
+							if Vector3(x, (y - rad * 0.8) * 1.25, z).length() < rad: v[Vector3i(x, y, z)] = pc.darkened(0.12 if (x + 3) % 2 == 0 else 0.0)   # Rippen
+				v[Vector3i(0, int(rad * 1.6) + 1, 0)] = Color(0.35, 0.3, 0.15); v[Vector3i(0, int(rad * 1.6) + 2, 0)] = Color(0.35, 0.3, 0.15)   # Stiel
+	return v
+
+static func y_leaf_ok(k: int) -> bool: return k % 2 == 0
 
 ## Brunnen: Steinring, Dach auf zwei Pfosten, Kurbel, Eimer
 static func well() -> Node3D:
