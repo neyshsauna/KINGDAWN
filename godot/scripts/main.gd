@@ -792,7 +792,8 @@ func _apply_tod() -> void:
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
-	House.scheibe().albedo_color = Color(0.07, 0.09, 0.16, 0.16).lerp(Color(0.74, 0.86, 0.95, 0.16), d)
+	House.scheibe().set_shader_parameter("nah", Color(0.07, 0.09, 0.16, 0.16).lerp(Color(0.74, 0.86, 0.95, 0.16), d))
+	House.scheibe().set_shader_parameter("fern", Vector3(1.0, 0.318, 0.055) * (1.0 - d) * 2.4 + Vector3(0.017, 0.010, 0.006) * (0.3 + d))   # wie House.glow() (linear)
 	sun.light_color = Color(1.0, 0.88, 0.70).lerp(Color(1.0, 0.58, 0.30), warm)
 	sun.light_energy = 2.1 * d
 	if comic:   # warmes Goldlicht wie in den Vorlagebildern (16.12.)
@@ -9121,6 +9122,7 @@ func _hausschau(path: String) -> void:
 			await _look_shot("%s_%s_fb.png" % [path, e[1]], o + Vector3(w2 - 0.4, 1.75, d2 + 2.4), o + Vector3(w2 - 1.2, 1.3, 0))
 			var alt := tod; tod = 0.93; _apply_tod(); await get_tree().create_timer(0.5).timeout
 			await _look_shot("%s_%s_fc.png" % [path, e[1]], o + Vector3(w2 + 2.5, 1.9, d2 + 6.0), o + Vector3(0, 1.4, 0))
+			for m in [11.0, 14.0, 17.0, 19.5, 21.5]: await _look_shot("%s_%s_fern%d.png" % [path, e[1], int(m * 2)], o + Vector3(w2, 2.0, d2 + m), o + Vector3(0.5, 1.6, d2))   # Übergang ohne Sprung
 			await _look_shot("%s_%s_fd.png" % [path, e[1]], o + Vector3(w2 + 12, 4.0, d2 + 24.0), o + Vector3(0, 1.4, 0))
 			await _look_shot("%s_%s_fe.png" % [path, e[1]], o + Vector3(w2 - 0.9, 1.8, d2 - 0.9), o + Vector3(-w2, 1.0, -d2))
 			tod = alt; _apply_tod()
