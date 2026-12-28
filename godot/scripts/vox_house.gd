@@ -6,7 +6,7 @@ extends RefCounted
 const S := 0.25
 const House := preload("res://scripts/house.gd")
 const ROW := 13   # Würfelreihen je Geschoss
-const PLASTER := [Color(0.86, 0.81, 0.70), Color(0.85, 0.77, 0.6), Color(0.78, 0.7, 0.58), Color(0.8, 0.78, 0.74), Color(0.83, 0.72, 0.62)]
+const PLASTER := [Color(0.80, 0.74, 0.62), Color(0.79, 0.70, 0.54), Color(0.72, 0.64, 0.52), Color(0.75, 0.72, 0.66), Color(0.77, 0.66, 0.55)]   # Kalkputz gedeckt, nicht weiß
 const TIMBER := [Color(0.36, 0.25, 0.17), Color(0.30, 0.22, 0.16), Color(0.42, 0.3, 0.2)]
 const STONE := [Color(0.58, 0.56, 0.52), Color(0.52, 0.51, 0.49), Color(0.62, 0.58, 0.51)]
 const SHUTTER := [Color(0.25, 0.4, 0.3), Color(0.55, 0.22, 0.18), Color(0.28, 0.36, 0.52), Color(0.45, 0.33, 0.22)]
@@ -94,18 +94,30 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 					if jr == 0: c = stone.darkened(0.15)
 					if kind != "" and fa >= 1 and fa <= 6 and jr == (9 if kind == "tuer" else 9): c = wood   # Sturz
 				else:
-					c = _j(r, plaster, 0.03)
+					# Putz: große helle/dunkle Flecken, unten Spritzschmutz, unter der Traufe dunkler, selten abgeplatzt (Lehm/Stein schaut durch)
+					var hs := absi(((a / 3 + s * 31) * 73856093) ^ ((j / 3) * 19349663)) % 7
+					c = _j(r, plaster.darkened([0.0, 0.05, -0.03, 0.08, 0.02, -0.04, 0.04][hs]), 0.03)
+					if lv == 0 and jr < 6: c = c.lerp(Color(0.48, 0.42, 0.34), 0.22 * (1.0 - jr / 6.0))
+					if j >= top - 2: c = c.darkened(0.07)
+					if vh.is_empty() and absi(((a * 7 + s * 13) * 2654435761) ^ (j * 40503)) % 61 == 0: c = Color(0.56, 0.47, 0.37).lerp(stone, 0.4)
 					var post := fa == 0 or a == L - 1   # ein Ständer je 2-m-Feld
-					var beam := jr == 0 or jr == ROW - 1
-					var brace := vh.is_empty() and kind == "" and (fa == jr or 8 - fa == jr) and jr > 0 and jr < 8 and fa > 0   # Andreaskreuz in Feldern ohne Öffnung
+					var sockel := vh.is_empty() and lv == 0 and jr <= 1 and kind != "tuer"   # Steinsockel über dem Boden (Fachwerk steht nie direkt auf der Erde)
+					var beam := (jr == 2 if (lv == 0 and vh.is_empty()) else jr == 0) or jr == ROW - 1
+					var brace := vh.is_empty() and kind == "" and (fa == jr or 8 - fa == jr) and jr > (2 if lv == 0 else 0) and jr < 8 and fa > 0   # Andreaskreuz in Feldern ohne Öffnung
 					if kind == "fenster" and (fa == 1 or fa == 6) and jr >= 3 and jr <= 9: post = true
 					if kind == "tuer" and (fa == 1 or fa == 6) and jr <= 9: post = true   # Rahmen um Tür/Fenster
 					if kind != "" and fa >= 1 and fa <= 6 and (jr == 9 or (jr == 3 and kind == "fenster")): beam = true
 					if not vh.is_empty() and a > 0 and a < L - 1 and fa == 0: post = false   # nur Eckpfeiler
 					if not vh.is_empty() and lv == 0 and jr < 4: c = _j(r, vh["sockel"], 0.04)
 					if brace: _strebe(fein, NX, NZ, s, a, j, fa == jr, wood)   # schräg und fein statt Schachbrett
+					if sockel:
+						var li := absi((((a + (j % 2) * 2 + s * 5) / 3) * 374761393) ^ (j * 668265263)) % 4
+						c = stone.darkened([0.0, 0.08, -0.04, 0.13][li]); if (a + (j % 2) * 2) % 3 == 0: c = c.darkened(0.18)   # Fuge
+						post = false; beam = false
 					if post or beam:
-						c = _j(r, wood, 0.05)
+						var bi := (a / 8 * 5 + j / ROW * 3 + s) % 4 if post else (j * 3 + s) % 4   # jeder Balken eigener Ton, Astlöcher
+						c = _j(r, wood.darkened([0.0, 0.06, -0.05, 0.1][bi]), 0.04)
+						if absi((a * 92837111) ^ (j * 689287499) ^ (s * 283923481)) % 23 == 0: c = c.darkened(0.28)
 						if vh.is_empty():
 							for u in 4: fein[_aussen(NX, NZ, s, a * 2 + u % 2, j * 2 + u / 2, 0)] = c   # Balken stehen vor
 				put.call(at.call(s, a, j).x, j, at.call(s, a, j).z, c)
@@ -196,8 +208,10 @@ static func _fenster(f: Dictionary, r: RandomNumberGenerator, NX: int, NZ: int, 
 	for i in [-4, -3, -2, 9, 10, 11]:
 		for j in 10:
 			var innen: bool = i in [-3, 10] and j > 0 and j < 9
-			f[_aussen(NX, NZ, s, a + i, y + j, 0)] = shut.darkened(0.22 if j % 2 == 0 else 0.05) if innen else shut
-			if not innen: f[_aussen(NX, NZ, s, a + i, y + j, 1)] = shut.lightened(0.06)
+			var sw := shut.lerp(Color(0.5, 0.47, 0.42), 0.18 + 0.12 * float((i * 7 + j * 3) % 4) / 3.0)   # verwittert: Farbe abgeblättert, je Brett anders
+			if not innen and (j == 1 or j == 8) and i in [-4, 11]: sw = Color(0.2, 0.2, 0.22)   # Eisenband
+			f[_aussen(NX, NZ, s, a + i, y + j, 0)] = sw.darkened(0.22 if j % 2 == 0 else 0.05) if innen else sw
+			if not innen: f[_aussen(NX, NZ, s, a + i, y + j, 1)] = Color(0.22, 0.22, 0.24) if (j == 1 or j == 8) else sw.lightened(0.05).darkened(0.1 if (i + 9) % 2 == 0 else 0.0)
 	for i in range(-2, 10):
 		for o in 2: f[_aussen(NX, NZ, s, a + i, y - 2, o)] = hell.darkened(0.06)
 	if not blumen or r.randf() < 0.4: return
