@@ -187,7 +187,7 @@ func _attack_tick(dt: float) -> void:
 	if before < float(atk_w[3]) and atk_t >= float(atk_w[3]) and not atk_hit:
 		atk_hit = true
 		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
-		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0)
+		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0) * (w.laufbahn.wert("schaden") if w.laufbahn else 1.0)
 		if atk_k in ["sword", "sword2", "sword3", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
 		# Combo (Web v1.52): dritter Treffer innerhalb 0,95 s nach dem vorigen = Volltreffer ×1,6
 		var now := Time.get_ticks_msec() / 1000.0
@@ -431,11 +431,13 @@ func dress() -> void:
 	var back := ""
 	if (sv.owns("shield") or sv.owns("shield2")) and not sv.eq["shX"] and sh_ok() == "": back = "shield2" if sv.owns("shield2") else "shield"
 	var st := {"arm": sv.arm_e(), "hat": sv.hat_on(), "coat": sv.coat_on(), "boot": sv.boot_on(), "shb": back}
+	if not (wd.laufbahn and wd.laufbahn.an()):   # Kleidung je Fortschritt: Lager = Gestrandet … Stadt = Herrschaft, König (am Thron) = Königreich
+		st["z"] = 4 if (wd.realm and wd.realm.rank >= 5) else clampi(wd.settlers.stage if wd.settlers else 0, 0, 3)
 	var arms: Dictionary = wd.realm.arms if wd.realm else {}
 	var key := str(st) + str(arms)
 	if key == _dress_k and model.has_meta("wear_key"): return   # jedes Bild nur vergleichen, neu bauen nur bei Änderung
 	_dress_k = key
-	if st["arm"] != "" and wd.realm:
+	if (st["arm"] != "" or int(st.get("z", 0)) >= 3) and wd.realm:
 		st["c1"] = wd.realm.my_col(); st["c2"] = wd.realm.ARMS_COL[int(arms.get("c2", 8)) % wd.realm.ARMS_COL.size()]; st["crest"] = wd.realm.arms_tex()
 	st["k"] = key
 	Wear.apply(model, st)
@@ -636,8 +638,8 @@ func _physics_process(dt: float) -> void:
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
 	elif w.stealth and w.stealth.sneak: spd = WALK * 0.85
 	if on_horse: spd = rd.speed(sprinting)
-	elif sv: spd *= sv.load_factor() * (1.1 if sv.boot_on() else 1.0)   # zu schwer beladen → langsamer; Wanderstiefel +10 %
-	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
+	elif sv: spd *= sv.load_factor() * (1.1 if sv.boot_on() else 1.0) * (w.laufbahn.wert("tempo") if w.laufbahn else 1.0)   # zu schwer beladen → langsamer; Wanderstiefel +10 %; Volk
+	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) * (w.laufbahn.wert("ausdauer") if w.laufbahn else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
 	if atk_t >= 0.0 or blocking: spd *= 0.35
 	if gather_t > 0.0:
 		spd = 0.0

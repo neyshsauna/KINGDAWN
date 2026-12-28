@@ -163,7 +163,7 @@ func _wehr() -> void:
 		if _fern(pl["pos"]) < 90.0: zug["dabei"] = true
 		return
 	if L.eigener_ort(pl) and R.camps.any(func(c): return int(c["ti"]) == ti):
-		for c in R.camps: if int(c["ti"]) == ti and _fern(c["p"]) < 40.0 and not (c["units"] as Array).is_empty(): zug["dabei"] = true   # vor dem Ort abgefangen
+		for c in R.camps: if int(c["ti"]) == ti and not (c["units"] as Array).is_empty() and (_fern(c["p"]) < 40.0 or (_fern(pl["pos"]) < 90.0 and (c["p"] as Vector3).distance_to(pl["pos"]) < 90.0)): zug["dabei"] = true   # vor dem Ort abgefangen (am Lager oder im Ort dabei)
 		return
 	var da: bool = zug["dabei"]
 	_ende()

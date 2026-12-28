@@ -16,6 +16,8 @@ var feldzug              # feldzug.gd (Heerzüge mit der Legion)
 func setup(w) -> void:
 	world = w; feldzug = load("res://scripts/feldzug.gd").new(); feldzug.name = "Feldzug"; add_child(feldzug); feldzug.setup(w)
 func an() -> bool: return v != ""
+## Stärke/Schwäche des Volks (volk.gd "werte"): schutz (Schaden, den du nimmst), schaden, tempo, ausdauer (Sprint-Verbrauch)
+func wert(k: String) -> float: return float(Volk.V[v].get("werte", {}).get(k, 1.0)) if an() and Volk.V.has(v) else 1.0
 func raenge() -> Array: return Volk.V[v]["raenge"]
 func rangname() -> String: return String(raenge()[rang][0]) if an() else ""
 func herrscher() -> bool: return an() and rang == raenge().size() - 1
@@ -70,7 +72,7 @@ func kleidung() -> void:
 	var m = world.player.model
 	if not an() or m == null or not m.has_meta("pk_p"): return
 	var p: Dictionary = (m.get_meta("pk_p") as Dictionary).duplicate()
-	p["volk"] = v; p["rolle"] = "koenig" if herrscher() else ("ritter" if rang >= 3 else ("wache" if rang >= 1 else "bauer"))
+	p["volk"] = v; p["rolle"] = "koenig" if herrscher() else ("ritter" if rang >= 3 else ("wache" if rang >= 1 else "bauer")); p["rang"] = rang
 	m.set_meta("pk_p", p); m.remove_meta("wear_key"); world.player._dress_k = ""; world.player.dress()
 
 # ---------- Verdienst und Rang ----------
@@ -84,7 +86,7 @@ func _befoerdern() -> void:
 	rang += 1
 	var s = world.surv
 	if rang == 1:
-		for t in ["sword", "shield", "arm"]: if not s.owns(t): s.give_tool(t)
+		for t in ["sword", "shield", "arm2" if v == "rom" else "arm"]: if not s.owns(t): s.give_tool(t)   # Römer kämpften in Eisen (Kette/Schienenpanzer), nie in Leder
 	elif rang == 3 and not s.owns("arm2"): s.give_tool("arm2")
 	s.add("coin", 10 * rang, false)
 	kleidung(); _auffuellen()

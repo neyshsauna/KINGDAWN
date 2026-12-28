@@ -1,5 +1,5 @@
 extends Node
-## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel
+## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel|speer
 ## Hinweis: ohne Grafik (--headless) stürzt Godot beim Weltaufbau großer Welten etwa bei jedem 8. Lauf ab (Netze auf mehreren Threads, nur im Dummy-Treiber; mit Vulkan 0×). Dann einfach neu starten.
 ## titel: alle Titelfenster in Handygröße – jeder Knopf muss auf dem Bildschirm liegen, Ego-Hand unsichtbar
 ## dauer: 5-fache Zeit durch alle Orte und Jahreszeiten (Lecks, verlorene Figuren) · fuellen, dann neu im selben Spielstandordner: Spielstand vor/nach dem Laden vergleichen
@@ -247,4 +247,26 @@ func titel() -> void:
 			w.player.set_first_person(true); w.player.set_tool("pick"); await wait(0.3)
 			if w.player._vm and w.player._vm.visible: schlecht += 1; print("TITEL ", f, " Ego-Hand sichtbar")
 			if bild != "" and gr.x == 2576: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s_%s.png" % [bild, f])
+	for k in ["sword", "axe", "pick", "ham", "spear", "rod"]:   # Griff nie auf null zurückgesetzt (sonst Waffe verkehrt herum)
+		if load("res://scripts/weapons.gd").hold(Node3D.new(), k).rotation_degrees.is_zero_approx(): schlecht += 1; print("TITEL Griff verkehrt: ", k)
 	print("TITEL Fehler: ", schlecht)
+
+## speer: geht der Speer in irgendeiner Bewegung durch Kopf, Rumpf oder Boden?
+func speer() -> void:
+	await wait(2.0)
+	var p: Vector3 = w.player.global_position + Vector3(0, 0, -6); p.y = w.h(p.x, p.z)
+	var m = w.creatures.spawn("speertraeger", p, {"warn": false, "aggro_r": 0.0}); m.set_process(false); m.set_physics_process(false)
+	var sk: Skeleton3D = m.model.skel; var ap: AnimationPlayer = m.model.anim; var sp: Node3D; var schlecht := 0
+	for n in m.find_children("*", "Node3D", true, false):
+		if n.get_parent() is BoneAttachment3D and n.get_parent().bone_name == "hand_r": sp = n
+	var ort := func(b: String) -> Transform3D: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))
+	for an in ["idle", "walk", "run", "attack", "hit"]:
+		m._play(an, 0.0, 1.0, true); var f := 0
+		for kk in 12:
+			ap.seek(kk / 12.0 * ap.current_animation_length, true); sk.force_update_all_bone_transforms()
+			var st: Transform3D = ort.call("hand_r") * sp.transform; var a := st * Vector3(0, -0.72, 0); var b := st * Vector3(0, 1.58, 0)
+			var hals: Vector3 = ort.call("spine006").origin; var kopf := hals + Vector3(0, 0.22, 0)
+			var c := Geometry3D.get_closest_points_between_segments(a, b, ort.call("spine").origin, hals)
+			if kopf.distance_to(Geometry3D.get_closest_point_to_segment(kopf, a, b)) < 0.36 or c[0].distance_to(c[1]) < 0.21 or minf(a.y, b.y) < m.global_position.y - 0.05: f += 1
+		print("SPEER ", an, " Haltung ", sp.rotation_degrees, " Berührungen ", f, " von 12"); schlecht += f
+	print("SPEER Fehler: ", schlecht)

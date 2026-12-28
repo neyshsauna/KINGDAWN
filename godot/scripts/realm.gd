@@ -1563,13 +1563,21 @@ func _camps_tick(dt: float) -> void:
 		elif d.length() < 25.0:
 			camps.erase(c); _resolve(pl, k)
 
+## Nächster begehbarer Platz (Heere rücken in gerader Linie an und erschienen sonst in Felsen/Gebäuden, wo sie für immer feststeckten)
+func _begehbar_bei(p: Vector3) -> Vector3:
+	for r in range(0, 42, 2):
+		for k in (1 if r == 0 else 12):
+			var q := p + Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0)) * float(r)
+			if world.walkable(q): q.y = world.h(q.x, q.z); return q
+	p.y = world.h(p.x, p.z); return p
+
 func _camp_spawn(c: Dictionary) -> void:
 	var pl: Dictionary = places[int(c["ti"])]
 	var dir: Vector3 = pl["pos"] - c["p"]; dir.y = 0; dir = dir.normalized()
 	var units := []
 	for i in int(c["n"]):
 		var sp: Vector3 = c["p"] + Vector3(-dir.z, 0, dir.x) * (i % 3 - 1) * 1.8 - dir * int(i / 3) * 2.2
-		sp.y = world.h(sp.x, sp.z)
+		sp = _begehbar_bei(sp)
 		if sp.y < world.WATER_H: continue
 		var u = world.creatures.spawn("berittener" if i < int(Volk.V.get(volk_reich(int(c["k"])), {}).get("reiter", 1)) else "soldat", sp, {"volk": volk_reich(int(c["k"])), "herald": realms[int(c["k"])]["col"]})
 		_mark_unit(u, pl); units.append(u)

@@ -14,6 +14,10 @@ const V := {
 		"herrscher": "Kaiser Aurelius", "vorsteher": "Vorsteher",
 		"kampf": {"soldat": "Legionär", "ritter": "Zenturio", "berittener": "Römischer Reiter", "verbuendeter": "Legionär", "speertraeger": "Speerträger", "bogenschuetze": "Bogenschütze"},
 		# Laufbahn: [Rang, Verdienst dafür, Sold je Tag, Mann im Trupp]
+		# Stärken/Schwächen des Spielers in diesem Volk (laufbahn.wert): Faktoren, 1.0 = normal
+		"werte": {"schutz": 0.85, "schaden": 1.1, "tempo": 0.92, "ausdauer": 1.0},
+		"plus": ["Schwere Rüstung: 15 % weniger Schaden", "Gladius: 10 % mehr Schaden im Nahkampf"],
+		"minus": ["Schwer bepackt: 8 % langsamer"],
 		"raenge": [["Bürger", 0, 0, 0], ["Legionär", 40, 5, 0], ["Optio", 110, 9, 2], ["Zenturio", 220, 15, 5], ["Tribun", 380, 24, 8], ["Legat", 600, 40, 12], ["Kaiser", 900, 80, 16]],
 	},
 	"osm": {
@@ -26,6 +30,9 @@ const V := {
 		"herrscher": "Sultan Cihan", "vorsteher": "Vorsteher",
 		"kampf": {"soldat": "Janitschar", "ritter": "Aga", "berittener": "Sipahi", "verbuendeter": "Janitschar", "speertraeger": "Speerträger", "bogenschuetze": "Bogenschütze"},
 		"reiter": 2,   # Reiter je Heer (sonst 1)
+		"werte": {"schutz": 1.1, "schaden": 1.0, "tempo": 1.1, "ausdauer": 0.75},
+		"plus": ["Leicht und schnell: 10 % schneller", "Ausdauernd: Sprinten kostet 25 % weniger Kraft", "Doppelt so viele Reiter im Heer"],
+		"minus": ["Leichte Rüstung: 10 % mehr Schaden"],
 		"raenge": [["Bürger", 0, 0, 0], ["Janitschar", 40, 5, 0], ["Onbaşı", 110, 9, 2], ["Yüzbaşı", 220, 15, 5], ["Aga", 380, 24, 8], ["Pascha", 600, 40, 12], ["Sultan", 900, 80, 16]],
 	},
 }
@@ -259,7 +266,7 @@ static func tracht(o: Dictionary, p: Dictionary, st: Dictionary, r: RandomNumber
 	var vk := String(p.get("volk", ""))
 	if vk == "osm": _tracht_osm(o, p, st, r); return
 	if vk != "rom": return
-	var rolle := String(p.get("rolle", "bauer")); var frau := String(p.get("pk", "")) == "Queen"; var haut: Color = o["skin"]
+	var rolle := String(p.get("rolle", "bauer")); var frau: bool = String(p.get("pk", "")) == "Queen" or o.get("female", false); var haut: Color = o["skin"]
 	for k in ["vest", "apron", "skirt", "robe", "trim", "tabard", "mask", "cape"]: o[k] = null
 	o["hat"] = "stroh" if st.get("hat", false) else ""; o["helm"] = ""; o["armor"] = ""; o["ears"] = false; o["boot"] = Color(0.42, 0.27, 0.15); o["pants"] = haut; o["sleeve"] = false
 	var rot := Color(0.60, 0.12, 0.10)
@@ -268,6 +275,9 @@ static func tracht(o: Dictionary, p: Dictionary, st: Dictionary, r: RandomNumber
 		o["shirt"] = rot; o["skirt"] = rot; o["skirt_y"] = 6; o["armor"] = "segment"; o["helm"] = "galea"; o["beard"] = false
 		o["kamm"] = "quer" if rolle != "wache" else ("laengs" if r.randf() < 0.75 else "")
 		if rolle != "wache": o["cape"] = Color(0.55, 0.09, 0.09)
+		if p.has("rang"):   # eigene Laufbahn: Legionär ohne Busch, Optio Längsbusch, Zenturio Querbusch, Tribun + Umhang, Legat + Ehrenscheiben
+			var rg := int(p["rang"])
+			o["kamm"] = "" if rg <= 1 else ("laengs" if rg == 2 else "quer"); o["cape"] = Color(0.55, 0.09, 0.09) if rg >= 4 else null; o["orden"] = rg >= 5
 	elif rolle == "koenig":   # Kaiser mit Lorbeer, Vorsteher in der Toga mit Purpursaum
 		var kaiser: bool = not p.get("vorsteher", false)
 		o["robe"] = Color(0.92, 0.90, 0.85); o["trim"] = Color(0.42, 0.12, 0.36); o["sleeve"] = true
@@ -280,7 +290,7 @@ static func tracht(o: Dictionary, p: Dictionary, st: Dictionary, r: RandomNumber
 	if st.get("coat", false): o["vest"] = Color(0.38, 0.25, 0.16) if o["armor"] == "" else null
 
 static func _tracht_osm(o: Dictionary, p: Dictionary, st: Dictionary, r: RandomNumberGenerator) -> void:
-	var rolle := String(p.get("rolle", "bauer")); var frau := String(p.get("pk", "")) == "Queen"
+	var rolle := String(p.get("rolle", "bauer")); var frau: bool = String(p.get("pk", "")) == "Queen" or o.get("female", false)
 	for k in ["vest", "apron", "skirt", "robe", "trim", "tabard", "mask", "cape"]: o[k] = null
 	o["hat"] = "stroh" if st.get("hat", false) else ""; o["helm"] = ""; o["armor"] = ""; o["ears"] = false; o["sleeve"] = true
 	o["boot"] = Color(0.50, 0.20, 0.13); o["tallboot"] = false; o["skin"] = (o["skin"] as Color).lerp(Color(0.80, 0.58, 0.42), 0.4); o["hair"] = [Color(0.10, 0.08, 0.07), Color(0.20, 0.13, 0.09), Color(0.28, 0.18, 0.11)][r.randi() % 3]
@@ -305,3 +315,9 @@ static func _tracht_osm(o: Dictionary, p: Dictionary, st: Dictionary, r: RandomN
 		if r.randf() < 0.55: o["skirt"] = c.darkened(0.05); o["skirt_y"] = 4; o["coat"] = true
 		if o["hat"] == "": o["hat"] = "turban" if r.randf() < 0.6 else "kappe"
 		o["turbanc"] = [weiss, Color(0.86, 0.70, 0.42), Color(0.66, 0.20, 0.16)][r.randi() % 3]; o["schnauz"] = r.randf() < 0.5
+	if p.has("rang") and rolle in ["wache", "ritter"]:   # eigene Laufbahn: Onbaşı goldene Schärpe, Yüzbaşı ohne Umhang, Aga mit, Pascha + Ehrenscheiben
+		var rg := int(p["rang"])
+		if rg >= 2: o["belt"] = gold
+		if rolle == "ritter": o["cape"] = tuerkis.darkened(0.1) if rg >= 4 else null
+		o["orden"] = rg >= 5
+
