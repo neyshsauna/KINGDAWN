@@ -165,11 +165,13 @@ func place_by_name(nm: String):
 	return null
 
 func realm_col(pl: Dictionary) -> Color:
+	if pl.get("reb", false): return world.aufstand.FARBE
 	var k: int = int(pl.get("realm", -1))
 	if k >= 0 and k < realms.size(): return realms[k]["col"]
 	return Color(0.2, 0.35, 0.7) if pl["t"] == "v" else Color(0.7, 0.1, 0.1)
 
 func realm_name(pl: Dictionary) -> String:
+	if pl.get("reb", false): return tr("Rebellen")
 	var k: int = int(pl.get("realm", -1))
 	return String(realms[k]["nm"]) if k >= 0 and k < realms.size() else ""
 
@@ -877,7 +879,9 @@ func _free_spot(gen: Callable) -> Vector3:
 	return p
 
 func _archer(top: Vector3, outw: Vector3, fi: int, herald: Color, vk := ""):
-	var a = world.creatures.spawn("soldat", top - outw * 0.3, {"volk": vk, "herald": herald, "arms": ["bow"], "shields": [""]})   # Mauerschütze mit Bogen
+	var sp := {"volk": vk, "herald": herald, "arms": ["bow"], "shields": [""]}
+	if fi < places.size() and places[fi].get("reb", false): sp = load("res://scripts/aufstand.gd").truppe(sp)
+	var a = world.creatures.spawn("soldat", top - outw * 0.3, sp)   # Mauerschütze mit Bogen
 	a.perch = top.y; a.yaw = atan2(outw.x, outw.z); a.fortress = fi; a.home = top
 	a.spec = a.spec.duplicate(); a.spec["ai"] = "none"; a.spec["flee_r"] = 0.0
 	a.set_meta("cd", randf() * 2.0)
@@ -895,19 +899,26 @@ func _fort_garrison(pl: Dictionary) -> void:
 	var c: Vector3 = pl["pos"]
 	for i in (6 if pl.get("cap", false) else 4):
 		var gp: Vector3 = _free_spot(func(): var q: Vector3 = c + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)); q.y = world.h(q.x, q.z); return q)
-		var g = world.creatures.spawn("soldat", gp, {"volk": volk_von(pl), "herald": herald}); g.home = c; g.fortress = fi
+		var g = world.creatures.spawn("soldat", gp, _besatzung(pl)); g.home = c; g.fortress = fi
 		pl["guards"].append(g)
 	var lp: Vector3 = _free_spot(func(): var q: Vector3 = c + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)); q.y = world.h(q.x, q.z); return q)
-	var lord = world.creatures.spawn("ritter", lp, {"volk": volk_von(pl), "herald": herald}); lord.home = c; lord.fortress = fi
+	var lord = world.creatures.spawn("ritter", lp, _besatzung(pl, {"nm": "Anführer der Rebellen"} if pl.get("reb", false) else {})); lord.home = c; lord.fortress = fi
 	pl["guards"].append(lord)
 	for ap in pl.get("apts", []): pl["archers"].append(_archer(ap[0], ap[1], fi, herald, volk_von(pl)))
 	_field_guard(pl, fi, herald)
+
+## Aussehen der Besatzung: Reichsfarbe und Volk, bei Rebellen zusammengewürfelt (aufstand.gd)
+func _besatzung(pl: Dictionary, extra := {}) -> Dictionary:
+	var o := {"volk": volk_von(pl), "herald": realm_col(pl)}; o.merge(extra, true)
+	if pl.get("reb", false): o = load("res://scripts/aufstand.gd").truppe(o)
+	if extra.has("nm"): o["nm"] = extra["nm"]
+	return o
 
 ## Feldwache mit Speer: pendelt vor den Feldern auf und ab, verteidigt die Bauern
 func _field_guard(pl: Dictionary, fi: int, herald: Color) -> void:
 	if not pl.has("fgp") or world.in_lake(pl["fgp"], 3.0): return
 	var gp: Vector3 = pl["fgp"]; gp.y = world.h(gp.x, gp.z)
-	var g = world.creatures.spawn("soldat", gp, {"volk": volk_von(pl), "herald": herald, "arms": ["spear"], "roam": 8.0, "leash": 30.0, "nm": "Feldwache"})
+	var g = world.creatures.spawn("soldat", gp, _besatzung(pl, {"arms": ["spear"], "roam": 8.0, "leash": 30.0, "nm": "Feldwache"}))
 	g.home = gp; g.fortress = fi
 	pl["guards"].append(g)
 
@@ -985,6 +996,8 @@ func guard_died(c) -> void:
 	_conquer(pl)
 
 func _conquer(pl: Dictionary) -> void:
+	pl.erase("reb"); pl["loy"] = 45
+	if pl["t"] == "v": pl.erase("guards")   # Rebellen im Dorf besiegt
 	pl["own"] = true; pl["cq"] = world.clock
 	for a in pl.get("archers", []):   # Mauerschützen ergeben sich
 		if is_instance_valid(a): world.creatures.remove(a)
@@ -1604,6 +1617,7 @@ func defenders_of(pl: Dictionary) -> Array:
 	return out
 
 func _set_realm(pl: Dictionary, k: int, _live: bool) -> void:
+	pl.erase("reb")
 	if pl["own"]:   # dein Ort ist gefallen
 		pl["own"] = false
 		world.ui.banner(tr("%s verloren!") % pl["nm"], tr("%s hat deinen Ort erobert. Hol ihn dir zurück.") % tr(String(realms[k]["nm"])), "_swords", Color(0.85, 0.3, 0.25))
@@ -1778,8 +1792,7 @@ func _loyalty_tick() -> void:
 		pl["loy"] = int(loy)
 		if loy < 30.0 and loy >= 26.0: world.toast("%s murrt – die Treue sinkt (%d). Setz einen Vogt ein oder senk die Steuern." % [pl["nm"], int(loy)])
 		if loy < 12.0:
-			pl["own"] = false; pl["loy"] = 60; _set_flag(pl, realm_col(pl)); fame -= 15
-			world.ui.banner("Aufstand!", "%s hat sich von dir losgesagt" % pl["nm"], "_swords", Color(0.85, 0.3, 0.25))
+			fame -= 15; world.aufstand.rebell(pl)   # HTML rebel(): feindlich, Rebellen stehen im Ort
 
 ## Dorfwachen: 2 Wachen mit Schwert (ab Stufe 1), stehen am Dorfplatz und kämpfen gegen Angreifer
 func _village_guards(pl: Dictionary) -> void:

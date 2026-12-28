@@ -75,6 +75,7 @@ var env: Environment
 var fog_end_base := 320.0
 var weather
 var laufbahn   # laufbahn.gd (Volk-Modus: Rang und Verdienst)
+var aufstand   # aufstand.gd (Treue eroberter Burgen, Rebellen)
 var player   # CharacterBody3D mit player.gd
 var cam: Camera3D
 var tod := 0.31            # Tageszeit 0..1 (0.25 = Sonnenaufgang)
@@ -168,6 +169,7 @@ func _ready() -> void:
 	skills = load("res://scripts/skills.gd").new(); skills.name = "Skills"; add_child(skills); skills.setup(self)
 	realm = load("res://scripts/realm.gd").new(); realm.name = "Realm"; add_child(realm); realm.setup(self)
 	laufbahn = load("res://scripts/laufbahn.gd").new(); laufbahn.name = "Laufbahn"; add_child(laufbahn); laufbahn.setup(self)
+	aufstand = load("res://scripts/aufstand.gd").new(); aufstand.name = "Aufstand"; add_child(aufstand); aufstand.setup(self)
 	diplomacy = load("res://scripts/diplomacy.gd").new(); diplomacy.name = "Diplomacy"; add_child(diplomacy); diplomacy.setup(self)
 	caves = load("res://scripts/caves.gd").new(); caves.name = "Caves"; add_child(caves); caves.setup(self)
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
@@ -283,6 +285,7 @@ func _ready() -> void:
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
+		if s.begins_with("--aufstandtest"): _aufstandtest(s.substr(15)); return
 		if s.begins_with("--kameltest"): _kameltest(s.substr(12)); return
 		if s.begins_with("--dorfbild="): _dorfbild(s.substr(11)); return
 		if s.begins_with("--hausschau="): _hausschau(s.substr(12)); return
@@ -1975,7 +1978,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "lauf": laufbahn.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "lauf": laufbahn.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -2000,6 +2003,7 @@ func load_state(d: Dictionary) -> void:
 	quests.load_state(d.get("qu", {}))
 	begegnung.load_state(d.get("bg", {}))
 	laufbahn.load_state(d.get("lauf", {}))
+	aufstand.load_state(d.get("auf", []))
 	goblins.load_state(d.get("gob", {}))
 	beute.load_state(d.get("lb", []))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
@@ -8881,10 +8885,10 @@ func _volkfeldtest(path: String) -> void:
 	ok.call("C Reich ruft zum Feldzug", F.an() and int(F.zug["st"]) == F.SAMMELN and F.text() != "" and F.ziel() != Vector3.INF)
 	var ver0: int = L.ver; var tp: Dictionary = F.ort(); print("FELD C Ziel %s, %d m, Tor zu %s, Besatzung %d" % [tp["nm"], int((tp["pos"] as Vector3).distance_to(F.zug["p"])), R.gate_closed(tp), tp["guards"].size()])
 	mit.call(); await get_tree().create_timer(4.0).timeout
-	ok.call("C angetreten, %d Mann stehen bereit" % F.zug["u"].size(), F.zug["dabei"] and F.zug["u"].size() == F.MANN and F.zug["u"].all(func(u): return L.eigen(u) and u.foe != player))
+	ok.call("C angetreten, %d Mann stehen bereit" % F.zug["u"].size(), F.zug["dabei"] and F.zug["u"].size() == F.mann() and F.zug["u"].all(func(u): return L.eigen(u) and u.foe != player))
 	if bild: await _feldbild(path + "_sammeln.png", 7.0, 3.2)
 	var sv = JSON.parse_string(JSON.stringify(L.save_state())); L.load_state(sv)
-	ok.call("C übersteht Speichern und Laden", F.an() and F.zug["dabei"] and int(F.zug["n"]) == F.MANN and F.zug["p"].distance_to(player.global_position) < 2.0)
+	ok.call("C übersteht Speichern und Laden", F.an() and F.zug["dabei"] and int(F.zug["n"]) == F.mann() and F.zug["p"].distance_to(player.global_position) < 2.0)
 	for u in creatures.list.duplicate(): if u.has_meta("fz") and not F.zug["u"].has(u): creatures.remove(u)
 	F.zug["t"] = 0.5; await get_tree().create_timer(1.5).timeout; ok.call("C Legion marschiert", int(F.zug["st"]) == F.MARSCH)
 	var start: Vector3 = F.zug["p"]; Engine.time_scale = 4.0; var schlacht := false; var block := false; var weit := 0.0; var abst := []
@@ -9173,3 +9177,60 @@ func _kameltest(path: String) -> void:
 	var kw = creatures.karawane(p); ok.call("Karawane in der Wüste mit Kamel", String(kw.spec["model"]).ends_with("Camel.scn") and kw.model.get_node("Koerper/Sattel").visible)
 	var kg = creatures.karawane(Vector3(HUT_POS.x + 8, h(HUT_POS.x + 8, HUT_POS.z), HUT_POS.z)); ok.call("Karawane im Grasland mit Pferd", String(kg.spec["model"]).ends_with("Horse.glb"))
 	print("KAMEL fertig"); get_tree().quit()
+
+## Aufstände: --aufstandtest[=<bild>] (KD_VOLK wie beim Volktest)
+func _aufstandtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ok := func(t: String, b: bool) -> void: print("AUFSTAND ", t, ": ", "OK" if b else "FEHLER")
+	var L = laufbahn; var R = realm; var A = aufstand; surv.god = true; tod = 0.42; weather.forced = 0; R._war_t = 1e9
+	if path != "":   # Schilddach gestellt
+		ui.visible = false; player.visible = false; player.set_physics_process(false); var g0: Vector3 = R.places.filter(func(p): return p["t"] == "v" and Biome.bei(p["pos"]) == 0)[0]["pos"] + Vector3(0, 0, 26); g0.y = h(g0.x, g0.z); player.global_position = g0 + Vector3(9, 0, 9)
+		var us := []
+		for i in 12:
+			var q := g0 + Vector3((i % 4 - 1.5) * 1.0, 0, -float(i / 4) * 1.05); q.y = h(q.x, q.z); var u = creatures.spawn("soldat", q, {"volk": _tv(), "herald": Volk.V[_tv()]["col"], "arms": ["sword"], "shields": ["scutum"]} if _tv() == "rom" else {"volk": _tv(), "herald": Volk.V[_tv()]["col"]}); u.yaw = 0.0; u.rotation.y = 0.0; us.append(u)
+		await get_tree().create_timer(4.0).timeout
+		creatures.set_process(false); creatures.set_physics_process(false)
+		for i in 12: var u = us[i]; u.speed = 0.0; u._play("idle", 0.0); u.rotation.y = 0.0; var q := g0 + Vector3((i % 4 - 1.5) * 1.0, 0, -float(i / 4) * 1.05); q.y = h(q.x, q.z); u.position = q; aufstand.world.laufbahn.feldzug.SchildMod.an_figur(u, 1 if i < 4 else 2)
+		await get_tree().create_timer(2.5).timeout
+		await _look_shot(path + "_dach1.png", g0 + Vector3(3.4, 1.2, -1.2), g0 + Vector3(0, 1.4, -0.9)); await _look_shot(path + "_dach2.png", g0 + Vector3(-3.6, 3.3, -3.6), g0 + Vector3(0, 1.4, -0.9)); await _look_shot(path + "_dach3.png", g0 + Vector3(1.2, 1.5, 2.6), g0 + Vector3(0.5, 1.2, 0))
+		if OS.has_environment("KD_NUR"): get_tree().quit(); return
+		creatures.set_process(true); creatures.set_physics_process(true)
+		for u in us: creatures.remove(u)
+		ui.visible = true; player.visible = true; player.set_physics_process(true)
+	# Eigene Siedlung: ein Dorf fällt ab und lässt sich zurückholen
+	var df: Dictionary = R.places.filter(func(p): return p["t"] == "v" and not p.has("work"))[0]; df["own"] = true; df["loy"] = 13; R.ed["tax"] = 2; R.ed["wpf"] = 9; var f0: int = R.fame
+	R._loyalty_tick(); ok.call("Dorf sagt sich los, 4 Rebellen, feindlich", not df["own"] and df.get("reb", false) and df["guards"].size() == 4 and diplomacy.hostile(R.places.find(df)) and R.fame == f0 - 15)
+	for g in df["guards"].duplicate(): g.take_damage(999.0, player)
+	await get_tree().create_timer(0.5).timeout
+	ok.call("Rebellen besiegt, Dorf gehört wieder dir", df["own"] and not df.get("reb", false) and not df.has("guards")); df["own"] = false; R.ed["tax"] = 1; R.ed["wpf"] = 0
+	# Volk-Modus
+	L.start(_tv()); L.verdienst(40); var F = L.feldzug; F._t = 1e9
+	var c: Vector3 = R.realms_cap_pos(L.reich); var fz: Array = R.places.filter(func(p): return p["t"] == "f" and not L.eigener_ort(p) and not p.get("cap", false))
+	fz.sort_custom(func(a, b): return (a["pos"] as Vector3).distance_to(c) > (b["pos"] as Vector3).distance_to(c))
+	var fern: Dictionary = fz[0]; var nah: Dictionary = fz[-1]
+	R._set_realm(fern, L.reich, true); R._set_realm(nah, L.reich, true)
+	ok.call("frisch erobert: Treue 40", fern["loy"] == 40 and fern["er"]); print("AUFSTAND Ziel fern %.0f, nah %.0f" % [A.treue_ziel(fern), A.treue_ziel(nah)]); ok.call("fern gärt es mehr als nah", A.treue_ziel(fern) < A.treue_ziel(nah))
+	var alle: Array = R.places.filter(func(p): return p["t"] == "f" and not L.eigener_ort(p))
+	for p in alle: p["realm"] = L.reich   # Reich hat alles erobert: genau hier war früher Schluss
+	ok.call("keine Ziele mehr", F.ziele(c).is_empty())
+	var n := 0; var ger := -1
+	while not A.rebellen_da() and n < 40:
+		A.takt(); n += 1
+		if ger < 0 and A.burgen().any(func(q): return q.get("ger", false)): ger = n
+	var rb: Array = R.places.filter(func(q): return q.get("reb", false)); ok.call("Gerücht nach %d Min, Aufstand nach %d Min" % [ger, n], rb.size() == 1 and ger > 0 and ger < n and n <= 12)
+	var pl: Dictionary = rb[0]
+	ok.call("Rebellen halten die Burg (%d)" % pl["guards"].size(), pl["guards"].size() >= 5 and pl["guards"].all(func(g): return g.spec["role"] == "bandit") and diplomacy.hostile(R.places.find(pl)) and not L.eigener_ort(pl))
+	var sv = JSON.parse_string(JSON.stringify({"rl": R.save_state(), "auf": A.save_state()})); pl.erase("reb"); R.load_state(sv["rl"]); A.load_state(sv["auf"]); ok.call("übersteht Speichern und Laden", pl.get("reb", false) and pl["guards"].size() >= 5 and pl["guards"][0].spec["nm"] == "Rebell")
+	player.global_position = R.places[L.heim]["pos"] + Vector3(3, 1, 3); F.zug = {}; F._t = 0.0; await get_tree().create_timer(0.6).timeout
+	ok.call("Reich ruft gegen den Aufstand", F.an() and F.ort() == pl)
+	if path != "":
+		ui.close_window(); ui.visible = false; player.visible = false; var g: Vector3 = pl["pos"]; player.global_position = g + Vector3(2, 1, 2); player.set_physics_process(false); await get_tree().create_timer(6.0).timeout
+		for i in pl["guards"].size(): var q: Vector3 = g + Vector3(i * 1.3 - 3.0, 0, 6.0 + (i % 2)); q.y = h(q.x, q.z); pl["guards"][i].position = q; pl["guards"][i].yaw = 0.2; pl["guards"][i].set_process(false); pl["guards"][i].set_physics_process(false)
+		await _look_shot(path + "_rebellen.png", g + Vector3(1.5, 2.2, 14.0), g + Vector3(0, 1.0, 6.0)); ui.visible = true; player.visible = true; player.set_physics_process(true)
+	F.zug = {}; F._t = 1e9; R._set_realm(pl, L.reich, true); ok.call("zurückerobert: Rebellen weg", not pl.get("reb", false) and L.eigener_ort(pl) and pl["loy"] == 40)
+	# Entscheidung als Legat
+	L.verdienst(700); surv.add("coin", 100, false); var bx := VBoxContainer.new(); add_child(bx); pl["loy"] = 20; A.karte(bx); ok.call("Legat sieht die Lage und darf entscheiden (%d Zeilen)" % bx.get_child_count(), bx.get_child_count() >= 4); bx.queue_free()
+	var m0: int = surv.count("coin"); A.entscheiden(pl, false); ok.call("verhandeln kostet Münzen und wirkt lange", surv.count("coin") == m0 - A.PREIS and pl["kurs"] > 0 and pl["loy"] == 32)
+	pl["loy"] = 20; A.entscheiden(pl, true); ok.call("hart: sofort ruhig, gärt weiter", pl["loy"] == 50 and pl["kurs"] < 0)
+	L.kroenen(null); await get_tree().process_frame; pl["loy"] = 13; R.ed["tax"] = 2; R.ed["wpf"] = 20; R._loyalty_tick(); ok.call("auch als Herrscher kann eine Burg abfallen", pl.get("reb", false) and not pl["own"])
+	print("AUFSTAND fertig"); get_tree().quit()

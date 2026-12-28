@@ -115,6 +115,7 @@ func ort_wechsel(pl: Dictionary, alt: int, k: int) -> void:
 	var i: int = world.realm.places.find(pl); var D = world.diplomacy
 	if k == reich:
 		D.war.erase(i); D.allied[i] = true; D.rel[i] = 60
+		pl["er"] = true; pl["loy"] = 40; pl["kurs"] = 0.0; pl["ger"] = false   # frisch erobert: noch untreu (aufstand.gd)
 		if herrscher(): pl["own"] = true; pl["cq"] = world.clock
 	elif alt == reich: D.allied.erase(i); D.rel[i] = -40
 
@@ -169,7 +170,7 @@ func karte(box: VBoxContainer) -> void:
 		hv.add_child(ui.lbl("Verdienst: Aufträge +18, Feinde +1 bis +40, eroberte Festung +70", 13, UT.TEXT_DIM))
 	hv.add_child(ui.lbl(tr("Sold %d Münzen am Tag · Trupp %d Mann") % [int(raenge()[rang][2]), trupp()], 14, UT.GREEN))
 	box.add_child(hc)
-	feldzug.karte(box)
+	feldzug.karte(box); world.aufstand.karte(box)
 
 func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state()} if an() else {}
 func load_state(d: Dictionary) -> void:

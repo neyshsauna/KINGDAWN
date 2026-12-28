@@ -1,11 +1,13 @@
 extends Node
+const SchildMod := preload("res://scripts/schild_mod.gd")
 ## Feldzüge im Volk-Modus (27.12., Wunsch des Besitzers): ab Legionär ruft dein Reich dich zum Heer.
 ## Sammeln → gemeinsam marschieren (Straße) → Burg stürmen (am Tor als Schildkröte) → Verdienst und Beute. Wer nicht mitgeht, verliert nichts.
 ## Ab Legat wählst du das Ziel selbst (HTML „Feldzug planen“). Wird ein Ort deines Reichs angegriffen, wirst du dorthin gerufen.
 ## Die Schlacht selbst läuft über realm._battle_start/_battle_tick, ohne dich zieht das Heer als normaler Feldzug (realm.camps) weiter.
 
 enum {SAMMELN, MARSCH, SCHLACHT, WEHR}
-const MANN := 9             # Anführer + 8 Mann
+## Heergröße: wächst mit deinem Rang, begrenzt durch die Grafikstufe (jeder Mann kostet Leistung)
+func mann() -> int: return mini([9, 9, 9, 12, 14, 16, 16][clampi(world.laufbahn.rang, 0, 6)], [9, 12, 16, 16][world.quality])
 const TEMPO := 2.3          # m/s im Gleichschritt
 const EILE := 4.0           # läufst du voraus, zieht die Legion nach
 const LOHN := {"dabei": 10, "sieg": 25, "wehr": 20}
@@ -26,6 +28,8 @@ func _fern(p: Vector3) -> float:   # Abstand Spieler → Punkt (in der Höhle: u
 func ziele(von: Vector3) -> Array:
 	var L = world.laufbahn
 	var a: Array = world.realm.places.filter(func(q): return q["t"] == "f" and not q["own"] and not L.eigener_ort(q))
+	var rb: Array = a.filter(func(q): return q.get("reb", false))
+	if not rb.is_empty(): return rb   # Aufstände im eigenen Reich zuerst
 	var b: Array = a.filter(func(q): return not q.get("cap", false))
 	if not b.is_empty(): a = b
 	a.sort_custom(func(x, y): return (x["pos"] as Vector3).distance_squared_to(von) < (y["pos"] as Vector3).distance_squared_to(von))
@@ -43,8 +47,8 @@ func rufen(pl = null) -> bool:
 		pl = z[0]
 	var dir: Vector3 = pl["pos"] - von; dir.y = 0; dir = dir.normalized()
 	var p := _platz_vor(von, dir)
-	zug = {"st": SAMMELN, "ti": world.realm.places.find(pl), "p": p, "dir": dir, "t": 120.0 + _fern(p) / 3.0, "n": MANN, "u": [], "dabei": false, "weg": []}
-	world.ui.banner(tr("Feldzug gegen %s") % pl["nm"], tr("Das Heer sammelt sich bei %s (%d m). Tritt an, wenn du mitgehen willst.") % [meine[0]["nm"], int(_fern(p))], "_swords", L.farbe())
+	zug = {"st": SAMMELN, "ti": world.realm.places.find(pl), "p": p, "dir": dir, "t": 120.0 + _fern(p) / 3.0, "n": mann(), "u": [], "dabei": false, "weg": []}
+	world.ui.banner((tr("Schlag den Aufstand in %s nieder") if pl.get("reb", false) else tr("Feldzug gegen %s")) % pl["nm"], tr("Das Heer sammelt sich bei %s (%d m). Tritt an, wenn du mitgehen willst.") % [meine[0]["nm"], int(_fern(p))], "_swords", L.farbe())
 	return true
 
 ## Freier, ebener Platz vor dem Ort für den Sammelplatz
@@ -137,6 +141,7 @@ func _marsch(dt: float) -> void:
 
 func _angriff(pl: Dictionary, us: Array) -> void:
 	var D = world.diplomacy; var i: int = zug["ti"]
+	zug["reb"] = pl.get("reb", false)
 	D.allied.erase(i); D.truce.erase(i); D.war[i] = true; D.rel[i] = mini(-40, int(D.rel.get(i, 0)))
 	zug["st"] = SCHLACHT
 	world.realm._battle_start(pl, world.laufbahn.reich, us)
@@ -151,7 +156,8 @@ func _schlacht() -> void:
 		var geld := 20 + 10 * int(L.rang)
 		for u in _truppe(): u.home = pl["pos"]
 		world.surv.add("coin", geld, false)
-		world.ui.banner(tr("Sieg! %s gehört uns") % pl["nm"], tr("+%d Verdienst  ·  Beute: %d Münzen") % [LOHN["dabei"] + LOHN["sieg"], geld], "_crown", L.farbe())
+		var auf: bool = zug.get("reb", false)
+		world.ui.banner((tr("Der Aufstand in %s ist niedergeschlagen") if auf else tr("Sieg! %s gehört uns")) % pl["nm"], tr("+%d Verdienst  ·  Beute: %d Münzen") % [LOHN["dabei"] + LOHN["sieg"], geld], "_crown", L.farbe())
 		_ende(); L.verdienst(LOHN["dabei"] + LOHN["sieg"])
 	else:
 		world.ui.banner(tr("Der Sturm auf %s ist gescheitert") % pl["nm"], tr("+%d Verdienst, weil du dabei warst") % LOHN["dabei"], "_swords", Color(0.8, 0.3, 0.25))
@@ -179,7 +185,7 @@ func _ohne_dich() -> void:
 
 func _ende() -> void:
 	for u in _truppe():
-		u.remove_meta("fz"); u.raid = false
+		u.remove_meta("fz"); u.raid = false; SchildMod.an_figur(u, 0)
 		if int(zug["st"]) != SCHLACHT: get_tree().create_timer(40.0).timeout.connect(func(): if is_instance_valid(u): world.creatures.remove(u))   # nach einer Schlacht räumt realm auf
 	zug = {}; _t = randf_range(300.0, 480.0)
 
@@ -192,23 +198,29 @@ func dicht() -> bool: return an() and int(zug["st"]) == SCHLACHT and world.realm
 ## Spieler steht im Block der Schildkröte
 func geschuetzt() -> bool: return dicht() and _fern(zug["p"]) < 2.6
 
+## Reihen des Heers: 3 Mann breit, große Heere 4
+func _breit() -> int: return 4 if (zug["u"] as Array).size() > 9 else 3
+
 func _reihe(i: int) -> Vector3:
 	var fw: Vector3 = zug["dir"]; var sd := Vector3(-fw.z, 0, fw.x); var p: Vector3 = zug["p"]
-	if dicht(): return p - fw * float(i / 3) * 1.25 + sd * (i % 3 - 1) * 1.25   # eng, aber ohne dass sich Schilde durchdringen
+	var w := _breit(); var mi := (w - 1) * 0.5
+	if dicht(): return p - fw * float(i / w) * 1.05 + sd * (i % w - mi) * 1.0   # eng, aber ohne dass sich Schilde durchdringen
 	if i == 0: return p + fw * 2.4   # Anführer
 	var k := i if i >= 2 else 0      # Platz 1 (Mitte der ersten Reihe) bleibt für dich frei
-	return p - fw * float(k / 3) * 1.8 + sd * (k % 3 - 1) * 1.5
+	return p - fw * float(k / w) * 1.8 + sd * (k % w - mi) * 1.5
 
 ## Verhalten eines Legionärs im Zug (creature._hostile)
 func schritt(u) -> void:
-	u.aware = 0.0; u.alert = false
+	if not an(): u.remove_meta("fz"); return
+	u.aware = 0.0; u.alert = false; var nr := maxi((zug["u"] as Array).find(u), 0)
 	var p: Vector3 = zug["p"]; var f = world.creatures.nearest_hostile(u.position, 7.0 if dicht() else 14.0)
 	if f and dicht() and f.position.distance_to(ort()["pos"]) < float(ort().get("R", 20.0)) - 1.0: f = null   # hinter der Mauer
 	if f and f.position.distance_to(p) < 24.0:
-		var fp: Vector3 = f.global_position; u._chase(f, Vector2(fp.x - u.position.x, fp.z - u.position.z).length(), fp); return
+		var fp: Vector3 = f.global_position; SchildMod.an_figur(u, 0); u._chase(f, Vector2(fp.x - u.position.x, fp.z - u.position.z).length(), fp); return
 	u.foe = null
-	var z := _reihe(maxi((zug["u"] as Array).find(u), 0)); var d := Vector2(z.x - u.position.x, z.z - u.position.z).length()
-	if d > 0.7:
+	var z := _reihe(nr); var d := Vector2(z.x - u.position.x, z.z - u.position.z).length()
+	SchildMod.an_figur(u, (1 if nr < _breit() else 2) if dicht() and d < 2.0 else 0)
+	if d > (0.35 if dicht() else 0.7):
 		u._steer_to(z, clampf(d * 1.6, 1.0, 4.8)); u.state = "wander"
 		if d < float(u.get_meta("ad", 1e9)) - 0.5: u.set_meta("ad", d); u.set_meta("at", 0.0)
 		else:   # hängt fest: nach 4 s ohne Fortschritt aufrücken
@@ -240,7 +252,7 @@ func karte(box: VBoxContainer) -> void:
 		var weg: bool = L.rang >= PLANER and int(zug["st"]) <= MARSCH
 		box.add_child(ui.card_row("_swords", ort()["nm"], text(), {}, "Zurückrufen" if weg else "", true, func(): zurueckrufen(); ui.close_window())); return
 	if L.rang < PLANER: box.add_child(ui.lbl(tr("Gerade ruht das Heer. Ab dem Rang %s wählst du das Ziel selbst.") % tr(String(L.raenge()[PLANER][0])), 14, ui.UT.TEXT_DIM)); return
-	var pp: Vector3 = world.player.global_position; var staerke: float = MANN + world.realm.army_alive().size()
+	var pp: Vector3 = world.player.global_position; var staerke: float = mann() + world.realm.army_alive().size()
 	for pl in ziele(pp).slice(0, 5):
 		var g: int = (pl.get("guards", []) as Array).filter(func(q): return is_instance_valid(q) and q.alive()).size()
 		var q: float = staerke / maxf(1.0, g + 4.0)

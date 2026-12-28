@@ -1,4 +1,5 @@
 extends Node3D
+const SchildMod := preload("res://scripts/schild_mod.gd")
 ## Ein Lebewesen: Wildtier, Wolf, Bandit, Untoter, Goblin.
 ## Steuerung (wandern, fliehen, jagen, angreifen), Animation, Leben, Tod, Beute.
 ## Die Arten stehen in creatures.gd (SPEC). Menschen nutzen den Figuren-Baukasten (character.gd).
@@ -295,9 +296,10 @@ func _army() -> void:
 		if R.gate_closed(tp) and h.position.distance_to(tp["pos"]) < float(tp.get("R", 20.0)) - 1.0: h = null
 	if h:
 		var hp: Vector3 = h.global_position
-		_chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp); return
+		SchildMod.an_figur(self, 0); _chase(h, Vector2(hp.x - position.x, hp.z - position.z).length(), hp); return
 	foe = null
 	var slot: Vector3 = R.army_slot(self)
+	SchildMod.an_figur(self, (1 if R.squad_members(maxi(R.SQ.find(kind), 0)).find(self) < 3 else 2) if R.turtle(self) else 0)   # Schildkröte: vorn Wand, dahinter Dach
 	var d := Vector2(slot.x - position.x, slot.z - position.z).length()
 	if R.army_mode in [0, 3] and (d > 60.0 or absf(slot.y - position.y) > 30.0) and world.h(slot.x, slot.z) > world.WATER_H:
 		position = Vector3(slot.x, world.h(slot.x, slot.z), slot.z); return
