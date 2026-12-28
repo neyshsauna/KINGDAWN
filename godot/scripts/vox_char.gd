@@ -67,6 +67,19 @@ static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
 			var kc: Color = KLEID[clampi(int(p.get("cloth", 0)), 0, KLEID.size() - 1)]
 			o["shirt"] = kc; o["pants"] = Color(0.34, 0.28, 0.2) if kc.v > 0.3 else Color(0.4, 0.33, 0.24); o["boot"] = Color(0.36, 0.24, 0.15)
 			if o["female"]: o["skirt"] = kc.darkened(0.12); o["skirt_y"] = 3
+			var z := int(st.get("z", 2))   # Fortschrittsstufe (fortschritt-design.md): 0 Lumpen … 4 Samt, Pelz, Gold
+			o["zustand"] = z
+			if z == 0:
+				var fade := kc.lerp(Color(0.5, 0.45, 0.37), 0.55)
+				o["shirt"] = fade; o["pants"] = Color(0.42, 0.36, 0.28); o["belt"] = Color(0.6, 0.5, 0.32); o["boot"] = Color(0.56, 0.49, 0.37)
+				if o["female"]: o["skirt"] = fade.darkened(0.1)
+			elif z == 1:
+				o["shirt"] = kc.lerp(Color(0.74, 0.68, 0.55), 0.35); o["belt"] = Color(0.36, 0.24, 0.14)
+				if o["female"]: o["skirt"] = (o["shirt"] as Color).darkened(0.12)
+			elif z >= 3:
+				o["shirt"] = Color.from_hsv(kc.h, minf(kc.s * 1.18, 1.0), kc.v); o["tallboot"] = true; o["boot"] = Color(0.26, 0.17, 0.1)
+				o["saum"] = st.get("c1", Color(0.85, 0.7, 0.3)) if z == 3 else Color(0.86, 0.68, 0.26)
+				if z == 4: o["cape"] = st.get("c1", Color(0.5, 0.1, 0.12)); o["pelz"] = true; o["hat"] = "krone"
 		"Hunter", "Elf_Archer":
 			o["shirt"] = tint.call(Color(0.32, 0.45, 0.24)); o["pants"] = Color(0.38, 0.29, 0.18); o["vest"] = Color(0.42, 0.28, 0.16)
 			if pk == "Elf_Archer": o["ears"] = true; o["hat"] = "kapuze"; o["hoodc"] = Color(0.24, 0.36, 0.2); o["hairst"] = "lang"; o["hair"] = Color(0.82, 0.7, 0.42)
@@ -117,6 +130,52 @@ static func _outfit(p: Dictionary, st: Dictionary) -> Dictionary:
 	Volk.tracht(o, p, st, rng)   # Völker: eigene Kleidung (volk.gd)
 	o["rng"] = rng
 	return o
+
+## Kleidung je Fortschrittsstufe (nur eigene Figur ohne Rüstung): Risse, Flicken, Fußwickel, Schmutz … Saum, Pelzkragen
+static func _zustand(v: Dictionary, o: Dictionary, rng: RandomNumberGenerator) -> void:
+	var z: int = o["zustand"]; var skin: Color = o["skin"]
+	var r2 := RandomNumberGenerator.new(); r2.seed = rng.seed + 77
+	var aussen := func(k: Vector3i) -> bool:   # Würfel liegt außen (mindestens eine Seite frei)
+		for d in DIRS: if not v.has(k + d): return true
+		return false
+	if z == 0:
+		for k in v.keys():
+			var bn: String = v[k][1]
+			if bn.begins_with("shin") and k.y >= 2 and k.y <= 4:   # Hose bis unters Knie zerrissen, Wade nackt
+				v[k][0] = _j(r2, skin, 0.02) if (k.y < 4 or r2.randf() < 0.5) else v[k][0]
+			elif (bn.begins_with("shin") or bn.begins_with("foot")) and k.y <= 1:   # Fußwickel: Stoffbahnen mit Schnur
+				v[k][0] = Color(0.34, 0.27, 0.18) if (k.y + k.z) % 3 == 0 else _j(r2, o["boot"], 0.05)
+			elif bn.begins_with("upper_arm") or bn.begins_with("forearm"):
+				var ax := absi(k.x) if k.x >= 0 else absi(k.x) - 1
+				if ax >= 7 and v[k][0] != skin and (ax >= 8 or r2.randf() < 0.5): v[k][0] = _j(r2, skin, 0.02)   # Ärmel abgerissen
+			if bn in ["spine001", "spine003", "spine"] and k.y >= 9 and k.y <= 19 and aussen.call(k):
+				var q := r2.randf()
+				if k.y == 9 and q < 0.4: v.erase(k); continue   # ausgefranster Saum
+				if q < 0.04: v[k][0] = _j(r2, skin.darkened(0.1), 0.02)   # Loch, Haut sichtbar
+				elif q < 0.16 and k.y <= 14: v[k][0] = (v[k][0] as Color).lerp(Color(0.3, 0.24, 0.17), 0.4)   # Dreck, vor allem unten
+		var fell := func(x: int, y: int, z: int) -> Array: return [_j(r2, Color(0.47, 0.37, 0.26), 0.07).lightened(0.12 if (x + y + z) % 3 == 0 else 0.0), "spine003"]
+		for x in range(0, 5):   # Fellrest über der linken Schulter, vorn und hinten herabhängend, mit Bastschnur
+			v[Vector3i(x, 20, 0)] = fell.call(x, 20, 0); v[Vector3i(x, 20, -1)] = fell.call(x, 20, -1)
+			for y in range(16 + absi(x - 2), 20):
+				v[Vector3i(x, y, 2)] = fell.call(x, y, 2); v[Vector3i(x, y, -3)] = fell.call(x, y, -3)
+		for y in range(12, 20): v[Vector3i(-3 + (19 - y) / 2, y, 2)] = [Color(0.62, 0.52, 0.32), "spine003"]   # Schnur quer über die Brust
+	elif z == 1:
+		for q in [[Vector3i(0, 6, 2), "thighL"], [Vector3i(1, 6, 2), "thighL"], [Vector3i(-3, 16, -3), "spine003"], [Vector3i(-2, 16, -3), "spine003"], [Vector3i(-3, 15, -3), "spine003"], [Vector3i(-2, 15, -3), "spine003"]]:
+			var k: Vector3i = q[0] + Vector3i(0, 0, -1 if q[0].z > 0 else 1)
+			if v.has(k): v[k] = [Color(0.45, 0.3, 0.17), q[1]]   # Lederflicken auf Knie und Rücken
+		for k in v.keys():
+			if String(v[k][1]) in ["spine001", "spine003"] and k.y >= 9 and k.y <= 19 and aussen.call(k) and r2.randf() < 0.07: v[k][0] = (v[k][0] as Color).darkened(0.12)   # abgetragen
+	elif z >= 3 and o.has("saum"):
+		var sc: Color = o["saum"]
+		for k in v.keys():
+			var bn: String = v[k][1]
+			if (bn == "spine001" and k.y == 9) or (bn == "spine003" and k.y == 19 and (k.z == 1 or k.z == -2)): v[k][0] = sc   # Saum und Kragen
+			elif (bn.begins_with("upper_arm")) and (absi(k.x) == 9 or absi(k.x) == 8) and v[k][0] != skin: v[k][0] = sc   # Ärmelborte
+		if o.get("pelz", false):   # Hermelin-Kragen um Hals und Schultern
+			for x in range(-5, 5):
+				for zz in range(-3, 3):
+					if absi(x) <= 2 and zz >= -1 and zz <= 1: continue
+					v[Vector3i(x, 20, zz)] = [Color(0.12, 0.11, 0.1) if (x * 3 + zz * 5) % 7 == 0 else Color(0.94, 0.92, 0.87), "spine003"]
 
 # ---------- Körper ----------
 static func _put(v: Dictionary, x0: int, x1: int, y0: int, y1: int, z0: int, z1: int, col, bone: String) -> void:
@@ -189,7 +248,9 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 		for z in [2, -3]:
 			_put(v, -3, 2, 6, 13, z, z, tb, "spine001"); _put(v, -3, 2, 14, 18, z, z, tb, "spine003")
 	# Gürtel mit Schnalle
-	_put(v, -4, 3, 10, 10, -2, 1, func(x, y, z): return Color(0.85, 0.7, 0.3) if (z == 1 and x == 0) else o["belt"], "spine001")
+	var zs := int(o.get("zustand", 3))
+	var schnalle: Color = Color(0.85, 0.7, 0.3) if zs >= 3 else (Color(0.55, 0.56, 0.58) if zs >= 1 else o["belt"])
+	_put(v, -4, 3, 10, 10, -2, 1, func(x, y, z): return schnalle if (z == 1 and x == 0) else o["belt"], "spine001")
 	# Arme: Oberarm x 4..8 (upper_arm), Unterarm 9..11 (forearm), Hand 12..13 (hand); y 15..18, z −2..1
 	for side in [1, -1]:
 		var s := "L" if side == 1 else "R"
@@ -227,6 +288,9 @@ static func _body(v: Dictionary, o: Dictionary) -> void:
 		_put(v, -4, 3, 10, 18, -4, -4, func(x, y, z): return Color(0.4, 0.4, 0.42) if (x == -4 or x == 3 or y == 10 or y == 18) else _j(rng, sc, 0.04), "spine003")
 	if o["cape"] != null:
 		_put(v, -5, 4, 6, 19, -3, -3, func(x, y, z): return _j(rng, o["cape"], 0.03).darkened(0.1 if x % 3 == 0 else 0.0), "spine003")
+	if o.has("zustand") and armor == "" and robe == null: _zustand(v, o, rng)
+	if o.get("orden", false):   # hohe Ränge: Ehrenscheiben auf der Brust
+		for q in [Vector3i(-3, 16, 2), Vector3i(2, 16, 2), Vector3i(-1, 14, 2), Vector3i(0, 14, 2)]: v[q] = [Color(0.9, 0.72, 0.3), "spine003"]
 	if o["short"]:   # Zwerg: Beine kürzer wirken lassen (Stiefel höher, Bauch breiter)
 		_put(v, -5, 4, 11, 16, -3, 2, top, "spine001")
 
