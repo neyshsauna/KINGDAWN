@@ -8987,7 +8987,7 @@ func _volkfeldtest(path: String) -> void:
 			if cn == 6 and bild: Engine.time_scale = 1.0; await get_tree().create_timer(2.0).timeout; await _feldbild(path + "_marsch.png", 9.0, 3.5); _feldsprung(tp)
 		if int(F.zug["st"]) == F.SCHLACHT:
 			if not schlacht: print("FELD C Schlacht beginnt nach %d m, %d Mann" % [int(weit), F.zug["u"].size()])
-			schlacht = true
+			schlacht = true; Engine.time_scale = 1.0 if F.dicht() else 4.0   # Block in Echtzeit messen: bei vierfacher Zeit schießen die Männer über ihren Platz hinaus
 			if F.dicht():   # Verlauf mitschreiben: wie dicht steht der Block, wie lange hält das Tor
 				nahe.append([F.zug["u"].filter(func(u): return is_instance_valid(u) and u.position.distance_to(F.zug["p"]) < 3.5).size(), F.zug["u"].size(), int(float(tp.get("ghp", 100.0)))])
 			if F.dicht() and not block and F.zug["u"].filter(func(u): return is_instance_valid(u) and u.position.distance_to(F.zug["p"]) < 3.5).size() >= 5:
@@ -8997,6 +8997,7 @@ func _volkfeldtest(path: String) -> void:
 	print("FELD C größter Abstand zur Reihe (m): ", abst.map(func(x): return snappedf(x, 0.1)))
 	print("FELD C Block [am Platz, Mann, Tor] ", nahe)
 	ok.call("C Marsch kommt an und die Schlacht beginnt", schlacht); ok.call("C Schildblock vor dem Tor", block or not tp.has("gtor"))
+	ok.call("C Schildblock hält zusammen", nahe.is_empty() or nahe.filter(func(e): return e[0] * 2 >= e[1]).size() * 4 >= nahe.size() * 3)
 	ok.call("C Feldzug endet, Verdienst +%d" % (L.ver - ver0), not F.an() and L.ver >= ver0 + 10)
 	print("FELD C Ausgang: ", "SIEG" if L.eigener_ort(tp) else "Niederlage")
 	if L.eigener_ort(tp): ok.call("C eroberte Burg ist verbündet und nicht dein Eigentum", diplomacy.allied.has(R.places.find(tp)) and not tp["own"] and not diplomacy.war.has(R.places.find(tp)))
