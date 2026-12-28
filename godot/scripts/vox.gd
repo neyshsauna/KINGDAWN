@@ -181,8 +181,8 @@ static func _pine(rng: RandomNumberGenerator, num: int) -> Array:
 	var hgt: int = [0, 29, 30, 30, 40, 34][num]
 	_trunk(wood, rng, int(hgt * 0.75), Color(0.36, 0.25, 0.17))
 	var base: Color = [Color(0.16, 0.34, 0.20), Color(0.18, 0.37, 0.22), Color(0.15, 0.32, 0.19), Color(0.19, 0.36, 0.21), Color(0.17, 0.35, 0.23)][num - 1]
-	var r0: float = [0, 9.0, 10.5, 7.0, 10.5, 11.5][num]
-	var y0 := int(hgt * 0.18)
+	var r0: float = [0, 8.0, 9.0, 6.5, 9.0, 9.5][num]
+	var y0 := maxi(11, int(hgt * 0.3))   # unterste Äste über Kopfhöhe: 11 × 0,25 m × kleinste Größe 0,85 = 2,3 m (man lief sonst mit dem Gesicht durch)
 	for y in range(y0, hgt + 1):
 		var t := float(y - y0) / float(hgt - y0)
 		var tier := fmod(float(y - y0), 5.0) / 5.0   # Stufen: jede Etage unten breit, oben schmal

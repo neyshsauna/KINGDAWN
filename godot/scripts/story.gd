@@ -194,6 +194,7 @@ func _build_island() -> void:
 	world.add_obstacle(_iso(Vector3(-11.0, 0, shore - 1.0)), 3.0)
 	load("res://scripts/merge.gd").merge(isle_root)
 	for m in isle_root.find_children("*", "GeometryInstance3D", true, false):
+		if (m as GeometryInstance3D).visibility_range_end > 0.0: continue   # eigene Nah-Fassung (vox_items) behalten
 		(m as GeometryInstance3D).visibility_range_end = 230.0
 	# Fackel-/Feuerlichter nur aus der Nähe (Handy: Lichter sind teuer)
 	for l in isle_root.find_children("*", "Light3D", true, false):

@@ -98,6 +98,7 @@ static func campfire(with_fire := true) -> Node3D:
 
 ## Schmelzofen: gemauerter Kuppelofen mit glühender Öffnung und kurzem Schlot
 static func furnace() -> Node3D:
+	if Models.vox: return _furnace_vox()
 	var n := Node3D.new()
 	var base := CylinderMesh.new(); base.top_radius = 0.72; base.bottom_radius = 0.8; base.height = 1.1; base.radial_segments = 14
 	n.add_child(_mesh(base, "stone", Vector3(0, 0.55, 0)))
@@ -108,6 +109,61 @@ static func furnace() -> Node3D:
 	var mouth := BoxMesh.new(); mouth.size = Vector3(0.5, 0.42, 0.12)
 	n.add_child(_mesh(mouth, "ember", Vector3(0, 0.42, 0.74)))
 	var l := OmniLight3D.new(); l.name = "Licht"; l.light_color = Color(1, 0.5, 0.2); l.light_energy = 1.2; l.omni_range = 4.0; l.position = Vector3(0, 0.5, 1.0); n.add_child(l)
+	return n
+
+## Würfelstil: gemauerter Kuppelofen aus Bruchstein (Zellen 12,5 cm): Steine mit Fugen, gestufte Kuppel, Schlot mit Rußkante,
+## Ofenmund mit Bogen und Glut, Ruß darum, Asche davor, Holzstapel an der Seite
+static func _furnace_vox() -> Node3D:
+	var n := Node3D.new(); n.set_meta("novox", true)
+	var C := 0.125; var v := {}; var glut := {}
+	var r := RandomNumberGenerator.new(); r.seed = 41
+	var stein := func(x: int, y: int, z: int) -> Color:   # Stein 3×2 Zellen im Verband, Fugen dunkel, je Stein ein Ton
+		var sx := floori(float(x + z + (y / 2 % 2) * 2) / 3.0)
+		var h := absi((sx * 73856093) ^ ((y / 2) * 19349663) ^ (z * 83492791)) % 6
+		var c: Color = [Color(0.45, 0.45, 0.46), Color(0.4, 0.4, 0.41), Color(0.5, 0.49, 0.47), Color(0.37, 0.37, 0.39), Color(0.48, 0.45, 0.41), Color(0.43, 0.43, 0.44)][h]   # kühles Grau (warmes Licht macht sonst Rosa daraus)
+		if y % 2 == 1 and (x + z + (y / 2 % 2) * 2) % 3 == 0: c = c.darkened(0.25)   # Stoßfuge
+		elif y % 2 == 0 and h % 2 == 0: c = c.darkened(0.08)
+		return c
+	for y in 14:   # Sockel rund (r 6,5), ab Reihe 8 Kuppel in Stufen
+		var rad: float = 6.6 if y < 8 else [6.2, 5.6, 4.8, 3.8, 2.6, 1.4][y - 8]
+		for x in range(-7, 7):
+			for z in range(-7, 7):
+				var d := Vector2(x + 0.5, z + 0.5).length()
+				if d > rad: continue
+				if d < rad - 2.2 and y < 13: continue   # hohl (spart Würfel)
+				var c: Color = stein.call(x, y, z)
+				if y >= 11: c = c.lerp(Color(0.3, 0.28, 0.27), 0.35 * (y - 10) / 3.0)   # oben verrußt
+				v[Vector3i(x, y, z)] = c
+	for y in range(12, 18):   # Schlot hinten
+		for x in range(-2, 1):
+			for z in range(-4, -1):
+				var rand := x == -2 or x == 0 or z == -4 or z == -2
+				if y == 17 and not rand: v[Vector3i(x, y, z)] = Color(0.08, 0.07, 0.07); continue
+				v[Vector3i(x, y, z)] = (stein.call(x, y, z) as Color).darkened(0.12 + 0.12 * float(y - 12) / 5.0) if rand else Color(0.1, 0.09, 0.08)
+	for x in range(-3, 3):   # Ofenmund vorn: Bogen 6 breit, 5 hoch, 3 tief; Glut hinten und unten
+		for y in range(1, 6):
+			if y == 5 and (x == -3 or x == 2): continue   # Bogenecken bleiben Stein
+			for z in range(4, 7): v.erase(Vector3i(x, y, z))
+			glut[Vector3i(x, y, 3)] = Color(0.55, 0.08, 0.02).lerp(Color(1.0, 0.42, 0.08), clampf(1.0 - (y - 1) / 4.0, 0.0, 1.0) * r.randf_range(0.6, 1.0))   # Rückwand: unten hell, oben dunkelrot
+		for z in [4, 5]: glut[Vector3i(x, 1, z)] = [Color(1.0, 0.78, 0.3), Color(1.0, 0.5, 0.1), Color(0.6, 0.12, 0.03), Color(0.25, 0.06, 0.03)][r.randi() % 4]   # Glutbett: helle und erloschene Kohlen
+	for x in range(-4, 4):   # Bogensteine hell, Ruß über dem Mund
+		v[Vector3i(x, 6, 6)] = Color(0.55, 0.53, 0.5) if x % 2 == 0 else Color(0.49, 0.48, 0.46)
+		for y in range(7, 10):
+			if v.has(Vector3i(x, y, 6)) and r.randf() < 0.75 - (y - 7) * 0.2: v[Vector3i(x, y, 6)] = Color(0.2, 0.18, 0.17).lerp(v[Vector3i(x, y, 6)], 0.35)
+	for x in range(-4, 4):   # Schwelle und Asche davor
+		v[Vector3i(x, 0, 7)] = Color(0.34, 0.33, 0.33)
+		if r.randf() < 0.6: v[Vector3i(x + r.randi_range(-1, 1), 0, 8)] = Color(0.16, 0.15, 0.15).lerp(Color(0.3, 0.29, 0.28), r.randf())
+	for i in 3:   # Holzstapel rechts: drei Scheite längs, Stirnseite hell mit Jahresring
+		var oy: int = 0 if i < 2 else 2; var oz: float = -2.0 + i * 3 if i < 2 else -0.5
+		for x in range(7, 14):
+			for dy in 2:
+				for dz in 2:
+					var q := Vector3i(x, oy + dy, int(oz) + dz)
+					v[q] = Color(0.62, 0.48, 0.3) if (x == 7 or x == 13) else Color(0.36, 0.25, 0.16).darkened(0.08 if (x + dy) % 3 == 0 else 0.0)
+	var mi := MeshInstance3D.new(); mi.name = "Ofen"; mi.mesh = Vox.mesh_from(v, C, Vox.mat()); n.add_child(mi)
+	var gmat := StandardMaterial3D.new(); gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; gmat.vertex_color_use_as_albedo = true; gmat.vertex_color_is_srgb = true   # Glut leuchtet in ihren eigenen Farben
+	var gm := MeshInstance3D.new(); gm.name = "Glut"; gm.mesh = Vox.mesh_from(glut, C, gmat); gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(gm)
+	var l := OmniLight3D.new(); l.name = "Licht"; l.light_color = Color(1, 0.5, 0.2); l.light_energy = 0.7; l.omni_range = 3.0; l.position = Vector3(0, 0.3, 1.3); n.add_child(l)   # schwächer: tagsüber färbte es die Steine rosa
 	return n
 
 ## Werkbank (vorläufig): Bretter-Tischplatte, Beine, Schraubstock-Klotz

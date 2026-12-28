@@ -748,6 +748,7 @@ func set_quality(q: int) -> void:
 			if cur > 0.0 and cur < 50.0: continue   # Inneneinrichtung (24 m) nicht wieder aufweiten
 			if (m as VisualInstance3D).get_aabb().size.length() < 1.5:
 				(m as GeometryInstance3D).visibility_range_end = 50.0 if small else 0.0; (m as GeometryInstance3D).visibility_range_end_margin = 5.0
+				if small: (m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Handy: Kleinteil-Schatten sieht man kaum, kosten aber einen zweiten Durchgang
 				if small: m.set_meta("vr", 50.0)        # sonst überschreibt realm.set_view() die 50 m wieder
 				elif m.has_meta("vr") and float(m.get_meta("vr")) == 50.0: m.remove_meta("vr")
 	for v in veg:   # Büsche/Stauden (mittlere Pflanzen) werfen auf Handy/Browser keinen Schatten; Bäume schon
@@ -840,6 +841,7 @@ func _apply_tod() -> void:
 var horizon: Node3D
 func _build_horizon() -> void:
 	horizon = Node3D.new(); horizon.name = "Horizont"; add_child(horizon)
+	if not RenderingServer.frame_pre_draw.is_connected(_horizon_follow): RenderingServer.frame_pre_draw.connect(_horizon_follow)   # läuft auch bei Pause (Titel)
 	# eigener Dunst statt Szenen-Nebel: der Nebel (im Web schon nach 120 m) machte die Berge zur weißen Wand
 	var sh := Shader.new(); sh.code = """shader_type spatial;
 render_mode fog_disabled, specular_disabled;
@@ -2646,6 +2648,17 @@ func _pfx_tick(dt: float) -> void:
 		if off != (p.process_mode == Node.PROCESS_MODE_DISABLED):
 			p.process_mode = Node.PROCESS_MODE_DISABLED if off else Node.PROCESS_MODE_INHERIT
 			(p as GeometryInstance3D).visibility_range_end = PFX_R + 5.0
+## Horizont vor jedem Bild nachführen – auch in Titel/Startwahl, wo das Spiel pausiert ist (sonst blieb dort der grüne Bergfuß sichtbar)
+func _horizon_follow() -> void:
+	if not is_instance_valid(horizon) or not is_instance_valid(cam): return
+	horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
+	if vox:   # Würfelberge: je höher die Kamera, desto tiefer im Dunst der Bergfuß (von oben sieht man sonst den Weltrand)
+		var vc := get_viewport().get_camera_3d(); var cy: float = vc.global_position.y if vc else cam.global_position.y   # echte Bildkamera (Startwahl, Testbilder)
+		var ft := lerpf(-6.0, 26.0, clampf((cy - 6.0) / 20.0, 0.0, 1.0))
+		if not is_equal_approx(ft, _hz_foot):
+			_hz_foot = ft
+			for c in horizon.get_children(): (c as MeshInstance3D).material_override.set_shader_parameter("foot", ft)
+
 func _process_body(dt: float) -> void:
 	_pfx_tick(dt)
 	_imp_season(dt)
@@ -2653,14 +2666,7 @@ func _process_body(dt: float) -> void:
 	_lure_tick(dt)
 	if player: RenderingServer.global_shader_parameter_set("player_head", player.global_position + Vector3(0, 1.1, 0))   # Blätter vor der Figur ausdünnen
 	_moon_disc_update()
-	if horizon and cam:
-		horizon.global_position = Vector3(cam.global_position.x, 0.0, cam.global_position.z)   # wandert mit wie ein Himmel
-		if vox:   # Würfelberge: je höher die Kamera, desto tiefer im Dunst der Bergfuß (von oben sieht man sonst den Weltrand)
-			var vc := get_viewport().get_camera_3d(); var cy: float = vc.global_position.y if vc else cam.global_position.y   # echte Bildkamera (Testbilder nutzen eigene)
-			var ft := lerpf(-6.0, 26.0, clampf((cy - 6.0) / 20.0, 0.0, 1.0))
-			if not is_equal_approx(ft, _hz_foot):
-				_hz_foot = ft
-				for c in horizon.get_children(): (c as MeshInstance3D).material_override.set_shader_parameter("foot", ft)
+
 	_combat_badge(dt)
 	_menu_blur(dt)
 	_auto_quality(dt)
@@ -4552,6 +4558,46 @@ func _perftest(path: String) -> void:
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, pt / n * 1000.0, ph / n * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 		_shot(path + "_" + sp[0] + ".png")
+	if "--perfteile" in OS.get_cmdline_user_args():   # Dreiecke je Gruppe im Blickfeld (Dorf): wo geht die Leistung hin?
+		player.global_position = spots[1][1]; player.global_position.y = h(spots[1][1].x, spots[1][1].z) + 0.3; player.yaw = spots[1][2]; player.pitch = -0.15
+		await get_tree().create_timer(1.5).timeout
+		var cm := get_viewport().get_camera_3d(); var fr := cm.get_frustum(); var grp := {}; var gs := {}
+		var tris := func(m: Mesh) -> int:
+			var t := 0
+			if m == null: return 0
+			for si in m.get_surface_count():
+				var a: Array = m.surface_get_arrays(si) if m is ArrayMesh else []
+				if a.is_empty(): continue
+				t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+			return t
+		var seen := {}
+		for gi in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+			var g := gi as GeometryInstance3D
+			if not g.is_visible_in_tree(): continue
+			var ab := g.global_transform * g.get_aabb(); var inside := true
+			for pl in fr:   # ganz außerhalb einer Ebene → nicht sichtbar
+				var far := true
+				for ci in 8: if not pl.is_point_over(ab.get_endpoint(ci)): far = false; break
+				if far: inside = false; break
+			var dd := ab.get_center().distance_to(cm.global_position)
+			if not inside or (g.visibility_range_end > 0.0 and dd > g.visibility_range_end + g.visibility_range_end_margin): continue
+			var t := 0
+			if g is MeshInstance3D:
+				var m: Mesh = (g as MeshInstance3D).mesh
+				if not seen.has(m): seen[m] = tris.call(m)
+				t = seen[m]
+			elif g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh:
+				var mm := (g as MultiMeshInstance3D).multimesh
+				if not seen.has(mm.mesh): seen[mm.mesh] = tris.call(mm.mesh)
+				t = seen[mm.mesh] * (mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count)
+			var pth := String(g.get_path()).split("/"); var key := pth[3] if pth.size() > 3 else String(g.name)
+			if pth.size() > 4 and key in ["Realm", "realm"]: key += "/" + String(g.name).rstrip("0123456789")
+			key += " (S)" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else ""
+			grp[key] = grp.get(key, 0) + t; gs[key] = gs.get(key, 0) + 1
+			if key.begins_with("Story") and t > 15000: print("TEILE   Story-Objekt %s · %d Tsd · %.0f m · Ende %.0f" % [String(g.get_path()).substr(String(g.get_path()).find("Story")), t / 1000, dd, g.visibility_range_end])
+		var ks := grp.keys(); ks.sort_custom(func(x, y): return grp[x] > grp[y])
+		for k in ks.slice(0, 25): print("TEILE %-44s %7.0f Tsd Dreiecke  %4d Objekte" % [k, grp[k] / 1000.0, gs[k]])
+		get_tree().quit(); return
 	if "--perfhaus" in OS.get_cmdline_user_args():   # Was zeichnet ein Dorfhaus? (sichtbare Meshes nach Name/Material)
 		var vn: Node3D = v["node"]
 		var best: Node3D = null; var bn := 0; var tot := []

@@ -32,6 +32,17 @@ static func convert(n: Node3D, cell := C) -> void:
 		(mi as Node).get_parent().remove_child(mi); (mi as Node).queue_free()
 	var out := MeshInstance3D.new(); out.name = "VoxItem"; out.mesh = mesh; out.set_meta("vox", true)
 	n.add_child(out)
+	if cell >= 0.04 and cell < 0.2:   # Bauwerke (nicht Handgeräte): fein nur nah, in der Ferne grobe 25-cm-Fassung (Langhaus, Schiff … zeichneten sonst aus dem Dorf über 1 Mio. Dreiecke)
+		var gk := key + "_fern"; var grob: ArrayMesh = _cache.get(gk)
+		if grob == null:
+			var vg := {}
+			for mi in mis: _raster(mi, _local(n, mi), vg, 0.25)
+			grob = Vox.mesh_from(vg, 0.25, Vox.mat(0.0, 0.0, 0.0, 0.0)); grob.set_meta("vox", true); _cache[gk] = grob
+		out.set_meta("nomerge", true)   # merge.gd würde Nah/Fern zu einem Netz zusammenwerfen
+		out.visibility_range_end = 50.0; out.visibility_range_end_margin = 4.0; out.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		var fo := MeshInstance3D.new(); fo.name = "VoxItemFern"; fo.mesh = grob; fo.set_meta("vox", true); fo.set_meta("nomerge", true)
+		fo.visibility_range_begin = 50.0; fo.visibility_range_begin_margin = 4.0; fo.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		n.add_child(fo)
 
 static func _local(root: Node3D, mi: MeshInstance3D) -> Transform3D:
 	var t := Transform3D.IDENTITY; var nd: Node = mi
