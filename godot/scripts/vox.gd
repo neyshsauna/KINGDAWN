@@ -118,6 +118,7 @@ static func nature(path: String) -> Array:
 	elif name.begins_with("DeadTree"): out = _dead(rng, num)
 	elif name.begins_with("Bush"): out = _bush(rng, name.contains("Flowers"))
 	elif name.begins_with("Rock_Medium"): out = _rock(rng, num)
+	elif name.begins_with("Branch"): out = _ast(rng)
 	elif name.begins_with("Pebble"): out = _pebble(rng, name.contains("Square"))
 	elif name.begins_with("RockPath"): out = _slab(rng, name)
 	elif name.begins_with("Flower"): out = _flowers(rng, name.begins_with("Flower_3"), name.contains("Group"))
@@ -254,6 +255,13 @@ static func _rock(rng: RandomNumberGenerator, num: int) -> Array:
 		if not v.has(k + Vector3i(0, 1, 0)) and k.y > 2 and rng.randf() < 0.45: v[k] = _j(rng, Color(0.36, 0.48, 0.22), 0.08)
 		if k.y < 0: v.erase(k)
 	return [_part(v, T, mat())]
+
+## Abgebrochener Ast am Boden (HTML: Äste aufheben, erste Holzquelle ohne Axt)
+static func _ast(rng: RandomNumberGenerator) -> Array:
+	var v := {}; var c := Color(0.34, 0.26, 0.19)
+	_line(v, Vector3(-7, 0, 0), Vector3(7, 0, 2), 1, c, rng); _line(v, Vector3(-6, 0, 1), Vector3(0, 0, 1), 1, c.darkened(0.12), rng)   # dickes Ende
+	_line(v, Vector3(0, 0, 1), Vector3(4, 1, 6), 1, c.darkened(0.06), rng); _line(v, Vector3(3, 0, 1), Vector3(6, 1, -3), 1, c.lightened(0.05), rng)
+	return [_part(v, 0.07, mat())]
 
 static func _pebble(rng: RandomNumberGenerator, square: bool) -> Array:
 	var v := {}

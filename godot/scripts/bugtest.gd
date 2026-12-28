@@ -1,5 +1,5 @@
 extends Node
-## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel|speer
+## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel|speer|anfang
 ## Hinweis: ohne Grafik (--headless) stürzt Godot beim Weltaufbau großer Welten etwa bei jedem 8. Lauf ab (Netze auf mehreren Threads, nur im Dummy-Treiber; mit Vulkan 0×). Dann einfach neu starten.
 ## titel: alle Titelfenster in Handygröße – jeder Knopf muss auf dem Bildschirm liegen, Ego-Hand unsichtbar
 ## dauer: 5-fache Zeit durch alle Orte und Jahreszeiten (Lecks, verlorene Figuren) · fuellen, dann neu im selben Spielstandordner: Spielstand vor/nach dem Laden vergleichen
@@ -271,3 +271,47 @@ func speer() -> void:
 				f += 1; print("  SPEER %s Bild %d: Kopf %.2f Rumpf %.2f Boden %.2f" % [an, kk, kopf.distance_to(Geometry3D.get_closest_point_to_segment(kopf, a, b)), c[0].distance_to(c[1]), minf(a.y, b.y) - m.global_position.y])
 		print("SPEER ", an, " Haltung ", sp.rotation_degrees, " Berührungen ", f, " von 12"); schlecht += f
 	print("SPEER Fehler: ", schlecht)
+
+## anfang: Kommt man ohne Werkzeug zu einer Axt (Wald, Schnee, Wüste, an jedem Ort)? Sind Felsen fest?
+func anfang() -> void:
+	await wait(2.0)
+	var pl = w.player; var schlecht := 0; w.surv.god = true; w.creatures.process_mode = Node.PROCESS_MODE_DISABLED
+	var aeste: Array = w.res.filter(func(r): return r["kind"] == "ast" and r["alive"]); var kiesel: Array = w.res.filter(func(r): return r["kind"] == "kiesel" and r["alive"])
+	var zahl := func(l: Array, p: Vector3, m: float) -> int: return l.filter(func(r): return Vector2(r["t"].origin.x - p.x, r["t"].origin.z - p.z).length() < m).size()
+	print("ANFANG Äste ", aeste.size(), " Kiesel ", kiesel.size())
+	for o in w.realm.places:
+		var a: int = zahl.call(aeste, o["pos"], 45.0); var k: int = zahl.call(kiesel, o["pos"], 45.0)
+		if a < 5 or k < 5: schlecht += 1; print("ANFANG wenig bei ", o["nm"], " Biom ", Biome.bei(o["pos"]), ": Äste ", a, " Kiesel ", k)
+	var rng := RandomNumberGenerator.new(); rng.seed = 3; var leer := [0, 0, 0, 0]; var n := [0, 0, 0, 0]
+	for i in 400:
+		var p := Vector3(rng.randf_range(-0.42, 0.42) * w.SIZE, 0, rng.randf_range(-0.42, 0.42) * w.SIZE)
+		if not w.walkable(p): continue
+		var b: int = Biome.bei(p); n[b] += 1
+		if zahl.call(aeste, p, 40.0) < 4: leer[b] += 1
+	print("ANFANG Stellen mit unter 4 Ästen in 40 m (Gras, Schnee, Wüste, Dschungel): ", leer, " von ", n)
+	# echter Ablauf: zwei Äste und zwei Kiesel aufheben, Axt herstellen
+	w.surv.inv = {}; w.surv.tools = {"hand": 0}; w.surv.sel = 0
+	for l in [aeste, kiesel]:
+		for i in 2:
+			var o: Vector3 = l[i * 7]["t"].origin; pl.global_position = Vector3(o.x, w.h(o.x, o.z + 1.0) + 0.1, o.z + 1.0); pl.velocity = Vector3.ZERO; await wait(0.3)
+			var tg: Dictionary = w.find_target(pl.global_position, Vector3(0, 0, -1)); w.target = tg
+			if tg.get("k") != "res": schlecht += 1; print("ANFANG kein Ziel: ", tg); continue
+			w.gather_done(w.res[tg["i"]]["kind"], tg["i"])
+	print("ANFANG Inventar ", w.surv.inv); w.surv.craft(w.surv.recipes.filter(func(r): return r.get("id", "") == "axe")[0])
+	if not w.surv.owns("axe"): schlecht += 1; print("ANFANG keine Axt")
+	# Felsen: aus vier Richtungen dagegenlaufen, danach mit der Spitzhacke erreichbar
+	var fe: Array = w.res.filter(func(r): return r["kind"] == "fels" and r["alive"] and w.walkable(r["t"].origin + Vector3(0, 0, 4))); var durch := 0; var fern := 0; var zahlf := 0
+	for i in mini(24, fe.size()):
+		var t: Transform3D = fe[i * int(fe.size() / 24.0)]["t"]; var s: float = t.basis.get_scale().x; var ri := Vector3(1, 0, 0).rotated(Vector3.UP, i * 1.3)
+		var st: Vector3 = t.origin + ri * (0.8 * s + 1.2); st.y = w.h(st.x, st.z) + 0.1; pl.global_position = st; pl.velocity = Vector3.ZERO; await get_tree().physics_frame; await get_tree().physics_frame
+		if absf(w.h(t.origin.x, t.origin.z) - w.h(st.x, st.z)) > 0.4: continue
+		zahlf += 1
+		var nah := 99.0
+		for k in 90:
+			pl.velocity = Vector3(-ri.x * 4.0, -2.0, -ri.z * 4.0); pl.move_and_slide(); await get_tree().physics_frame
+			if pl.global_position.y < t.origin.y + 0.6 * s: nah = minf(nah, Vector2(pl.global_position.x - t.origin.x, pl.global_position.z - t.origin.z).length())
+		if nah < 0.75 * s: durch += 1; print("ANFANG durch Fels: Größe ", s, " Abstand ", nah)
+		pl.global_position = t.origin + ri * (0.8 * s + 0.5); var tg: Dictionary = w.find_target(pl.global_position, -ri)
+		if tg.get("k") != "res" and tg.get("k") != "tree": fern += 1; print("ANFANG Felsen verdeckt von ", tg)
+	print("ANFANG Felsen ", zahlf, " · durchgelaufen ", durch, " · nicht erreichbar ", fern); schlecht += durch + fern
+	print("ANFANG Fehler: ", schlecht)
