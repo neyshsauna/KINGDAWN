@@ -187,7 +187,7 @@ func _attack_tick(dt: float) -> void:
 	if before < float(atk_w[3]) and atk_t >= float(atk_w[3]) and not atk_hit:
 		atk_hit = true
 		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
-		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0)
+		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0) * (w.laufbahn.wert("schaden") if w.laufbahn else 1.0)
 		if atk_k in ["sword", "sword2", "sword3", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
 		# Combo (Web v1.52): dritter Treffer innerhalb 0,95 s nach dem vorigen = Volltreffer ×1,6
 		var now := Time.get_ticks_msec() / 1000.0
@@ -638,8 +638,8 @@ func _physics_process(dt: float) -> void:
 	elif Input.is_key_pressed(KEY_CTRL): spd = WALK
 	elif w.stealth and w.stealth.sneak: spd = WALK * 0.85
 	if on_horse: spd = rd.speed(sprinting)
-	elif sv: spd *= sv.load_factor() * (1.1 if sv.boot_on() else 1.0)   # zu schwer beladen → langsamer; Wanderstiefel +10 %
-	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
+	elif sv: spd *= sv.load_factor() * (1.1 if sv.boot_on() else 1.0) * (w.laufbahn.wert("tempo") if w.laufbahn else 1.0)   # zu schwer beladen → langsamer; Wanderstiefel +10 %; Volk
+	if sv: sv.sta = clampf(sv.sta + (-14.0 * (0.25 if on_horse else 1.0) * (w.laufbahn.wert("ausdauer") if w.laufbahn else 1.0) if sprinting else 9.0) * dt, 0.0, 100.0)
 	if atk_t >= 0.0 or blocking: spd *= 0.35
 	if gather_t > 0.0:
 		spd = 0.0

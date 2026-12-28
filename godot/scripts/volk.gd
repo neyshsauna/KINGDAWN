@@ -14,6 +14,10 @@ const V := {
 		"herrscher": "Kaiser Aurelius", "vorsteher": "Vorsteher",
 		"kampf": {"soldat": "Legionär", "ritter": "Zenturio", "berittener": "Römischer Reiter", "verbuendeter": "Legionär", "speertraeger": "Speerträger", "bogenschuetze": "Bogenschütze"},
 		# Laufbahn: [Rang, Verdienst dafür, Sold je Tag, Mann im Trupp]
+		# Stärken/Schwächen des Spielers in diesem Volk (laufbahn.wert): Faktoren, 1.0 = normal
+		"werte": {"schutz": 0.85, "schaden": 1.1, "tempo": 0.92, "ausdauer": 1.0},
+		"plus": ["Schwere Rüstung: 15 % weniger Schaden", "Gladius: 10 % mehr Schaden im Nahkampf"],
+		"minus": ["Schwer bepackt: 8 % langsamer"],
 		"raenge": [["Bürger", 0, 0, 0], ["Legionär", 40, 5, 0], ["Optio", 110, 9, 2], ["Zenturio", 220, 15, 5], ["Tribun", 380, 24, 8], ["Legat", 600, 40, 12], ["Kaiser", 900, 80, 16]],
 	},
 	"osm": {
@@ -26,6 +30,9 @@ const V := {
 		"herrscher": "Sultan Cihan", "vorsteher": "Vorsteher",
 		"kampf": {"soldat": "Janitschar", "ritter": "Aga", "berittener": "Sipahi", "verbuendeter": "Janitschar", "speertraeger": "Speerträger", "bogenschuetze": "Bogenschütze"},
 		"reiter": 2,   # Reiter je Heer (sonst 1)
+		"werte": {"schutz": 1.1, "schaden": 1.0, "tempo": 1.1, "ausdauer": 0.75},
+		"plus": ["Leicht und schnell: 10 % schneller", "Ausdauernd: Sprinten kostet 25 % weniger Kraft", "Doppelt so viele Reiter im Heer"],
+		"minus": ["Leichte Rüstung: 10 % mehr Schaden"],
 		"raenge": [["Bürger", 0, 0, 0], ["Janitschar", 40, 5, 0], ["Onbaşı", 110, 9, 2], ["Yüzbaşı", 220, 15, 5], ["Aga", 380, 24, 8], ["Pascha", 600, 40, 12], ["Sultan", 900, 80, 16]],
 	},
 }

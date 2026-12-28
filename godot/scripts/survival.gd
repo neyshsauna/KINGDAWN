@@ -120,7 +120,7 @@ func coat_on() -> bool: return owns("coat") and not eq["coatX"]
 func boot_on() -> bool: return owns("boot") and not eq["bootX"]
 func shield_k() -> String: return ("shield2" if owns("shield2") else "shield") if (owns("shield") or owns("shield2")) and not eq["shX"] else ""
 ## Schadensfaktor der angelegten Rüstung (Eisen 0.35, Leder 0.55)
-func arm_f() -> float: return {"arm2": 0.35, "arm": 0.55}.get(arm_e(), 1.0)
+func arm_f() -> float: return {"arm2": 0.35, "arm": 0.55}.get(arm_e(), 1.0) * (world.laufbahn.wert("schutz") if world.laufbahn else 1.0)
 ## Glücksamulett: +15 % Holz, Stein & Erz (Rest als Zufall wie im Original gB)
 func amu(n: int) -> int:
 	if not owns("amu"): return n
