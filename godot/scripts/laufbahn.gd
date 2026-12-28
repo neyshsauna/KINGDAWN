@@ -3,7 +3,7 @@ extends Node
 ## Ränge, Sold und Truppgröße stehen in volk.gd. Verdienst gibt es für Aufträge, besiegte Feinde und Eroberungen.
 ## v == "" → normaler Modus, dann tut dieses Skript nichts.
 
-const PUNKTE := {"bandit": 3, "goblin": 3, "untoter": 1, "wolf": 1, "polarwolf": 1, "nordmann": 5, "jarl": 40, "kraehe": 40, "soldat": 6, "ritter": 12, "berittener": 12, "soeldner": 6}
+const PUNKTE := {"bandit": 3, "dieb": 2, "goblin": 3, "untoter": 1, "wolf": 1, "polarwolf": 1, "nordmann": 5, "jarl": 40, "kraehe": 40, "soldat": 6, "ritter": 12, "berittener": 12, "soeldner": 6}
 var world
 var v := ""
 var ver := 0           # Verdienst
@@ -11,10 +11,12 @@ var rang := 0
 var tag := 0           # letzter Soldtag
 var heim := -1         # Ort, in dem man startet
 var reich := -1
+var weg                  # volk_weg.gd (Geschichte bis zum ersten Feldzug)
 var feldzug              # feldzug.gd (Heerzüge mit der Legion)
 
 func setup(w) -> void:
 	world = w; feldzug = load("res://scripts/feldzug.gd").new(); feldzug.name = "Feldzug"; add_child(feldzug); feldzug.setup(w)
+	weg = load("res://scripts/volk_weg.gd").new(); weg.name = "Weg"; add_child(weg); weg.setup(w)
 func an() -> bool: return v != ""
 ## Stärke/Schwäche des Volks (volk.gd "werte"): schutz (Schaden, den du nimmst), schaden, tempo, ausdauer (Sprint-Verbrauch)
 func wert(k: String) -> float: return float(Volk.V[v].get("werte", {}).get(k, 1.0)) if an() and Volk.V.has(v) else 1.0
@@ -50,8 +52,8 @@ func start(volk: String) -> bool:
 	world._set_start(p); world.player.global_position = Vector3(p.x, world.h(p.x, p.z) + 0.2, p.z); world.spawn_pos = world.player.global_position
 	_buendnis()
 	world.surv.give_tool("knife"); world.surv.add("bread", 4, false); world.surv.add("coin", 10, false)
-	kleidung()
-	world.toast(tr("Du bist %s in %s. Sprich mit dem Vorsteher: Aufträge bringen Verdienst, Verdienst bringt dich im Rang nach oben.") % [tr(rangname()), h["nm"]])
+	kleidung(); weg.beginnen()
+	world.ui.banner(h["nm"], tr("Du bist %s. Sprich mit dem Vorsteher, die Raute zeigt dir den Weg.") % tr(rangname()), "_story", farbe())
 	return true
 
 ## Eigenes Reich verbündet, das nächste fremde Reich ist der Feind
@@ -167,15 +169,15 @@ func karte(box: VBoxContainer) -> void:
 		var n: Array = raenge()[rang + 1]; var u := int(raenge()[rang][1])
 		hv.add_child(ui.mini_bar("", clampi(ver, u, int(n[1])) - u, "gold", 320.0, float(int(n[1]) - u)))
 		hv.add_child(ui.lbl((tr("Sprich in der Hauptstadt mit dem Herrscher – der Thron wartet.") if bereit_fuer_thron() else tr("Nächster Rang: %s ab %d Verdienst") % [tr(String(n[0])), int(n[1])]), 15, UT.TEXT_DIM))
-		hv.add_child(ui.lbl("Verdienst: Aufträge +18, Feinde +1 bis +40, eroberte Festung +70", 13, UT.TEXT_DIM))
+		hv.add_child(ui.lbl("Verdienst: Aufträge +18, Mithelfen +3, Feinde +1 bis +40, eroberte Festung +70", 13, UT.TEXT_DIM))
 	hv.add_child(ui.lbl(tr("Sold %d Münzen am Tag · Trupp %d Mann") % [int(raenge()[rang][2]), trupp()], 14, UT.GREEN))
 	box.add_child(hc)
 	feldzug.karte(box); world.aufstand.karte(box)
 
-func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state()} if an() else {}
+func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state(), "weg": weg.save_state()} if an() else {}
 func load_state(d: Dictionary) -> void:
 	v = String(d.get("v", ""))
 	if not Volk.V.has(v): v = ""; return
 	ver = int(d.get("ver", 0)); rang = clampi(int(d.get("rang", 0)), 0, raenge().size() - 1); tag = int(d.get("tag", 0)); heim = int(d.get("heim", -1)); reich = int(d.get("reich", -1))
-	feldzug.load_state(d.get("fz", {}))
+	feldzug.load_state(d.get("fz", {})); weg.load_state(d.get("weg", {}))
 	kleidung.call_deferred()

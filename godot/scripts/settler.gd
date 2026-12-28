@@ -259,13 +259,17 @@ func tick(dt: float) -> void:
 
 var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
 func _wanderer(_dt: float) -> void:
-	if villager != "" and villager != "_pet" and not trader and world.is_day() and (_village_life() or _village_work()): return
+	if has_meta("meister"):   # Waffenmeister steht am Übungsplatz (volk_weg.gd)
+		if position.distance_to(wander_home) > 1.0: _steer_to(wander_home, WALK * 0.8)
+		else: state = "idle"; speed = 0.0
+		return
+	if villager != "" and villager != "_pet" and not trader and not nm.begins_with("Vorsteher") and world.is_day() and (_village_life() or _village_work()): return
 	if t <= 0.0:
 		t = randf_range(4.0, 9.0)
 		if randf() < 0.4: state = "idle"; speed = 0.0
 		else:
 			state = "go"
-			var r := 1.0 if (trader or villager == "_pet") else 10.0
+			var r := 1.0 if (trader or villager == "_pet") else (4.0 if nm.begins_with("Vorsteher") else 10.0)   # Vorsteher bleibt am Dorfplatz, damit man ihn findet
 			for i in 6:
 				var g := wander_home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
 				if world.walkable(g): goal = g; break

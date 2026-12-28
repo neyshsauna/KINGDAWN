@@ -44,9 +44,10 @@ func _goals() -> Array:
 		1: func(): return _near(w.trees.filter(func(t): return t["alive"]).map(func(t): return (t["t"] as Transform3D).origin + Vector3(0, 2.0, 0))),
 		2: func(): return _near(w.res.filter(func(r): return r["alive"] and r["kind"] in ["fels", "kiesel"]).map(func(r): return (r["t"] as Transform3D).origin + Vector3(0, 1.0, 0))),
 		4: func(): return _near(w.creatures.list.filter(func(c): return is_instance_valid(c) and c.alive() and c.spec.get("ai", "") == "passive").map(func(c): return c.global_position + Vector3(0, 1.2, 0))),
-		7: func(): return _near(w.settlers.wanderers().map(func(c): return c.global_position + Vector3(0, 2.0, 0))),
-		13: func(): return _near(w.creatures.camps.filter(func(c): return not c["cleared"]).map(func(c): return c["pos"] + Vector3(0, 2.5, 0))),
-		17: func(): return _near(w.realm.places.filter(func(p): return p["t"] == "f" and not p["own"]).map(func(p): return p["pos"] + Vector3(0, 4.0, 0))),
+		7: func(): return _near(w.realm.places.filter(func(p): return w.arbeit.moeglich(p)).map(func(p): return p["pos"] + Vector3(0, 3.0, 0))),
+		8: func(): return _near(w.settlers.wanderers().map(func(c): return c.global_position + Vector3(0, 2.0, 0))),
+		14: func(): return _near(w.creatures.camps.filter(func(c): return not c["cleared"]).map(func(c): return c["pos"] + Vector3(0, 2.5, 0))),
+		18: func(): return _near(w.realm.places.filter(func(p): return p["t"] == "f" and not p["own"]).map(func(p): return p["pos"] + Vector3(0, 4.0, 0))),
 	}
 	var L := [
 		["Öffne die zwei Truhen in der Starthütte" if world.hut else "Stell dir eine Axt und einen Hammer her (Zweige von Büschen, Steine vom Boden; Tab → Herstellen)", func(): return s.owns("axe") and s.owns("ham"), 5],
@@ -56,6 +57,7 @@ func _goals() -> Array:
 		["Erlege ein Tier und brate das Fleisch am Feuer", func(): return s.count("cmeat") > 0 or w.creatures.kills.size() > 0 and s.count("meat") == 0 and s.count("cmeat") > 0, 10],
 		["Baue eine Werkbank", func(): return w.build.find_any(5), 10],
 		["Baue ein Bett – dort wachst du nach dem Tod auf", func(): return w.build.find_any(18), 10],
+		["Hilf in einem Dorf mit und verdiene Münzen (sprich mit den Bewohnern)", func(): return w.arbeit.fertig_n >= 1, 5],
 		["Finde einen Wanderer (Karte: M) und wirb ihn an", func(): return w.settlers.settlers().size() >= 1, 15],
 		["Gib deinem Siedler einen Beruf (Tab → Siedlung)", func(): return w.settlers.settlers().any(func(x): return x.job > 0), 10],
 		["Baue ein Lagerhaus für die Siedlung", func(): return w.build.find_any(19), 15],
@@ -120,8 +122,10 @@ func _update_mark(dt: float) -> void:
 	if _tgt_t <= 0.0:
 		_tgt_t = 0.5
 		_tgt = Vector3.INF
-		if idx < G.size() and (G[idx][3] as Callable).is_valid() and bool(world.opt("guide")):
+		if world.laufbahn.an(): _tgt = world.laufbahn.weg.ziel()
+		elif idx < G.size() and (G[idx][3] as Callable).is_valid() and bool(world.opt("guide")):
 			_tgt = G[idx][3].call()
+		if world.arbeit.an(): _tgt = world.arbeit.ziel()
 		var fz: Vector3 = world.laufbahn.feldzug.ziel()
 		if fz != Vector3.INF: _tgt = fz   # Feldzug geht vor
 	var cam: Camera3D = world.get_viewport().get_camera_3d()
@@ -162,12 +166,13 @@ func _process(dt: float) -> void:
 	_t = 0.0
 	card.get_parent().visible = world.ui.visible and not world.ui.open
 	if world.story and world.story.lbl and world.story.lbl.has_meta("head"):
-		var empty: bool = world.story.lbl.text == ""
+		var empty: bool = world.story.lbl.text == "" or world.laufbahn.weg.laeuft()   # im Volk-Modus erst die eigene Geschichte
 		world.story.lbl.visible = not empty and not _small; world.story.lbl.get_meta("head").visible = not empty and not _small
 	var qtx: String = world.laufbahn.feldzug.text()
+	if qtx == "": qtx = world.arbeit.text()
 	if qtx == "": qtx = world.quests.text()
 	q_lbl.text = qtx; q_lbl.visible = qtx != "" and not _small; q_head.visible = q_lbl.visible
-	while idx < G.size() and G[idx][1].call():
+	while not world.laufbahn.an() and idx < G.size() and G[idx][1].call():
 		var rew: int = G[idx][2]
 		world.surv.add("coin", rew)
 		world.toast("Ziel erreicht: %s  (+%d Münzen)" % [G[idx][0], rew])
@@ -175,6 +180,7 @@ func _process(dt: float) -> void:
 		if world.skills: world.skills.gain("goal")
 		_tgt_t = 0.0
 	_show()
+	card.reset_size()   # Zeilen kamen dazu oder fielen weg
 
 var _open_t := 8.0
 var _small := false
@@ -190,5 +196,6 @@ func _set_small(v: bool) -> void:
 
 func _show() -> void:
 	var old := lbl.text
-	lbl.text = world.keys(G[idx][0]) if idx < G.size() else "Alle Ziele erreicht – du bist König!"
+	if world.laufbahn and world.laufbahn.an(): lbl.text = world.laufbahn.weg.text()
+	else: lbl.text = world.keys(G[idx][0]) if idx < G.size() else "Alle Ziele erreicht – du bist König!"
 	if lbl.text != old and old != "": _open_t = 8.0

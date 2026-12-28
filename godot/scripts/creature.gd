@@ -63,6 +63,7 @@ func _build_model() -> void:
 	if spec.has("build"):
 		match String(spec["build"]):
 			"target": model = _target_model()
+			"puppe": model = Moebel.knoten("Strohpuppe", false)
 			"ram": model = load("res://scripts/siegeworks.gd").ram_model()
 			"blide": model = load("res://scripts/siege_models.gd").trebuchet_model()
 			"cannon": model = load("res://scripts/siege_models.gd").cannon_model()
@@ -568,6 +569,9 @@ func take_damage(dmg: float, from) -> void:
 	if world.realm and world.realm.is_mine(self): dmg /= world.realm.tr_h()   # Truppenausbildung Leben
 	if has_meta("ziel"):   # Turnier-Zielscheibe: zählt nur Treffer
 		world.events.target_hit(self); return
+	if has_meta("puppe"):   # Strohpuppe am Übungsplatz
+		if from == world.player: world.dmg_number(global_position + Vector3(0, 1.9, 0), dmg); world.ui.hitmark(false); world.laufbahn.weg.getroffen(self)
+		return
 	if from == world.player and dmg < 900.0 and world.skills: dmg *= world.skills.dmg_mul()
 	if from == world.player and world.stealth and world.stealth.humanoid(self) and not alert and dmg < 900.0:   # Angriff aus dem Hinterhalt: doppelt
 		dmg *= 2.0
@@ -576,6 +580,7 @@ func take_damage(dmg: float, from) -> void:
 	if world.stealth: world.stealth.make_noise(12.0)
 	if has_meta("duel") and hp - dmg <= 0.0:   # Turnier: der Ritter gibt auf statt zu sterben
 		hp = 1.0; world.events.duel_end(true); return
+	if has_meta("uebung") and hp - dmg <= 0.0: hp = 1.0; world.laufbahn.weg.duell_ende(true); return
 	hp -= dmg
 	hit_t = 0.25
 	world.sound.play("hit", global_position + Vector3(0, 1, 0), -3.0)

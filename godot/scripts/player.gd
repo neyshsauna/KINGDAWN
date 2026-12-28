@@ -72,6 +72,12 @@ func set_tool(t: String) -> void:
 	tool_kind = t
 	if _tool_node and is_instance_valid(_tool_node): _tool_node.queue_free()
 	_tool_node = null
+	if t in ["kiste", "bucket"]:   # Mithelfen im Dorf: mit beiden Händen vor dem Bauch, bleibt beim Gehen gerade (Maße: fit() liefert Möbel in echter Größe)
+		var P = load("res://scripts/pieces.gd"); _tool_node = P.fit(P.PR + ("Crate_Wooden.gltf" if t == "kiste" else "Bucket_Wooden_1.gltf"), 0.46, 0.46)
+		_tool_node.scale = Vector3.ONE * (0.58 if t == "kiste" else 0.8)
+		_tool_node.position = Vector3(0, 0.74 if t == "kiste" else 0.72, 0.36 if t == "kiste" else 0.32); model.add_child(_tool_node)
+		if first_person: set_first_person(true)
+		return
 	var ba := model.skel.get_node_or_null("Hand")
 	if ba == null: return
 	if t == "axe": _tool_node = AxeScript.make()
@@ -336,6 +342,12 @@ func start_gather(kind: String, i: int) -> void:
 		model_yaw = atan2(-(o.x - global_position.x), -(o.z - global_position.z))
 	model.play("Farm_Harvest" if kind != "water" else "Crouch_Idle", 0.15)
 
+## Handgriff beim Mithelfen im Dorf (arbeit.gd): Bewegung, Dauer, Blickrichtung, geliehenes Werkzeug
+func start_arbeit(clip: String, dauer: float, blick: float, zeug: String) -> void:
+	gather_kind = "arbeit"; gather_i = -1; gather_t = dauer; model_yaw = blick
+	if zeug != "": set_tool(zeug)
+	model.play(clip, 0.15)
+
 ## Axt: handgebaut mit Village-Kit-Texturen (scripts/axe.gd)
 ## Waffen in der Hand: Schwert aus dem Requisiten-Kit, eingefärbt je Material
 func _weapon(t: String) -> Node3D:
@@ -525,7 +537,8 @@ static func vm_hand(k: String, src: Node3D, haut := VM_SKIN) -> Node3D:
 	var mel := sw or k in VM_MELEE
 	h.set_meta("rng", rng); h.set_meta("mel", mel)
 	h.set_meta("hr", Vector3(-0.3, 0.25, 0.4) if k in ["bow", "lbow"] else Vector3(-0.55, 0.15, 0.32) if k == "torch" else Vector3(-1.2, 0.3, 0.12) if k == "xbow" else Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
-	h.set_meta("arm", k != "" and k != "hand")   # auch Bogen, Armbrust, Gewehr: Faust am Griff (vorher hing der Gegenstand ohne Hand am Arm)
+	var trag := k in ["kiste", "bucket"]   # mit beiden Händen von unten getragen: ragt mittig unten ins Bild
+	h.set_meta("arm", k != "" and k != "hand" and not trag)   # auch Bogen, Armbrust, Gewehr: Faust am Griff (vorher hing der Gegenstand ohne Hand am Arm)
 	if src:
 		var t: Node3D = src.duplicate(); t.transform = Transform3D.IDENTITY
 		if k in ["musket", "rifle", "repeat"]: t.scale = Vector3.ONE * 0.9; t.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
@@ -533,9 +546,11 @@ static func vm_hand(k: String, src: Node3D, haut := VM_SKIN) -> Node3D:
 		elif sw and k != "knife": t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
 		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
 		elif k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
+		if trag: t.scale = Vector3.ONE * (0.42 if k == "kiste" else 0.6)
 		if VM_VORN.has(k): t.rotation.y = float(VM_VORN[k])   # Schneide/Spitze in Schlagrichtung nach vorn zur Bildmitte (Vorlage hielt sie quer wie ein T)
 		var gy: float = -0.07 if k == "knife" else float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
 		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
+		if trag: t.position = Vector3(-0.3, -0.34, -0.2)
 		h.add_child(t)
 	if h.get_meta("arm"):
 		if Models.vox: var fa := VoxHand.faust(haut); fa.position.y += VM_FIST_Y; h.add_child(fa)
@@ -720,6 +735,7 @@ func _animate(dt: float, dir: Vector3) -> void:
 	var fs = get_parent().fishing
 	if fs and fs.state != "" and hs < 0.3: model_yaw = yaw; model.rotation.y = model_yaw + PI; model.play("Idle_Torch", 0.25); return
 	if swimming: model.play("Swim_Fwd" if hs > 0.3 else "Swim_Idle", 0.25); return
+	if tool_kind in ["kiste", "bucket"]: model.play("Walk_Carry", 0.2, hs / 1.5); return
 	if air_t > 0.15: model.play("Jump", 0.15)
 	elif get_parent().stealth and get_parent().stealth.sneak and not swimming:
 		if model.anim and not model.anim.has_animation("sneak_walk"): load("res://scripts/pk_anim.gd").install(model)
