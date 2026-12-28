@@ -9349,6 +9349,11 @@ func _wegtest(path: String) -> void:
 		for sp in pl["spots"]: k[sp["k"]] = int(k.get(sp["k"], 0)) + 1
 		arten[pl["nm"]] = k
 	print("WEG Plätze ", arten)
+	if OS.get_environment("KD_WEG") == "winter":   # nur der Übungsplatz im Schnee
+		L.start(_tv()); seasons.forced = 3; seasons._last = -1; seasons.snow = 1.0; await get_tree().create_timer(6.0).timeout
+		var wz: Vector3 = (W.platz - R.places[L.heim]["pos"]) * Vector3(1, 0, 1); wz = wz.normalized()
+		RenderingServer.render_loop_enabled = true; await _shot_cam(path + "_winter.png", W.platz - wz * 5.5 + Vector3(0, 2.4, 0), W.platz + wz * 1.2 + Vector3(0, 0.8, 0))
+		await _shot_cam(path + "_winter2.png", W.platz + wz * 6.0 + Vector3(0, 2.2, 0), W.platz + Vector3(0, 0.8, 0)); get_tree().quit(); return
 	# --- normaler Modus: Tag 1 ohne Münzen und Ruhm ---
 	var vd: Dictionary = R.places.filter(func(p): return arbeit.moeglich(p))[0]; var vi: int = R.places.find(vd)
 	ok.call("ohne Waffe nur bringen und erkunden", quests.stufe() == 0 and quests.offers(vi).size() == 2 and quests.offers(vi).all(func(e): return e["ty"] in ["bring", "exp"]))

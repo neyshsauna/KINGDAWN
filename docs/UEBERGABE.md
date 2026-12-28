@@ -2,13 +2,15 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
-**28.12. Volk-Leitfaden, Mithelfen, gestaffelte Aufträge (Zweig `inhalt`, noch nicht zusammengeführt):**
+**28.12. Volk-Leitfaden, Mithelfen, gestaffelte Aufträge (Zweig `inhalt`, enthält 3.96, noch nicht zusammengeführt):**
 - `scripts/volk_weg.gd` (`laufbahn.weg`): Geschichte im Volk-Modus in 9 Schritten: Vorsteher → im Dorf helfen → Waffenmeister → Strohpuppe (6 Treffer mit Holzschwert) → Übungskampf (niemand stirbt; Lohn Speer und Schild) → Dieb vor dem Dorf → Brief mit dem Siegel der Feindburg → Eid (Rang 1) → erster Feldzug gegen genau diese Burg. Danach zeigt die Ziel-Karte den nächsten Rang. Die normalen Ziele (`goals.G`) und Eriks Zeile sind im Volk-Modus so lange aus. Übungsplatz (Puppen, Ständer, Waffenmeister) entsteht zur Laufzeit am Rand des Heimatdorfs. Speicher: `lauf.weg`, fehlt es, gilt die Geschichte als vorbei.
 - `scripts/arbeit.gd` (`world.arbeit`): „Mithelfen“ im Gespräch mit jedem Dorfbewohner, beide Modi. Drei Arbeiten je Dorf und Tag (Holz hacken, Zaun flicken, Unkraut jäten, Wasser tragen, Kisten tragen), Lohn 8 Münzen, 3 Essen oder ein fehlendes Werkzeug, dazu Beziehung +2 und +1 Ruhm bzw. im eigenen Reich +3 Verdienst. Speicher: `arb`. Neues normales Ziel „Hilf in einem Dorf mit“ (Nr. 7, alte Stände werden beim Laden um eins verschoben).
 - `quests.gd`: `AB` und `stufe()`: 0 ohne echte Waffe nur bringen/erkunden, 1 mit Waffe Wölfe und einzelner Dieb (neuer Auftrag `dieb`), 2 mit Schild oder Rüstung und einem Kampfauftrag Banditen, 3 mit Rüstung und drei Kampfaufträgen Lager, Goblins, Festung. Im Volk-Modus zählt die Waffe erst nach der Übung.
 - Ränge neu: 40 / 120 / 260 / 480 / 850 / 1500 (vorher 40/110/220/380/600/900). Gerechnet, nicht gespielt: Herrscher nach gut 4 statt knapp 3 Stunden, erster Rang mit der Geschichte.
 - Vorsteher bleiben jetzt am Dorfplatz (vorher gingen sie bis 60 m weit Bäume fällen).
-- Test: `--wegtest` (Regeln), `--wegtest=<pfad>` (dazu Bilder), `KD_VOLK=osm`, `KD_WEG=tragen` nur die Tragebilder.
+- Test: `--wegtest` (Regeln), `--wegtest=<pfad>` (dazu Bilder), `KD_VOLK=osm`, `KD_WEG=tragen` nur die Tragebilder, `KD_WEG=winter` Übungsplatz im Schnee.
+- Schildblock (`feldzug.schritt`): Nur die letzten drei Männer lösen sich für Torwachen, der Rest hält den Platz. `--volkfeldtest` misst den Block jetzt in Echtzeit (bei vierfacher Zeit kreisten die Männer um ihren Platz, daher der seltene Fehlalarm).
+
 **28.12. Spielstart repariert (3.96, achtes Update):** Äste liegen wie in der HTML-Fassung am Boden (`main._aeste`, Sammelgut `ast`, +2 Holz): unter Bäumen, vereinzelt überall und als Ring um jeden Ort, dort auch Kiesel. Vorher gab es Holz ohne Axt nur an Büschen, in Wüste und Schnee also gar nicht. Büsche geben im Winter Zweige statt nichts. Felsen (`fels`) sind fest (`_stamm_koerper`, Radius `FELS_R`), Urwaldriesen haben eine breitere Stamm-Kollision. Zielwahl beim Sammeln nach Nähe und Blickrichtung, ohne Axt gehen Äste und Kiesel dem Baum vor. Bewohner laufen weiter durch Felsen (nur der Spieler stößt an). Test: `--bugtest=anfang`. Tiefe Tannenäste macht der Chat „Kingdawn“.
 **Runde ab 28.12.:** Aussehen von Häusern, Öfen und Fenstern macht in dieser Runde „Kingdawn“, Leitfaden im Volk-Modus, Ausrüstung vor dem Kampf und Arbeit ohne Vorkasse in Dörfern macht „Spielinhalt“ (Spartaner später).
 
