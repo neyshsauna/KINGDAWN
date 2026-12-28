@@ -130,7 +130,7 @@ const WPN := {
 	"wsword": [9.0, 2.0, "Sword_Attack", 0.4, 0.8, 1.35], "club": [12.0, 2.0, "Sword_Attack", 0.45, 0.9, 1.2],
 	"axe": [8.0, 1.9, "Sword_Attack", 0.42, 0.85, 1.3], "pick": [7.0, 1.9, "Sword_Attack", 0.42, 0.85, 1.3],
 	"ham": [6.0, 1.8, "Sword_Attack", 0.42, 0.85, 1.3], "torch": [7.0, 1.8, "Sword_Attack", 0.42, 0.85, 1.3],
-	"sword": [18.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "spear": [15.0, 2.9, "Sword_Attack", 0.42, 0.85, 1.2],
+	"sword": [18.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "spear": [15.0, 2.9, "Spear_Thrust", 0.42, 0.85, 1.2],
 	"sword2": [30.0, 2.1, "Sword_Regular_A", 0.32, 0.75, 1.3], "sword3": [38.0, 2.2, "Sword_Regular_A", 0.32, 0.75, 1.3], "gsword": [34.0, 2.3, "Sword_Heavy_Combo", 0.55, 1.25, 1.2],
 	"whammer": [30.0, 2.0, "Sword_Attack", 0.55, 1.2, 1.0],
 }
@@ -175,7 +175,11 @@ func start_attack() -> void:
 	if tg and is_instance_valid(tg):
 		var d: Vector3 = tg.global_position - global_position
 		model_yaw = atan2(-d.x, -d.z)
-	model.cur = ""; model.play(String(atk_w[2]), 0.08, float(atk_w[5]))
+	var an := String(atk_w[2])
+	if an == "Spear_Thrust":   # eigener Clip, erst beim Gebrauch erzeugt; andere Skelette hauen wie mit dem Schwert
+		load("res://scripts/pk_anim.gd").install(model)
+		if not (model.anim and model.anim.has_animation("spear_stoss")): an = "Sword_Attack"
+	model.cur = ""; model.play(an, 0.08, float(atk_w[5]))
 	w.sound.play("swing", global_position + Vector3(0, 1.3, 0), -6.0)
 
 var combo := 0

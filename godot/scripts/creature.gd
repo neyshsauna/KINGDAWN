@@ -83,6 +83,7 @@ func _build_model() -> void:
 			var wk := String((spec["arms"] as Array).pick_random())
 			var wn: Node3D = Weapons.hold(world.player._bow() if wk == "bow" else Weapons.make(wk), wk)   # gleicher Griff wie beim Spieler
 			ba.add_child(wn)
+			if wk == "spear": set_meta("speer", true); load("res://scripts/pk_anim.gd").install(human)   # Speer sticht (eigener Clip), statt wie ein Schwert zu hauen
 			var sk: String = String((spec.get("shields", [""]) as Array).pick_random())
 			if sk != "":
 				# Schild am Unterarm festgeschnallt (wie echte Schilde), Vorderseite nach außen
@@ -100,6 +101,7 @@ func _build_model() -> void:
 		amap["aim"] = "Bow_Draw"
 		for r in ["idle", "walk", "run", "attack", "die", "hit"]:
 			amap[r] = String(spec.get("h_" + r, {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "die": "Death01", "hit": "Hit_Chest"}[r]))
+		if has_meta("speer") and not spec.get("horse", false) and not spec.has("h_attack") and human.anim.has_animation("spear_stoss"): amap["attack"] = "Spear_Thrust"
 		if spec.get("horse", false):
 			# Reiter im Sattel: eigenes Pferd unter der Figur, Reiter in Sitzhaltung
 			horse = (load("res://assets/animals/Horse.glb") as PackedScene).instantiate(); horse.scale = Vector3.ONE * 0.25
