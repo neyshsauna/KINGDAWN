@@ -104,7 +104,7 @@ func _draw() -> void:
 		var col: Color = Color(0.35, 0.6, 1.0) if pl["own"] else (world.realm.realm_col(pl).lightened(0.25) if int(pl.get("realm", -1)) >= 0 else (UT.GREEN if pl["t"] == "v" else UT.RED))
 		if int(pl.get("realm", -1)) >= 0 and not pl["own"]:   # Reichsgebiet als Farbkreis
 			draw_circle(_w2m(pl["pos"], r), 48.0 / world.SIZE * r.size.x, Color(col, 0.16))
-		mark.call(pl["pos"], "_person" if pl["t"] == "v" else "_realm", col, pl["nm"], 13.0)
+		mark.call(pl["pos"], "_person" if pl["t"] == "v" else "_realm", col, pl["nm"], [11.0, 14.0, 18.0][clampi(int(pl["stage"]), 0, 2)] if pl.has("mx") else 13.0)   # Weiler, Dorf, Stadt
 	for c in world.realm.camps:   # Feldzüge: Heer mit Marschlinie zum Ziel
 		var hc: Color = world.realm.realms[int(c["k"])]["col"]
 		var a0 := _w2m(c["p"], r); var a1 := _w2m(world.realm.places[int(c["ti"])]["pos"], r)

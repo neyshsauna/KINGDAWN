@@ -71,7 +71,7 @@ func _site(rng: RandomNumberGenerator, r0: float, r1: float, avoid: float) -> Ve
 		if g > 0.35: continue
 		var ok := true
 		for pl in world.realm.places:
-			if (pl["pos"] as Vector3).distance_to(p) < avoid + 15.0: ok = false
+			if (pl["pos"] as Vector3).distance_to(p) < maxf(avoid + 15.0, float(pl.get("rad", 0.0)) + 30.0): ok = false
 		for cp in world.creatures.camps:
 			if Vector2(cp["pos"].x, cp["pos"].z).distance_to(Vector2(p.x, p.z)) < avoid: ok = false
 		if not ok: continue

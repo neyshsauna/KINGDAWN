@@ -229,7 +229,7 @@ func select(i: int) -> void:
 		var a: float = a0 + k * 0.3
 		var c := _orbit_pos(p, a)
 		var sc: float = _orbit_dist(p, a) - absf(k) * 2.0
-		if world.realm.places.any(func(q): return Vector2(q["pos"].x - c.x, q["pos"].z - c.z).length() < 42.0 or _seg_d(Vector2(c.x, c.z), Vector2(p.x, p.z), Vector2(q["pos"].x, q["pos"].z)) < 22.0): sc -= 100.0
+		if world.realm.places.any(func(q): return Vector2(q["pos"].x - c.x, q["pos"].z - c.z).length() < maxf(42.0, float(q.get("rad", 0.0)) + 20.0) or _seg_d(Vector2(c.x, c.z), Vector2(p.x, p.z), Vector2(q["pos"].x, q["pos"].z)) < 22.0): sc -= 100.0
 		if sc > best: best = sc; _orb_a = a
 	_orb_0 = _orb_a; _orb_t = 0.0
 	_fly(_orbit_pos(p, _orb_a), p - Vector3(0, 5, 0), 3.4, 18.0)

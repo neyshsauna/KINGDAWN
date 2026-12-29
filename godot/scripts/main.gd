@@ -28,7 +28,7 @@ func _pick_world() -> void:
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		late_pads = sv.get("world", {}).get("tp", []).map(func(p): return p.map(func(x): return float(x)))   # erst nach dem Weltaufbau (_apply_late_pads)
 	elif world_seed != 0:
-		terr = 5   # 5 = dazu Osmanen, 4 = Römer (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
+		terr = 6   # 6 = weniger Orte, viel Abstand, Häuser an Wegen (ortsplan.gd), 5 = dazu Osmanen, 4 = Römer (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
 		for a2 in OS.get_cmdline_user_args():
 			if a2.begins_with("--gelaende="): terr = int(a2.substr(11))   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
@@ -287,6 +287,7 @@ func _ready() -> void:
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
+		if s.begins_with("--ortetest"): _ortetest(s.trim_prefix("--ortetest").trim_prefix("=")); return
 		if s.begins_with("--wegtest"): _wegtest(s.trim_prefix("--wegtest").trim_prefix("=")); return
 		if s.begins_with("--aufstandtest"): _aufstandtest(s.substr(15)); return
 		if s.begins_with("--kameltest"): _kameltest(s.substr(12)); return
@@ -9490,3 +9491,53 @@ func _wegtest(path: String) -> void:
 	L.feldzug.zug["dabei"] = true; L.feldzug.zug["st"] = L.feldzug.SCHLACHT; L.feldzug._ende(); ok.call("danach: " + W.text(), W.st == W.FERTIG and not W.laeuft())
 	ok.call("alte Stände ohne Feld: Geschichte vorbei", (func(): W.load_state({}); return W.st == W.FERTIG).call())
 	print("WEG fertig"); get_tree().quit()
+
+## Test neue Ortsverteilung (Fassung 6): --ortetest (Zahlen), --ortetest=<bild> (dazu Bilder von oben und von der Straße)
+func _ortetest(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	var ok := func(t: String, b: bool) -> void: print("ORTE ", t, ": ", "OK" if b else "FEHLER")
+	var P: Array = realm.places; var ab := []; var OPL = realm.OP
+	for a in P:
+		var m := 1e9
+		for b in P: if a != b: m = minf(m, Vector2(a["pos"].x - b["pos"].x, a["pos"].z - b["pos"].z).length())
+		ab.append(int(m))
+	ab.sort(); print("ORTE ", P.size(), " Abstand zum nächsten: ", ab, " Mittel ", ab.reduce(func(x, y): return x + y) / ab.size())
+	ok.call("Abstand mindestens 105 m", ab[0] >= 105)
+	var stufen := [0, 0, 0]; var eng := 0; var strasse := 0; var wald := 0; var tuer := 0; var see := 0; var hl := 0; var acker := 0; var wand := 0
+	for pl in P:
+		if not pl.has("mx"): continue
+		stufen[int(pl["stage"])] += 1; var c: Vector3 = pl["pos"]
+		print("ORTE %s %s (bis %s) Häuser %d/%d Felder %d Bewohner %d Notplätze %d Straßen %d" % [pl["nm"], OPL.groesse(pl), OPL.NM[pl["mx"]], pl["houses"], pl["slots"].size(), pl.get("fields", []).size(), pl["npcs"].size(), pl["layout_fb"], roads.edges.filter(func(e): return e[0] == P.find(pl) or e[1] == P.find(pl)).size()])
+		hl += pl["hl"].size()
+		for i in pl["slots"].size():
+			var a: Array = pl["slots"][i]; var p: Vector3 = c + Vector3(cos(a[0]), 0, sin(a[0])) * float(a[1])
+			for j in i:
+				var b: Array = pl["slots"][j]; if p.distance_to(c + Vector3(cos(b[0]), 0, sin(b[0])) * float(b[1])) < (maxf(a[2][0], a[2][1]) + maxf(b[2][0], b[2][1])) * 0.5: eng += 1
+			if p.distance_to(c) + 3.0 > pl["wallR"] and pl["stage"] > 0: wand += 1
+			var ln: Array = pl["lanes"].filter(func(l): return l[0].distance_to(p) < 7.0); if not ln.is_empty() and ln.map(func(l): return l[0].distance_to(l[2])).min() > 6.0: strasse += 1
+		for h2 in pl["hl"]:
+			var hn: Node3D = h2[0]; var tp: Vector3 = hn.global_transform * Vector3(-h2[1] * 0.5 + 1.0, 0, h2[2] * 0.5 + 1.6); if not walkable(tp): tuer += 1; print("ORTE Tür zu: ", pl["nm"], " ", h2[4], " ", h2[1], "x", h2[2], " ", obstacles.filter(func(o): return Vector2(o[0].x - tp.x, o[0].z - tp.z).length() < float(o[1]) + 0.4) if obstacles.size() > 0 and obstacles[0] is Array else "")
+		for f in pl.get("fields", []):
+			acker += 1; wald += OPL.baeume(self, f, 9.0); if in_lake(f, 3.0): see += 1
+	ok.call("drei Größen %s" % [stufen], stufen.all(func(n): return n > 0)); ok.call("Häuser berühren sich nicht (%d)" % eng, eng == 0); ok.call("jedes Haus höchstens 6 m vom Weg (%d)" % strasse, strasse == 0)
+	ok.call("Haustüren frei (%d von %d zu)" % [tuer, hl], tuer == 0); ok.call("Felder ohne Bäume (%d Felder, %d Bäume)" % [acker, wald], wald == 0 and acker > 0 and see == 0); ok.call("Häuser innerhalb der Mauer", wand == 0)
+	ok.call("alle Orte am Straßennetz", range(P.size()).all(func(i): return roads.edges.any(func(e): return e[0] == i or e[1] == i)))
+	ok.call("jedes Reich hat ein Dorf", range(realm.realms.size()).all(func(k): return P.any(func(p): return p.has("mx") and int(p["realm"]) == k)))
+	if path != "":
+		RenderingServer.render_loop_enabled = false; await get_tree().create_timer(2.0).timeout; RenderingServer.render_loop_enabled = true
+		while imp and (imp.baking or not _imp_ready): await get_tree().process_frame
+		ui.visible = false; hud.visible = false; tod = 0.45; _apply_tod(); player.set_physics_process(false); player.visible = false; env.fog_enabled = false
+		for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+		for st in 3:
+			var l: Array = P.filter(func(p): return p.has("mx") and int(p["stage"]) == st); if l.is_empty(): continue
+			var pl: Dictionary = l[0]; var c: Vector3 = pl["pos"]; var u: Vector3 = (pl["door"] - c).normalized()
+			player.global_position = c + Vector3(0, 0.2, 0); await get_tree().create_timer(6.0).timeout
+			var zr := RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			await _shot_cam(path + "_%d_oben.png" % st, c + Vector3(0.1, OPL.MAUER[pl["mx"]] * 1.9 + 18.0, 0), c)
+			for k in 2:
+				var li: Array = pl["streets"][0 if k == 0 else 1]; var q: Vector3 = li[li.size() * (12 if k == 0 else 10) / 41 if k == 0 else li.size() - 2]; var z: Vector3 = c if k == 1 else li[li.size() / 2 + 3]
+				await _shot_cam(path + "_%d_weg%d.png" % [st, k], Vector3(q.x, h(q.x, q.z) + 2.2, q.z), Vector3(z.x, h(z.x, z.z) + 1.4, z.z))
+				print("ORTE Zeichenaufrufe ", OPL.NM[st], " ", RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), " (vorher ", zr, ")")
+			if not pl.get("fields", []).is_empty():
+				var f: Vector3 = pl["fields"][0]; var o := (f - c).normalized(); await _shot_cam(path + "_%d_feld.png" % st, f + o * 12.0 + Vector3(0, 6.0, 0), f)
+	print("ORTE fertig"); get_tree().quit()

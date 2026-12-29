@@ -34,6 +34,12 @@ const CART_ESC := 2          # Begleitsoldaten
 static func generate(R, caps: Array, K: int) -> void:
 	var world = R.world
 	var rng := RandomNumberGenerator.new(); rng.seed = 424242 + world.world_seed   # eigener Zufall: alte Welten bleiben gleich
+	if R.OP.neu(world):   # ab Fassung 6: nur wenige, weit auseinander, die Arten wechseln sich ab
+		var arten: Array = KINDS.keys()
+		for j in maxi(2, roundi(R.places.size() * 0.3)):
+			var kd: String = arten[(j + world.world_seed) % arten.size()]; var q = _spot(R, caps[j % K], kd, rng)
+			if q != null: _make(R, q, kd, j % K, rng)
+		return
 	for k in K:
 		var cap: Vector3 = caps[k]
 		for kind in KINDS:
@@ -47,7 +53,7 @@ static func _spot(R, cap: Vector3, kind: String, rng: RandomNumberGenerator):
 	var E: float = world.SIZE * 0.45
 	var lc: Vector2 = world.lake_c()
 	for i in 500:
-		var a := rng.randf() * TAU; var r := rng.randf_range(70.0, 200.0)
+		var a := rng.randf() * TAU; var r := rng.randf_range(70.0, 200.0) if not R.OP.neu(world) else rng.randf_range(110.0, 300.0)
 		var q := cap + Vector3(cos(a), 0, sin(a)) * r
 		if kind == "fish":   # Fischerdorf: rund um den See statt um die Hauptstadt
 			q = Vector3(lc.x, 0, lc.y) + Vector3(cos(a), 0, sin(a)) * rng.randf_range(30.0, 90.0)
@@ -59,7 +65,7 @@ static func _spot(R, cap: Vector3, kind: String, rng: RandomNumberGenerator):
 		if kind == "fish" and _shore(world, q) == null: continue         # Fischerdorf: Wasser in höchstens 26 m
 		var ok := true
 		for pl in R.places:
-			if Vector2(pl["pos"].x - q.x, pl["pos"].z - q.z).length() < 62.0: ok = false; break
+			if Vector2(pl["pos"].x - q.x, pl["pos"].z - q.z).length() < (62.0 if not R.OP.neu(world) else 110.0): ok = false; break
 		if ok and world.creatures:
 			for c in world.creatures.camps:
 				if Vector2(c["pos"].x - q.x, c["pos"].z - q.z).length() < 45.0: ok = false; break

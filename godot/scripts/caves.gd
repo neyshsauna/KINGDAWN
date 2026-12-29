@@ -48,7 +48,7 @@ func _find_sites(n: int) -> Array:
 		if g.length() < 0.25 or g.length() > 0.9: continue
 		var ok := true
 		for pl in world.realm.places:
-			if (pl["pos"] as Vector3).distance_to(p) < 45.0: ok = false
+			if (pl["pos"] as Vector3).distance_to(p) < maxf(45.0, float(pl.get("rad", 0.0)) + 25.0): ok = false
 		for cp in world.creatures.camps:
 			if (cp["pos"] as Vector3).distance_to(Vector3(p.x, cp["pos"].y, p.z)) < 35.0: ok = false
 		for o in out:

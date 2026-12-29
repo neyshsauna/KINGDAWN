@@ -285,7 +285,7 @@ func _village_life() -> bool:
 		var pl = world.realm.place_by_name(villager) if world.realm.has_method("place_by_name") else null
 		if pl == null or pl.get("spots", []).is_empty(): return false
 		var sp: Dictionary = pl["spots"].pick_random()
-		if world.clock < float(sp.get("busy", 0.0)) or (sp["p"] as Vector3).distance_to(position) > 32.0: return false
+		if world.clock < float(sp.get("busy", 0.0)) or (sp["p"] as Vector3).distance_to(position) > maxf(32.0, float(pl.get("rad", 0.0)) * 1.2): return false
 		var k: String = sp["k"]
 		if k == "garten" and randf() < 0.5: k = "giessen"
 		var dur: float = float(LIFE[k][2]) * randf_range(0.8, 1.35)
@@ -325,12 +325,12 @@ func _village_work() -> bool:
 		if pl == null: return false
 		var tree: int = -1
 		if randf() < 0.45:
-			var bd := 40.0
+			var bd: float = maxf(40.0, float(pl.get("rad", 0.0)) + 18.0); var innen: float = maxf(26.0, float(pl.get("wallR", 0.0)) + 3.0)
 			for i in world.trees.size():
 				var tr2: Dictionary = world.trees[i]
 				if not tr2["alive"]: continue
 				var dd: float = (tr2["t"].origin as Vector3).distance_to(wander_home)
-				if dd < bd and dd > 26.0: bd = dd; tree = i
+				if dd < bd and dd > innen: bd = dd; tree = i
 		var fields: Array = pl.get("fields", [])
 		if tree < 0 and fields.is_empty(): return false
 		vwork = {"tree": tree, "to": world.trees[tree]["t"].origin if tree >= 0 else fields.pick_random(), "phase": 0, "until": world.clock + 90.0}

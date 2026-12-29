@@ -3,7 +3,7 @@ extends Node
 ## laufend aufgefrischt (neue Häuser, Zäune), damit nichts ruckelt. Ohne fertiges Raster laufen Bewohner wie bisher geradeaus.
 
 const Z := 0.75
-const N := 96          # Zellen je Seite (72 m)
+const N := 136         # Zellen je Seite (102 m, reicht für eine Stadt)
 const RAND := [Vector3(0.28, 0, 0.28), Vector3(-0.28, 0, 0.28), Vector3(0.28, 0, -0.28), Vector3(-0.28, 0, -0.28)]
 const JE_BILD := 140   # Prüfungen je Bild
 const FRISCH := 60.0   # s, danach wird ein benutztes Raster neu geprüft

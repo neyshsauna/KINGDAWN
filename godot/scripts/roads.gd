@@ -5,6 +5,7 @@ extends Node
 
 var world
 var nodes: Array = []        # Vector3 je Ort
+var tore: Array = []         # je Ort alle Tore, an denen eine Straße ankommen darf
 var edges: Array = []        # [a, b, Punkte(Array[Vector3]), Länge]
 var mask: Image
 var mask_tex: ImageTexture
@@ -15,8 +16,8 @@ var _spawn_t := 6.0
 func setup(w) -> void:
 	world = w
 	var t0 := Time.get_ticks_msec()
-	for pl in world.realm.places: nodes.append(pl.get("door", pl["pos"]))   # ummauerte Orte: Straße endet vor dem Tor
-	if world.hut: nodes.append(world.HUT_POS)   # Zufallswelt: Startpunkt steht erst nach dem Weltbau fest
+	for pl in world.realm.places: nodes.append(pl.get("door", pl["pos"])); tore.append(pl.get("doors", [nodes[-1]]))   # ummauerte Orte: Straße endet vor dem Tor
+	if world.hut: nodes.append(world.HUT_POS); tore.append([world.HUT_POS])   # Zufallswelt: Startpunkt steht erst nach dem Weltbau fest
 	_plan()
 	var S: float = world.SIZE
 	mask = Image.create(int(S), int(S), false, Image.FORMAT_L8); mask.fill(Color.BLACK)
@@ -47,6 +48,13 @@ func _raster() -> void:
 		for i in G:
 			var p := Vector3((i + 0.5) * CELL - S * 0.5, 0, (j + 0.5) * CELL - S * 0.5)
 			_hs[j * G + i] = -99.0 if world.in_lake(p, 2.0) else world.h(p.x, p.z)
+	for pl in world.realm.places:   # Äcker bleiben frei
+		if not pl.has("mx"): continue
+		for f in pl.get("fields", []):
+			for j in range(-2, 3):
+				for i in range(-2, 3):
+					var zi := int((f.x + S * 0.5) / CELL) + i; var zj := int((f.z + S * 0.5) / CELL) + j
+					if zi >= 0 and zj >= 0 and zi < G and zj < G and Vector2(i, j).length() * CELL < 7.0: _hs[zj * G + zi] = -99.0
 	for pl in world.realm.places:   # in Burg- und Dorfmauern keine Straße (sie würde durch die Mauer laufen)
 		if not pl.has("wallR"): continue
 		var r: float = float(pl["wallR"]) + 2.0; var c: Vector3 = pl["pos"]
@@ -72,7 +80,10 @@ func _plan() -> void:
 		else:
 			for k in n:
 				if grp[k] == gb: grp[k] = ga
-		var pts := _astar(nodes[a], nodes[b])
+		var von: Vector3 = tore[a][0]; var nach: Vector3 = tore[b][0]
+		for x in tore[a]:
+			for y in tore[b]: if (x as Vector3).distance_to(y) < von.distance_to(nach): von = x; nach = y
+		var pts := _astar(von, nach)
 		if pts.size() >= 2: edges.append([a, b, pts, _len(pts)])
 
 static func _len(pts: Array) -> float:
