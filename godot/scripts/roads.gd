@@ -34,6 +34,8 @@ func setup(w) -> void:
 			_paint([q, q.lerp(tv, 0.5) + (tv - q).cross(Vector3.UP).normalized() * 0.8, q.lerp(tv, 0.78)], 1.5, 0.5)
 	mask_tex = ImageTexture.create_from_image(mask)
 	world.clear_by_mask(mask, 0.35)   # keine Bäume/Steine mitten auf der Straße
+	for e in edges:   # auf Straßen läuft es sich am leichtesten
+		for q in e[2]: var c := _zelle(q); _ag.set_point_weight_scale(c, 7.0 if _ag.get_point_weight_scale(c) >= 7.0 else 1.0)
 	print("Straßen: ", edges.size(), " in ", Time.get_ticks_msec() - t0, " ms")
 	if world.terrain_mat:
 		world.terrain_mat.set_shader_parameter("road_mask", mask_tex)
@@ -61,7 +63,7 @@ func ortswege(pl: Dictionary, waechst := false) -> void:
 	for l in linien: _paint(l)
 	for l in pfade: _paint(l, 1.7, 0.8)   # schmale, hellere Trampelpfade zu den Haustüren
 	if waechst:
-		for l in linien + pfade: for q in l: world.clear_area(q, 2.0)
+		world.clear_by_mask(mask, 0.35, 1.0)
 		mask_tex.update(mask); world.grass_commit()
 
 ## Wegenetz: minimaler Spannbaum + die kürzeste zusätzliche Verbindung (damit es eine Runde gibt)
@@ -87,7 +89,7 @@ func _raster() -> void:
 				if Vector2((i + 0.5) * CELL - S * 0.5 - c.x, (j + 0.5) * CELL - S * 0.5 - c.z).length() < r: _hs[j * G + i] = -99.0
 
 func _plan() -> void:
-	_raster()
+	_raster(); _wegsuche()
 	var n := nodes.size()
 	var pairs := []
 	for i in n:
@@ -100,15 +102,17 @@ func _plan() -> void:
 		var ga: int = grp[a]; var gb: int = grp[b]
 		if ga == gb:
 			if extra <= 0: continue
-			extra -= 1
-		else:
-			for k in n:
-				if grp[k] == gb: grp[k] = ga
 		var von: Vector3 = tore[a][0]; var nach: Vector3 = tore[b][0]
 		for x in tore[a]:
 			for y in tore[b]: if (x as Vector3).distance_to(y) < von.distance_to(nach): von = x; nach = y
+		if _ag.get_id_path(_frei(von), _frei(nach)).is_empty(): continue   # kein trockener Weg: spart die lange Suche
 		var pts := _astar(von, nach)
-		if pts.size() >= 2: edges.append([a, b, pts, _len(pts)])
+		if pts.size() < 2: continue
+		edges.append([a, b, pts, _len(pts)])
+		if ga == gb: extra -= 1
+		else:
+			for k in n:   # erst verbunden, wenn die Straße wirklich steht (sonst blieb ein Ort ohne Straße, wenn die erste am See scheiterte)
+				if grp[k] == gb: grp[k] = ga
 
 static func _len(pts: Array) -> float:
 	var L := 0.0
@@ -208,39 +212,83 @@ func _disc(q: Vector3, r: float, vmax: float) -> void:
 			if px < 0 or pz < 0 or px >= int(S) or pz >= int(S): continue
 			if mask.get_pixel(px, pz).r < v: mask.set_pixel(px, pz, Color(v, v, v))
 
-## Route von a nach b über das Straßennetz (nächster Knoten → Knoten), danach direkt zum Ziel
-func route(a: Vector3, b: Vector3) -> Array:
-	if edges.is_empty(): return [b]
-	var na := _nearest(a); var nb := _nearest(b)
-	var dist := {na: 0.0}; var prev := {}; var open := [na]
-	while not open.is_empty():
-		open.sort_custom(func(x, y): return dist[x] < dist[y])
-		var u: int = open.pop_front()
-		for e in edges:
-			var v: int = -1
-			if e[0] == u: v = e[1]
-			elif e[1] == u: v = e[0]
-			if v < 0: continue
-			var nd: float = dist[u] + e[3]
-			if nd < dist.get(v, 1e18): dist[v] = nd; prev[v] = [u, e]; open.append(v)
-	var out := []
-	var cur := nb
-	var segs := []
-	while cur != na and prev.has(cur):
-		var pu: int = prev[cur][0]; var e: Array = prev[cur][1]
-		var p: Array = (e[2] as Array).duplicate()
-		if e[0] != pu: p.reverse()
-		segs.push_front(p); cur = pu
-	for sg in segs: out.append_array(sg)
-	out.append(b)
+## Wegsuche für Heere, Karawanen und Karren: um Wasser, Mauern und Äcker herum, möglichst auf Straßen, mit Abstand zu fremden Orten und Lagern
+var _ag := AStarGrid2D.new()
+func _wegsuche() -> void:
+	var S: float = world.SIZE; var G := int(S / CELL)
+	_ag.region = Rect2i(0, 0, G, G); _ag.cell_size = Vector2(CELL, CELL); _ag.offset = Vector2.ONE * (CELL - S) * 0.5
+	_ag.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _ag.update()
+	var last := {}   # Zelle → Zuschlag für Bäume und Felsen
+	for t in world.trees: if t["alive"]: var k := _zelle(t["t"].origin); last[k] = last.get(k, 0.0) + 0.6
+	for r in world.res: if r["alive"] and r["kind"] == "fels": var k := _zelle(r["t"].origin); last[k] = last.get(k, 0.0) + 1.5
+	for j in range(1, G - 1):
+		for i in range(1, G - 1):
+			var h0 := _hs[j * G + i]; var c := Vector2i(i, j)
+			if h0 < world.WATER_H + 0.4: _ag.set_point_solid(c); continue
+			var sl := maxf(absf(_hs[j * G + i + 1] - h0), absf(_hs[(j + 1) * G + i] - h0)) / CELL if _hs[j * G + i + 1] > -90.0 and _hs[(j + 1) * G + i] > -90.0 else 0.0
+			_ag.set_point_weight_scale(c, 1.6 + minf(sl * sl * 30.0, 12.0) + last.get(c, 0.0))
+	for r in [Rect2i(0, 0, G, 1), Rect2i(0, G - 1, G, 1), Rect2i(0, 0, 1, G), Rect2i(G - 1, 0, 1, G)]: _ag.fill_solid_region(r)
+	var meiden: Array = world.realm.places.map(func(pl): return [pl["pos"], _rand(pl) + 12.0])
+	for cp in world.creatures.camps + world.goblins.camps: meiden.append([cp["pos"], 24.0])
+	for m in meiden:
+		var z := _zelle(m[0]); var n := ceili(m[1] / CELL)
+		for j in range(-n, n + 1):
+			for i in range(-n, n + 1):
+				var c := z + Vector2i(i, j)
+				if Vector2(i, j).length() * CELL <= m[1] and _ag.is_in_boundsv(c): _ag.set_point_weight_scale(c, _ag.get_point_weight_scale(c) + 6.0)
+
+static func _rand(pl: Dictionary) -> float: return maxf(float(pl.get("wallR", 0.0)), float(pl.get("R", 16.0)))
+func _zelle(p: Vector3) -> Vector2i:
+	var G := int(world.SIZE / CELL)
+	return Vector2i(clampi(int((p.x + world.SIZE * 0.5) / CELL), 0, G - 1), clampi(int((p.z + world.SIZE * 0.5) / CELL), 0, G - 1))
+
+## Nächste freie Zelle (Start oder Ziel kann knapp am Ufer oder an einer Mauer liegen)
+func _frei(p: Vector3) -> Vector2i:
+	var z := _zelle(p); var best := z; var bd := 1e9
+	if not _ag.is_point_solid(z): return z
+	for j in range(-6, 7):
+		for i in range(-6, 7):
+			var c := z + Vector2i(i, j); var d := Vector2(i, j).length()
+			if d < bd and _ag.is_in_boundsv(c) and not _ag.is_point_solid(c): bd = d; best = c
+	return best
+
+## Die Tore des Orts um q, das günstigste Richtung nach zuerst; ohne Ort drumherum q selbst
+func _tore(q: Vector3, nach: Vector3) -> Array:
+	for i in world.realm.places.size():
+		var pl: Dictionary = world.realm.places[i]
+		if not pl.has("wallR") or Vector2(pl["pos"].x - q.x, pl["pos"].z - q.z).length() > float(pl["wallR"]) + 2.0: continue
+		var l: Array = tore[i].duplicate(); l.sort_custom(func(x, y): return q.distance_to(x) + x.distance_to(nach) < q.distance_to(y) + y.distance_to(nach))
+		return l
+	return [q]
+
+func route(a: Vector3, b: Vector3) -> Array:   # nur [b], wenn es keinen trockenen Weg gibt
+	var va := a; var vb := b; var ids: Array[Vector2i] = []
+	for x in _tore(a, b):
+		for y in _tore(b, a): if ids.is_empty(): va = x; vb = y; ids = _ag.get_id_path(_frei(x), _frei(y))
+	if ids.is_empty(): return [b]
+	var pts := [va]
+	for c in ids.slice(1, -1): var q := _ag.get_point_position(c); pts.append(Vector3(q.x, 0, q.y))
+	pts.append(vb)
+	var out := []   # Ecken abrunden
+	for i in pts.size() - 1: out.append(pts[i].lerp(pts[i + 1], 0.25)); out.append(pts[i].lerp(pts[i + 1], 0.75))
+	out.append(vb)
+	if vb != b: out.append(b)
+	for i in out.size(): out[i].y = world.h(out[i].x, out[i].z)
 	return out
 
-func _nearest(p: Vector3) -> int:
-	var bi := 0; var bd := 1e18
-	for i in nodes.size():
-		var d: float = p.distance_to(nodes[i])
-		if d < bd: bd = d; bi = i
-	return bi
+var _da := {}
+func erreichbar(a: Vector3, b: Vector3) -> bool:
+	var k := [_zelle(a), _zelle(b)]
+	if not _da.has(k): _da[k] = route(a, b).size() > 1
+	return _da[k]
+
+## Ein Heer d (mit "p") rückt s Meter Richtung nach vor
+func voran(d: Dictionary, nach: Vector3, s: float) -> void:
+	if not d.has("weg") or d.get("nach", nach) != nach: d["weg"] = route(d["p"], nach); d["nach"] = nach
+	var weg: Array = d["weg"]; var p: Vector3 = d["p"]
+	while weg.size() > 1 and Vector2(weg[0].x - p.x, weg[0].z - p.z).length() < 3.0: weg.pop_front()
+	var r: Vector3 = weg[0] - p; r.y = 0
+	d["p"] = p + r.normalized() * minf(s, r.length())
 
 ## Reisende: bis zu 3 Passanten wandern zwischen zwei Orten und verschwinden am Ziel
 const ROLES := ["bauer", "baeuerin_rot", "gelehrter", "schmied", "waldlaeufer"]

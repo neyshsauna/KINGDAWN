@@ -29,6 +29,9 @@ func _fern(p: Vector3) -> float:   # Abstand Spieler → Punkt (in der Höhle: u
 func ziele(von: Vector3) -> Array:
 	var L = world.laufbahn
 	var a: Array = world.realm.places.filter(func(q): return q["t"] == "f" and not q["own"] and not L.eigener_ort(q))
+	if world.roads:   # nur Burgen, zu denen man trockenen Fußes kommt
+		var da: Array = a.filter(func(q): return world.roads.erreichbar(von, q["pos"]))
+		if not da.is_empty(): a = da
 	var rb: Array = a.filter(func(q): return q.get("reb", false))
 	if not rb.is_empty(): return rb   # Aufstände im eigenen Reich zuerst
 	var b: Array = a.filter(func(q): return not q.get("cap", false))
@@ -54,7 +57,9 @@ func rufen(pl = null) -> bool:
 
 ## Freier, ebener Platz vor dem Ort für den Sammelplatz
 func _platz_vor(c: Vector3, dir: Vector3) -> Vector3:
-	for r in [32.0, 38.0, 44.0, 52.0]:
+	var aus := 32.0   # vor der Mauer, nicht in der Stadt
+	for o in world.realm.places: if o["pos"] == c: aus = maxf(32.0, float(o.get("wallR", 0.0)) + 8.0)
+	for r in [aus, aus + 6.0, aus + 12.0, aus + 20.0]:
 		for a in [0.0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2.0, -2.0]:
 			var q: Vector3 = c + dir.rotated(Vector3.UP, a) * r; q.y = world.h(q.x, q.z)
 			var frei := true
@@ -62,7 +67,7 @@ func _platz_vor(c: Vector3, dir: Vector3) -> Vector3:
 				var e: Vector3 = q + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 3.5
 				frei = frei and world.walkable(e) and absf(world.h(e.x, e.z) - q.y) < 1.5
 			if frei and world.walkable(q): return q
-	return c + dir * 32.0
+	return c + dir * aus
 
 ## Ein fremdes Heer zieht gegen einen Ort deines Reichs (realm._realm_wars)
 func wehr(ti: int, n: int) -> void:
@@ -124,7 +129,7 @@ func _marsch(dt: float) -> void:
 	zug["n"] = us.size()
 	if world.laufbahn.eigener_ort(pl):
 		world.toast(tr("%s gehört inzwischen uns. Das Heer rückt ab.") % pl["nm"]); return _ende()
-	if (zug["weg"] as Array).is_empty(): zug["weg"] = world.roads.route(p, pl["pos"]) if world.roads else [pl["pos"]]
+	if (zug["weg"] as Array).is_empty(): zug["weg"] = world.roads.route(p, pl["pos"]) if world.roads else [pl["pos"]]; zug["lw"] = world.roads._len([p] + zug["weg"])
 	var weg: Array = zug["weg"]
 	# Abkürzen: Wegpunkte hinter uns überspringen
 	while weg.size() > 1 and (Vector2(weg[0].x - p.x, weg[0].z - p.z).length() < 3.0 or p.distance_squared_to(weg[1]) < (weg[0] as Vector3).distance_squared_to(weg[1])): weg.pop_front()
@@ -134,13 +139,14 @@ func _marsch(dt: float) -> void:
 	for u in us: m += u.position
 	m /= us.size()
 	var halt: bool = (d > 30.0 and vor < 0.0) or Vector2(m.x - p.x, m.z - p.z).length() > 13.0   # auf dich bzw. auf Kämpfende warten
-	var rl := Vector2(pl["pos"].x - p.x, pl["pos"].z - p.z).length()
+	if halt and world.h(p.x, p.z) < world.WATER_H: halt = false   # nie im Wasser stehen bleiben, die Männer rücken am Ufer nach
+	var rl := maxf(float(zug.get("lw", 0.0)), Vector2(pl["pos"].x - p.x, pl["pos"].z - p.z).length())   # noch zu laufen
 	if (zug.has("rast") or not halt) and L_vs().rast(zug, us, dt, rl): return   # Rast: essen und trinken (versorgung.gd)
 	if not halt and ri.length() > 0.1:
 		zug["dir"] = (zug["dir"] as Vector3).slerp(ri.normalized(), clampf(dt * 2.0, 0.0, 1.0)).normalized() if absf((zug["dir"] as Vector3).dot(ri.normalized())) < 0.999 else ri.normalized()
 		var v: float = (EILE if vor > 9.0 else TEMPO) * L_vs().tempo(zug)
 		if world.h(p.x, p.z) < world.WATER_H: v *= 3.0
-		p += ri.normalized() * minf(v * dt, ri.length()); p.y = world.h(p.x, p.z); zug["p"] = p
+		zug["lw"] = float(zug.get("lw", 0.0)) - minf(v * dt, ri.length()); p += ri.normalized() * minf(v * dt, ri.length()); p.y = world.h(p.x, p.z); zug["p"] = p
 	var rest: Vector3 = pl["pos"] - p; rest.y = 0
 	if rest.length() < 60.0 and world.realm.battle.is_empty(): _angriff(pl, us)
 
