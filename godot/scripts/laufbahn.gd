@@ -51,6 +51,10 @@ func start(volk: String) -> bool:
 	for k in 24:
 		var q := c + Vector3(cos(k * 0.8), 0, sin(k * 0.8)) * (3.4 + k * 0.2)
 		if world.walkable(q): p = q; break
+	for s in range(7, 22):   # besser: auf der Hauptstraße, rundum frei (nicht zwischen Marktstand und Mast)
+		var st: Array = h.get("streets", [[]])[0] if not h.get("streets", []).is_empty() else []
+		var q: Array = st.filter(func(e): return absf(Vector2(e.x - c.x, e.z - c.z).length() - s) < 0.6 and range(8).all(func(k): return world.walkable(e + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 1.6)))
+		if not q.is_empty(): p = q[0]; break
 	world._set_start(p); world.player.global_position = Vector3(p.x, world.h(p.x, p.z) + 0.2, p.z); world.spawn_pos = world.player.global_position
 	_buendnis()
 	world.surv.give_tool("knife"); world.surv.add("bread", 4, false); world.surv.add("coin", 10, false)

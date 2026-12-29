@@ -187,7 +187,7 @@ func _ready() -> void:
 	siege = load("res://scripts/siege.gd").new(); siege.name = "Siege"; add_child(siege); siege.setup(self)
 	siegeworks = load("res://scripts/siegeworks.gd").new(); siegeworks.name = "Siegeworks"; add_child(siegeworks); siegeworks.setup(self)
 	roads = load("res://scripts/roads.gd").new(); roads.name = "Roads"; add_child(roads); roads.setup(self); grass_commit()
-	_aeste()
+	_aeste(); clear_by_mask(roads.mask, 0.35, 1.0)   # noch einmal: Äste und alles, was seitlich in den Weg ragt
 	settle_world()   # Würfelstil: nichts schwebt über einer tieferen Stufe
 	sound = load("res://scripts/sound.gd").new(); sound.name = "Sound"; add_child(sound); sound.setup(self)
 	weather = load("res://scripts/weather.gd").new(); weather.name = "Wetter"; add_child(weather); weather.setup(self)
@@ -292,6 +292,7 @@ func _ready() -> void:
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
 		if s.begins_with("--nutztest"): _nutztest(s.trim_prefix("--nutztest").trim_prefix("=")); return
+		if s.begins_with("--wegbild="): _wegbild(s.get_slice("=", 1)); return
 		if s.begins_with("--marschtest"): _marschtest(s.trim_prefix("--marschtest").trim_prefix("=")); return
 		if s.begins_with("--ortetest"): _ortetest(s.trim_prefix("--ortetest").trim_prefix("=")); return
 		if s.begins_with("--wegtest"): _wegtest(s.trim_prefix("--wegtest").trim_prefix("=")); return
@@ -2133,6 +2134,7 @@ func load_state(d: Dictionary) -> void:
 		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
 		if not r["alive"]: _res_show(r, false)
 var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
+var deko := []           # [MultiMesh, Orte]: reine Zierpflanzen, werden nur von Wegen geräumt
 var kakteen := {}        # 8-m-Raster → [{t, parts:[[MultiMesh, idx]], saeule}]: nicht fällbar, aber Orte räumen sie weg und man läuft nicht hindurch
 var tree_at := {}
 var flower_grid := {}   # 8-m-Zellen → Blütenköpfe (Weltposition)
@@ -2287,6 +2289,7 @@ func _scatter() -> void:
 							tree_at[t.origin] = trees.size()
 							trees.append({"t": t, "path": path, "parts": [], "hp": 5, "alive": true})
 						trees[tree_at[t.origin]]["parts"].append([mi.multimesh, k, xs[k], part])
+				if small and rkind == "": deko.append([mi.multimesh, PackedVector3Array(cells[key].map(func(t): return t.origin))])
 				if path.contains("Cactus_"):
 					for k in cells[key].size():
 						var t: Transform3D = cells[key][k]; var gk := Vector2i(floori(t.origin.x / 8.0), floori(t.origin.z / 8.0))
@@ -3566,7 +3569,7 @@ func walkable(p: Vector3, from = null) -> bool:
 		var fv: Vector3 = from
 		var dl := Vector2(p.x - fv.x, p.z - fv.z).length()
 		if dl > 0.05 and absf(hy - h(fv.x, fv.z)) / dl > 1.1: return false
-	if Vector2(p.x - HUT_POS.x, p.z - HUT_POS.z).length() < 3.6: return false
+	if Vector2(p.x - HUT_POS.x, p.z - HUT_POS.z).length() < 3.6 and not (laufbahn and laufbahn.an()): return false   # im Volk-Modus steht am Startpunkt nichts
 	for o in _obs_grid.get(Vector2i(floori(p.x / 8.0), floori(p.z / 8.0)), []):
 		if Vector2(p.x - o[0].x, p.z - o[0].z).length() < o[1]: return false
 	if build and build.blocked(p): return false
@@ -3589,21 +3592,35 @@ func add_obstacle(p: Vector3, r: float, fest := 0.0, hoch := 1.0) -> void:
 			_obs_grid[k].append(o)
 
 ## Bäume/Sammelbares dort entfernen, wo die Maske (1 px = 1 m) über thr liegt (Straßen)
-func clear_by_mask(img: Image, thr: float) -> void:
+## rand: so weit muss Platz neben dem Weg sein (Stamm- bzw. Felsbreite kommt dazu)
+func clear_by_mask(img: Image, thr: float, rand := 0.0) -> void:
 	var S := int(SIZE)
+	var weg := func(o: Vector3, r: float) -> bool:
+		for d in ([Vector2.ZERO] if r <= 0.0 else [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]):
+			var x := int(o.x + d.x + SIZE * 0.5); var z := int(o.z + d.y + SIZE * 0.5)
+			if x >= 0 and z >= 0 and x < S and z < S and img.get_pixel(x, z).r >= thr: return true
+		return false
+	var nichts := Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
+	for e in deko:   # Farne, Klee, Blumen, Pflanzen
+		for i in e[1].size(): if weg.call(e[1][i], 0.0): (e[0] as MultiMesh).set_instance_transform(i, nichts); e[1][i] = Vector3(1e6, 0, 1e6)
+	for gk in kakteen:
+		var kl: Array = kakteen[gk]
+		for i in range(kl.size() - 1, -1, -1):
+			if not weg.call(kl[i]["t"].origin, rand): continue
+			for q in kl[i]["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], nichts)
+			if kl[i].has("body"): (kl[i]["body"] as CollisionShape3D).disabled = true
+			kl.remove_at(i)
 	for tr in trees:
 		if not tr["alive"]: continue
 		var o: Vector3 = tr["t"].origin
-		var px := int(o.x + SIZE * 0.5); var pz := int(o.z + SIZE * 0.5)
-		if px < 0 or pz < 0 or px >= S or pz >= S or img.get_pixel(px, pz).r < thr: continue
+		if not weg.call(o, rand): continue
 		tr["alive"] = false; _baum_fest(tr, false)
 		for q in tr["parts"]: (q[0] as MultiMesh).set_instance_transform(q[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
 		_imp_show(tr, false)
 	for rr in res:
 		if not rr["alive"]: continue
 		var o2: Vector3 = rr["t"].origin
-		var px2 := int(o2.x + SIZE * 0.5); var pz2 := int(o2.z + SIZE * 0.5)
-		if px2 < 0 or pz2 < 0 or px2 >= S or pz2 >= S or img.get_pixel(px2, pz2).r < thr: continue
+		if not weg.call(o2, 0.0 if rand <= 0.0 else (_fels_r(rr["t"]) + 0.2 if rr["kind"] == "fels" else 0.3)): continue
 		rr["alive"] = false; rr["back"] = 1e12; _res_show(rr, false)
 
 ## Bäume/Sammelbares in einem Kreis entfernen (Lagerplätze)
@@ -9762,6 +9779,26 @@ func _ortetest(path: String) -> void:
 		for pl in P:
 			if pl.has("mx"): for st2 in range(int(pl["stage"]) + 1, int(pl["mx"]) + 1): realm._grow_village(pl, st2)
 		ok.call("nach dem Wachsen: Wege (%d) und Häuser passen" % mauer.call(), mauer.call() == 0 and P.all(func(pl): return not pl.has("mx") or int(pl["houses"]) == mini(OPL2.HAEUSER[pl["mx"]], pl["slots"].size())))
+	var frei := {}   # nichts wächst oder liegt auf Wegen
+	var aufweg := func(o: Vector3) -> bool: return roads.mask.get_pixel(clampi(int(o.x + SIZE * 0.5), 0, int(SIZE) - 1), clampi(int(o.z + SIZE * 0.5), 0, int(SIZE) - 1)).r > 0.35
+	frei["Bäume"] = trees.filter(func(t): return t["alive"] and aufweg.call(t["t"].origin)).size()
+	for r in res: if r["alive"] and aufweg.call(r["t"].origin): frei[r["kind"]] = frei.get(r["kind"], 0) + 1
+	for gk in kakteen: for kk in kakteen[gk]: if aufweg.call(kk["t"].origin): frei["Kakteen"] = frei.get("Kakteen", 0) + 1
+	for e in deko: for i in e[1].size(): if e[1][i].x < 1e5 and aufweg.call(e[1][i]): frei["Zierpflanzen"] = frei.get("Zierpflanzen", 0) + 1
+	ok.call("Wege frei von Pflanzen und Steinen %s" % [frei], frei.values().all(func(n): return n == 0))
+	var nass := 0; var durchs := 0; var ohne := 0; var wege := 0; var umweg := 0.0; var t0 := Time.get_ticks_usec()   # Marschwege zwischen allen Orten
+	for a in P:
+		for b in P:
+			if a == b: continue
+			wege += 1; var w: Array = roads.route(a["pos"], b["pos"]); if w.size() < 2: ohne += 1; continue
+			umweg += roads._len(w) / (a["pos"] as Vector3).distance_to(b["pos"]); var wa := false; var du := false
+			for i in range(1, w.size()):
+				for q in [w[i], w[i].lerp(w[i - 1], 0.5)]:
+					if h(q.x, q.z) < WATER_H: wa = true
+					for o in P: if o != a and o != b and Vector2(o["pos"].x - q.x, o["pos"].z - q.z).length() < float(o.get("wallR", o.get("R", 16.0))): du = true
+			nass += int(wa); durchs += int(du)
+	print("ORTE Wegsuche %.1f ms je Weg, Umweg im Schnitt %.2f-fach" % [(Time.get_ticks_usec() - t0) / 1000.0 / wege, umweg / maxf(1.0, wege - ohne)])
+	ok.call("Marschwege: %d, durchs Wasser %d, durch fremde Orte %d, unerreichbar %d" % [wege, nass, durchs, ohne], nass == 0 and durchs == 0 and ohne * 5 <= wege)
 	ok.call("alle Orte am Straßennetz", range(P.size()).all(func(i): return roads.edges.any(func(e): return e[0] == i or e[1] == i)))
 	ok.call("jedes Reich hat ein Dorf", range(realm.realms.size()).all(func(k): return P.any(func(p): return p.has("mx") and int(p["realm"]) == k)))
 	if path != "":
@@ -9830,6 +9867,24 @@ func _nutztest(path: String) -> void:
 	realm.villager_talk(w); if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_wirt.png")
 	ok.call("Fenster des Wirts", ui.open); ui.close_window(); var m0: int = surv.count("coin"); haus.kaufen("soup"); haus.kaufen("met"); ok.call("Eintopf und Met", surv.hun == 88.0 and surv.thr == 90.0 and surv.count("coin") == m0 - 7); print("HAUS ", haus.geruecht(c))
 	print("HAUS fertig"); get_tree().quit()
+
+## Bilder: Startplatz im Volk-Modus und Straßen auf Augenhöhe (--wegbild=<pfad>)
+func _wegbild(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	laufbahn.start(_tv()); tod = 0.42; weather.forced = 0; _apply_tod(); hud.visible = false; ui.visible = false
+	var sp: Vector3 = player.global_position; print("WBILD Start ", sp, " Ziel ", target_text(find_target(sp, Vector3.FORWARD)), " eng ", range(8).filter(func(k): return not walkable(sp + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 1.5) or player.test_move(player.global_transform.translated(Vector3(0, 0.6, 0)), Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 1.5)).size())
+	var cam := Camera3D.new(); add_child(cam); cam.fov = 70.0; player.set_physics_process(false)
+	var bilder := [[sp + (realm.places[laufbahn.heim]["pos"] - sp).normalized() * -6.0 + Vector3(0, 3.0, 0), sp + Vector3(0, 1.2, 0)]]
+	var es: Array = roads.edges.duplicate(); es.sort_custom(func(a, b): return a[3] < b[3])
+	for e in [es[es.size() / 4], es[es.size() / 2], es[es.size() - 1]]:
+		var k: int = e[2].size() / 2; var a: Vector3 = e[2][k]; var b: Vector3 = e[2][mini(k + 12, e[2].size() - 1)]
+		bilder.append([Vector3(a.x, h(a.x, a.z) + 3.2, a.z), Vector3(b.x, h(b.x, b.z), b.z)])
+	for i in bilder.size():
+		RenderingServer.render_loop_enabled = false; player.global_position = bilder[i][0] if i > 0 else sp; await get_tree().create_timer(4.0).timeout
+		cam.global_position = bilder[i][0]; cam.look_at(bilder[i][1]); cam.make_current(); RenderingServer.render_loop_enabled = true
+		player.visible = i == 0; for f in 12: await get_tree().process_frame
+		await _shot(path + "_%d.png" % i)
+	print("WBILD fertig"); get_tree().quit()
 
 ## Test Versorgung: ganzer Marsch ohne eigenes Essen und ohne Schlauch, gelaufen und übersprungen: --marschtest[=bild], KD_VOLK=osm
 func _marschtest(path: String) -> void:

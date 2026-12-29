@@ -418,7 +418,8 @@ func _hostile(dpl: float, pp: Vector3, dt: float) -> void:
 		_chase(tgt, td, tgt.global_position)
 		return
 	if raid and mgr.raid_goal(self) != Vector3.INF:
-		_steer_to(mgr.raid_goal(self), float(spec.get("walk", 1.5)) * 1.3)
+		while not route.is_empty() and Vector2(position.x - route[0].x, position.z - route[0].z).length() < 4.0: route.pop_front()   # Heere: erst der Weg um Wasser und Orte (realm._camp_spawn)
+		_steer_to(route[0] if not route.is_empty() else mgr.raid_goal(self), float(spec.get("walk", 1.5)) * 1.3)
 		return
 	if position.distance_to(home) > float(spec.get("leash", 40.0)) * 0.8:
 		_steer_to(home, float(spec.get("walk", 1.5)))

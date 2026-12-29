@@ -16,6 +16,9 @@ Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem A
 - `versorgung.gd` (`laufbahn.vs`): Rationen, Rast, Nachschub, Planung ab `PLANER`, Marsch überspringen, kein Frieren beim Heer. Spielstand `lauf.vs`.
 - Fundstellen merken sich ihre geebnete Höhe (`ev.dy`), vorher lag der Boden dort nach dem Laden anders.
 - Neue Tests: `--ortetest`, `--nutztest`, `--marschtest` (`KD_VOLK=osm` für Osmanen), jeweils mit `=<bildpfad>` für Bilder. `--stimmigtest` mit `--size=768` und leerem Spielstand starten.
+- Wegsuche neu (`roads.route`, natives `AStarGrid2D`): um Wasser, Mauern, Äcker, fremde Orte und Lager herum, möglichst auf Straßen. Gilt für Feldzug, fremde Heere (`realm._camps_tick`), eigenen Feldzug, Karawanen und Karren. Vorher ging es ohne Straßenverbindung schnurgerade durch den See, das Heer blieb für immer stehen. `roads.erreichbar()` filtert Ziele. Jeder Ort bekommt jetzt sicher eine Straße.
+- Wege bleiben frei: `clear_by_mask` räumt auch Zierpflanzen (`deko`), Kakteen und Äste, mit Rand für Stämme und Felsen. Geprüft in `--ortetest`.
+- Start im Volk-Modus auf der Hauptstraße statt zwischen Stand und Mast, Bilder mit `--wegbild=<pfad>`.
 - Offen für „Kingdawn“: kleine 4×4-Häuser haben keine Truhe.
 
 **29.12. Hinwerfen, feste Körper, Festhänger (3.98, zehntes Update):**

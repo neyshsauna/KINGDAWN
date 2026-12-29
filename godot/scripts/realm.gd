@@ -1608,7 +1608,7 @@ func _camps_tick(dt: float) -> void:
 				camps.erase(c); _battle_start(pl, k, al)
 			continue
 		var d: Vector3 = tgt - c["p"]; d.y = 0
-		c["p"] = c["p"] + d.normalized() * minf(CAMP_SPD * dt, d.length())
+		if world.roads: world.roads.voran(c, tgt, CAMP_SPD * dt)
 		if pp.distance_to(c["p"]) < 150.0 and battle.is_empty():
 			_camp_spawn(c)
 		elif d.length() < 25.0:
@@ -1625,13 +1625,13 @@ func _begehbar_bei(p: Vector3) -> Vector3:
 func _camp_spawn(c: Dictionary) -> void:
 	var pl: Dictionary = places[int(c["ti"])]
 	var dir: Vector3 = pl["pos"] - c["p"]; dir.y = 0; dir = dir.normalized()
-	var units := []
+	var units := []; var weg: Array = world.roads.route(c["p"], pl["pos"]) if world.roads else []; if not weg.is_empty(): weg.pop_back()   # das letzte Stück zum Tor steuert raid_goal
 	for i in int(c["n"]):
 		var sp: Vector3 = c["p"] + Vector3(-dir.z, 0, dir.x) * (i % 3 - 1) * 1.8 - dir * int(i / 3) * 2.2
 		sp = _begehbar_bei(sp)
 		if sp.y < world.WATER_H: continue
 		var u = world.creatures.spawn("berittener" if i < int(Volk.V.get(volk_reich(int(c["k"])), {}).get("reiter", 1)) else "soldat", sp, {"volk": volk_reich(int(c["k"])), "herald": realms[int(c["k"])]["col"]})
-		_mark_unit(u, pl); units.append(u)
+		_mark_unit(u, pl); units.append(u); u.route = weg.duplicate()
 	c["units"] = units
 
 func _mark_unit(u, pl: Dictionary) -> void:
@@ -2299,7 +2299,7 @@ func _pcamp_tick(dt: float) -> void:
 	var p: Vector3 = pcamp["p"]
 	var d: Vector3 = goal - p; d.y = 0
 	var spd: float = PCAMP_SPD * (3.0 if world.h(p.x, p.z) < world.WATER_H else 1.0)   # über Wasser hinweg (Soldaten rücken am Ufer nach)
-	pcamp["p"] = p + d.normalized() * minf(spd * dt, d.length())
+	if world.roads: world.roads.voran(pcamp, goal, spd * dt)
 	# Burghof erreicht: wer nach 90 s noch übrig ist und deutlich unterlegen, ergibt sich (Wachen hängen sonst im Bergfried fest)
 	if not gate_shut and d.length() < 3.0:
 		pcamp["st"] = float(pcamp.get("st", 0.0)) + dt
