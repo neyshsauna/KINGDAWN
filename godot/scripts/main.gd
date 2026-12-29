@@ -807,7 +807,10 @@ func set_quality(q: int) -> void:
 func _apply_tod() -> void:
 	if caves and caves.current >= 0: return
 	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
-	sun.rotation = Vector3(-sin(ang) * (0.78 if comic else 1.25) - 0.05, deg_to_rad(35.0), 0.0)   # Comic: höchstens ~47° → lange Schatten den ganzen Tag
+	# 29.12.: Sonne nur in kleinen Stufen drehen. Dreht sie jedes Bild ein Stück, verschieben sich alle Schattenkanten jedes Bild um Bruchteile
+	# eines Schattenpunkts → die Schatten „flattern“ auf der Stelle. 0,6° je Stufe ist ein kaum sichtbarer Ruck alle paar Sekunden.
+	var sx: float = snappedf(-sin(ang) * (0.78 if comic else 1.25) - 0.05, deg_to_rad(0.6))
+	if absf(sx - sun.rotation.x) > 0.0001 or absf(sun.rotation.y - deg_to_rad(35.0)) > 0.0001: sun.rotation = Vector3(sx, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
