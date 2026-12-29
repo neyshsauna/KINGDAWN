@@ -9491,7 +9491,7 @@ func _wegtest(path: String) -> void:
 	W.duell(); W.gegner.take_damage(200.0, player); await get_tree().process_frame
 	ok.call("gewonnen: Speer und Schild", W.st == W.MELDEN and surv.owns("spear") and surv.owns("shield") and surv.equipped() == "spear")
 	hin.call(vo.global_position, 1.5); R.villager_talk(vo); await foto.call("rede_dieb"); _click_row("Den Dieb stellen"); await get_tree().process_frame
-	var dp := W.ziel() as Vector3; ok.call("Dieb %d m vor dem Dorf" % int(dp.distance_to(hm["pos"])), W.st == W.DIEB and dp.distance_to(hm["pos"]) < 95.0)
+	var dp := W.ziel() as Vector3; ok.call("Dieb %d m vor dem Dorf" % int(dp.distance_to(hm["pos"])), W.st == W.DIEB and dp.distance_to(hm["pos"]) < 106.0)
 	var sv = JSON.parse_string(JSON.stringify(L.save_state())); L.load_state(sv); ok.call("übersteht Speichern und Laden", W.st == W.DIEB and W.dz.size() == 2)
 	hin.call(dp, 6.0); surv.god = true; await get_tree().create_timer(1.5).timeout
 	var di = creatures.list.filter(func(c): return is_instance_valid(c) and c.kind == "dieb"); ok.call("ein einzelner Dieb", di.size() == 1); await foto.call("dieb")
@@ -9536,6 +9536,21 @@ func _ortetest(path: String) -> void:
 			acker += 1; wald += OPL.baeume(self, f, 9.0); if in_lake(f, 3.0): see += 1
 	ok.call("drei Größen %s" % [stufen], stufen.all(func(n): return n > 0)); ok.call("Häuser berühren sich nicht (%d)" % eng, eng == 0); ok.call("jedes Haus höchstens 6 m vom Weg (%d)" % strasse, strasse == 0)
 	ok.call("Haustüren frei (%d von %d zu)" % [tuer, hl], tuer == 0); ok.call("Felder ohne Bäume (%d Felder, %d Bäume)" % [acker, wald], wald == 0 and acker > 0 and see == 0); ok.call("Häuser innerhalb der Mauer", wand == 0)
+	var OPL2 = load("res://scripts/ortsplan.gd")   # Wege in der Mauer nur an den Toren
+	var mauer := func() -> int:
+		var durch := 0
+		for pl in P:
+			if not pl.has("mx") or int(pl["stage"]) < 1: continue
+			var ap: float = OPL2.MAUER[pl["stage"]] * cos(PI / OPL2.KANTEN[pl["stage"]])
+			for g in 360:
+				var pz2: Vector3 = pl["pos"] + Vector3(cos(deg_to_rad(g)), 0, sin(deg_to_rad(g))) * ap
+				if roads.mask.get_pixel(int(pz2.x + SIZE * 0.5), int(pz2.z + SIZE * 0.5)).r > 0.5 and (pl["streets"][0] as Array).all(func(q): return Vector2(q.x - pz2.x, q.z - pz2.z).length() > 4.5): durch += 1
+		return durch
+	ok.call("kein Weg läuft in eine Mauer (%d)" % mauer.call(), mauer.call() == 0)
+	if path == "":   # alle Orte wachsen lassen: Häuser, Mauer und Gassen müssen weiter passen
+		for pl in P:
+			if pl.has("mx"): for st2 in range(int(pl["stage"]) + 1, int(pl["mx"]) + 1): realm._grow_village(pl, st2)
+		ok.call("nach dem Wachsen: Wege (%d) und Häuser passen" % mauer.call(), mauer.call() == 0 and P.all(func(pl): return not pl.has("mx") or int(pl["houses"]) == mini(OPL2.HAEUSER[pl["mx"]], pl["slots"].size())))
 	ok.call("alle Orte am Straßennetz", range(P.size()).all(func(i): return roads.edges.any(func(e): return e[0] == i or e[1] == i)))
 	ok.call("jedes Reich hat ein Dorf", range(realm.realms.size()).all(func(k): return P.any(func(p): return p.has("mx") and int(p["realm"]) == k)))
 	if path != "":

@@ -2,6 +2,14 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
+**29.12. Runde „Orte und Versorgung“ (Zweig `inhalt`, noch nicht zusammengeführt):**
+- `ortsplan.gd` (Geländefassung `terr = 6`, nur neue Welten): 13 Orte statt 30 bei 768 m, mindestens rund 110 m Abstand. Stufen Weiler/Dorf/Stadt mit 5/11/24 Häusern, geschwungene Hauptstraße von Tor zu Tor, Felder auf Lichtungen, immer mindestens zwei Reiche. `roads.ortswege()` zeichnet nur die Gassen der jetzigen Größe, weitere kommen beim Wachsen.
+- `haus.gd` (`world.haus`): Bett, Truhe, Herd in Dorfhäusern, Brunnen, Wirt vor der Taverne. Spielstand `haus`.
+- `versorgung.gd` (`laufbahn.vs`): Rationen, Rast, Nachschub, Planung ab `PLANER`, Marsch überspringen, kein Frieren beim Heer. Spielstand `lauf.vs`.
+- Fundstellen merken sich ihre geebnete Höhe (`ev.dy`), vorher lag der Boden dort nach dem Laden anders.
+- Neue Tests: `--ortetest`, `--nutztest`, `--marschtest` (`KD_VOLK=osm` für Osmanen), jeweils mit `=<bildpfad>` für Bilder. `--stimmigtest` mit `--size=768` und leerem Spielstand starten.
+- Offen für „Kingdawn“: kleine 4×4-Häuser haben keine Truhe.
+
 **29.12. Zusammengeführt als 3.98 (noch kein Update):** `grafik` (Äcker im Würfelstil, klares Fensterglas, Kamin, Esse) und `inhalt` (Schildblock hält zusammen, Übungsplatz im Winter). Grundlage für die neue Runde.
 
 **28.12. Zusammengeführt als 3.97 (neuntes Update):** `grafik` (Tannenäste über Kopfhöhe, Schmelzofen, gealterte Häuser, Glas, Fern-Fassung der Inselbauten, Horizont im Titel) und `inhalt` (Volk-Leitfaden, Mithelfen, gestaffelte Aufträge, Ränge). Feldzugtest robuster: „Schildblock vor dem Tor“ fiel nur durch, wenn Teil A dasselbe Tor schon eingeschlagen hatte; sind alle Burgen erobert, nimmt Teil D einen Aufstand als Ziel. Beides waren Testfehler, keine Spielfehler. Offen für „Kingdawn“: rund 860 Zeichenaufrufe im Dorf, Ziel etwa 500; Bildrate auf dem iPhone messen.

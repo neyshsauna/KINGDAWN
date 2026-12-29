@@ -719,6 +719,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 			var out: Vector3 = (gates[0] - c); out.y = 0
 			pl["door"] = gates[0] + out.normalized() * 6.0
 	pl["stage"] = stage
+	if world.roads and pl.has("mx"): world.roads.ortswege(pl, true)
 	if world.settlers: _village_guards(pl)
 	if world.haus: world.haus.wirt(pl)
 

@@ -94,7 +94,7 @@ func wirt_reden(npc, pl: Dictionary) -> void:
 	var ui = world.ui; var s = world.surv
 	var body: VBoxContainer = ui.window(npc.nm, "bread", 680.0, tr("Taverne in %s") % pl["nm"])
 	body.add_child(ui.card_row("met", "Krug Met", "Stillt Durst (+40) und etwas Hunger (+8)", {"coin": MET}, "Trinken", s.count("coin") >= MET, func(): ui.close_window(); kaufen("met")))
-	body.add_child(ui.card_row("soup", "Eintopf", "Macht satt (+60) und löscht Durst (+20)", {"coin": EINTOPF}, "Essen", s.count("coin") >= EINTOPF, func(): ui.close_window(); kaufen("soup")))
+	body.add_child(ui.card_row("soup", "Eintopf", "Macht satt (+60) und löscht Durst (+20)", {"coin": EINTOPF}, "Kaufen", s.count("coin") >= EINTOPF, func(): ui.close_window(); kaufen("soup")))
 	world.settlers.ui_row(body, "Nach Gerüchten fragen", "Der Wirt hört viel von den Reisenden", func(): ui.close_window(); world.toast("%s: %s" % [npc.nm, geruecht(pl["pos"])]))
 
 func kaufen(k: String) -> void:
