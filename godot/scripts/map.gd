@@ -84,10 +84,11 @@ func _draw() -> void:
 		var d := Vector2.UP.rotated(k * PI / 2.0)
 		draw_colored_polygon(PackedVector2Array([cp + d * 22, cp + d.rotated(PI / 2) * 5, cp - d * 2, cp + d.rotated(-PI / 2) * 5]), Color(0.55, 0.15, 0.1) if k == 0 else Color(0.3, 0.22, 0.14))
 	draw_string(fbo, cp + Vector2(-5, -29), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.35, 0.12, 0.08))
+	# Namen erst am Schluss: rechts, links, unter oder über dem Zeichen – wo Platz ist, nie über die Karte hinaus und nie übereinander
+	var namen := []; var belegt := []
 	var lab := func(m: Vector2, txt: String):
-		if txt == "": return
-		draw_string_outline(fbo, m + Vector2(16, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.95, 0.9, 0.78, 0.9))
-		draw_string(fbo, m + Vector2(16, 5), tr(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.22, 0.14, 0.08))
+		belegt.append(Rect2(m - Vector2(12, 12), Vector2(24, 24)))
+		if txt != "": namen.append([m, tr(txt)])
 	# Straßen als gestrichelte Pergament-Wege
 	if world.roads:
 		for e in world.roads.edges:
@@ -139,6 +140,15 @@ func _draw() -> void:
 	if world.defense:
 		for q in world.defense.radar_marks:
 			var qm := _w2m(q, r); draw_circle(qm, 5.0, Color(0, 0, 0, 0.5)); draw_circle(qm, 3.5, Color(1.0, 0.15, 0.1))
+	for e in namen:
+		var m: Vector2 = e[0]; var g := fbo.get_string_size(e[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		for v in [Vector2(16, -9), Vector2(-16 - g.x, -9), Vector2(-g.x * 0.5, 13), Vector2(-g.x * 0.5, -31), Vector2(12, 8), Vector2(12, -26), Vector2(-12 - g.x, 8), Vector2(-12 - g.x, -26)]:
+			var f := Rect2(m + v, Vector2(g.x, 18))
+			if not r.grow(-3.0).encloses(f) or belegt.any(func(b): return b.intersects(f)): continue
+			belegt.append(f); var gl := f.position + Vector2(0, 14)
+			draw_string_outline(fbo, gl, e[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.95, 0.9, 0.78, 0.9))
+			draw_string(fbo, gl, e[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.22, 0.14, 0.08))
+			break
 	# Spieler als Pfeil
 	var pp := _w2m(world.player.global_position, r)
 	var fwd := Vector2(-sin(world.player.yaw), -cos(world.player.yaw))

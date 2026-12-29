@@ -2226,6 +2226,21 @@ func _scatter() -> void:
 	imp.build(self, trees, func(p): return Models.parts(p))
 	_imp_bake()
 
+## Unter Häusern, Plätzen, Straßen und Höfen wächst nichts: gleiche Karte wie beim Gras (sonst Farn durch Pflaster und Schmiedeboden)
+func _kraut_raus() -> void:
+	_gmask_tex()
+	var zu := func(p: Vector3) -> bool:
+		var x := int(p.x + SIZE * 0.5); var z := int(p.z + SIZE * 0.5)
+		return x >= 0 and z >= 0 and x < _gmask.get_width() and z < _gmask.get_height() and _gmask.get_pixel(x, z).r < 0.5
+	for r in res:
+		if r["alive"] and r["kind"] != "fels" and zu.call(r["t"].origin): r["alive"] = false; r["back"] = 1e12; _res_show(r, false)
+	for v in veg:
+		if not v[2] or not is_instance_valid(v[0]): continue
+		var mm: MultiMesh = v[0].multimesh
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			if t.basis.x.length_squared() > 1e-6 and zu.call(t.origin): mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), t.origin))
+
 ## Äste (und Kiesel um die Orte) zum Aufheben, wie in der HTML-Fassung. Nach Orten und Straßen, damit nichts davon weggeräumt wird:
 ## unter Bäumen, vereinzelt überall (auch Wüste und Schnee) und ein Ring um jeden Ort, denn dort ist die Umgebung sonst leer.
 func _aeste() -> void:
@@ -2239,6 +2254,7 @@ func _aeste() -> void:
 			for p in r["parts"]:
 				p[2].origin.y += hub
 				if r["alive"]: (p[0] as MultiMesh).set_instance_transform(p[1], p[2])
+	_kraut_raus()
 	for r in res:   # Felsen: ab jetzt auch für Bewohner im Weg (erst nach dem Weltaufbau, sonst verschieben sich die Orte)
 		if r["kind"] == "fels": add_obstacle(r["t"].origin, _fels_r(r["t"]) + 0.3 if r["alive"] else 0.0); r["obs"] = obstacles.back()
 	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 13 + 77

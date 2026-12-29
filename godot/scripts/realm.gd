@@ -1092,7 +1092,7 @@ func villager_talk(npc) -> void:
 	if pl.has("work"): return WT.talk(self, npc, pl)
 	if npc == pl.get("lord") or String(npc.nm).begins_with("Vorsteher"): return _charter(npc, pl)
 	var ui = world.ui
-	var body: VBoxContainer = ui.window("%s aus %s" % [npc.nm, pl["nm"]], "_person", 600.0, "Bauer des Dorfs")
+	var body: VBoxContainer = ui.window("%s aus %s" % [npc.nm, pl["nm"]], "_person", 600.0, "Bewohner des Dorfs" if npc.male else "Bewohnerin des Dorfs")
 	world.arbeit.zeile(body, npc, pl)
 	if world.laufbahn.eigener_ort(pl):
 		if body.get_child_count() == 0: body.add_child(ui.lbl(tr("„Schön, dich zu sehen!“"), 17))

@@ -19,7 +19,7 @@ func setup(w) -> void:
 	world = w
 	var cl := CanvasLayer.new(); cl.layer = 5; add_child(cl)
 	_hud = Label.new(); _hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); _hud.position = Vector2(-180, -178); _hud.size = Vector2(360, 30)   # über den Lebensherzen
+	_hud.size = Vector2(360, 30)
 	_hud.add_theme_font_size_override("font_size", 20)
 	_hud.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85)); _hud.add_theme_constant_override("outline_size", 6)
 	_hud.visible = false; cl.add_child(_hud)
@@ -117,12 +117,12 @@ func _icon(c) -> void:
 		return
 	if l == null:
 		l = Label3D.new(); l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.fixed_size = false
-		l.font_size = 120; l.pixel_size = 0.0045; l.outline_size = 22; l.outline_modulate = Color(0, 0, 0, 0.8)
+		l.font_size = 120; l.pixel_size = 0.0028; l.outline_size = 22; l.outline_modulate = Color(0, 0, 0, 0.8)
 		l.font = load("res://scripts/ui_theme.gd").font_bold()
 		l.position = Vector3(0, float(c.spec.get("height", 1.8)) + 0.55, 0)
 		c.add_child(l); c.set_meta("st_icon", l)
 	if c.alert:
-		l.text = "!"; l.modulate = Color(1.0, 0.25, 0.2); l.scale = Vector3.ONE * 1.15
+		l.text = "!"; l.modulate = Color(1.0, 0.25, 0.2, clampf((c.position.distance_to(world.player.global_position) - 2.0) / 3.0, 0.0, 1.0)); l.scale = Vector3.ONE * 1.15
 	else:
 		l.text = "?"; l.modulate = Color(1.0, 0.85, 0.25, 0.45 + 0.55 * minf(c.aware, 1.0)); l.scale = Vector3.ONE * (0.6 + 0.5 * minf(c.aware, 1.0))
 
@@ -137,7 +137,8 @@ func _process(dt: float) -> void:
 		if not is_instance_valid(c) or c.get("aware") == null or c.aware < 0.08: continue
 		if c.position.distance_to(world.player.global_position) > 60.0: continue
 		st = maxi(st, 2 if c.alert else 1)
-	_hud.visible = sneak or st > 0
+	_hud.visible = (sneak or st > 0) and world.ui.visible and not world.ui.open
+	var pb: Control = world.ui.prompt_box; _hud.position = Vector2((_hud.get_viewport_rect().size.x - 360.0) * 0.5, pb.position.y - 44.0)   # über Herzen, Waffenname und Aufforderung
 	_hud.text = ["Schleichen · unentdeckt", "? Verdächtig – sie suchen dich", "! Entdeckt!"][st] if sneak or st > 0 else ""
 	_hud.add_theme_color_override("font_color", [Color(0.75, 0.95, 0.8), Color(1, 0.85, 0.3), Color(1, 0.35, 0.3)][st])
 

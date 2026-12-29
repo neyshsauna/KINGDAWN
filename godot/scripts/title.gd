@@ -377,11 +377,15 @@ func show_create() -> void:
 	dice.tooltip_text = tr("Zufälliger Name"); dice.custom_minimum_size = Vector2(0, 56 if touch else 48); nrow.add_child(dice)
 	dice.pressed.connect(func():
 		var Settlers = load("res://scripts/settlers.gd")
-		var pool: Array = Settlers.NAMES_M + Settlers.NAMES_F
+		var pool: Array = Settlers.NAMES_M if look["male"] else Settlers.NAMES_F
 		var nn: String = name.text
 		while nn == name.text: nn = String(pool.pick_random())
 		name.text = nn; look["name"] = nn)
 	name.text_changed.connect(func(tx): look["name"] = tx)
+	_name_passend = func():   # Name passt zum Geschlecht, solange man keinen eigenen getippt hat
+		var St = load("res://scripts/settlers.gd"); var falsch: Array = St.NAMES_F if look["male"] else St.NAMES_M + ["Ansgar"]
+		if name.text in falsch: name.text = "Ansgar" if look["male"] else String(St.NAMES_F.pick_random()); look["name"] = name.text
+	_name_passend.call()
 	if OS.has_feature("web") and touch:
 		name.editable = false
 		name.gui_input.connect(func(ev):
@@ -407,7 +411,9 @@ func show_create() -> void:
 			bs.append(b); fl.add_child(b)
 			b.pressed.connect(func():
 				look[key] = vals[k]
-				if key == "male": for n in beard_row: n.visible = look["male"]
+				if key == "male":
+					for n in beard_row: n.visible = look["male"]
+					_name_passend.call()
 				for o in bs: o.set_pressed_no_signal(o == b)
 				_preview())
 		var mark := func(): for k in bs.size(): bs[k].set_pressed_no_signal(look.get(key) == vals[k])
@@ -445,7 +451,7 @@ func show_create() -> void:
 		_kit_random()
 		for m in redo: m.call()
 		for n in beard_row: n.visible = look["male"]
-		_preview())
+		_name_passend.call(); _preview())
 	var ov2 := ov   # Schwierigkeit/Weltgröße kommen mit in die Liste
 	rv = ov2
 	rv.add_child(_sub("Schwierigkeit"))
@@ -481,6 +487,7 @@ func show_create() -> void:
 		look["name"] = name.text.strip_edges() if name.text.strip_edges() != "" else "Ansgar"
 		_start_new())
 
+var _name_passend := func(): pass
 ## Baukasten: Standardwerte (auch für Spielstände von vorher) und Zufall
 func _kit_defaults() -> void:
 	if look.has("k_frisur"): return
