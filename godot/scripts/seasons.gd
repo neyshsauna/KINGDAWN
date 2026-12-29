@@ -76,7 +76,7 @@ func _process(dt: float) -> void:
 	if cam and faellt: flakes.global_position = cam.global_position + Vector3(0, 7, 0) - cam.global_transform.basis.z * 6.0
 	# Kälte im Winter: ohne Wollmantel und fern vom Feuer frierst du (mehr Hunger)
 	var kalt: bool = s == 3 or bk == Biome.SCHNEE   # Schneeland ist immer kalt (HTML)
-	cold = kalt and not world.surv.coat_on() and not _near_fire()
+	cold = kalt and not world.surv.coat_on() and not _near_fire() and not world.laufbahn.vs.warm()
 	if kalt and bk == Biome.SCHNEE and cold and not world.player_dead and not world.surv.god:   # HTML: alle 4 s 1 Leben (im Winter 2), nie unter 5
 		_frost += dt
 		if _frost > 4.0: _frost = 0.0; world.surv.hp = maxf(minf(world.surv.hp, 5.0), world.surv.hp - (2.0 if s == 3 else 1.0))

@@ -22,7 +22,7 @@ func ort() -> Dictionary: return world.realm.places[world.laufbahn.heim]
 func vorsteher() -> Variant: return world.quests.giver(ort())
 func _nm(npc) -> String: return String(npc.nm) if is_instance_valid(npc) else tr("Vorsteher")
 
-func beginnen() -> void: st = ANFANG; n = 0; dz = []; fb = -1; aufbauen()
+func beginnen() -> void: world.laufbahn.vs.load_state({}); st = ANFANG; n = 0; dz = []; fb = -1; aufbauen()
 
 # ---------- Übungsplatz ----------
 ## Ebener, freier Platz am Dorfrand: zwei Strohpuppen, Waffenständer, Waffenmeister
@@ -60,6 +60,7 @@ func aufbauen() -> void:
 	meister = world.settlers.spawn({"nm": "Waffenmeister", "male": true, "rec": false, "volk": v, "look": {"male": true, "hair": "Buzzed", "hair_color": "grau", "role": "wache"}}, mp)
 	meister.nm = tr("Waffenmeister %s") % NAMEN.get(v, "Brutus"); meister.villager = ort()["nm"]; meister.wander_home = mp; meister.set_meta("meister", true); meister.yaw = atan2(-zu.x, -zu.z)
 	ort()["npcs"].append(meister)
+	world.laufbahn.vs.aufstellen(platz - zu * 2.4 - sd * 1.4, atan2(-zu.x, -zu.z))
 
 ## Treffer auf eine Strohpuppe (creature.take_damage)
 func getroffen(u) -> void:

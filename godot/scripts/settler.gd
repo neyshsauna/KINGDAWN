@@ -259,7 +259,7 @@ func tick(dt: float) -> void:
 
 var vwork := {}   # Dorfbewohner-Arbeit: {"to": Feld/Baum, "phase": 0 hin, 1 arbeiten, 2 heimtragen}
 func _wanderer(_dt: float) -> void:
-	if has_meta("meister"):   # Waffenmeister steht am Übungsplatz (volk_weg.gd)
+	if has_meta("meister") or has_meta("steht"):   # Waffenmeister steht am Übungsplatz (volk_weg.gd)
 		if position.distance_to(wander_home) > 1.0: _steer_to(wander_home, WALK * 0.8)
 		else: state = "idle"; speed = 0.0
 		return

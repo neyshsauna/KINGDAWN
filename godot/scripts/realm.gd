@@ -720,6 +720,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 			pl["door"] = gates[0] + out.normalized() * 6.0
 	pl["stage"] = stage
 	if world.settlers: _village_guards(pl)
+	if world.haus: world.haus.wirt(pl)
 
 func _flag(col: Color) -> Node3D:
 	var n := Node3D.new()
@@ -1110,6 +1111,8 @@ func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
 	if pl.has("work"): return WT.talk(self, npc, pl)
+	if npc.has_meta("wirt"): return world.haus.wirt_reden(npc, pl)
+	if npc == world.laufbahn.vs.hauptmann: return world.laufbahn.vs.reden(npc)
 	if world.laufbahn.weg.dran(npc): return world.laufbahn.weg.rede(npc)
 	if world.laufbahn.an() and world.laufbahn.eigener_ort(pl) and npc == pl.get("king") and not world.laufbahn.herrscher(): return world.laufbahn.audienz(npc)
 	if world.quests.giver(pl) == npc: return world.quests.talk(npc, pl)
