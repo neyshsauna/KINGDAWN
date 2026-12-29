@@ -216,8 +216,9 @@ func _reihe(i: int) -> Vector3:
 func schritt(u) -> void:
 	if not an(): u.remove_meta("fz"); return
 	u.aware = 0.0; u.alert = false; var nr := maxi((zug["u"] as Array).find(u), 0)
-	var p: Vector3 = zug["p"]; var f = world.creatures.nearest_hostile(u.position, 7.0 if dicht() else 14.0)
+	var p: Vector3 = zug["p"]; var f = world.creatures.nearest_hostile(u.position, 14.0 if not dicht() else (7.0 if nr >= (zug["u"] as Array).size() - 3 else 2.4))   # im Schildblock lösen sich nur die letzten drei, sonst löst eine Torwache den ganzen Block auf
 	if f and dicht() and f.position.distance_to(ort()["pos"]) < float(ort().get("R", 20.0)) - 1.0: f = null   # hinter der Mauer
+	if f and dicht() and nr < (zug["u"] as Array).size() - 3 and Vector2(_reihe(nr).x - u.position.x, _reihe(nr).z - u.position.z).length() > 1.5: f = null   # nicht aus dem Block locken lassen
 	if f and f.position.distance_to(p) < 24.0:
 		var fp: Vector3 = f.global_position; SchildMod.an_figur(u, 0); u._chase(f, Vector2(fp.x - u.position.x, fp.z - u.position.z).length(), fp); return
 	u.foe = null

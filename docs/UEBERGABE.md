@@ -2,6 +2,8 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
+**29.12. Zusammengeführt als 3.98 (noch kein Update):** `grafik` (Äcker im Würfelstil, klares Fensterglas, Kamin, Esse) und `inhalt` (Schildblock hält zusammen, Übungsplatz im Winter). Grundlage für die neue Runde.
+
 **28.12. Zusammengeführt als 3.97 (neuntes Update):** `grafik` (Tannenäste über Kopfhöhe, Schmelzofen, gealterte Häuser, Glas, Fern-Fassung der Inselbauten, Horizont im Titel) und `inhalt` (Volk-Leitfaden, Mithelfen, gestaffelte Aufträge, Ränge). Feldzugtest robuster: „Schildblock vor dem Tor“ fiel nur durch, wenn Teil A dasselbe Tor schon eingeschlagen hatte; sind alle Burgen erobert, nimmt Teil D einen Aufstand als Ziel. Beides waren Testfehler, keine Spielfehler. Offen für „Kingdawn“: rund 860 Zeichenaufrufe im Dorf, Ziel etwa 500; Bildrate auf dem iPhone messen.
 
 **28.12. Spielstart repariert (3.96, achtes Update):** Äste liegen wie in der HTML-Fassung am Boden (`main._aeste`, Sammelgut `ast`, +2 Holz): unter Bäumen, vereinzelt überall und als Ring um jeden Ort, dort auch Kiesel. Vorher gab es Holz ohne Axt nur an Büschen, in Wüste und Schnee also gar nicht. Büsche geben im Winter Zweige statt nichts. Felsen (`fels`) sind fest (`_stamm_koerper`, Radius `FELS_R`), Urwaldriesen haben eine breitere Stamm-Kollision. Zielwahl beim Sammeln nach Nähe und Blickrichtung, ohne Axt gehen Äste und Kiesel dem Baum vor. Bewohner laufen weiter durch Felsen (nur der Spieler stößt an). Test: `--bugtest=anfang`. Tiefe Tannenäste macht der Chat „Kingdawn“.
@@ -13,7 +15,8 @@ Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem A
 - `quests.gd`: `AB` und `stufe()`: 0 ohne echte Waffe nur bringen/erkunden, 1 mit Waffe Wölfe und einzelner Dieb (neuer Auftrag `dieb`), 2 mit Schild oder Rüstung und einem Kampfauftrag Banditen, 3 mit Rüstung und drei Kampfaufträgen Lager, Goblins, Festung. Im Volk-Modus zählt die Waffe erst nach der Übung.
 - Ränge neu: 40 / 120 / 260 / 480 / 850 / 1500 (vorher 40/110/220/380/600/900). Gerechnet, nicht gespielt: Herrscher nach gut 4 statt knapp 3 Stunden, erster Rang mit der Geschichte.
 - Vorsteher bleiben jetzt am Dorfplatz (vorher gingen sie bis 60 m weit Bäume fällen).
-- Test: `--wegtest` (Regeln), `--wegtest=<pfad>` (dazu Bilder), `KD_VOLK=osm`, `KD_WEG=tragen` nur die Tragebilder.
+- Test: `--wegtest` (Regeln), `--wegtest=<pfad>` (dazu Bilder), `KD_VOLK=osm`, `KD_WEG=tragen` nur die Tragebilder, `KD_WEG=winter` Übungsplatz im Schnee.
+- Schildblock (`feldzug.schritt`): Nur die letzten drei Männer lösen sich für Torwachen, der Rest hält den Platz. `--volkfeldtest` misst den Block jetzt in Echtzeit (bei vierfacher Zeit kreisten die Männer um ihren Platz, daher der seltene Fehlalarm).
 
 **28.12. Zusammengeführt als 3.95 (siebtes Update):** Aufstände, größere Heere, Schilddach, Ego-Faust, Speerstoß, Fenster, Horizont-Dunst. Ab jetzt feste Aufteilung und eigene Zweige, siehe `CLAUDE.md` (28.12.). Für den Chat „Kingdawn“: Der dunkelgrüne Streifen zwischen Weltrand und Bergen ist im Titelbild (Kamera hoch) noch zu sehen. Testhinweis: `KD_VOLK=osm --seed=11` meldet bei `--aufstandtest` „fern gärt es mehr als nah“ und bei `--volkfeldtest` „nächster Ruf“ als FEHLER, weil es dort nur eine fremde Burg gibt (kein Spielfehler).
 
