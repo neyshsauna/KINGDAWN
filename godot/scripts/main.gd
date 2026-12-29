@@ -28,7 +28,7 @@ func _pick_world() -> void:
 		terr = int(sv.get("world", {}).get("terr", 1))   # … und ihr Gelände
 		late_pads = sv.get("world", {}).get("tp", []).map(func(p): return p.map(func(x): return float(x)))   # erst nach dem Weltaufbau (_apply_late_pads)
 	elif world_seed != 0:
-		terr = 5   # 5 = dazu Osmanen, 4 = Römer (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
+		terr = 6   # 6 = weniger Orte, viel Abstand, Häuser an Wegen (ortsplan.gd), 5 = dazu Osmanen, 4 = Römer (ab 3.87), 3 = Ebenen + Biome + mehr Orte (ab 3.85), 2 = Ebenen (3.83/3.84), 1 = hügelig
 		for a2 in OS.get_cmdline_user_args():
 			if a2.begins_with("--gelaende="): terr = int(a2.substr(11))   # Schalter nur zum Vergleichen
 		SIZE = float(Engine.get_meta("new_size", 512.0))   # Charakter-Erstellung: Normal 512 m / Riesig 768 m
@@ -177,6 +177,8 @@ func _ready() -> void:
 	goblins = load("res://scripts/goblins.gd").new(); goblins.name = "Goblins"; add_child(goblins); goblins.setup(self)
 	boden = load("res://scripts/boden.gd").new(); boden.name = "Boden"; add_child(boden); boden.setup(self)
 	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
+	haus = load("res://scripts/haus.gd").new(); haus.name = "Haus"; add_child(haus); haus.setup(self)
+	for pl in realm.places: haus.wirt(pl)
 	arbeit = load("res://scripts/arbeit.gd").new(); arbeit.name = "Arbeit"; add_child(arbeit); arbeit.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
 	begegnung = load("res://scripts/begegnung.gd").new(); begegnung.name = "Begegnung"; add_child(begegnung); begegnung.setup(self)
@@ -288,6 +290,9 @@ func _ready() -> void:
 		if s.begins_with("--volkbild="): _volkbild(s.substr(11)); return
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
+		if s.begins_with("--nutztest"): _nutztest(s.trim_prefix("--nutztest").trim_prefix("=")); return
+		if s.begins_with("--marschtest"): _marschtest(s.trim_prefix("--marschtest").trim_prefix("=")); return
+		if s.begins_with("--ortetest"): _ortetest(s.trim_prefix("--ortetest").trim_prefix("=")); return
 		if s.begins_with("--wegtest"): _wegtest(s.trim_prefix("--wegtest").trim_prefix("=")); return
 		if s.begins_with("--aufstandtest"): _aufstandtest(s.substr(15)); return
 		if s.begins_with("--kameltest"): _kameltest(s.substr(12)); return
@@ -537,12 +542,12 @@ func level_ground() -> void:
 ## Würfelstil: Boden unter einem Grundriss (Kreis r) auf EINE Blockhöhe ebnen → nichts schwebt über tieferen Blöcken,
 ## nichts steckt in höheren (Zäune, Gehege, Felder). Höhe = Mittel des Bodens, aufs Blockraster gerundet. gen: beim
 ## Weltaufbau (6. Feld = nicht speichern, entsteht beim Laden neu). Ohne Würfelstil nichts tun.
-func level_here(x: float, z: float, r: float, gen := true) -> float:
+func level_here(x: float, z: float, r: float, gen := true, fest := NAN) -> float:   # fest: Höhe aus dem Spielstand
 	if not vox: return h(x, z)
 	var sm := 0.0; var n := 0
 	for o in [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		sm += h(x + o.x * r * 0.7, z + o.y * r * 0.7); n += 1
-	var hh := snappedf(village_level(x, z, sm / n), VX)
+	var hh := snappedf(village_level(x, z, sm / n), VX) if is_nan(fest) else fest
 	if hh < WATER_H + 0.3: return h(x, z)
 	var p := [x, z, r, hh, pad_edge_for(x, z, r, hh)]
 	if gen: p.append(1.0)
@@ -1697,6 +1702,7 @@ var beute                # lagerbeute.gd (Truhen, Kisten, Säcke in den Lagern)
 var gob_pos := []        # Lage der Goblin-Lager aus dem Spielstand (leer = neu suchen)
 var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
 var begegnung            # begegnung.gd (fahrender Händler, verletzter Reisender)
+var haus                 # haus.gd (Bett, Truhe, Herd, Brunnen, Wirt)
 var arbeit               # arbeit.gd (Mithelfen im Dorf)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
@@ -1770,9 +1776,10 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if stealth:
 		var tdc = stealth.takedown_target()
 		if tdc: return {"k": "takedown", "c": tdc}
+	var hz: Dictionary = haus.ziel(pos) if haus else {}
 	if creatures:
 		var c = creatures.in_front(pos, fwd, 2.4)
-		if c: return {"k": "creature", "c": c}
+		if c and (hz.is_empty() or creatures.hostile_near(pos, 4.0)): return {"k": "creature", "c": c}   # ein Tier draußen hinter der Wand verdeckt nicht Bett und Truhe
 		if realm:
 			var so = realm.soldier_in_front(pos, fwd, 2.4)
 			if so: return {"k": "soldier", "c": so}
@@ -1783,6 +1790,8 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 			var d := Vector2(s.position.x - pos.x, s.position.z - pos.z)
 			if s.visible and d.length() < 2.2 and (d.length() < 0.8 or d.normalized().dot(Vector2(fwd.x, fwd.z).normalized()) > 0.4):
 				return {"k": "settler", "s": s}
+	if not hz.is_empty(): return hz
+	if haus and haus.brunnen(pos): return {"k": "brunnen"}
 	var pi: int = build.in_front(pos, fwd) if build else -1
 	if pi >= 0: return {"k": "piece", "i": pi}
 	if story:
@@ -1817,6 +1826,8 @@ func target_text(tg: Dictionary) -> String:
 	if tg.is_empty() and surv.equipped() == "spade": return "E  Boden vor dir auf deine Höhe ebnen"
 	match tg.get("k", ""):
 		"arbeit": return arbeit.aufforderung()
+		"haus": return haus.aufforderung(tg)
+		"brunnen": return "E  " + tr("Trinken") + haus.schlauch_text()
 		"door": return "E  Tür öffnen / schließen"
 		"eladder": return "E  Leiter umstoßen"
 		"event": return events.spot_text(tg["e"])
@@ -1918,6 +1929,8 @@ func interact(pl) -> void:
 		"cave_exit": caves.leave()
 		"cave_chest": caves.open_chest()
 		"arbeit": arbeit.anpacken()
+		"haus": haus.benutzen(tg)
+		"brunnen": pl.start_gather("water", -1)
 		"beute": beute.open(tg["i"])
 		"boden": boden.aufheben(tg["i"])
 		"vein":
@@ -2067,7 +2080,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "haus": haus.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -2081,7 +2094,7 @@ func load_state(d: Dictionary) -> void:
 	skills.load_state(d.get("sk", {}))
 	realm.load_state(d.get("rl", {}))
 	if goals: goals.idx = int(d.get("goal", 0)) + (1 if int(d.get("goal", 0)) >= 7 and not d.has("arb") else 0)   # Ziel „Mithelfen“ kam dazu
-	arbeit.load_state(d.get("arb", {}))
+	arbeit.load_state(d.get("arb", {})); haus.load_state(d.get("haus", {}))
 	ride.load_state(d.get("ride", {}))
 	diplomacy.load_state(d.get("dip", {}))
 	boat.load_state(d.get("boat", {}))
@@ -3741,7 +3754,7 @@ func sleep_in_bed(p: Dictionary) -> void:
 	await get_tree().create_timer(1.2).timeout
 	tod = 0.27
 	var own: bool = p.get("eigen", false)   # eigenes Bett: besser ausgeschlafen
-	surv.hun = maxf(surv.hun - (10.0 if own else 15.0), 0.0); surv.thr = maxf(surv.thr - (12.0 if own else 20.0), 0.0)
+	surv.hun = maxf(surv.hun - (10.0 if own else 15.0), 0.0); surv.thr = maxf(surv.thr - (12.0 if own else 20.0), 0.0); laufbahn.vs.schutz(surv)
 	surv.hp = surv.max_hp() if own else minf(surv.hp + 40.0, surv.max_hp())
 	if own: surv.sta = 100.0
 	for c in creatures.list.duplicate():
@@ -8553,6 +8566,9 @@ func _lagerbild(path: String) -> void:
 	print("LAGER Prüfsumme Wald ", hash(trees.map(func(t): return Vector2i(roundi(t["t"].origin.x * 10), roundi(t["t"].origin.z * 10)))), " weg ", hash(range(trees.size()).filter(func(i): return not trees[i]["alive"])),
 		" Orte ", hash(realm.places.map(func(p): return Vector2i(p["pos"].x, p["pos"].z))), " Höhlen ", hash(caves.caves.map(func(c): return Vector2i(c["door"].x, c["door"].z))), " Boden ", hash(range(400).map(func(i): return roundi(h(cos(i) * i * 0.6, sin(i) * i * 0.6) * 100))))
 	print("LAGER Stümpfe in der Welt: ", trees.filter(func(t): return not t.get("stump", []).is_empty()).size(), " · Bäume weg: ", trees.filter(func(t): return not t["alive"]).size())
+	if OS.has_environment("KD_BODEN"):
+		for q in pads: print("PAD ", q)
+		for i in 400: print("BODENP %d %.1f %.1f %.2f" % [i, cos(i) * i * 0.6, sin(i) * i * 0.6, h(cos(i) * i * 0.6, sin(i) * i * 0.6)])
 	print("LAGER fertig"); get_tree().quit()
 
 ## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]
@@ -9679,7 +9695,7 @@ func _wegtest(path: String) -> void:
 	W.duell(); W.gegner.take_damage(200.0, player); await get_tree().process_frame
 	ok.call("gewonnen: Speer und Schild", W.st == W.MELDEN and surv.owns("spear") and surv.owns("shield") and surv.equipped() == "spear")
 	hin.call(vo.global_position, 1.5); R.villager_talk(vo); await foto.call("rede_dieb"); _click_row("Den Dieb stellen"); await get_tree().process_frame
-	var dp := W.ziel() as Vector3; ok.call("Dieb %d m vor dem Dorf" % int(dp.distance_to(hm["pos"])), W.st == W.DIEB and dp.distance_to(hm["pos"]) < 95.0)
+	var dp := W.ziel() as Vector3; ok.call("Dieb %d m vor dem Dorf" % int(dp.distance_to(hm["pos"])), W.st == W.DIEB and dp.distance_to(hm["pos"]) < 106.0)
 	var sv = JSON.parse_string(JSON.stringify(L.save_state())); L.load_state(sv); ok.call("übersteht Speichern und Laden", W.st == W.DIEB and W.dz.size() == 2)
 	hin.call(dp, 6.0); surv.god = true; await get_tree().create_timer(1.5).timeout
 	var di = creatures.list.filter(func(c): return is_instance_valid(c) and c.kind == "dieb"); ok.call("ein einzelner Dieb", di.size() == 1); await foto.call("dieb")
@@ -9694,3 +9710,189 @@ func _wegtest(path: String) -> void:
 	L.feldzug.zug["dabei"] = true; L.feldzug.zug["st"] = L.feldzug.SCHLACHT; L.feldzug._ende(); ok.call("danach: " + W.text(), W.st == W.FERTIG and not W.laeuft())
 	ok.call("alte Stände ohne Feld: Geschichte vorbei", (func(): W.load_state({}); return W.st == W.FERTIG).call())
 	print("WEG fertig"); get_tree().quit()
+
+## Test neue Ortsverteilung (Fassung 6): --ortetest (Zahlen), --ortetest=<bild> (dazu Bilder von oben und von der Straße)
+func _ortetest(path: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	var ok := func(t: String, b: bool) -> void: print("ORTE ", t, ": ", "OK" if b else "FEHLER")
+	var P: Array = realm.places; var ab := []; var OPL = realm.OP
+	for a in P:
+		var m := 1e9
+		for b in P: if a != b: m = minf(m, Vector2(a["pos"].x - b["pos"].x, a["pos"].z - b["pos"].z).length())
+		ab.append(int(m))
+	ab.sort(); print("ORTE ", P.size(), " Abstand zum nächsten: ", ab, " Mittel ", ab.reduce(func(x, y): return x + y) / ab.size())
+	ok.call("Abstand mindestens 105 m", ab[0] >= 105)
+	var stufen := [0, 0, 0]; var eng := 0; var strasse := 0; var wald := 0; var tuer := 0; var see := 0; var hl := 0; var acker := 0; var wand := 0
+	for pl in P:
+		if not pl.has("mx"): continue
+		stufen[int(pl["stage"])] += 1; var c: Vector3 = pl["pos"]
+		print("ORTE %s %s (bis %s) Häuser %d/%d Felder %d Bewohner %d Notplätze %d Straßen %d" % [pl["nm"], OPL.groesse(pl), OPL.NM[pl["mx"]], pl["houses"], pl["slots"].size(), pl.get("fields", []).size(), pl["npcs"].size(), pl["layout_fb"], roads.edges.filter(func(e): return e[0] == P.find(pl) or e[1] == P.find(pl)).size()])
+		hl += pl["hl"].size()
+		for i in pl["slots"].size():
+			var a: Array = pl["slots"][i]; var p: Vector3 = c + Vector3(cos(a[0]), 0, sin(a[0])) * float(a[1])
+			for j in i:
+				var b: Array = pl["slots"][j]; if p.distance_to(c + Vector3(cos(b[0]), 0, sin(b[0])) * float(b[1])) < (maxf(a[2][0], a[2][1]) + maxf(b[2][0], b[2][1])) * 0.5: eng += 1
+			if p.distance_to(c) + 3.0 > pl["wallR"] and pl["stage"] > 0: wand += 1
+			var ln: Array = pl["lanes"].filter(func(l): return l[0].distance_to(p) < 7.0); if not ln.is_empty() and ln.map(func(l): return l[0].distance_to(l[2])).min() > 6.0: strasse += 1
+		for h2 in pl["hl"]:
+			var hn: Node3D = h2[0]; var tp: Vector3 = hn.global_transform * Vector3(-h2[1] * 0.5 + 1.0, 0, h2[2] * 0.5 + 1.6); if not walkable(tp): tuer += 1; print("ORTE Tür zu: ", pl["nm"], " ", h2[4], " ", h2[1], "x", h2[2], " ", obstacles.filter(func(o): return Vector2(o[0].x - tp.x, o[0].z - tp.z).length() < float(o[1]) + 0.4) if obstacles.size() > 0 and obstacles[0] is Array else "")
+		for f in pl.get("fields", []):
+			acker += 1; wald += OPL.baeume(self, f, 9.0); if in_lake(f, 3.0): see += 1
+	ok.call("drei Größen %s" % [stufen], stufen.all(func(n): return n > 0)); ok.call("Häuser berühren sich nicht (%d)" % eng, eng == 0); ok.call("jedes Haus höchstens 6 m vom Weg (%d)" % strasse, strasse == 0)
+	ok.call("Haustüren frei (%d von %d zu)" % [tuer, hl], tuer == 0); ok.call("Felder ohne Bäume (%d Felder, %d Bäume)" % [acker, wald], wald == 0 and acker > 0 and see == 0); ok.call("Häuser innerhalb der Mauer", wand == 0)
+	var OPL2 = load("res://scripts/ortsplan.gd")   # Wege in der Mauer nur an den Toren
+	var mauer := func() -> int:
+		var durch := 0
+		for pl in P:
+			if not pl.has("mx") or int(pl["stage"]) < 1: continue
+			var ap: float = OPL2.MAUER[pl["stage"]] * cos(PI / OPL2.KANTEN[pl["stage"]])
+			for g in 360:
+				var pz2: Vector3 = pl["pos"] + Vector3(cos(deg_to_rad(g)), 0, sin(deg_to_rad(g))) * ap
+				if roads.mask.get_pixel(int(pz2.x + SIZE * 0.5), int(pz2.z + SIZE * 0.5)).r > 0.5 and (pl["streets"][0] as Array).all(func(q): return Vector2(q.x - pz2.x, q.z - pz2.z).length() > 4.5): durch += 1
+		return durch
+	ok.call("kein Weg läuft in eine Mauer (%d)" % mauer.call(), mauer.call() == 0)
+	if path == "":   # alle Orte wachsen lassen: Häuser, Mauer und Gassen müssen weiter passen
+		for pl in P:
+			if pl.has("mx"): for st2 in range(int(pl["stage"]) + 1, int(pl["mx"]) + 1): realm._grow_village(pl, st2)
+		ok.call("nach dem Wachsen: Wege (%d) und Häuser passen" % mauer.call(), mauer.call() == 0 and P.all(func(pl): return not pl.has("mx") or int(pl["houses"]) == mini(OPL2.HAEUSER[pl["mx"]], pl["slots"].size())))
+	ok.call("alle Orte am Straßennetz", range(P.size()).all(func(i): return roads.edges.any(func(e): return e[0] == i or e[1] == i)))
+	ok.call("jedes Reich hat ein Dorf", range(realm.realms.size()).all(func(k): return P.any(func(p): return p.has("mx") and int(p["realm"]) == k)))
+	if path != "":
+		RenderingServer.render_loop_enabled = false; await get_tree().create_timer(2.0).timeout; RenderingServer.render_loop_enabled = true
+		while imp and (imp.baking or not _imp_ready): await get_tree().process_frame
+		ui.visible = false; hud.visible = false; tod = 0.45; _apply_tod(); player.set_physics_process(false); player.visible = false; env.fog_enabled = false
+		for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
+		for st in 3:
+			var l: Array = P.filter(func(p): return p.has("mx") and int(p["stage"]) == st); if l.is_empty(): continue
+			var pl: Dictionary = l[0]; var c: Vector3 = pl["pos"]; var u: Vector3 = (pl["door"] - c).normalized()
+			player.global_position = c + Vector3(0, 0.2, 0); await get_tree().create_timer(6.0).timeout
+			var zr := RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			await _shot_cam(path + "_%d_oben.png" % st, c + Vector3(0.1, OPL.MAUER[pl["mx"]] * 1.9 + 18.0, 0), c)
+			for k in 2:
+				var li: Array = pl["streets"][0 if k == 0 else 1]; var q: Vector3 = li[li.size() * (12 if k == 0 else 10) / 41 if k == 0 else li.size() - 2]; var z: Vector3 = c if k == 1 else li[li.size() / 2 + 3]
+				await _shot_cam(path + "_%d_weg%d.png" % [st, k], Vector3(q.x, h(q.x, q.z) + 2.2, q.z), Vector3(z.x, h(z.x, z.z) + 1.4, z.z))
+				print("ORTE Zeichenaufrufe ", OPL.NM[st], " ", RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), " (vorher ", zr, ")")
+			if not pl.get("fields", []).is_empty():
+				var f: Vector3 = pl["fields"][0]; var o := (f - c).normalized(); await _shot_cam(path + "_%d_feld.png" % st, f + o * 12.0 + Vector3(0, 6.0, 0), f)
+	print("ORTE fertig"); get_tree().quit()
+
+## Test Häuser, Brunnen, Wirt: --nutztest[=bild]
+func _nutztest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ok := func(t: String, b: bool) -> void: print("HAUS ", t, ": ", "OK" if b else "FEHLER")
+	tod = 0.85; weather.forced = 0; realm._war_t = 1e9; surv.god = false
+	var pl: Dictionary = realm.places.filter(func(p): return p.has("mx") and int(p["stage"]) == 2)[0]; var i: int = realm.places.find(pl); diplomacy.rel[i] = 20; diplomacy.war.erase(i)
+	var n := {"bett": 0, "truhe": 0, "herd": 0}; var zu := []; var probe := {}
+	for e in pl["hl"]:
+		var hn: Node3D = e[0]; if e[4] != "wohnen": continue
+		player.global_position = hn.global_position + Vector3(0, 0.3, 0); haus.suchen()
+		for m in hn.get_meta("nutz", []):
+			# stellt sich wirklich ein Mensch davor: freier Fleck ohne Möbel- und Wandkollision
+			var gut := false; var w: Vector3 = hn.global_transform * m[1]
+			for k in 24:
+				if gut: break
+				for r in [0.9, 1.2, 1.5]:
+					var q: Vector3 = w + Vector3(cos(k * TAU / 24.0), 0, sin(k * TAU / 24.0)) * r; var l: Vector3 = hn.global_transform.affine_inverse() * q
+					if absf(l.x) > e[1] * 0.5 - 0.55 or absf(l.z) > e[2] * 0.5 - 0.55: continue
+					var pq := PhysicsShapeQueryParameters3D.new(); var sh := CylinderShape3D.new(); sh.radius = 0.28; sh.height = 0.8; pq.shape = sh; pq.transform.origin = q + Vector3(0, 0.75, 0); pq.collision_mask = 3; pq.exclude = [player.get_rid()]
+					if get_world_3d().direct_space_state.intersect_shape(pq, 1).is_empty():
+						var z: Dictionary = haus.ziel(q)
+						if z.get("art", "") == m[0]: gut = true; n[m[0]] += 1; probe[m[0]] = q; break
+			if not gut: zu.append([m[0], e[1], e[2]])
+	print("HAUS erreichbar ", n, " unerreichbar ", zu)
+	ok.call("Betten, Truhen und Herde erreichbar", n["bett"] > 5 and n["truhe"] > 2 and n["herd"] > 5 and zu.size() * 10 <= n["bett"] + n["truhe"] + n["herd"])
+	if probe.size() < 3: print("HAUS fertig"); get_tree().quit(); return
+	player.set_physics_process(false)
+	player.global_position = probe["truhe"]; haus.suchen(); var tz: Dictionary = find_target(player.global_position, Vector3.FORWARD); ok.call("Aufforderung: " + target_text(tz), tz.get("art") == "truhe")
+	haus.benutzen(tz); ok.call("Truhe geht auf", ui.chest_panel != null and ui.chest_panel.visible); ui.chest_p["store"]["wood"] = 7; if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_truhe.png")
+	ui.close_chest(); ok.call("Inhalt zählt beim Herstellen", surv.avail("wood") >= 7)
+	var sv = JSON.parse_string(JSON.stringify(haus.save_state())); haus.load_state(sv); ok.call("Inhalt übersteht Speichern", int(haus.inhalt(tz["h"]).get("wood", 0)) == 7)
+	player.global_position = probe["herd"]; haus.suchen(); tz = find_target(player.global_position, Vector3.FORWARD); surv.add("meat", 2, false)
+	ok.call("am Herd kochen", build.near(2, player.global_position))
+	if tz.get("art") == "herd": haus.benutzen(tz); ok.call("Herd öffnet Herstellen", ui.open and ui.tab == 1); if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_herd.png")
+	if ui.open: ui.toggle()
+	player.global_position = probe["bett"]; haus.suchen(); tz = find_target(player.global_position, Vector3.FORWARD); ok.call("Aufforderung: " + target_text(tz), tz.get("art") == "bett")
+	for c in creatures.list.duplicate(): if c.kind in ["untoter", "wolf"]: creatures.remove(c)
+	haus.benutzen(tz); await get_tree().create_timer(1.6).timeout; ok.call("geschlafen bis zum Morgen", absf(tod - 0.27) < 0.02 and spawn_pos.distance_to(player.global_position) < 0.5)
+	diplomacy.war[i] = true; ok.call("im Krieg nicht: " + target_text(tz), not haus.willkommen(pl)); diplomacy.war.erase(i)
+	var c: Vector3 = pl["pos"]; player.global_position = Vector3(c.x + 2.2, h(c.x + 2.2, c.z) + 0.1, c.z); for s in settlers.list: if is_instance_valid(s) and s.position.distance_to(c) < 7.0: s.position += Vector3(9, 0, 9)
+	surv.give_tool("wsk"); surv.sips["wsk"] = 1; surv.thr = 40.0; tz = find_target(player.global_position, Vector3.LEFT); ok.call("Aufforderung: " + target_text(tz), tz.get("k") == "brunnen")
+	surv.drink(); ok.call("getrunken und Schlauch voll", surv.thr == 75.0 and surv.sips["wsk"] == 5)
+	surv.thr = 100.0; surv.sips["wsk"] = 2; surv.drink(); ok.call("ohne Durst nur Schlauch füllen", surv.sips["wsk"] == 5)
+	ok.call("Wirt vor der Taverne", is_instance_valid(pl.get("wirt"))); var w = pl["wirt"]; player.global_position = w.global_position + Vector3(0, 0.1, 1.5); surv.add("coin", 20, false); surv.hun = 20.0; surv.thr = 30.0
+	realm.villager_talk(w); if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_wirt.png")
+	ok.call("Fenster des Wirts", ui.open); ui.close_window(); var m0: int = surv.count("coin"); haus.kaufen("soup"); haus.kaufen("met"); ok.call("Eintopf und Met", surv.hun == 88.0 and surv.thr == 90.0 and surv.count("coin") == m0 - 7); print("HAUS ", haus.geruecht(c))
+	print("HAUS fertig"); get_tree().quit()
+
+## Test Versorgung: ganzer Marsch ohne eigenes Essen und ohne Schlauch, gelaufen und übersprungen: --marschtest[=bild], KD_VOLK=osm
+func _marschtest(path: String) -> void:
+	await get_tree().create_timer(1.5).timeout
+	var ok := func(t: String, b: bool) -> void: print("VERS ", t, ": ", "OK" if b else "FEHLER")
+	var L = laufbahn; var F; var V; tod = 0.3; weather.forced = 0; realm._war_t = 1e9
+	ok.call("Start als Volk", L.start(_tv())); F = L.feldzug; V = L.vs; surv.inv = {"coin": 10}
+	ok.call("Hauptmann steht am Übungsplatz: " + String(V.hauptmann.nm), is_instance_valid(V.hauptmann) and V.hauptmann.position.distance_to(L.weg.platz) < 5.0)
+	surv.hun = 3.0; surv.thr = 3.0; V.schutz(surv); ok.call("vor dem Eid kein Schutz", surv.hun == 3.0)
+	L.verdienst(40); L.weg.st = L.weg.FERTIG; surv.tools.erase("wsk"); surv.tools.erase("wsk2")
+	ok.call("im Dienst nie unter 25", (func(): surv.hun = 1.0; surv.thr = 0.0; surv._tick10(); return surv.hun >= 25.0 and surv.thr >= 25.0).call())
+	V.offen = 1; V._slot = -1; tod = 0.3; V._t = 9.0; V._process(0.0); var o0: int = V.offen; tod = 0.7; V._t = 9.0; V._process(0.0); ok.call("abends neue Ration", V.offen == o0 + 1)
+	creatures.day += 4; V._t = 9.0; V._process(0.0); ok.call("höchstens drei bereit (zwei nachholbar)", V.offen == 3)
+	V.ration(); ok.call("Ration macht satt", surv.hun == 70.0 and surv.thr == 85.0 and V.offen == 2)
+	realm.villager_talk(V.hauptmann); ok.call("Fenster Hauptmann", ui.open); if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_hauptmann.png")
+	ui.close_window()
+	# --- gelaufener Marsch ohne eigenes Essen ---
+	surv.inv = {"coin": 10}; tod = 0.3; F._t = 1e9; ok.call("Heer gerufen", F.rufen()); var ziel: Dictionary = F.ort(); print("VERS Ziel ", ziel["nm"], " ", int((ziel["pos"] as Vector3).distance_to(F.zug["p"])), " m Luftlinie")
+	surv.hun = 60.0; surv.thr = 60.0; player.set_physics_process(false); var stand := func(q: Vector3) -> void: player.global_position = Vector3(q.x, h(q.x, q.z) + 0.1, q.z)
+	stand.call(F.zug["p"] + Vector3(0, 0, 1.0)); await get_tree().create_timer(2.0).timeout
+	ok.call("angetreten: satt und Proviant %d" % int(F.zug.get("pv", -1)), F.zug["dabei"] and surv.hun >= 99.0 and int(F.zug["pv"]) == int(F.zug["n"]) * 2)
+	var hp0: float = surv.hp; var mh := 100.0; var mt := 100.0; var rasten := 0; var war := false; var weg := 0.0; var sass := 0; var ts := 0.0; var alt: Vector3 = F.zug["p"]
+	if path != "": RenderingServer.render_loop_enabled = false
+	Engine.time_scale = 4.0; var gemerkt := false; var kopie := {}; var hpv: float = surv.hp; var ohne := 0.0
+	for i in 4000:
+		if not F.an() or int(F.zug["st"]) == F.SCHLACHT: break
+		await get_tree().process_frame; ts += get_process_delta_time(); tod = clampf(tod, 0.3, 0.6)
+		for c in creatures.list.duplicate(): if not c.has_meta("fz") and c.spec.get("ai", "") == "hostile" and c.fortress != int(F.zug["ti"]) and c.position.distance_to(player.global_position) < 60.0: creatures.remove(c)
+		stand.call(F.zug["p"] + F.zug["dir"] * 0.3); weg += alt.distance_to(F.zug["p"]); alt = F.zug["p"]; mh = minf(mh, surv.hun); mt = minf(mt, surv.thr)
+		if surv.hp < hpv - 0.01 and not creatures.list.any(func(c): return is_instance_valid(c) and not c.has_meta("fz") and c.position.distance_to(player.global_position) < 50.0): ohne += hpv - surv.hp   # Verlust ohne Gegner in der Nähe = Hunger, Durst oder Kälte
+		hpv = surv.hp
+		var r: bool = F.zug.has("rast")
+		if r and not war: rasten += 1
+		if r and float(F.zug["rast"]) < 7.0:
+			sass = maxi(sass, F.zug["u"].filter(func(u): return is_instance_valid(u) and u.has_meta("rast")).size())
+			if not gemerkt:
+				gemerkt = true; kopie = JSON.parse_string(JSON.stringify(F.save_state()))
+				if path != "":
+					RenderingServer.render_loop_enabled = true; Engine.time_scale = 0.05; ui.visible = false; hud.visible = false; await get_tree().create_timer(0.05).timeout; var fp: Vector3 = F.zug["p"]; player.visible = false; await _shot_cam(path + "_rast.png", fp + Vector3(4.2, 5.0, 4.6), fp + Vector3(0, 0.3, 0)); ui.visible = true; player.visible = true; Engine.time_scale = 4.0; RenderingServer.render_loop_enabled = false
+		war = r
+	Engine.time_scale = 1.0
+	print("VERS Marsch ", int(weg), " m in ", int(ts), " s, Rasten ", rasten, ", Hunger min ", snappedf(mh, 0.1), ", Durst min ", snappedf(mt, 0.1), ", saßen ", sass, ", Proviant ", F.zug.get("pv"), "/", F.zug.get("pv0"))
+	ok.call("ganzer Marsch ohne eigenes Essen, angekommen", F.an() and int(F.zug["st"]) == F.SCHLACHT); ok.call("Hunger und Durst nie unter 25", mh >= 25.0 and mt >= 25.0); ok.call("kein Leben durch Hunger, Durst oder Kälte verloren (%.1f, im Kampf %.1f)" % [ohne, hp0 - surv.hp - ohne], ohne < 0.1)
+	ok.call("Rasten wie geplant", rasten == int(F.zug.get("rz", -1)) and rasten >= 1); ok.call("alle sitzen am Feuer", sass >= int(F.zug["n"]) - 2); ok.call("Proviant richtig abgerechnet", int(F.zug["pv"]) == int(F.zug["pv0"]) - rasten * int(F.zug["n"])); ok.call("Moral voll", V.moral(F.zug) == 1.0)
+	ok.call("Rast übersteht Speichern (Proviant, Rasten)", int(kopie.get("pv", -1)) >= 0 and int(kopie.get("rn", 0)) == 1)
+	for u in F._truppe(): creatures.remove(u)
+	realm.battle = {}; F._ende(); for m in creatures.list.duplicate(): if is_instance_valid(m) and m.has_meta("fz"): creatures.remove(m)
+	# --- übersprungen ---
+	player.global_position = L.weg.platz + Vector3(0, 0.2, 0); tod = 0.3; F._t = 1e9; surv.inv = {"coin": 10}; surv.hun = 60.0; surv.thr = 60.0
+	ok.call("zweiter Feldzug", F.rufen(ziel) if not L.eigener_ort(ziel) else F.rufen()); stand.call(F.zug["p"]); await get_tree().create_timer(1.0).timeout; F.zug["t"] = 0.0; await get_tree().create_timer(0.4).timeout
+	ok.call("Marsch läuft", F.an() and int(F.zug["st"]) == F.MARSCH); var t0: float = tod; var pv0 := int(F.zug.get("pv", 0)); V.ueberspringen()
+	print("VERS übersprungen: Tageszeit ", snappedf(t0, 0.01), " → ", snappedf(tod, 0.01), ", Hunger ", int(surv.hun), ", Durst ", int(surv.thr), ", Proviant ", F.zug.get("pv"), "/", pv0)
+	ok.call("übersprungen: vor der Burg", F.an() and Vector2(F.zug["p"].x - F.ort()["pos"].x, F.zug["p"].z - F.ort()["pos"].z).length() < 80.0); ok.call("Rasten und Proviant verrechnet", int(F.zug["rn"]) == int(F.zug["rz"]) and int(F.zug["pv"]) == pv0 - int(F.zug["rz"]) * int(F.zug["n"])); ok.call("Zeit vergangen, satt geblieben", tod > t0 + 0.02 and surv.hun >= 25.0 and surv.thr >= 25.0 and surv.hun < 100.0)
+	F._ende(); for m in creatures.list.duplicate(): if is_instance_valid(m) and m.has_meta("fz"): creatures.remove(m)
+	# --- Nachschub (mittlere Ränge) ---
+	L.verdienst(maxi(0, int(L.raenge()[2][1]) - L.ver)); ok.call("Rang %s" % L.rangname(), L.rang == 2); surv.inv = {"coin": 0, "bread": 12}; var v0: int = L.ver
+	V.annehmen("essen"); ok.call("Aufgabe Essen: " + V.text(), V.hat_essen(10)); V.abgeben(); ok.call("Essen abgegeben", surv.count("bread") == 2 and L.ver == v0 + 12 and surv.count("coin") == 15 and V.auf.is_empty())
+	V.annehmen("wasser"); ok.call("Aufgabe Wasser", arbeit.an()); for k in 12: if arbeit.an(): arbeit.getan()
+	ok.call("Wasser getragen", V.auf.is_empty() and surv.count("coin") == 30)
+	V.annehmen("karren"); ok.call("Aufgabe Karren: " + V.text(), is_instance_valid(V.karren)); Engine.time_scale = 4.0; surv.god = true; var ueb := false
+	for i in 6000:
+		if V.auf.is_empty(): break
+		await get_tree().process_frame
+		if is_instance_valid(V.karren): stand.call(V.karren.global_position + Vector3(1.5, 0, 1.5))
+		for b in V._raeuber.duplicate(): if is_instance_valid(b) and b.alive(): ueb = true; b.take_damage(99.0, player)
+	Engine.time_scale = 1.0; surv.god = false; ok.call("Karren angekommen (Überfall: %s)" % ueb, V.auf.is_empty() and int(V.getan.get("karren", -1)) == int(creatures.day)); ok.call("heute alles erledigt", V.getan.size() == 3)
+	# --- Planung ab Legat/Pascha ---
+	L.verdienst(maxi(0, int(L.raenge()[5][1]) - L.ver)); ok.call("Rang %s plant selbst" % L.rangname(), V.planer()); surv.inv = {"coin": 100, "bread": 5}; haus.truhen = {"0_0": {"cmeat": 60}}
+	var zl: Dictionary = F.ziele(player.global_position)[0]; V.planen(zl); ok.call("Fenster Proviant", ui.open); if path != "": RenderingServer.render_loop_enabled = true; await get_tree().create_timer(1.5).timeout; await _shot(path + "_planung.png")
+	ui.close_window(); var k1: int = V.kosten(F.mann(), 1.0); ok.call("2 Essen je Mann (%d)" % k1, k1 == F.mann() * 2); tod = 0.3; V.losziehen(zl, V.kosten(F.mann(), 0.5)); ok.call("halber Proviant aus Inventar und Truhe bezahlt", V.essen_da() == 65 - V.kosten(F.mann(), 0.5) and int(F.zug["pv"]) == V.kosten(F.mann(), 0.5))
+	V.mahlzeit(F.zug); ok.call("erste Rast satt", V.moral(F.zug) == 1.0); V.mahlzeit(F.zug); ok.call("zweite Rast hungrig: Moral 75 %, Tempo 75 %", V.moral(F.zug) == 0.75 and V.tempo(F.zug) == 0.75)
+	F._ende(); ok.call("alte Stände ohne Feld laden", (func(): V.load_state({}); return V.offen == 1 and V.auf.is_empty()).call())
+	print("VERS fertig"); get_tree().quit()

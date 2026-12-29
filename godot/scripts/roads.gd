@@ -5,6 +5,7 @@ extends Node
 
 var world
 var nodes: Array = []        # Vector3 je Ort
+var tore: Array = []         # je Ort alle Tore, an denen eine Straße ankommen darf
 var edges: Array = []        # [a, b, Punkte(Array[Vector3]), Länge]
 var mask: Image
 var mask_tex: ImageTexture
@@ -15,15 +16,14 @@ var _spawn_t := 6.0
 func setup(w) -> void:
 	world = w
 	var t0 := Time.get_ticks_msec()
-	for pl in world.realm.places: nodes.append(pl.get("door", pl["pos"]))   # ummauerte Orte: Straße endet vor dem Tor
-	if world.hut: nodes.append(world.HUT_POS)   # Zufallswelt: Startpunkt steht erst nach dem Weltbau fest
+	for pl in world.realm.places: nodes.append(pl.get("door", pl["pos"])); tore.append(pl.get("doors", [nodes[-1]]))   # ummauerte Orte: Straße endet vor dem Tor
+	if world.hut: nodes.append(world.HUT_POS); tore.append([world.HUT_POS])   # Zufallswelt: Startpunkt steht erst nach dem Weltbau fest
 	_plan()
 	var S: float = world.SIZE
 	mask = Image.create(int(S), int(S), false, Image.FORMAT_L8); mask.fill(Color.BLACK)
 	for e in edges: _paint(e[2])
 	for pl in world.realm.places:   # Dorfstraßen und Gassen (realm._village_layout)
-		for st in pl.get("streets", []): _paint(st)
-		for ln in pl.get("lanes", []): _paint(ln, 1.7, 0.8)   # schmale, hellere Trampelpfade zu den Haustüren
+		ortswege(pl)
 		if pl.has("yard"): _disc(pl["yard"][0], float(pl["yard"][1]), 0.32)   # Burghof: festgetretener Boden statt Rasen
 	for cp in world.creatures.camps + world.goblins.camps:   # festgetretener Boden in Banditen- und Goblinlagern
 		var q: Vector3 = cp["pos"]
@@ -39,6 +39,31 @@ func setup(w) -> void:
 		world.terrain_mat.set_shader_parameter("road_mask", mask_tex)
 		world.terrain_mat.set_shader_parameter("world_size", world.SIZE)   # Maske: 1 px = 1 m über die ganze Welt (große Welt ≠ 320 m)
 
+## Straßen und Türpfade eines Orts für seine jetzige Größe; Gassen für später kommen erst mit dem Wachsen (sonst liefen sie durch die Mauer)
+func ortswege(pl: Dictionary, waechst := false) -> void:
+	var c: Vector3 = pl["pos"]; var linien: Array = pl.get("streets", []); var pfade: Array = pl.get("lanes", [])
+	if pl.has("mx"):
+		var OP = load("res://scripts/ortsplan.gd"); var r: float = OP.RAD[int(pl["stage"])] - 1.0
+		var hs: Array = pl["slots"].slice(0, int(pl["houses"])).map(func(s): return c + Vector3(cos(s[0]), 0, sin(s[0])) * float(s[1]))
+		var kurz := []   # Nebenstraßen nur so weit, wie schon Häuser daran stehen
+		for li in range(1, linien.size()):
+			var ln: Array = linien[li].filter(func(q): return Vector2(q.x - c.x, q.z - c.z).length() <= r)
+			var da: Array = range(ln.size()).filter(func(i): return hs.any(func(h): return Vector2(h.x - ln[i].x, h.z - ln[i].z).length() < 9.0))
+			if not da.is_empty(): kurz.append(ln.slice(0 if li < 3 else da[0], da[-1] + 1))   # Querstraßen (1, 2) beginnen am Platz
+		linien = linien.slice(0, 1) + kurz
+		var nr := func(q: Vector3) -> int:   # zu welchem Haus gehört die Tür
+			var best := 0; var bd := 1e9
+			for i in pl["slots"].size():
+				var d := q.distance_to(c + Vector3(cos(pl["slots"][i][0]), 0, sin(pl["slots"][i][0])) * float(pl["slots"][i][1]))
+				if d < bd: bd = d; best = i
+			return best
+		pfade = pfade.filter(func(l): return nr.call(l[0]) < int(pl["houses"]))
+	for l in linien: _paint(l)
+	for l in pfade: _paint(l, 1.7, 0.8)   # schmale, hellere Trampelpfade zu den Haustüren
+	if waechst:
+		for l in linien + pfade: for q in l: world.clear_area(q, 2.0)
+		mask_tex.update(mask); world.grass_commit()
+
 ## Wegenetz: minimaler Spannbaum + die kürzeste zusätzliche Verbindung (damit es eine Runde gibt)
 var _hs := PackedFloat32Array()   # Höhen im A*-Raster, −99 = gesperrt; einmal für alle Straßen (vorher je Straße neu: 1024 m 20 s)
 func _raster() -> void:
@@ -47,6 +72,13 @@ func _raster() -> void:
 		for i in G:
 			var p := Vector3((i + 0.5) * CELL - S * 0.5, 0, (j + 0.5) * CELL - S * 0.5)
 			_hs[j * G + i] = -99.0 if world.in_lake(p, 2.0) else world.h(p.x, p.z)
+	for pl in world.realm.places:   # Äcker bleiben frei
+		if not pl.has("mx"): continue
+		for f in pl.get("fields", []):
+			for j in range(-2, 3):
+				for i in range(-2, 3):
+					var zi := int((f.x + S * 0.5) / CELL) + i; var zj := int((f.z + S * 0.5) / CELL) + j
+					if zi >= 0 and zj >= 0 and zi < G and zj < G and Vector2(i, j).length() * CELL < 7.0: _hs[zj * G + zi] = -99.0
 	for pl in world.realm.places:   # in Burg- und Dorfmauern keine Straße (sie würde durch die Mauer laufen)
 		if not pl.has("wallR"): continue
 		var r: float = float(pl["wallR"]) + 2.0; var c: Vector3 = pl["pos"]
@@ -72,7 +104,10 @@ func _plan() -> void:
 		else:
 			for k in n:
 				if grp[k] == gb: grp[k] = ga
-		var pts := _astar(nodes[a], nodes[b])
+		var von: Vector3 = tore[a][0]; var nach: Vector3 = tore[b][0]
+		for x in tore[a]:
+			for y in tore[b]: if (x as Vector3).distance_to(y) < von.distance_to(nach): von = x; nach = y
+		var pts := _astar(von, nach)
 		if pts.size() >= 2: edges.append([a, b, pts, _len(pts)])
 
 static func _len(pts: Array) -> float:

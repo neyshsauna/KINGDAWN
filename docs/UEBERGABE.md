@@ -2,6 +2,14 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
+**29.12. Runde „Orte und Versorgung“ (Zweig `inhalt`, noch nicht zusammengeführt):**
+- `ortsplan.gd` (Geländefassung `terr = 6`, nur neue Welten): 13 Orte statt 30 bei 768 m, mindestens rund 110 m Abstand. Stufen Weiler/Dorf/Stadt mit 5/11/24 Häusern, geschwungene Hauptstraße von Tor zu Tor, Felder auf Lichtungen, immer mindestens zwei Reiche. `roads.ortswege()` zeichnet nur die Gassen der jetzigen Größe, weitere kommen beim Wachsen.
+- `haus.gd` (`world.haus`): Bett, Truhe, Herd in Dorfhäusern, Brunnen, Wirt vor der Taverne. Spielstand `haus`.
+- `versorgung.gd` (`laufbahn.vs`): Rationen, Rast, Nachschub, Planung ab `PLANER`, Marsch überspringen, kein Frieren beim Heer. Spielstand `lauf.vs`.
+- Fundstellen merken sich ihre geebnete Höhe (`ev.dy`), vorher lag der Boden dort nach dem Laden anders.
+- Neue Tests: `--ortetest`, `--nutztest`, `--marschtest` (`KD_VOLK=osm` für Osmanen), jeweils mit `=<bildpfad>` für Bilder. `--stimmigtest` mit `--size=768` und leerem Spielstand starten.
+- Offen für „Kingdawn“: kleine 4×4-Häuser haben keine Truhe.
+
 **29.12. Hinwerfen, feste Körper, Festhänger (3.98, zehntes Update):**
 - `scripts/boden.gd` (`world.boden`, Speicher `bo`): Gegenstände im Inventar antippen → „Hinwerfen“ (einzeln oder alles), mit E/Hand wieder aufheben. Werkzeug behält Zustand und Stufe. Das Modell entsteht aus dem Symbol (16 × 16 Würfel). Test `--bugtest=boden`.
 - `main.add_obstacle(p, r, fest, hoch)`: `r` hält Bewohner fern, `fest` ist neu der Radius des Körpers für den Spieler. Brunnen, Marktstände, Mühle, Fässer, Kisten, Holzstapel, Puppen sind jetzt fest. **Neue Hindernisse immer mit `fest` eintragen**, wenn sie keinen eigenen Körper haben. Test `--bugtest=fest` listet, was fehlt (Beete und Koppeln sind Absicht).

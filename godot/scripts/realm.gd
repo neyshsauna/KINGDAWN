@@ -81,14 +81,16 @@ func _setup_small() -> void:
 
 ## große Welt: 3 Reiche mit Königsburg, weitere Burgen, viele Dörfer (Mauern je nach Stufe)
 const WT := preload("res://scripts/worktowns.gd")
+const OP := preload("res://scripts/ortsplan.gd")
 func _setup_big() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 90210 + world.world_seed
 	var E: float = world.SIZE * 0.43
 	# Orte wachsen mit der Welt, aber langsamer als die Fläche (1024 m: 10 Burgen, 17 Dörfer). Alte Welten: höchstens 16 Plätze wie bisher
 	var gr: float = world.area_f() / 2.56; var neu: bool = world.terr >= 3
 	var maxs := 16 if not neu else roundi(5.0 * sqrt(gr)) + roundi(6.0 * pow(gr, 0.75))
-	var spots := []
-	for i in 6000 if not neu else 20000:
+	var weit: bool = OP.neu(world)   # ab Fassung 6: wenige Orte, viel Abstand, drei Größen (ortsplan.gd)
+	var spots: Array = OP.orte(self, rng) if weit else []
+	for i in 0 if weit else (6000 if not neu else 20000):
 		if spots.size() >= maxs: break
 		var q := Vector3(rng.randf_range(-E, E), 0, rng.randf_range(-E, E))
 		if Vector2(q.x - world.HUT_POS.x, q.z - world.HUT_POS.z).length() < 85.0: continue
@@ -99,8 +101,9 @@ func _setup_big() -> void:
 		for c in world.creatures.camps:
 			if Vector2(c["pos"].x - q.x, c["pos"].z - q.z).length() < 50.0: far = false
 		if far: q.y = world.h(q.x, q.z); spots.append(q)
-	var K := clampi(spots.size() / 4, 1, 4 if neu and gr > 3.0 else 3)
-	var nf := maxi(K, roundi(2.0 * world.area_f()) if not neu else roundi(spots.size() * 0.37))
+	var alle := spots.duplicate()
+	var K := clampi(spots.size() / 4 if not weit else roundi(spots.size() / 3.4), 2 if weit and spots.size() >= 4 else 1, 4 if neu and gr > 3.0 else 3)
+	var nf := maxi(K, roundi(2.0 * world.area_f()) if not neu else roundi(spots.size() * (0.37 if not weit else 0.45)))
 	var nv := roundi(2.0 * world.area_f()) + 1 if not neu else maxs
 	# Hauptstädte möglichst weit auseinander (und weg vom Start)
 	var caps := []
@@ -138,7 +141,18 @@ func _setup_big() -> void:
 		var k: int = i if i < K else near_realm.call(caps[i])
 		if i < K: realms[k]["cap"] = places.size()
 		_make_fortress(caps[i], _vname(k, "burgen", _name(FNAMES, FNAMES2, i, i * 3 + world.world_seed)), k, "cap" if i < K else "fort")
-	for i in mini(nv, spots.size()):
+	if weit:
+		var dz: Array = OP.staffeln(self, spots, alle); var reich: Array = dz.map(func(e): return near_realm.call(e[0]))
+		for k in K:   # jedes Reich hat mindestens ein Dorf (Heimat im Volk-Modus)
+			if reich.has(k): continue
+			var bi := -1; var bd := 1e9
+			for i in dz.size():
+				var d := Vector2(dz[i][0].x - caps[k].x, dz[i][0].z - caps[k].z).length()
+				if reich.count(reich[i]) > 1 and d < bd: bd = d; bi = i
+			if bi >= 0: reich[bi] = k
+		for i in dz.size():
+			_make_village(dz[i][0], _vname(reich[i], "doerfer", _name(VNAMES, VNAMES2, i, i * 5 + world.world_seed)), reich[i], dz[i][2], rng, dz[i][1], dz[i][3])
+	for i in 0 if weit else mini(nv, spots.size()):
 		var q: Vector3 = spots[i]
 		_make_village(q, _vname(near_realm.call(q), "doerfer", _name(VNAMES, VNAMES2, i, i * 5 + world.world_seed)), near_realm.call(q), rng.randi_range(0, 2), rng)
 	WT.generate(self, caps, K)   # Arbeitsstädte (je Typ und Reich) – eigener Zufall, ganz am Ende: alte Orte bleiben gleich
@@ -238,14 +252,17 @@ static func _plaza_netz(c: Vector3, r: float, hoehe: Dictionary, mat: Material) 
 
 ## Dorf: Häuser im Kreis um den Dorfplatz, Brunnen, Marktstand, ab Stufe 1 Schmiede (Rauch) und Mühle (dreht sich),
 ## ab Stufe 2 Taverne. Mauer: Stufe 1 Palisade, Stufe 2 Steinmauer mit Türmen. Dörfer wachsen mit den Tagen.
-func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: RandomNumberGenerator) -> void:
-	world.clear_area(c, 30.0)
+## mx/ga nur ab Geländefassung 6: größte Stufe und Richtung der Hauptstraße
+func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: RandomNumberGenerator, mx := -1, ga := 0.0) -> void:
+	world.clear_area(c, 30.0 if mx < 0 else OP.MAUER[mx] + 5.0)
 	var root := Node3D.new(); add_child(root); root.position = c; root.set_meta("volk", volk_reich(realm_i))
 	var pl := {"t": "v", "nm": nm, "pos": c, "own": false, "node": root, "npcs": [], "rel": 50, "realm": realm_i, "stage": -1,
 		"base": stage, "day0": world.creatures.day if world.creatures else 0, "slots": [], "houses": 0, "wall": null, "obs": []}
 	var a0 := rng.randf() * TAU
+	if mx >= 0: a0 = ga - PI / 10.0; pl["mx"] = mx
 	pl["a0"] = a0
-	_village_layout(pl, c, a0, rng)
+	if mx >= 0: OP.plan(self, pl, c, ga, rng)
+	else: _village_layout(pl, c, a0, rng)
 	_plaza(root, c, 5.0)
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y + 0.12, 0); root.add_child(well)
 	var bh: Node3D = Volk.brunnenhaus(volk_reich(realm_i))
@@ -255,24 +272,28 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	var sp: Vector3 = pl["msp"]
 	world.no_grass_px(c, 7.0)
 	# Felder draußen
-	for k in 2:
+	var fps: Array = OP.felder(world, pl, c, ga, [2, 3, 5][mx] + 1) if mx >= 0 else []
+	if mx >= 0 and fps.size() > 1: pl["muehle"] = fps.pop_back()
+	for k in 2 if mx < 0 else fps.size():
 		var fa := a0 + PI * 0.5 + k * PI
 		var fp := c + Vector3(cos(fa), 0, sin(fa)) * 33.0
+		if mx >= 0: fp = fps[k]; fa = ga
 		if world.in_lake(fp, 4.0): continue
-		var f: Node3D = Pieces.field(); f.scale = Vector3(1.5, 1.0, 1.5)   # 6 × 6 m (Besitzer 27.12.: Äcker zu klein)
-		f.position = fp - c + Vector3(0, world.level_here(fp.x, fp.z, 4.6) - c.y + 0.02, 0); f.rotation.y = -fa; root.add_child(f)   # Würfelwelt: Boden eben, sonst Stufen im Acker
-		Pieces.field_crops(f, ["wheat", "carrot"][k], 3)
-		world.clear_area(fp, 5.0)
+		var f: Node3D = Pieces.field(); f.scale = Vector3(1.5, 1.0, 1.5) if mx < 1 else Vector3(2.0, 1.0, 2.0)   # 6 × 6 m (Besitzer 27.12.: Äcker zu klein)
+		f.position = fp - c + Vector3(0, world.level_here(fp.x, fp.z, 4.6 if mx < 1 else 6.1) - c.y + 0.02, 0); f.rotation.y = -fa; root.add_child(f)   # Würfelwelt: Boden eben, sonst Stufen im Acker
+		Pieces.field_crops(f, ["wheat", "carrot"][k % 2], 3)
+		world.clear_area(fp, 5.0 if mx < 0 else 12.0)
 		pl["fields"] = pl.get("fields", []) + [fp]
 	var fq: Vector3 = pl.get("mflag", c - pl["mv"] * 4.4)
 	var flag := Castle.flag(realm_col(pl), 6.0); flag.position = Vector3(fq.x - c.x, world.node_ground(flag, fq) - c.y, fq.z - c.z); root.add_child(flag); pl["flag"] = flag
 	_grow_village(pl, stage, rng)
 	_village_trees(pl)
 	# Bewohner + Händler
-	for i in 3 + pl["houses"]:
+	for i in 3 + pl["houses"] if mx < 0 else OP.LEUTE[stage]:
 		var male := randf() < 0.5
 		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false, "volk": volk_von(pl)}, c + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
 		s.villager = nm; s.wander_home = c
+		if mx >= 0 and i % 2 == 1 and not pl["lanes"].is_empty(): s.wander_home = pl["lanes"][i % mini(pl["lanes"].size(), int(pl["houses"]))][2]; s.position = s.wander_home   # die Hälfte lebt entlang der Wege statt am Platz
 		pl["npcs"].append(s)
 	var tr = world.settlers.spawn({"nm": "Händler " + ["Jakob", "Fugger", "Hanse"].pick_random(), "male": true, "rec": false, "volk": volk_von(pl), "look": {"male": true, "hair": "SimpleParted", "hair_color": "grau", "role": "gelehrter"}}, sp + (sp - c).normalized() * 1.1)
 	tr.villager = nm; tr.trader = true; tr.wander_home = sp + (sp - c).normalized() * 1.1   # hinter seinem Stand
@@ -357,12 +378,12 @@ func _market(pl: Dictionary) -> void:
 
 ## Ein paar Bäume dürfen im Dorf stehen bleiben (zwischen Häusern, nicht auf Platz oder Gassen) – wirkt gewachsen statt gerodet
 func _village_trees(pl: Dictionary) -> void:
-	var c: Vector3 = pl["pos"]; var left := 3 + int(absf(c.x * 7.0 + c.z * 3.0)) % 3
+	var c: Vector3 = pl["pos"]; var left := 3 + int(absf(c.x * 7.0 + c.z * 3.0)) % 3 + int(pl.get("mx", 0)) * 4
 	for tr in world.trees:
 		if left <= 0: break
 		if tr["alive"] or tr.has("back"): continue
 		var o: Vector3 = tr["t"].origin; var dc := Vector2(o.x - c.x, o.z - c.z).length()
-		if dc < 8.5 or dc > 19.5 or not world.walkable(o): continue
+		if dc < 8.5 or dc > (19.5 if not pl.has("mx") else float(pl["rad"]) - 1.0) or not world.walkable(o): continue
 		var near_st := false
 		for st in pl.get("streets", []):
 			for i in range(1, st.size()):
@@ -370,6 +391,8 @@ func _village_trees(pl: Dictionary) -> void:
 				var t := clampf((o - a).dot(b - a) / maxf((b - a).length_squared(), 0.01), 0.0, 1.0)
 				if Vector2(o.x - a.x - (b.x - a.x) * t, o.z - a.z - (b.z - a.z) * t).length() < 3.8: near_st = true
 		if near_st: continue
+		if pl.has("mx") and pl["slots"].any(func(sl): return (c + Vector3(cos(sl[0]), 0, sin(sl[0])) * float(sl[1])).distance_to(o) < 5.5): continue   # künftige Bauplätze frei lassen
+		if pl.has("mx") and pl["lanes"].any(func(l): return l[0].distance_to(o) < 3.0): continue
 		var ok := true
 		for q in [Vector3(1.5, 0, 0), Vector3(-1.5, 0, 0), Vector3(0, 0, 1.5), Vector3(0, 0, -1.5)]: ok = ok and world.walkable(o + q)
 		if not ok: continue
@@ -509,6 +532,9 @@ func _village_layout(pl: Dictionary, c: Vector3, a0: float, rng: RandomNumberGen
 		for k in 13: ring.append(c + u * cos(k * TAU / 12.0) * 10.0 + v * sin(k * TAU / 12.0) * 6.5)
 		st.append(ring)
 	pl["streets"] = st
+	pl["lanes"] = _tuerpfade(cand, st, c)
+
+func _tuerpfade(cand: Array, st: Array, c: Vector3) -> Array:
 	# Trampelpfade: von jeder Haustür (Tür sitzt links vorn) zum nächsten Punkt einer Gasse oder des Platzes
 	var lanes := []
 	for sl in cand:
@@ -523,17 +549,17 @@ func _village_layout(pl: Dictionary, c: Vector3, a0: float, rng: RandomNumberGen
 				var q: Vector3 = a2.lerp(b2, t)
 				if door.distance_to(q) < bd: bd = door.distance_to(q); best = q
 		if bd > 0.8: lanes.append([door, door.lerp(best, 0.5) + rt * 0.6, best])
-	pl["lanes"] = lanes
+	return lanes
 
 ## Kleinkram am Haus (fest je Haus): Fässer, Kisten, Bank, Eimer, manchmal Karren oder Gemüsegarten hinterm Haus.
 ## Nie vor der Tür; Hindernisse für Figuren werden mit eingetragen.
 func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int, kind: String, idx: int) -> void:
 	var r := RandomNumberGenerator.new(); r.seed = hash(String(pl["nm"]) + str(idx))
 	var root: Node3D = pl["node"]; var c: Vector3 = pl["pos"]
-	var xf := Transform3D(Basis(Vector3.UP, rot), gp)
+	var xf := Transform3D(Basis(Vector3.UP, rot), gp); var hofR: float = float(pl["rad"]) + 1.0 if pl.has("mx") else 21.5
 	var put := func(path: String, w: float, d: float, lp: Vector3, ry: float, obs: float) -> void:
 		var wp: Vector3 = xf * lp
-		if Vector2(wp.x - c.x, wp.z - c.z).length() > 21.5 or world.in_lake(wp, 1.0): return
+		if Vector2(wp.x - c.x, wp.z - c.z).length() > hofR or world.in_lake(wp, 1.0): return
 		var hf := maxf(w, d) * 0.5
 		if world.vox and hf < 1.1:   # Kleinkram: ebener Fleck neben dem Haus oder gar nicht (sonst halb versunken oder schwebend)
 			var inv := xf.affine_inverse()
@@ -541,6 +567,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 				var l: Vector3 = inv * p
 				return absf(l.x) > wd * 0.5 + hf * 0.8 or absf(l.z) > dd * 0.5 + hf * 0.8)
 			if wp == Vector3.INF: return
+		if pl.has("mx") and pl["lanes"].any(func(l): return l[0].distance_to(wp) < 1.2 + hf): return   # keine Haustür zustellen, auch nicht beim Nachbarn
 		var n: Node3D = Pieces.fit(path, w, d)
 		n.position = Vector3(wp.x - c.x, (wp.y if world.vox and hf < 1.1 else world.node_ground(n, wp, rot + ry)) - c.y, wp.z - c.z); n.rotation.y = rot + ry
 		root.add_child(n)
@@ -573,7 +600,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 			root.add_child(fl)
 	if kind == "wohnen" and r.randf() < 0.65:   # Feuerholz an der Seitenwand
 		var wl := Vector3(-sx * (wd * 0.5 + 0.6), 0, -dd * 0.15); var ww: Vector3 = xf * wl
-		if Vector2(ww.x - c.x, ww.z - c.z).length() < 21.0 and world.walkable(ww):
+		if Vector2(ww.x - c.x, ww.z - c.z).length() < hofR - 0.5 and world.walkable(ww):
 			var wp: Node3D = Pieces.woodpile(r); wp.position = Vector3(ww.x - c.x, world.node_ground(wp, ww) - c.y, ww.z - c.z)
 			wp.rotation.y = rot + PI * 0.5 * -sx; root.add_child(wp); world.add_obstacle(ww, 0.7, 0.45, 0.9)
 			spot.call("holz", Vector3(-sx * (wd * 0.5 + 1.95), 0, -dd * 0.15 + 0.9), Vector3(sx, 0, -0.2))
@@ -585,7 +612,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		put.call(Pieces.PR + "Stall_Cart_Empty.gltf", 1.3, 2.0, Vector3(-sx * (side + 0.9), 0, -dd * 0.1), r.randf_range(-0.5, 0.5), 0.9)
 	if kind == "wohnen" and r.randf() < 0.45:   # Gemüsegarten mit Zaun hinterm Haus, nur wenn Platz ist
 		var gl := Vector3(0, 0, -dd * 0.5 - 3.0); var gw: Vector3 = xf * gl
-		var free: bool = Vector2(gw.x - c.x, gw.z - c.z).length() < 19.5 and not world.in_lake(gw, 2.0)
+		var free: bool = Vector2(gw.x - c.x, gw.z - c.z).length() < hofR - 2.0 and not world.in_lake(gw, 2.0)
 		for o in [Vector3(2.1, 0, 1.7), Vector3(-2.1, 0, 1.7), Vector3(2.1, 0, -1.7), Vector3(-2.1, 0, -1.7), Vector3.ZERO]:
 			free = free and world.walkable(xf * (gl + o))   # nichts anderes steht dort (Häuser, Kram)
 		if free:
@@ -642,7 +669,7 @@ func _village_era(pl: Dictionary) -> void:
 func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 	if stage <= int(pl["stage"]): return
 	var c: Vector3 = pl["pos"]; var root: Node3D = pl["node"]
-	var want := mini(4 + stage * 2, pl["slots"].size())
+	var want := mini(4 + stage * 2 if not pl.has("mx") else OP.HAEUSER[stage], pl["slots"].size())
 	while int(pl["houses"]) < want:
 		var sl: Array = pl["slots"][pl["houses"]]
 		var a: float = sl[0]; var r: float = sl[1]; var wd: int = sl[2][0]; var dd: int = sl[2][1]
@@ -668,7 +695,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		pl["houses"] = int(pl["houses"]) + 1
 	if stage >= 1 and not pl.has("mill"):
 		var ma: float = float(pl["a0"]) + PI * 1.5
-		var mp := c + Vector3(cos(ma), 0, sin(ma)) * 31.0
+		var mp: Vector3 = pl.get("muehle", c + Vector3(cos(ma), 0, sin(ma)) * 31.0)
 		if not world.in_lake(mp, 4.0):
 			var mill: Node3D = Pieces.mill(); mill.position = mp - c + Vector3(0, world.h(mp.x, mp.z) - c.y - 0.1, 0); mill.rotation.y = atan2(c.x - mp.x, c.z - mp.z)
 			root.add_child(mill); world.clear_area(mp, 3.5); world.add_obstacle(mp, 1.8, 1.45, 6.0)
@@ -681,18 +708,21 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		var wn := Node3D.new(); wn.name = "Mauer"; root.add_child(wn); pl["wall"] = wn
 		var n0: int = world.obstacles.size()
 		var stone := stage >= 2
-		var gates: Array = Castle.ring(world, wn, c, 24.0 if not stone else 25.0, 10, "stone" if stone else "pal", [0, 5], realm_col(pl), 5.0, float(pl["a0"]))
+		var seiten: int = OP.KANTEN[stage] if pl.has("mx") else 10; var ga0: float = float(pl["a0"]) + PI / 10.0
+		var gates: Array = Castle.ring(world, wn, c, (24.0 if not stone else 25.0) if not pl.has("mx") else OP.MAUER[stage], seiten, "stone" if stone else "pal", [0, seiten / 2], realm_col(pl), 5.0, ga0 - PI / seiten)
 		pl["obs"] = world.obstacles.slice(n0)
 		wn.set_meta("nomerge", true)   # eigene Zusammenfassung, damit Umbau (Wachstum, Eroberung) sauber ersetzt
 		load("res://scripts/merge.gd").merge(wn)
 		for m in wn.find_children("*", "GeometryInstance3D", true, false):
 			(m as GeometryInstance3D).visibility_range_end = 210.0; (m as GeometryInstance3D).visibility_range_end_margin = 10.0
-		pl["wallR"] = 26.0
-		if not gates.is_empty():
+		if not pl.has("mx"): pl["wallR"] = 26.0
+		if not gates.is_empty() and not pl.has("mx"):
 			var out: Vector3 = (gates[0] - c); out.y = 0
 			pl["door"] = gates[0] + out.normalized() * 6.0
 	pl["stage"] = stage
+	if world.roads and pl.has("mx"): world.roads.ortswege(pl, true)
 	if world.settlers: _village_guards(pl)
+	if world.haus: world.haus.wirt(pl)
 
 func _flag(col: Color) -> Node3D:
 	var n := Node3D.new()
@@ -1083,6 +1113,8 @@ func villager_talk(npc) -> void:
 	var pl = _place_of(npc)
 	if pl == null: return
 	if pl.has("work"): return WT.talk(self, npc, pl)
+	if npc.has_meta("wirt"): return world.haus.wirt_reden(npc, pl)
+	if npc == world.laufbahn.vs.hauptmann: return world.laufbahn.vs.reden(npc)
 	if world.laufbahn.weg.dran(npc): return world.laufbahn.weg.rede(npc)
 	if world.laufbahn.an() and world.laufbahn.eigener_ort(pl) and npc == pl.get("king") and not world.laufbahn.herrscher(): return world.laufbahn.audienz(npc)
 	if world.quests.giver(pl) == npc: return world.quests.talk(npc, pl)
@@ -1255,7 +1287,7 @@ func _process(dt: float) -> void:
 			if pl["t"] == "v" and not pl.has("work"): _village_era(pl)
 		for pl in places:
 			if pl["t"] != "v" or pl.has("work") or int(pl.get("stage", 2)) >= 2: continue
-			var want := mini(2, int(pl["base"]) + (world.creatures.day - int(pl["day0"])) / 10)
+			var want := mini(int(pl.get("mx", 2)), int(pl["base"]) + (world.creatures.day - int(pl["day0"])) / 10)
 			if want > int(pl["stage"]):
 				_grow_village(pl, want)
 				if world.player.global_position.distance_to(pl["pos"]) < 160.0:
@@ -1804,7 +1836,7 @@ func _loyalty_tick() -> void:
 func _village_guards(pl: Dictionary) -> void:
 	if world.SIZE <= 320.0 or int(pl.get("stage", 0)) < 1: return
 	var have: int = world.settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == pl["nm"]).size()
-	for i in range(have, 2):
+	for i in range(have, 2 if not pl.has("mx") else 2 * int(pl["stage"])):
 		var gp: Vector3 = pl["pos"] + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6))
 		var g = world.settlers.spawn({"nm": "Wache " + ["Konrad", "Ulrich", "Dietmar", "Volker", "Hagen", "Ruprecht"].pick_random(), "male": true, "rec": false, "volk": volk_von(pl),
 			"look": {"male": true, "role": "wache"}}, gp)
@@ -1881,7 +1913,7 @@ func _battle_tick(dt: float) -> void:
 	if world.laufbahn.eigener_ort(pl) and not pl["own"]:   # du und dein Trupp verteidigen mit
 		guards = guards + army_alive().filter(func(u): return u.position.distance_to(pl["pos"]) < 45.0)
 		if not world.player_dead and world.player.global_position.distance_to(pl["pos"]) < 45.0: guards.append(world.player)
-	var near_r := 14.0 if pl["t"] == "v" else 36.0   # Burg: Mauerring
+	var near_r: float = maxf(14.0, float(pl.get("rad", 0.0)) * 0.5) if pl["t"] == "v" else 36.0   # Burg: Mauerring
 	var near: int = alive_u.filter(func(u): return u.position.distance_to(pl["pos"]) < near_r).size()
 	var res := ""
 	if alive_u.is_empty(): res = "hold"

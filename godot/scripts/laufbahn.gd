@@ -11,12 +11,14 @@ var rang := 0
 var tag := 0           # letzter Soldtag
 var heim := -1         # Ort, in dem man startet
 var reich := -1
+var vs                   # versorgung.gd (Rationen, Proviant, Nachschub)
 var weg                  # volk_weg.gd (Geschichte bis zum ersten Feldzug)
 var feldzug              # feldzug.gd (Heerzüge mit der Legion)
 
 func setup(w) -> void:
 	world = w; feldzug = load("res://scripts/feldzug.gd").new(); feldzug.name = "Feldzug"; add_child(feldzug); feldzug.setup(w)
 	weg = load("res://scripts/volk_weg.gd").new(); weg.name = "Weg"; add_child(weg); weg.setup(w)
+	vs = load("res://scripts/versorgung.gd").new(); vs.name = "Versorgung"; add_child(vs); vs.setup(w)
 func an() -> bool: return v != ""
 ## Stärke/Schwäche des Volks (volk.gd "werte"): schutz (Schaden, den du nimmst), schaden, tempo, ausdauer (Sprint-Verbrauch)
 func wert(k: String) -> float: return float(Volk.V[v].get("werte", {}).get(k, 1.0)) if an() and Volk.V.has(v) else 1.0
@@ -174,10 +176,10 @@ func karte(box: VBoxContainer) -> void:
 	box.add_child(hc)
 	feldzug.karte(box); world.aufstand.karte(box)
 
-func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state(), "weg": weg.save_state()} if an() else {}
+func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state(), "weg": weg.save_state(), "vs": vs.save_state()} if an() else {}
 func load_state(d: Dictionary) -> void:
 	v = String(d.get("v", ""))
 	if not Volk.V.has(v): v = ""; return
 	ver = int(d.get("ver", 0)); rang = clampi(int(d.get("rang", 0)), 0, raenge().size() - 1); tag = int(d.get("tag", 0)); heim = int(d.get("heim", -1)); reich = int(d.get("reich", -1))
-	feldzug.load_state(d.get("fz", {})); weg.load_state(d.get("weg", {}))
+	feldzug.load_state(d.get("fz", {})); weg.load_state(d.get("weg", {})); vs.load_state(d.get("vs", {}))
 	kleidung.call_deferred()

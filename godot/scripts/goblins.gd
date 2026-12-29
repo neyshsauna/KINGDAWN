@@ -31,7 +31,7 @@ func _add(C, p: Vector3) -> void:
 func _ok(p: Vector3) -> bool:
 	var near := func(q: Vector3, d: float) -> bool: return Vector2(q.x - p.x, q.z - p.z).length() < d
 	return world.realm._flat_ok(p, 9.0, 3.5) \
-		and not world.realm.places.any(func(o): return near.call(o["pos"], 85.0 if o["t"] == "f" else 60.0)) \
+		and not world.realm.places.any(func(o): return near.call(o["pos"], 85.0 if o["t"] == "f" else maxf(60.0, float(o.get("rad", 0.0)) + 40.0))) \
 		and not world.creatures.camps.any(func(o): return near.call(o["pos"], 45.0)) \
 		and not world.caves.caves.any(func(o): return near.call(o["door"], 30.0)) \
 		and not near.call(world.story.ruin, 35.0) \

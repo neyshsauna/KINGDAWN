@@ -22,7 +22,7 @@ func ort() -> Dictionary: return world.realm.places[world.laufbahn.heim]
 func vorsteher() -> Variant: return world.quests.giver(ort())
 func _nm(npc) -> String: return String(npc.nm) if is_instance_valid(npc) else tr("Vorsteher")
 
-func beginnen() -> void: st = ANFANG; n = 0; dz = []; fb = -1; aufbauen()
+func beginnen() -> void: world.laufbahn.vs.load_state({}); st = ANFANG; n = 0; dz = []; fb = -1; aufbauen()
 
 # ---------- Übungsplatz ----------
 ## Ebener, freier Platz am Dorfrand: zwei Strohpuppen, Waffenständer, Waffenmeister
@@ -37,6 +37,8 @@ func aufbauen() -> void:
 			for j in 16:
 				if not frei: break
 				for rr in [1.6, 3.2]: frei = frei and world.walkable(q + Vector3(cos(j * TAU / 16.0), 0, sin(j * TAU / 16.0)) * rr)
+			for sl in ort().get("slots", []): frei = frei and (c + Vector3(cos(sl[0]), 0, sin(sl[0])) * float(sl[1])).distance_to(q) > 7.5   # auch künftige Bauplätze
+			for ln in ort().get("streets", []): for sp2 in ln: frei = frei and (sp2 as Vector3).distance_to(q) > 4.0
 			for sp in ort().get("spots", []): frei = frei and (sp["p"] as Vector3).distance_to(q) > 4.0
 			var w: float = (g.y - g.x) * 14.0 + r
 			if frei and w < bw: bw = w; best = q
@@ -58,6 +60,7 @@ func aufbauen() -> void:
 	meister = world.settlers.spawn({"nm": "Waffenmeister", "male": true, "rec": false, "volk": v, "look": {"male": true, "hair": "Buzzed", "hair_color": "grau", "role": "wache"}}, mp)
 	meister.nm = tr("Waffenmeister %s") % NAMEN.get(v, "Brutus"); meister.villager = ort()["nm"]; meister.wander_home = mp; meister.set_meta("meister", true); meister.yaw = atan2(-zu.x, -zu.z)
 	ort()["npcs"].append(meister)
+	world.laufbahn.vs.aufstellen(platz - zu * 2.4 - sd * 1.4, atan2(-zu.x, -zu.z))
 
 ## Treffer auf eine Strohpuppe (creature.take_damage)
 func getroffen(u) -> void:

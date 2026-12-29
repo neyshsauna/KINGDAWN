@@ -173,6 +173,7 @@ func _tick10() -> void:
 	if world and Biome.bei(world.player.global_position) == Biome.WUESTE and (world.caves == null or world.caves.current < 0):   # Wüste wie in HTML (thrF)
 		hitze = (2.4 if world.is_day() else 1.3) * (0.55 if hat_on() else 1.0)
 	thr = maxf(0.0, thr - 2.2 * hitze)
+	if world and world.laufbahn: world.laufbahn.vs.schutz(self)   # im Dienst verhungert niemand
 	if thr < 35.0:   # Wasserschlauch: automatisch ein Schluck
 		for k in ["wsk2", "wsk"]:
 			if owns(k) and int(sips.get(k, 0)) > 0:
@@ -202,6 +203,7 @@ func near_chests() -> Array:
 	var pp: Vector3 = world.player.global_position
 	for p in world.build.placed:
 		if int(p["id"]) in [14, 19] and (p["pos"] as Vector3).distance_to(pp) < 12.0 and p.get("store") is Dictionary: out.append(p["store"])
+	for e in world.haus._nah: if e[0].get_meta("nutz").any(func(m): return m[0] == "truhe") and world.haus.willkommen(e[1]): out.append(world.haus.inhalt(e[0]))
 	return out
 
 func avail(k: String) -> int:
@@ -304,11 +306,15 @@ func eat(k: String, auto := false) -> void:
 	changed.emit()
 
 func drink() -> void:
+	var leer: Array = SIPS.keys().filter(func(k): return owns(k) and int(sips.get(k, 0)) < int(SIPS[k]))
+	if thr >= 97.0 and not leer.is_empty():   # nur den Schlauch füllen
+		for k in leer: sips[k] = SIPS[k]
+		_msg("Wasserschlauch aufgefüllt."); changed.emit(); return
 	if thr >= 97.0:
 		_msg("Du hast gerade keinen Durst."); return
 	thr = minf(100.0, thr + 35.0)
 	for k in SIPS: if owns(k): sips[k] = SIPS[k]   # Wasserschläuche nachfüllen
-	_msg("Frisches Wasser – Durst gestillt.")
+	_msg("Frisches Wasser – Durst gestillt." if leer.is_empty() else "Durst gestillt, Wasserschlauch aufgefüllt.")
 	changed.emit()
 
 # ---------- Herstellen ----------

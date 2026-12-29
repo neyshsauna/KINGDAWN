@@ -135,6 +135,7 @@ func _lohn() -> void:
 	world.skills.gain("quest", 8)
 	world.sound.ui("ok"); world.toast(t)
 	world.laufbahn.weg.geholfen()
+	if k == "brunnen": world.laufbahn.vs.wasser_fertig()
 	s.save_game()
 
 func aufhoeren() -> void:

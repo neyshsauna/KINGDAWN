@@ -581,6 +581,7 @@ func _move(dt: float) -> void:
 		if horse_ap.current_animation != ha: horse_ap.play(ha, 0.25)
 	# Animation
 	if atk_t >= 0.0: pass
+	elif has_meta("rast") and human and speed < 0.1: human.play("Sitting_Idle", 0.3); model.position.y = -0.42   # Rast beim Marsch (versorgung.gd)
 	elif speed < 0.1: _play("idle", 0.25)
 	elif human and not spec.get("horse", false):
 		# Menschen/Skelette: Schrittlänge der Animation passt zum Tempo (Gehen ≈1,35 m/s, Joggen ≈3,5 m/s),

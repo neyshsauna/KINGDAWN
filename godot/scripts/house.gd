@@ -194,7 +194,7 @@ func _upper_floor(y0: float, floor_k: String) -> void:
 	# Betten oben (Schlafplätze) – nicht im Eigenheim: dort wohnt nur der Spieler, oben sind Stellplätze
 	if eigen_build: return
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-	bed.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, -d / 2.0 + 1.3); add_child(bed); solid(bed)
+	bed.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, -d / 2.0 + 1.3); add_child(bed); solid(bed); _nutz("bett", bed.position)
 	if w >= 6 or d >= 6:
 		var b2: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
 		b2.position = Vector3(-w / 2.0 + 0.8, y0 + 0.08, d / 2.0 - 1.4); add_child(b2); solid(b2)
@@ -255,6 +255,10 @@ func add_ramp(drop: float) -> void:
 	var cs := CollisionShape3D.new(); var bs := BoxShape3D.new(); bs.size = Vector3(1.5, 0.3, len); cs.shape = bs
 	cs.position = c; cs.rotation.x = ang; sb.add_child(cs)
 
+## Benutzbare Möbel merken (haus.gd): die Netze werden später zusammengefasst, deshalb nur Art und Platz
+const NUTZ := {"Bed": "bett", "Bed_Twin1": "bett", "Chest_Wood": "truhe", "Cabinet": "truhe", "Herd": "herd"}
+func _nutz(art: String, p: Vector3) -> void: set_meta("nutz", get_meta("nutz", []) + [[art, p]])
+
 func _put(n: String, p: Vector3, ry: float) -> Node3D:
 	var s: Node3D = (load(V % n) as PackedScene).instantiate()
 	s.position = p; s.rotation_degrees.y = ry
@@ -267,6 +271,7 @@ func _prop(n: String, p: Vector3, ry := 0.0, art := 0) -> Node3D:
 	s.position = p; s.rotation_degrees.y = ry
 	add_child(s)
 	if n in SOLID: solid(s)
+	if NUTZ.has(n): _nutz(NUTZ[n], p)
 	return s
 
 func _draussen(n: String, p: Vector3, ry := 0.0) -> Node3D:   # Möbel vor dem Haus: Tageslicht statt Innenlicht
@@ -358,7 +363,7 @@ func _interior(kind: String) -> void:
 			_prop("Table_Large", Vector3(0.4, 0, 0.2), 90); _prop("Chair_1", Vector3(-0.4, 0, 0.2), 90); _prop("Chest_Wood", Vector3(-hw + 0.2, 0, -hd + 0.2))
 			if floors == 0:   # mit Obergeschoss stehen die Betten oben, hier ist die Treppe
 				var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-				bed.position = Vector3(hw - 0.2, 0, -hd + 0.6); add_child(bed); solid(bed)
+				bed.position = Vector3(hw - 0.2, 0, -hd + 0.6); add_child(bed); solid(bed); _nutz("bett", bed.position)
 
 
 ## Wohnlich statt leer: Deckenbalken, Teppich, Wandlaterne, Regal mit Kram (alle Hausarten außer Thronsaal)
@@ -639,10 +644,10 @@ func _eigen() -> void:
 	var lv := eigen_lv; var F := 0.02; var W2 := w / 2.0; var D2 := d / 2.0
 	var stone := StandardMaterial3D.new(); stone.albedo_texture = load("res://assets/village/T_RockTrim_BaseColor.png"); stone.uv1_triplanar = true; stone.uv1_scale = Vector3(0.8, 0.8, 0.8); stone.roughness = 0.95
 	var bed: Node3D = load("res://scripts/pieces.gd").fit("res://assets/furniture/Bed.glb", 1.1, 2.1)
-	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed); solid(bed); set_meta("bed", bed.position + Vector3(0.9, 0, 0.4))
+	bed.position = Vector3(-W2 + 0.8, F, -D2 + 1.3); add_child(bed); solid(bed); set_meta("bed", bed.position + Vector3(0.9, 0, 0.4)); _nutz("bett", bed.position)
 	_prop("Chest_Wood", Vector3(-W2 + 0.8, F, -D2 + 2.65))
 	var hearth := MeshInstance3D.new(); var hb := BoxMesh.new(); hb.size = Vector3(1.0, 0.34, 0.85); hb.material = stone   # Herd vorne rechts (hinten rechts steht die Treppe)
-	hearth.mesh = hb; hearth.position = Vector3(W2 - 0.7, F + 0.17, D2 - 0.9); add_child(hearth); _prop("Pot_1", Vector3(W2 - 0.7, F + 0.34, D2 - 0.9), 20)
+	hearth.mesh = hb; hearth.position = Vector3(W2 - 0.7, F + 0.17, D2 - 0.9); add_child(hearth); _nutz("herd", hearth.position); _prop("Pot_1", Vector3(W2 - 0.7, F + 0.34, D2 - 0.9), 20)
 	var fire := OmniLight3D.new(); fire.light_color = Color(1.0, 0.6, 0.3) if lv < 7 else Color(1.0, 0.9, 0.75); fire.light_energy = 1.4; fire.omni_range = 6.0 + w * 0.3
 	fire.light_cull_mask = INNEN_EBENE   # scheint nicht durch die Wand auf die Wiese
 	fire.shadow_enabled = false; fire.position = Vector3(W2 - 1.0, 1.0 if lv < 7 else WALL_H - 0.4, D2 - 1.4 if lv < 7 else 0.0); add_child(fire)

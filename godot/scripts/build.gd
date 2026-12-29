@@ -535,6 +535,7 @@ func blocked(p: Vector3) -> bool:
 
 ## Steht der Spieler nah genug an einem Bauteil dieser Art?
 func near(id: int, from: Vector3) -> bool:
+	if id == 2 and world.haus and world.haus.herd_nah(from): return true   # Herd im Haus = Kochstelle
 	for p in placed:
 		if p["id"] == id and Vector2(from.x - p["pos"].x, from.z - p["pos"].z).length() < USE_R + maxf(PD[id]["w"], PD[id]["d"]) * 0.5: return true
 	return false

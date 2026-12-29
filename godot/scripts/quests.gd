@@ -211,11 +211,11 @@ func _reward() -> void:
 # ---------------- Einzelner Dieb ----------------
 var _lager := {}       # wer → {"c": Dieb, "node": Beute am Boden}
 
-## Versteck 45 bis 80 m vor dem Dorf: eben, trocken, nicht bei Lagern oder anderen Orten
+## Versteck 45 bis 80 m vor dem Dorf (Stadt: bis 105 m): eben, trocken, nicht bei Lagern oder anderen Orten
 func dieb_ort(pl: Dictionary) -> Vector3:
 	var c: Vector3 = pl["pos"]; var best := c + Vector3(50, 0, 0); var bw := 1e9
 	for k in 160:
-		var q := c + Vector3(cos(k * 2.4), 0, sin(k * 2.4)) * (45.0 + float(k % 36))
+		var q := c + Vector3(cos(k * 2.4), 0, sin(k * 2.4)) * (maxf(45.0, float(pl.get("rad", 0.0)) + 24.0) + float(k % 36))
 		var ok: bool = world.walkable(q)
 		for j in 8: ok = ok and world.walkable(q + Vector3(cos(j * TAU / 8.0), 0, sin(j * TAU / 8.0)) * 2.0)
 		if not ok: continue

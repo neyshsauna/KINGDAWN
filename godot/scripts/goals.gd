@@ -128,6 +128,7 @@ func _update_mark(dt: float) -> void:
 		if world.laufbahn.an(): _tgt = world.laufbahn.weg.ziel()
 		elif idx < G.size() and (G[idx][3] as Callable).is_valid() and bool(world.opt("guide")):
 			_tgt = G[idx][3].call()
+		if world.laufbahn.vs.ziel() != Vector3.INF: _tgt = world.laufbahn.vs.ziel()
 		if world.arbeit.an(): _tgt = world.arbeit.ziel()
 		var fz: Vector3 = world.laufbahn.feldzug.ziel()
 		if fz != Vector3.INF: _tgt = fz   # Feldzug geht vor
@@ -173,6 +174,7 @@ func _process(dt: float) -> void:
 		world.story.lbl.visible = not empty and not _small; world.story.lbl.get_meta("head").visible = not empty and not _small
 	var qtx: String = world.laufbahn.feldzug.text()
 	if qtx == "": qtx = world.arbeit.text()
+	if qtx == "": qtx = world.laufbahn.vs.text()
 	if qtx == "": qtx = world.quests.text()
 	q_lbl.text = qtx; q_lbl.visible = qtx != ""; q_head.visible = q_lbl.visible and not _small
 	lbl.visible = not (_small and qtx != "")   # klein: nur das, was gerade dran ist
