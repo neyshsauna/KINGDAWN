@@ -179,6 +179,16 @@ func show_detail(k: String, n: int, info: String, act: String, cb: Callable, can
 			if left <= 0: _detail.visible = false
 			else: t.text = String(surv.NM.get(k, k)) + ("  ×%d" % left if left > 1 else ""))
 		h.add_child(b)
+	if k != "hand" and surv.world and surv.world.boden:   # auf den Boden legen: einzeln oder alles
+		var wv := VBoxContainer.new(); wv.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(wv)
+		for w in ([1, 0] if n > 1 else [1]):
+			var wb := Button.new(); wb.text = "Alles hinwerfen" if w == 0 else ("1 hinwerfen" if n > 1 else "Hinwerfen"); wb.custom_minimum_size = Vector2(170, 48); wv.add_child(wb)
+			wb.pressed.connect(func():
+				if not surv.world.boden.ablegen(k, w if w > 0 else surv.count(k)): return
+				_fill_panel()
+				var rest: int = surv.count(k) if not surv.tools.has(k) else 0
+				if rest <= 0: _detail.visible = false
+				else: t.text = String(surv.NM.get(k, k)) + ("  ×%d" % rest if rest > 1 else ""))
 	var x := Button.new(); x.text = "✕"; x.custom_minimum_size = Vector2(60, 60); x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func(): _detail.visible = false); h.add_child(x)
 	_detail.visible = true

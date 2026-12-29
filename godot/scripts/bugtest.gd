@@ -1,5 +1,5 @@
 extends Node
-## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel|speer|anfang
+## Fehlersuche (25.12.): godot --headless --path . -- --seed=7 --bugtest=place|spalt|tang|menues|dauer|fuellen|neu|titel|speer|anfang|fest|boden|steck|steinbruch
 ## Hinweis: ohne Grafik (--headless) stürzt Godot beim Weltaufbau großer Welten etwa bei jedem 8. Lauf ab (Netze auf mehreren Threads, nur im Dummy-Treiber; mit Vulkan 0×). Dann einfach neu starten.
 ## titel: alle Titelfenster in Handygröße – jeder Knopf muss auf dem Bildschirm liegen, Ego-Hand unsichtbar
 ## dauer: 5-fache Zeit durch alle Orte und Jahreszeiten (Lecks, verlorene Figuren) · fuellen, dann neu im selben Spielstandordner: Spielstand vor/nach dem Laden vergleichen
@@ -315,3 +315,96 @@ func anfang() -> void:
 		if tg.get("k") != "res" and tg.get("k") != "tree": fern += 1; print("ANFANG Felsen verdeckt von ", tg)
 	print("ANFANG Felsen ", zahlf, " · durchgelaufen ", durch, " · nicht erreichbar ", fern); schlecht += durch + fern
 	print("ANFANG Fehler: ", schlecht)
+
+## fest: Woran stößt man sich nicht, obwohl es ein Hindernis für Bewohner ist (Brunnen, Stände, Kisten …)?
+func fest() -> void:
+	await wait(2.0); w.surv.god = true; w.creatures.process_mode = Node.PROCESS_MODE_DISABLED; w.player.set_physics_process(false)
+	var ges := {}; var sum := 0
+	var arten := {}
+	for o in w.realm.places:
+		var art: String = String(o["t"]) + ("w" if o.has("work") else "") + String(w.realm.volk_von(o))
+		if int(arten.get(art, 0)) >= 2: continue
+		arten[art] = int(arten.get(art, 0)) + 1
+		var c: Vector3 = o["pos"]; w.player.global_position = Vector3(c.x, w.h(c.x, c.z) + 14.0, c.z); await wait(5.0)
+		var sp: PhysicsDirectSpaceState3D = w.get_world_3d().direct_space_state
+		var teile := []
+		for n in (o["node"] as Node).find_children("*", "GeometryInstance3D", true, false):
+			if n.is_visible_in_tree() and n is MeshInstance3D and n.mesh: teile.append([n, n.global_transform * n.get_aabb()])
+		for ob in w.obstacles:
+			if Vector2(ob[0].x - c.x, ob[0].z - c.z).length() > 45.0 or ob[1] <= 0.0: continue
+			var q := PhysicsShapeQueryParameters3D.new(); var cy := CylinderShape3D.new(); cy.radius = ob[1] * 0.8; cy.height = 0.8; q.shape = cy
+			q.transform.origin = Vector3(ob[0].x, w.h(ob[0].x, ob[0].z) + 0.95, ob[0].z); q.collision_mask = w.player.collision_mask
+			sum += 1
+			if not sp.intersect_shape(q, 1).is_empty(): continue
+			var best := ""; var bv := 1e9
+			for t in teile:
+				if (t[1] as AABB).grow(0.05).has_point(q.transform.origin) and (t[1] as AABB).get_volume() < bv: bv = (t[1] as AABB).get_volume(); best = str((o["node"] as Node).get_path_to(t[0])).left(70)
+			var k := "%s r%.1f %s" % [art, ob[1], best]; ges[k] = int(ges.get(k, 0)) + 1
+	for k in ges: print("FEST ohne Körper: ", ges[k], "x ", k)
+	print("FEST Hindernisse ", sum, " · ohne Körper ", ges.values().reduce(func(a, b): return a + b, 0))
+
+## boden: ablegen, dazulegen, aufheben, Werkzeug mit Zustand, Speichern/Laden, im Haus, am Wasser
+func boden() -> void:
+	await wait(2.0); w.surv.god = true; w.creatures.process_mode = Node.PROCESS_MODE_DISABLED
+	var B = w.boden; var s = w.surv; var pl = w.player; var f := 0
+	var ok := func(t: String, b: bool) -> void:
+		if not b: f += 1
+		print("BODEN ", t, ": ", "OK" if b else "FEHLER")
+	pl.set_physics_process(false); s.inv = {"wood": 30, "stone": 5, "berry": 3}; s.give_tool("axe"); s.tools["axe"] = 17; s.tier["axe"] = 2; s.select(maxi(0, s.hotbar.find("axe")))
+	ok.call("1 Holz ablegen", B.ablegen("wood", 1) and s.count("wood") == 29 and B.items.size() == 1)
+	ok.call("Rest wird dazugelegt", B.ablegen("wood", 29) and s.count("wood") == 0 and B.items.size() == 1 and int(B.items[0]["n"]) == 30)
+	ok.call("Axt ablegen, Hand leer", B.ablegen("axe") and not s.owns("axe") and s.equipped() == "hand" and B.items.size() == 2)
+	ok.call("Hand und nichts gehen nicht", not B.ablegen("hand") and not B.ablegen("gem"))
+	ok.call("liegt auf dem Boden", B.items.all(func(it): return absf(float(it["p"].y) - w.h(it["p"].x, it["p"].z)) < 0.3))
+	var d: Array = JSON.parse_string(JSON.stringify(B.save_state())); B.load_state(d); ok.call("Speichern und Laden", B.items.size() == 2 and int(B.items[0]["n"]) == 30)
+	var a: float = pl.model_yaw; var fwd := Vector3(sin(a), 0, cos(a))
+	for i in 2:
+		var tg: Dictionary = w.find_target(pl.global_position, (B.items[0]["p"] - pl.global_position).normalized())
+		ok.call("Ziel: " + w.target_text(tg), tg.get("k") == "boden")
+		if tg.get("k") == "boden": B.aufheben(tg["i"])
+	ok.call("alles wieder da, Axt mit Zustand und Stufe", s.count("wood") == 30 and s.owns("axe") and int(s.tools["axe"]) == 17 and s.tier_of("axe") == 2 and B.items.is_empty())
+	s.leicht = false; var kg: float = s.load_kg(); B.ablegen("wood", 30); ok.call("Gewicht sinkt", s.load_kg() < kg)
+	for k in s.NM: if k != "hand": var m: ArrayMesh = B._modell(k); if m == null or m.get_surface_count() == 0: f += 1; print("BODEN Modell fehlt ", k)
+	print("BODEN Fehler: ", f)
+
+## steck: wer läuft in Dörfern, Burgen und Werkstädten auf der Stelle? Vormittag, Abend, Nacht, Morgen; auch Wachen
+func steck() -> void:
+	await wait(2.0); w.surv.god = true; w.weather.forced = 0; w.player.set_physics_process(false); w.player.visible = false; Engine.time_scale = 3.0
+	var arten := {}; var summe := 0; var nur := OS.get_environment("KD_ART")
+	for o in w.realm.places:
+		var art: String = String(o["t"]) + ("w" if o.has("work") else ""); if int(arten.get(art, 0)) >= (2 if art == "v" else 1) or (nur != "" and nur != art): continue
+		arten[art] = int(arten.get(art, 0)) + 1
+		var c: Vector3 = o["pos"]; w.player.global_position = Vector3(c.x, w.h(c.x, c.z) + 25.0, c.z); w.tod = 0.35; await wait(8.0)
+		for zeit in [0.35, 0.8, 0.97, 0.27]:
+			var alt := {}; var steht := {}; var lauf := 0; var fest := 0; var drin := 0; var wo := []; w.tod = zeit
+			for i in 24:
+				await wait(2.0); w.tod = zeit
+				for x in w.settlers.list + w.creatures.list:
+					if not is_instance_valid(x) or not x.visible or x.position.distance_to(c) > 45.0: continue
+					if x.perch < -1e8 and not w.walkable(x.position): drin += 1
+					var an: String = x.anim if "anim" in x else ""
+					if x.speed > 0.3 or an in ["Walk", "Jog_Fwd", "Walk_Carry"]:
+						lauf += 1
+						if alt.has(x) and alt[x].distance_to(x.position) < 0.6:
+							fest += 1; steht[x] = int(steht.get(x, 0)) + 1
+							if int(steht[x]) == 3: summe += 1; wo.append("%s r%.0f st %s vw %s" % [x.get("nm") if x.get("nm") else x.get("kind"), x.position.distance_to(c), x.state, (x.vwork.get("spot", {}) as Dictionary).get("k", "-") if "vwork" in x else "-"])
+						else: steht[x] = 0
+					alt[x] = x.position
+			print("STECK ", o["nm"], " (", art, ") Zeit ", zeit, " · Laufproben ", lauf, " · am Fleck ", fest, " · im Hindernis ", drin, " · hängt über 6 s: ", wo.slice(0, 8))
+	Engine.time_scale = 1.0; print("STECK Fehler: ", summe)
+
+## steinbruch: Siedler mit Beruf Steinmetz baut die (jetzt festen) Felsen ab und kommt überall heran
+func steinbruch() -> void:
+	await wait(2.0); w.surv.god = true; w.weather.forced = 0; Engine.time_scale = 4.0; w.player.set_physics_process(false)
+	var fe: Array = w.res.filter(func(r): return r["kind"] == "fels" and r["alive"] and w.walkable(r["t"].origin + Vector3(0, 0, 3.5)) and w.walkable(r["t"].origin + Vector3(3.5, 0, 0))); var gut := 0; var n := 0
+	var b: Vector3 = w.settlers.base(); fe.sort_custom(func(x, y): return x["t"].origin.distance_to(b) < y["t"].origin.distance_to(b))   # wie im Spiel: Felsen rund um die Siedlung, dort gilt die Wegsuche
+	for i in mini(8, fe.size()):
+		var r: Dictionary = fe[i]; var o: Vector3 = r["t"].origin; w.player.global_position = o + Vector3(0, 12, 0); await wait(1.0)
+		var x = w.settlers.spawn({"nm": "Test%d" % i, "male": true, "rec": true}, o + Vector3(6, 0, 5)); x.set_job(2); x.task = {"k": "rock", "i": w.res.find(r), "n": 0}; n += 1
+		for k in 60:
+			await wait(1.0); w.tod = 0.4
+			if not r["alive"] or int(r["hp"]) < 6 or not x.carry.is_empty(): gut += 1; break
+			if x.task.is_empty() or x.task.get("k") != "rock": x.task = {"k": "rock", "i": w.res.find(r), "n": 0}
+		if gut < i + 1 - (n - 1 - gut) and r["alive"] and int(r["hp"]) >= 6: print("STEIN nicht erreicht: Größe ", r["t"].basis.get_scale().x, " Abstand ", x.position.distance_to(o), " state ", x.state)
+		x.queue_free(); w.settlers.list.erase(x)
+	Engine.time_scale = 1.0; print("STEIN abgebaut ", gut, " von ", n)

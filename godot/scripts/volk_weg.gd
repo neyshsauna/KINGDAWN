@@ -55,7 +55,7 @@ func aufbauen() -> void:
 	if wq != Vector3.INF:
 		var ws: Node3D = Moebel.knoten("Waffenstaender", false); ws.position = wq; ws.rotation.y = snappedf(atan2(sd.x, sd.z), PI * 0.5); add_child(ws)
 		for m in ws.find_children("*", "GeometryInstance3D", true, false): (m as GeometryInstance3D).visibility_range_end = 90.0
-		world.add_obstacle(wq, 0.6)
+		world.add_obstacle(wq, 0.6, 0.3, 1.6)
 	var v: String = world.laufbahn.v; var mp := platz - zu * 1.2 + sd * 1.6
 	meister = world.settlers.spawn({"nm": "Waffenmeister", "male": true, "rec": false, "volk": v, "look": {"male": true, "hair": "Buzzed", "hair_color": "grau", "role": "wache"}}, mp)
 	meister.nm = tr("Waffenmeister %s") % NAMEN.get(v, "Brutus"); meister.villager = ort()["nm"]; meister.wander_home = mp; meister.set_meta("meister", true); meister.yaw = atan2(-zu.x, -zu.z)

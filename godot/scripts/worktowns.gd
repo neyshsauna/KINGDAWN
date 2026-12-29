@@ -147,7 +147,7 @@ static func _at(R, pl: Dictionary, n: Node3D, p: Vector3, rot := 0.0, obst := 0.
 	var c: Vector3 = pl["pos"]
 	n.position = Vector3(p.x - c.x, R.world.h(p.x, p.z) - c.y, p.z - c.z); n.rotation.y = rot
 	(pl["node"] as Node3D).add_child(n)
-	if obst > 0.0: R.world.add_obstacle(p, obst)
+	if obst > 0.0: R.world.add_obstacle(p, obst, obst * 0.72 if obst < 1.5 else 0.0, 0.9)
 	return n
 
 static func _prop(R, pl: Dictionary, f: String, p: Vector3, size: float, rot := 0.0, obst := 0.0) -> Node3D:

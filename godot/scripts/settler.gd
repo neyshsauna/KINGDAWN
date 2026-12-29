@@ -393,7 +393,7 @@ func _job_stone(dt: float) -> void:
 		if i < 0: _idle_near_base(); return
 		task = {"k": "rock", "i": i, "n": 0}
 	var rp: Vector3 = world.res[task["i"]]["t"].origin
-	if not _arrive(rp, 1.6): return
+	if not _arrive(rp, 1.0 + world._fels_r(world.res[task["i"]]["t"])): return   # Felsen ist fest: ab der Oberfläche
 	_play("TreeChopping", 0.2)
 	if t <= 0.0:
 		t = 1.6

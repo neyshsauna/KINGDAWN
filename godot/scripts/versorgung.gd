@@ -133,7 +133,7 @@ func rast(zug: Dictionary, us: Array, dt: float, rest: float) -> bool:
 	var rn := int(zug.get("rn", 0))
 	if rn >= int(zug["rz"]) or rest < 75.0 or rest > float(zug["lang"]) * (1.0 - float(rn + 1) / (int(zug["rz"]) + 1.0)): return false
 	var p: Vector3 = zug["p"]; var g: Vector2 = world.ground_span(p.x - 4.0, p.z - 4.0, p.x + 4.0, p.z + 4.0)
-	if (g.y - g.x > 1.1 or not range(8).all(func(k): return world.walkable(p + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 3.3))) and rest > float(zug["lang"]) * (1.0 - float(rn + 1) / (int(zug["rz"]) + 1.0)) - 60.0: return false   # lieber noch bis zu 60 m bis zu einem ebenen, freien Platz
+	if (g.y - g.x > 1.1 or world.creatures.hostile_near(p, 30.0) or not range(8).all(func(k): return world.walkable(p + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * 3.3))) and rest > float(zug["lang"]) * (1.0 - float(rn + 1) / (int(zug["rz"]) + 1.0)) - 60.0: return false   # lieber noch bis zu 60 m bis zu einem ebenen, freien Platz ohne Feinde
 	zug["rast"] = RAST_S; var satt := mahlzeit(zug); _aufbauen(zug)
 	world.toast(tr("Rast! Es gibt Brot und Wasser (Proviant %d/%d).") % [int(zug["pv"]), int(zug.get("pv0", 0))] if satt else tr("Rast ohne Proviant: Das Heer hungert, Tempo und Moral sinken."))
 	return true
