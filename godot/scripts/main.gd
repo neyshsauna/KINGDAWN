@@ -291,6 +291,7 @@ func _ready() -> void:
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
 		if s.begins_with("--nutztest"): _nutztest(s.trim_prefix("--nutztest").trim_prefix("=")); return
+		if s.begins_with("--alltagtest"): _alltagtest(s.trim_prefix("--alltagtest").trim_prefix("=")); return
 		if s.begins_with("--wegbild="): _wegbild(s.get_slice("=", 1)); return
 		if s.begins_with("--marschtest"): _marschtest(s.trim_prefix("--marschtest").trim_prefix("=")); return
 		if s.begins_with("--ortetest"): _ortetest(s.trim_prefix("--ortetest").trim_prefix("=")); return
@@ -2063,6 +2064,7 @@ func load_state(d: Dictionary) -> void:
 		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
 		if not r["alive"]: _res_show(r, false)
 var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
+const Alltag := preload("res://scripts/alltag.gd")
 var deko := []           # [MultiMesh, Orte]: reine Zierpflanzen, werden nur von Wegen geräumt
 var kakteen := {}        # 8-m-Raster → [{t, parts:[[MultiMesh, idx]], saeule}]: nicht fällbar, aber Orte räumen sie weg und man läuft nicht hindurch
 var tree_at := {}
@@ -9697,6 +9699,59 @@ func _nutztest(path: String) -> void:
 	realm.villager_talk(w); if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_wirt.png")
 	ok.call("Fenster des Wirts", ui.open); ui.close_window(); var m0: int = surv.count("coin"); haus.kaufen("soup"); haus.kaufen("met"); ok.call("Eintopf und Met", surv.hun == 88.0 and surv.thr == 90.0 and surv.count("coin") == m0 - 7); print("HAUS ", haus.geruecht(c))
 	print("HAUS fertig"); get_tree().quit()
+
+## Test Tagesablauf: was tun die Bewohner zu jeder Tageszeit (--alltagtest[=bild], KD_VOLK=osm)
+func _alltagtest(path: String) -> void:
+	var ok := func(n: String, b: bool): print("ALLTAG ", n, ": ", "OK" if b else "FEHLER")
+	await get_tree().create_timer(1.5).timeout
+	laufbahn.start(_tv()); surv.god = true; weather.forced = 0; ui.visible = false; hud.visible = false
+	var pl: Dictionary = realm.places[laufbahn.heim]; var c: Vector3 = pl["pos"]; var speed0: float = tod_speed; tod_speed = 0.0
+	player.set_physics_process(false); player.visible = false; player.global_position = c + Vector3(0, 0.5, 3)
+	RenderingServer.render_loop_enabled = false
+	while not wege.gitter(c)["fertig"]: await get_tree().process_frame
+	var cam := Camera3D.new(); add_child(cam); cam.fov = 75.0; Engine.time_scale = 4.0
+	print("ALLTAG Plätze ", pl["spots"].map(func(q): return "%s %s" % [q["k"], "ja" if wege.frei(c, q["p"]) else "nein"]), " Felder ", pl["fields"].map(func(f): return [int(f.distance_to(c)), wege.frei(c, f), wege.frei(c, f + Vector3(2.2, 0, 2.2)), wege.frei(c, f - Vector3(2.2, 0, 2.2))]))
+	for z in [["morgens", 0.35], ["mittags", 0.51], ["nachmittags", 0.62], ["abends", 0.75], ["nachts", 0.9], ["frueh", 0.30]]:
+		for v in int(absf(float(z[1]) - tod) / 0.02) if z[0] != "morgens" and z[0] != "frueh" else 0: tod = move_toward(tod, z[1], 0.02); await get_tree().process_frame
+		tod = z[1]; _apply_tod(); RenderingServer.render_loop_enabled = false; await get_tree().create_timer(50.0).timeout
+		var leute: Array = pl["npcs"].filter(func(q): return is_instance_valid(q) and not q.alltag.is_empty() and not q.alltag.has("nein"))
+		var n := {"arbeit": 0, "weg": 0, "pause": 0, "drin": 0, "treff": 0}; var berufe := {}
+		var dauer := 60 if path == "" else 5
+		for m in dauer:
+			await get_tree().create_timer(1.0).timeout
+			for q in leute:
+				if not is_instance_valid(q): continue
+				berufe[q.alltag["beruf"]] = true
+				if q.asleep: n["drin"] += 1
+				elif not q.vwork.is_empty(): n["arbeit" if int(q.vwork["phase"]) == 1 else "weg"] += 1
+				elif q.speed > 0.1: n["weg"] += 1
+				elif q.alltag.has("da") and q.alltag.get("treff", [null])[0] == q.alltag["da"]: n["treff"] += 1
+				else: n["pause"] += 1; if m % 20 == 0: print("ALLTAG  %s %s wartet: %s t %.1f vw %s Ziel %.1f m" % [z[0], q.alltag["beruf"], q.state, q.t, q.vwork.keys(), q.position.distance_to(q._weg_z) if q._weg_z != Vector3.INF else -1.0])
+		var g := float(dauer) * leute.size(); var pz := {}
+		for k in n: pz[k] = roundi(n[k] * 100.0 / g)
+		print("ALLTAG %s (%d Leute, %d Berufe): %s" % [z[0], leute.size(), berufe.size(), pz])
+		match z[0]:
+			"morgens", "nachmittags": ok.call(z[0] + " wird gearbeitet", pz["arbeit"] >= 45 and pz["pause"] <= 20)
+			"frueh": ok.call("morgens wieder draußen", pz["drin"] == 0)
+			"nachts": ok.call("nachts alle zu Hause", pz["drin"] >= 98)
+			_: ok.call(z[0] + " stehen sie zusammen", pz["treff"] >= 70)
+		if path != "" and z[0] != "frueh":
+			Engine.time_scale = 1.0; RenderingServer.render_loop_enabled = true
+			var ziel: Vector3 = c
+			if z[0] == "abends": for e in pl["hl"]: if e[4] == "taverne": ziel = Alltag._vor(self, e, 5.0)
+			var u: Vector3 = (pl["door"] - c).normalized()
+			var bl: Vector3 = ziel + Vector3(0, 1.6, 0); var bp: Vector3 = ziel + u * 9.0 + Vector3(0, 4.5, 0); var bd := -1.0   # freie Sicht suchen
+			for k in 24:
+				var d3 := u.rotated(Vector3.UP, k * TAU / 24.0); var weit := 0.0
+				while weit < 8.0:
+					var m3 := bl + (d3 * 0.85 + Vector3(0, 0.45, 0)) * (weit + 0.5)
+					if pl["hl"].any(func(e): return Vector2(e[0].global_position.x - m3.x, e[0].global_position.z - m3.z).length() < maxf(e[1], e[2]) * 0.75 + 0.6): break
+					weit += 0.5
+				if weit > bd: bd = weit; bp = bl + (d3 * 0.85 + Vector3(0, 0.45, 0)) * weit
+			cam.global_position = bp; cam.look_at(ziel + Vector3(0, 0.8, 0)); cam.make_current()
+			for f in 12: await get_tree().process_frame
+			await _shot(path + "_%s.png" % z[0]); Engine.time_scale = 4.0
+	tod_speed = speed0; print("ALLTAG fertig"); get_tree().quit()
 
 ## Bilder: Startplatz im Volk-Modus und Straßen auf Augenhöhe (--wegbild=<pfad>)
 func _wegbild(path: String) -> void:
