@@ -40,8 +40,9 @@ static func merge(root: Node3D) -> int:
 	for key in groups:
 		var g: Array = groups[key]
 		if key is Array and key[0].surface_get_array_len(0) * g[2].size() < KLEIN:
-			if not klein.has(g[3]): klein[g[3]] = []
-			klein[g[3]].append([_felder(key[0]), g[2]]); continue
+			var km := [g[3], key[0].surface_get_material(0)]   # je Material: Einrichtung behält ihr Innen-Material (sonst Schnee auf Möbeln)
+			if not klein.has(km): klein[km] = []
+			klein[km].append([_felder(key[0]), g[2]]); continue
 		if key is Array:   # geteiltes Würfelnetz: einmal im Speicher, mehrfach gezeichnet (Kopien kosteten 770 MB)
 			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = key[0]; mm.instance_count = g[2].size()
 			for i in g[2].size(): mm.set_instance_transform(i, g[2][i])
@@ -56,12 +57,13 @@ static func merge(root: Node3D) -> int:
 		var mi := MeshInstance3D.new(); mi.mesh = am; mi.name = "Merged"
 		mi.cast_shadow = g[3]
 		root.add_child(mi)
-	for sh in klein:   # Kleinkram: ein Netz je Haus/Ort = ein Zeichenaufruf, gebaut erst in der Nähe
+	for km in klein:   # Kleinkram: ein Netz je Haus/Ort und Material = ein Zeichenaufruf, gebaut erst in der Nähe
+		var sh = km[0]; var kmat: Material = km[1] if km[1] else Vox.mat()
 		var ki := MeshInstance3D.new(); ki.name = "Klein"; ki.cast_shadow = sh; ki.set_meta("nomerge", true); root.add_child(ki)
 		if OS.has_feature("mobile") or OS.get_environment("WEBSIM") == "1": ki.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Handy: Kleinkram ohne Schatten (zweiter Durchgang, kaum sichtbar)
 		var r := 0.0
-		for e in klein[sh]: for t in e[1]: r = maxf(r, Vector2(t.origin.x, t.origin.z).length())
-		Nah.add([ki], _klein.bind(klein[sh], Vox.mat()), r)
+		for e in klein[km]: for t in e[1]: r = maxf(r, Vector2(t.origin.x, t.origin.z).length())
+		Nah.add([ki], _klein.bind(klein[km], kmat), r)
 	for m in old:
 		if m is MultiMeshInstance3D: m.queue_free(); continue
 		(m as MeshInstance3D).mesh = null
