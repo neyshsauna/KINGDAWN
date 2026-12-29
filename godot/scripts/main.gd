@@ -541,12 +541,12 @@ func level_ground() -> void:
 ## Würfelstil: Boden unter einem Grundriss (Kreis r) auf EINE Blockhöhe ebnen → nichts schwebt über tieferen Blöcken,
 ## nichts steckt in höheren (Zäune, Gehege, Felder). Höhe = Mittel des Bodens, aufs Blockraster gerundet. gen: beim
 ## Weltaufbau (6. Feld = nicht speichern, entsteht beim Laden neu). Ohne Würfelstil nichts tun.
-func level_here(x: float, z: float, r: float, gen := true) -> float:
+func level_here(x: float, z: float, r: float, gen := true, fest := NAN) -> float:   # fest: Höhe aus dem Spielstand
 	if not vox: return h(x, z)
 	var sm := 0.0; var n := 0
 	for o in [Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		sm += h(x + o.x * r * 0.7, z + o.y * r * 0.7); n += 1
-	var hh := snappedf(village_level(x, z, sm / n), VX)
+	var hh := snappedf(village_level(x, z, sm / n), VX) if is_nan(fest) else fest
 	if hh < WATER_H + 0.3: return h(x, z)
 	var p := [x, z, r, hh, pad_edge_for(x, z, r, hh)]
 	if gen: p.append(1.0)
@@ -8386,6 +8386,9 @@ func _lagerbild(path: String) -> void:
 	print("LAGER Prüfsumme Wald ", hash(trees.map(func(t): return Vector2i(roundi(t["t"].origin.x * 10), roundi(t["t"].origin.z * 10)))), " weg ", hash(range(trees.size()).filter(func(i): return not trees[i]["alive"])),
 		" Orte ", hash(realm.places.map(func(p): return Vector2i(p["pos"].x, p["pos"].z))), " Höhlen ", hash(caves.caves.map(func(c): return Vector2i(c["door"].x, c["door"].z))), " Boden ", hash(range(400).map(func(i): return roundi(h(cos(i) * i * 0.6, sin(i) * i * 0.6) * 100))))
 	print("LAGER Stümpfe in der Welt: ", trees.filter(func(t): return not t.get("stump", []).is_empty()).size(), " · Bäume weg: ", trees.filter(func(t): return not t["alive"]).size())
+	if OS.has_environment("KD_BODEN"):
+		for q in pads: print("PAD ", q)
+		for i in 400: print("BODENP %d %.1f %.1f %.2f" % [i, cos(i) * i * 0.6, sin(i) * i * 0.6, h(cos(i) * i * 0.6, sin(i) * i * 0.6)])
 	print("LAGER fertig"); get_tree().quit()
 
 ## Test Aufträge, Gefangene, Fraktionsbeitritt: --auftragtest[=<bildpfad>]

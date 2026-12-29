@@ -102,7 +102,7 @@ func _setup_big() -> void:
 			if Vector2(c["pos"].x - q.x, c["pos"].z - q.z).length() < 50.0: far = false
 		if far: q.y = world.h(q.x, q.z); spots.append(q)
 	var alle := spots.duplicate()
-	var K := clampi(spots.size() / 4 if not weit else roundi(spots.size() / 3.4), 1, 4 if neu and gr > 3.0 else 3)
+	var K := clampi(spots.size() / 4 if not weit else roundi(spots.size() / 3.4), 2 if weit and spots.size() >= 4 else 1, 4 if neu and gr > 3.0 else 3)
 	var nf := maxi(K, roundi(2.0 * world.area_f()) if not neu else roundi(spots.size() * (0.37 if not weit else 0.45)))
 	var nv := roundi(2.0 * world.area_f()) + 1 if not neu else maxs
 	# Hauptstädte möglichst weit auseinander (und weg vom Start)

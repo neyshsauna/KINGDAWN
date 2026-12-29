@@ -215,7 +215,7 @@ func _dig_model(d: Dictionary) -> Node3D:
 	var n := Node3D.new(); n.name = "Fundstelle"; add_child(n); n.position = d["p"]
 	world.clear_area(d["p"], 3.0); world.clear_veg_rect(d["p"], 0.0, 3.5, 3.5); world.no_grass(d["p"], Vector2(2.5, 2.5))
 	var vx: bool = world.vox
-	if vx: n.position.y = world.level_here(n.position.x, n.position.z, 2.2)   # Würfelstil: Fundstelle auf ebener Blockhöhe
+	if vx: d["y"] = world.level_here(n.position.x, n.position.z, 2.2, true, d.get("y", NAN)); n.position.y = d["y"]   # Würfelstil: Fundstelle auf ebener Blockhöhe
 	var earth := _m(Color(0.36, 0.26, 0.17), 1.0)
 	var mound := MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1.1; sp.height = 0.7; mound.mesh = sp
 	mound.material_override = earth; mound.position.y = -0.05; mound.scale = Vector3(1.0, 1.0, 0.8); n.add_child(mound)
@@ -1075,13 +1075,15 @@ func _physics_process(_dt: float) -> void:
 func save_state() -> Dictionary:
 	var dg := []
 	for d in digs: dg.append(int(d["done"]) + 2 * int(d["seen"]))
+	var hy := {}   # geebnete Höhe der Fundstellen: nach dem Laden liegt der Boden genauso
+	for i in digs.size(): if digs[i].has("y"): hy[str(i)] = digs[i]["y"]
 	var wk := []
 	for w in wrecks: wk.append({"p": [w["p"].x, w["p"].y, w["p"].z], "ry": w["ry"], "l": w["looted"], "s": w["seen"], "c": w.get("crates", 2), "k": w.get("cut", 0), "a": w.get("age", 0.0), "g": w.get("gone", false)})
 	var mt := {}
 	if not meteor.is_empty() and meteor.has("node"): mt = {"p": [meteor["p"].x, meteor["p"].z], "ore": meteor["ore"], "done": meteor.get("done", false)}
 	var bg := []
 	for b in bags: bg.append({"p": [b["p"].x, b["p"].y, b["p"].z], "inv": b["inv"], "tools": b["tools"], "t": b["t"]})
-	return {"f": found, "d": dg, "w": wk, "x": treasures, "m": mt, "t": _t, "bags": bg}
+	return {"f": found, "d": dg, "dy": hy, "w": wk, "x": treasures, "m": mt, "t": _t, "bags": bg}
 
 func load_state(d: Dictionary) -> void:
 	found = {}
@@ -1089,6 +1091,7 @@ func load_state(d: Dictionary) -> void:
 	var dg: Array = d.get("d", [])
 	for i in mini(dg.size(), digs.size()):
 		digs[i]["done"] = int(dg[i]) & 1 == 1; digs[i]["seen"] = int(dg[i]) & 2 == 2
+	for k in d.get("dy", {}): if int(k) < digs.size(): digs[int(k)]["y"] = float(d["dy"][k])
 	var wk: Array = d.get("w", [])
 	if not wk.is_empty() and wk[0] is Dictionary:   # neue Form: alle Wracks samt Sturm-Wracks
 		for w in wrecks: _wreck_gone(w)
