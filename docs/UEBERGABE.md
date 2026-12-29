@@ -8,7 +8,7 @@ Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem A
 - `main._kraut_raus()`: keine Pflanzen, wo die Graslos-Karte schwarz ist (Farn wuchs durch Schmiedeböden und Pflaster). Neue Gebäude müssen deshalb weiter `no_grass` aufrufen.
 - **Absturz behoben:** Geländekacheln mit `visibility_parent` immer erst mit `main._tloesen()` lösen, dann freigeben. Godot 4.5.1 lässt gelöschte Kinder sonst in der Liste des Elternteils (Meldung `array_index == -1`, später Absturz). Gilt für jede neue Nutzung von `visibility_parent`. Test `--bugtest=kacheln`, danach auf `array_index` im Protokoll achten.
 - Eroberte Hauptburgen können abfallen (`aufstand.burgen`): In 512-m-Welten hat jedes Reich nur noch eine Burg, nach dem ersten Sieg gab es sonst nie wieder einen Feldzug. `--aufstandtest` braucht jetzt `--size=768`.
-- **Offen (Spielinhalt):** `--marschtest` meldet 6 (Römer) bzw. 1 (Osmanen) FEHLER, genauso auf dem reinen `inhalt`-Stand: Das Heer bleibt am See stehen.
+- See-Marsch behoben (Spielinhalt, 0f104c0, mit drin). `--marschtest` hatte zu wenig Bilder für die Umwege, jetzt grün für Römer und Osmanen.
 
 **29.12. Runde „Orte und Versorgung“ (mit 3.99 zusammengeführt):**
 - `ortsplan.gd` (Geländefassung `terr = 6`, nur neue Welten): 13 Orte statt 30 bei 768 m, mindestens rund 110 m Abstand. Stufen Weiler/Dorf/Stadt mit 5/11/24 Häusern, geschwungene Hauptstraße von Tor zu Tor, Felder auf Lichtungen, immer mindestens zwei Reiche. `roads.ortswege()` zeichnet nur die Gassen der jetzigen Größe, weitere kommen beim Wachsen.

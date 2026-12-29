@@ -9909,7 +9909,7 @@ func _marschtest(path: String) -> void:
 	var hp0: float = surv.hp; var mh := 100.0; var mt := 100.0; var rasten := 0; var war := false; var weg := 0.0; var sass := 0; var ts := 0.0; var alt: Vector3 = F.zug["p"]
 	if path != "": RenderingServer.render_loop_enabled = false
 	Engine.time_scale = 4.0; var gemerkt := false; var kopie := {}; var hpv: float = surv.hp; var ohne := 0.0
-	for i in 4000:
+	for i in 12000:   # lange Umwege um Wasser und Orte
 		if not F.an() or int(F.zug["st"]) == F.SCHLACHT: break
 		await get_tree().process_frame; ts += get_process_delta_time(); tod = clampf(tod, 0.3, 0.6)
 		for c in creatures.list.duplicate(): if not c.has_meta("fz") and c.spec.get("ai", "") == "hostile" and c.fortress != int(F.zug["ti"]) and c.position.distance_to(player.global_position) < 60.0: creatures.remove(c)
@@ -9926,6 +9926,7 @@ func _marschtest(path: String) -> void:
 					RenderingServer.render_loop_enabled = true; Engine.time_scale = 0.05; ui.visible = false; hud.visible = false; await get_tree().create_timer(0.05).timeout; var fp: Vector3 = F.zug["p"]; player.visible = false; await _shot_cam(path + "_rast.png", fp + Vector3(4.2, 5.0, 4.6), fp + Vector3(0, 0.3, 0)); ui.visible = true; player.visible = true; Engine.time_scale = 4.0; RenderingServer.render_loop_enabled = false
 		war = r
 	Engine.time_scale = 1.0
+	if F.an(): print("VERS Ende: Stand ", F.zug["st"], ", noch ", int((F.ort()["pos"] as Vector3).distance_to(F.zug["p"])), " m, Wegpunkte ", (F.zug["weg"] as Array).size(), ", bei ", Vector3i(F.zug["p"]))
 	print("VERS Marsch ", int(weg), " m in ", int(ts), " s, Rasten ", rasten, ", Hunger min ", snappedf(mh, 0.1), ", Durst min ", snappedf(mt, 0.1), ", saßen ", sass, ", Proviant ", F.zug.get("pv"), "/", F.zug.get("pv0"))
 	ok.call("ganzer Marsch ohne eigenes Essen, angekommen", F.an() and int(F.zug["st"]) == F.SCHLACHT); ok.call("Hunger und Durst nie unter 25", mh >= 25.0 and mt >= 25.0); ok.call("kein Leben durch Hunger, Durst oder Kälte verloren (%.1f, im Kampf %.1f)" % [ohne, hp0 - surv.hp - ohne], ohne < 0.1)
 	ok.call("Rasten wie geplant", rasten == int(F.zug.get("rz", -1)) and rasten >= 1); ok.call("alle sitzen am Feuer", sass >= int(F.zug["n"]) - 2); ok.call("Proviant richtig abgerechnet", int(F.zug["pv"]) == int(F.zug["pv0"]) - rasten * int(F.zug["n"])); ok.call("Moral voll", V.moral(F.zug) == 1.0)
@@ -9945,7 +9946,7 @@ func _marschtest(path: String) -> void:
 	V.annehmen("wasser"); ok.call("Aufgabe Wasser", arbeit.an()); for k in 12: if arbeit.an(): arbeit.getan()
 	ok.call("Wasser getragen", V.auf.is_empty() and surv.count("coin") == 30)
 	V.annehmen("karren"); ok.call("Aufgabe Karren: " + V.text(), is_instance_valid(V.karren)); Engine.time_scale = 4.0; surv.god = true; var ueb := false
-	for i in 6000:
+	for i in 16000:
 		if V.auf.is_empty(): break
 		await get_tree().process_frame
 		if is_instance_valid(V.karren): stand.call(V.karren.global_position + Vector3(1.5, 0, 1.5))
