@@ -397,8 +397,9 @@ func steck() -> void:
 func steinbruch() -> void:
 	await wait(2.0); w.surv.god = true; w.weather.forced = 0; Engine.time_scale = 4.0; w.player.set_physics_process(false)
 	var fe: Array = w.res.filter(func(r): return r["kind"] == "fels" and r["alive"] and w.walkable(r["t"].origin + Vector3(0, 0, 3.5)) and w.walkable(r["t"].origin + Vector3(3.5, 0, 0))); var gut := 0; var n := 0
-	for i in 8:
-		var r: Dictionary = fe[i * int(fe.size() / 8.0)]; var o: Vector3 = r["t"].origin; w.player.global_position = o + Vector3(0, 12, 0); await wait(1.0)
+	var b: Vector3 = w.settlers.base(); fe.sort_custom(func(x, y): return x["t"].origin.distance_to(b) < y["t"].origin.distance_to(b))   # wie im Spiel: Felsen rund um die Siedlung, dort gilt die Wegsuche
+	for i in mini(8, fe.size()):
+		var r: Dictionary = fe[i]; var o: Vector3 = r["t"].origin; w.player.global_position = o + Vector3(0, 12, 0); await wait(1.0)
 		var x = w.settlers.spawn({"nm": "Test%d" % i, "male": true, "rec": true}, o + Vector3(6, 0, 5)); x.set_job(2); x.task = {"k": "rock", "i": w.res.find(r), "n": 0}; n += 1
 		for k in 60:
 			await wait(1.0); w.tod = 0.4
