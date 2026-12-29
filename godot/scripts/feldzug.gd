@@ -223,6 +223,29 @@ func _reihe(i: int) -> Vector3:
 	var k := i if i >= 2 else 0      # Platz 1 (Mitte der ersten Reihe) bleibt für dich frei
 	return p - fw * float(k / w) * 1.8 + sd * (k % w - mi) * 1.5
 
+# ---------- Automatisch mitlaufen ----------
+var auto := false
+var _autofest := 0.0
+func marsch() -> bool: return an() and int(zug["st"]) == MARSCH
+func auto_an(ein: bool, warum := "") -> void:
+	auto = ein and marsch(); _autofest = 0.0
+	world.toast(warum if warum != "" else ("Du läufst automatisch mit. Selbst steuern beendet das." if auto else "Du läufst wieder selbst."))
+
+## Laufrichtung des Spielers zu seinem Platz in der ersten Reihe (player._physics_process)
+func mitlaufen(pl, dir: Vector3, dt: float) -> Vector3:
+	if not marsch(): auto = false; return dir
+	if dir.length() > 0.1: auto_an(false); return dir
+	if world.creatures.nearest_hostile(pl.global_position, 12.0) != null: auto_an(false, "Feinde! Du übernimmst."); return dir
+	var z: Vector3 = _reihe_spieler(); var d := Vector3(z.x - pl.global_position.x, 0, z.z - pl.global_position.z); var l := d.length()
+	if world.touch == null or world.touch.look_id < 0: pl.yaw = lerp_angle(pl.yaw, atan2(-zug["dir"].x, -zug["dir"].z), clampf(dt * 1.2, 0.0, 1.0))   # rechter Daumen darf frei umsehen
+	if l < 0.5: _autofest = 0.0; return Vector3.ZERO
+	_autofest = _autofest + dt if l > 6.0 and Vector2(pl.velocity.x, pl.velocity.z).length() < 0.4 else 0.0
+	if _autofest > 4.0: _autofest = 0.0; pl.global_position = Vector3(z.x, world.h(z.x, z.z) + 0.2, z.z)   # hängt fest: aufrücken wie die Männer (schritt)
+	return d / l * clampf(l / 2.0, 0.25, 1.0)
+
+func _reihe_spieler() -> Vector3:   # Platz 1, den _reihe frei lässt
+	var fw: Vector3 = zug["dir"]; return zug["p"] + Vector3(-fw.z, 0, fw.x) * (1.0 - (_breit() - 1) * 0.5) * 1.5
+
 ## Verhalten eines Legionärs im Zug (creature._hostile)
 func schritt(u) -> void:
 	if not an(): u.remove_meta("fz"); return
@@ -257,7 +280,7 @@ func text() -> String:
 	var nm: String = ort()["nm"]
 	match int(zug["st"]):
 		SAMMELN: return tr("Feldzug gegen %s: Tritt beim Heer an (noch %d s)") % [nm, int(zug["t"])]
-		MARSCH: return tr("Marschiere mit dem Heer nach %s") % nm + L_vs().proviant_text(zug)
+		MARSCH: return tr("Marschiere mit dem Heer nach %s") % nm + L_vs().proviant_text(zug) + ("" if world.touch and world.touch.on else "  ·  " + tr("G automatisch, N überspringen"))
 		SCHLACHT: return (tr("Bleib im Schildblock, bis das Tor von %s bricht") if dicht() else tr("Stürme %s und besiege die Besatzung")) % nm
 	return tr("Verteidige %s") % nm
 

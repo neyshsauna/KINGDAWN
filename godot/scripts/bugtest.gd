@@ -444,3 +444,29 @@ func kacheln() -> void:
 			w.level_here(p.x + randf_range(-30, 30), p.z + randf_range(-30, 30), 2.2, true); n += 1
 	print("KACHELN ", n, " mal geebnet: OK")
 	get_tree().quit()
+
+## Marsch: Knöpfe „Automatisch“ und „Überspringen“ mit echten Fingern
+func marschknopf() -> void:
+	await wait(2.0); w.surv.god = true; w.touch.on = true; w.touch.visible = true; var L = w.laufbahn; var F = L.feldzug
+	var ok := func(n: String, b: bool): print("MKNOPF ", n, ": ", "OK" if b else "FEHLER")
+	var tip := func(k: String):
+		w.touch._layout(); if not w.touch.btns.has(k): return
+		for an in [true, false]: var e := InputEventScreenTouch.new(); e.index = 4; e.position = w.touch.btns[k][0]; e.pressed = an; w.get_viewport().push_input(e, true)
+	L.start("rom"); L.verdienst(40); F._t = 1e9; await wait(0.5); w.touch._layout(); ok.call("ohne Marsch keine Knöpfe", not w.touch.btns.has("skip"))
+	ok.call("Feldzug", F.rufen()); var p: Vector3 = F.zug["p"]; w.player.global_position = Vector3(p.x, w.h(p.x, p.z) + 0.3, p.z); await wait(1.5); F.zug["t"] = 0.0; await wait(0.5)
+	w.touch._layout(); ok.call("Knöpfe beim Marsch da", F.marsch() and w.touch.btns.has("skip") and w.touch.btns.has("auto"))
+	tip.call("auto"); ok.call("Automatik an", F.auto); var a: Vector3 = F.zug["p"]; var weit := 0.0; Engine.time_scale = 3.0
+	for i in 30: await wait(1.0); weit = maxf(weit, F._fern(F._reihe_spieler())) if F.marsch() and i > 2 else weit
+	Engine.time_scale = 1.0; ok.call("30 s mitgelaufen (%d m), größter Abstand zum Platz %.1f m" % [int(a.distance_to(F.zug["p"])), weit], F.auto and a.distance_to(F.zug["p"]) > 30.0 and weit < 6.0)
+	Input.action_press("move_f"); await wait(0.2); Input.action_release("move_f"); ok.call("selbst steuern beendet die Automatik", not F.auto)
+	var z0: float = (F.ort()["pos"] as Vector3).distance_to(F.zug["p"]); tip.call("skip"); await wait(0.3); ok.call("Überspringen: %d m → %d m" % [int(z0), int((F.ort()["pos"] as Vector3).distance_to(F.zug["p"]))], (F.ort()["pos"] as Vector3).distance_to(F.zug["p"]) < 80.0)
+	print("MKNOPF fertig"); w.get_tree().quit()
+
+## Ego-Hand: nach Werkzeug- und Sichtwechseln bleibt nichts an der Kamera hängen
+func egohand() -> void:
+	await wait(1.5); var pl = w.player; pl.set_first_person(false); await wait(0.5); var n0: int = pl.cam.get_child_count()
+	pl.set_first_person(true); await wait(0.3)
+	for k in ["axe", "sword", "hand", "pick", "bow", "axe"]: pl.set_tool(k); pl._vm_build(); await wait(0.3)
+	print("EGO Ego-Sicht: ", pl.cam.get_child_count() - n0, " Teile (Hand, Arm, Ärmel): ", "OK" if pl.cam.get_child_count() - n0 == 3 else "FEHLER")
+	pl.set_first_person(false); await wait(0.5)
+	print("EGO Sicht von hinten: ", pl.cam.get_child_count() - n0, " Reste: ", "OK" if pl.cam.get_child_count() == n0 else "FEHLER"); w.get_tree().quit()

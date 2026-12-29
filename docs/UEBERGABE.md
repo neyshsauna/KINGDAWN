@@ -1,6 +1,9 @@
-# Kingdawn – Übergabe (Stand 29.12.2026, Version 3.99)
+# Kingdawn – Übergabe (Stand 29.12.2026, Version 4.00)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**29.12. Version 4.00 (nur Bug-Chat):** Knöpfe „Automatisch“ und „Überspringen“ oben in der Mitte während des Marsches (PC: G und N; vorher nur versteckt auf der Reich-Seite). `feldzug.mitlaufen` steuert den Spieler auf seinen Platz, endet bei eigener Steuerung, Feinden (12 m) und Schlachtbeginn. Test `--bugtest=marschknopf`. Arm und Ärmel der Ego-Hand blieben nach Werkzeugwechseln an der Kamera hängen (`player._vm_build`), Test `--bugtest=egohand`.
+**Offen für Spielinhalt (Rückmeldung des Besitzers):** Tor hält 9 Mann nur 9 s (`realm._battle_tick`: `at_gate * dt * 1.2` bei 100 HP). Heer erscheint vor dem Tor (`feldzug._angriff` setzt `zug["p"]` aus 60 m direkt auf `btgoal`, `schritt` versetzt Nachzügler nach 4 s). Keine Taktik: nach dem Torbruch ist `btgoal` für alle die Burgmitte. Holzhacken im Dorf (`arbeit.gd` „holz“) soll echte Bäume fällen statt am Hackklotz zu stehen.
 
 **29.12. Zusammengeführt als 3.99 (elftes Update):** `grafik` 37f2aa8 (Häuser außen und Innenwand, Ziegel- und Hochofen, 843 → 655 Zeichenaufrufe, kein Schnee auf Möbeln, Schattenflattern) und `inhalt` 962fdb2 (weniger, größere Orte, benutzbare Häuser, Versorgung im Dienst). Dazu vom Bug-Chat:
 - **Karte** (`map.gd`) bedienbar wie HTML: ziehen, zwei Finger/Mausrad/+ −, „zu mir“, acht Zeichen, antippen = Markierung setzen oder löschen (höchstens 20, Spielstand `wp`, auch auf der Minikarte), ✕. Offene Karte sperrt Laufen und alle Touch-Knöpfe; ein anderes Fenster schließt sie. Höhenlinien zeichnet ein Shader. Noch nicht wie HTML: Unerkundetes verbergen. Test `--bugtest=karte` (echte Fingereingaben).

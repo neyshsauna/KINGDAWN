@@ -118,6 +118,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.keycode == KEY_V: toggle_view()
 		if e.keycode == KEY_C and get_parent().stealth: get_parent().stealth.toggle()
 		if e.keycode == KEY_O: cycle_outfit()
+		var fz = get_parent().laufbahn.feldzug if get_parent().laufbahn else null
+		if e.keycode == KEY_G and fz and fz.marsch(): fz.auto_an(not fz.auto)
+		if e.keycode == KEY_N and fz and fz.marsch(): fz.L_vs().ueberspringen()
 		if e.keycode == KEY_H and get_parent().ride: get_parent().ride.toggle()
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E: _act()
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _just_captured: _act()
@@ -507,8 +510,8 @@ const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
 const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
 
 func _vm_build() -> void:
-	if _vm: _vm.queue_free(); _vm = null
-	_vm_arm = null; _vm_slv = null; _vm_tool = null
+	for n in [_vm, _vm_arm, _vm_slv]: if is_instance_valid(n): n.queue_free()   # Arm und Ärmel hängen einzeln an der Kamera, sonst bleiben sie dort (auch in der Sicht von hinten)
+	_vm = null; _vm_arm = null; _vm_slv = null; _vm_tool = null
 	if not first_person or cam == null or model == null: return
 	var haut = (model.get_meta("pk_p") as Dictionary).get("skin") if model and model.has_meta("pk_p") else null   # Hautfarbe der eigenen Figur
 	if not haut is Color: haut = VM_SKIN
@@ -519,7 +522,6 @@ func _vm_build() -> void:
 		var slv := _sleeve(); _vm_part = float(slv[2])
 		var rods := vm_arm_meshes(slv, haut)
 		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
-		_vm.tree_exiting.connect(func(): if is_instance_valid(_vm_arm): _vm_arm.queue_free(); if is_instance_valid(_vm_slv): _vm_slv.queue_free())
 	_vm_tick(0.0, 0.0)
 	vm_zeigen(vm_an)
 
@@ -640,6 +642,7 @@ func _physics_process(dt: float) -> void:
 	var dir := (basis_y * Vector3(inp.x, 0, inp.y))
 	if dir.length() > 1.0: dir = dir.normalized()
 	var w := get_parent()
+	if w.laufbahn and w.laufbahn.feldzug and w.laufbahn.feldzug.auto: dir = w.laufbahn.feldzug.mitlaufen(self, dir, dt)
 	if (w.ui and w.ui.open) or (w.map and w.map.visible): inp = Vector2.ZERO; dir = Vector3.ZERO
 	if w.boat and w.boat.on:
 		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint) or (w.pad != null and w.pad.active and w.pad.sprint), dt)
