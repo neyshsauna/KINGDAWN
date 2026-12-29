@@ -219,7 +219,7 @@ func _wegsuche() -> void:
 	_ag.region = Rect2i(0, 0, G, G); _ag.cell_size = Vector2(CELL, CELL); _ag.offset = Vector2.ONE * (CELL - S) * 0.5
 	_ag.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _ag.update()
 	var last := {}   # Zelle → Zuschlag für Bäume und Felsen
-	for t in world.trees: if t["alive"]: var k := _zelle(t["t"].origin); last[k] = last.get(k, 0.0) + 0.6
+	for t in world.trees: if t["alive"]: var k := _zelle(t["t"].origin); last[k] = last.get(k, 0.0) + 5.0
 	for r in world.res: if r["alive"] and r["kind"] == "fels": var k := _zelle(r["t"].origin); last[k] = last.get(k, 0.0) + 1.5
 	for j in range(1, G - 1):
 		for i in range(1, G - 1):
@@ -272,6 +272,16 @@ func route(a: Vector3, b: Vector3) -> Array:   # nur [b], wenn es keinen trocken
 	var out := []   # Ecken abrunden
 	for i in pts.size() - 1: out.append(pts[i].lerp(pts[i + 1], 0.25)); out.append(pts[i].lerp(pts[i + 1], 0.75))
 	out.append(vb)
+	var eng := [out[0]]   # alle 1,5 m ein Punkt, sonst streift die Gerade zwischen zwei Punkten den Stamm
+	for i in range(1, out.size()):
+		var k := maxi(1, ceili(Vector2(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z).length() / 1.5))
+		for j in range(1, k + 1): eng.append(out[i - 1].lerp(out[i], float(j) / k))
+	out = eng
+	for i in range(1, out.size() - 1):   # abseits der Straße: Abstand zu Stämmen halten
+		for t in world.staemme(out[i], 1.9):
+			var o: Vector3 = world.trees[t]["t"].origin; var r := Vector3(out[i].x - o.x, 0, out[i].z - o.z)
+			var q: Vector3 = Vector3(o.x, 0, o.z) + (r.normalized() if r.length() > 0.05 else Vector3.RIGHT) * 1.9
+			if world.h(q.x, q.z) > world.WATER_H + 0.2: out[i] = q
 	if vb != b: out.append(b)
 	for i in out.size(): out[i].y = world.h(out[i].x, out[i].z)
 	return out

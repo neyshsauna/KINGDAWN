@@ -165,6 +165,7 @@ func _play(n: String, blend := 0.2, spd := 1.0) -> void:
 # ---------------- Steuerung ----------------
 func tick(dt: float) -> void:
 	t -= dt; atk_cd -= dt; _dt = dt
+	if has_meta("lenkt"): return   # Fuhrmann sitzt auf dem Wagen (fahrt.gd)
 	if not recruited:
 		if villager == "_cap": speed = 0.0; _play("Zombie_Idle"); return   # im Käfig (quests.gd)
 		if villager == "_hurt": speed = 0.0; _play("Death01"); return   # verletzter Reisender liegt am Boden (begegnung.gd)
