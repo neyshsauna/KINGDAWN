@@ -7529,6 +7529,7 @@ func _audit(path: String) -> void:
 	await lineup.call("tiere", ["hirsch", "fuchs", "huhn", "wildschwein", "wildschaf", "wolf", "hund", "urkeiler"])
 	await lineup.call("leute", ["soldat", "ritter", "berittener", "bandit", "reisender", "nordmann", "jarl", "soeldner"])
 	await lineup.call("gegner", ["goblin", "untoter", "hoehlenwolf", "steinwaechter", "lich", "herzog"])
+	await lineup.call("hunde", ["fuchs", "polarfuchs", "kitfuchs", "hund", "wolf", "polarwolf", "hoehlenwolf"])   # Würfel-Hundeartige (29.12.)
 	for n in made: if is_instance_valid(n): creatures.remove(n)
 	# Held nah mit Schwert und Schild
 	if only == "" or "held" in only:
@@ -8850,7 +8851,7 @@ func _gelaendebild(path: String) -> void:
 				if OS.get_environment("KD_BLICK") == "fund":   # erste Fundstelle
 					for dg in events.digs.slice(0, 2): spots.append(dg["p"] + Vector3(0, 0.5, 0))
 				elif OS.get_environment("KD_BLICK") == "tiere":   # Wüsten- und Schneetiere (Kamel, Kit-/Polarfuchs, Polarwolf)
-					for kd in ["kamel", "kitfuchs", "polarfuchs", "polarwolf"]:
+					for kd in ["fuchs", "wolf", "hund", "kitfuchs", "polarfuchs", "polarwolf"]:
 						for tc in creatures.list:
 							if tc.kind == kd: spots.append(tc.global_position + Vector3(0, 0.6, 0)); tc.set_process(false); tc.set_physics_process(false); break
 				elif OS.get_environment("KD_BLICK") == "kaktus":
