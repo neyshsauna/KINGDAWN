@@ -9342,7 +9342,7 @@ func _feldschlacht(ok: Callable) -> void:
 	player.global_position = dorf["pos"] + Vector3(6, 1, 12); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
 	us = []
 	for i in 4:
-		var q: Vector3 = dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": _tv(), "herald": L.farbe()}))
+		var q: Vector3 = R._begehbar_bei(dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14)); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": _tv(), "herald": L.farbe()}))
 	R._battle_start(dorf, L.reich, us)
 	var gs: Array = settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == dorf["nm"])
 	var w0: float = gs.map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0); var a0: float = us.map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
@@ -9352,6 +9352,7 @@ func _feldschlacht(ok: Callable) -> void:
 		if R.battle.is_empty(): break
 		w1 = gs.filter(func(g): return is_instance_valid(g) and g.alive()).map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0)
 		a1 = us.filter(func(u): return is_instance_valid(u) and u.alive()).map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
+	if w1 >= w0: for e in us + gs: if is_instance_valid(e): print("FELD B steht: ", e.position - dorf["pos"], " ", e.get("state"), " ", e.get("foe"))
 	print("FELD B Wachen %d (%.0f → %.0f)  Legion %.0f → %.0f  Schlacht läuft noch: %s" % [gs.size(), w0, w1, a0, a1, not R.battle.is_empty()])
 	ok.call("B Legionäre bekämpfen die Dorfwachen", w1 < w0); ok.call("B Dorfwachen wehren sich", a1 < a0)
 	R.battle = {}
