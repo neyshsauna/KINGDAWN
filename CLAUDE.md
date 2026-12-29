@@ -58,3 +58,4 @@ Wenn ich eine neue Regel oder Entscheidung festlege, trag sie hier unter „Ents
 - **29.12.: Häuser sind benutzbar** (Bett, Truhe, Kochen), am Dorfbrunnen trinkt man und füllt den Wasserschlauch.
 - **29.12.: Versorgung im Dienst (Volk-Modus, alle Völker):** Ration morgens und abends beim Hauptmann, nachholbar. Vor dem Feldzug Schlauch und Proviant, unterwegs sichtbare Rast, beim Überspringen automatisch verrechnet. Niemand verhungert oder verdurstet im Dienst. Mittlere Ränge bekommen Nachschub-Aufgaben, ab Legat/Pascha plant man den Proviant selbst, Mangel senkt Tempo und Moral (`versorgung.gd`).
 - **29.12.: Wege bleiben frei** (keine Bäume, Felsen, Pflanzen oder Äste darauf), und **Heere ziehen um Dörfer herum**, nicht durch jeden Ort auf der Strecke.
+- **29.12.: Samurai kommen als weiteres Volk dazu** (nach den schon geplanten Spartanern und Nordmännern, genaue Reihenfolge noch offen).
