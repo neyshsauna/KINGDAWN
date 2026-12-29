@@ -198,7 +198,7 @@ func _set_small(v: bool) -> void:
 	lbl.visible = not (v and q_lbl.text != "")
 	for l in [lbl, q_lbl]:   # klein: schmal, aber bis zu vier Zeilen – abgeschnitten fehlte sonst das Wichtigste („Sprich mit V…“)
 		l.custom_minimum_size.x = 250.0 if v else (470.0 if l == lbl else 320.0); l.add_theme_font_size_override("font_size", 14 if v else (17 if l == lbl else 16))
-		l.max_lines_visible = 4 if v else -1; l.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS if v else TextServer.OVERRUN_NO_TRIMMING
+		l.max_lines_visible = 4 if v else -1   # ohne Auslassungspunkte: mit ihnen meldet Godot Höhe 0 und der Text verschwindet
 	card.reset_size()
 
 func _show() -> void:

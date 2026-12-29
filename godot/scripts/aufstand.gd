@@ -15,7 +15,7 @@ func setup(w) -> void: world = w
 
 func burgen() -> Array:   # eigene Burgen des Volks, die abfallen können
 	var L = world.laufbahn
-	return world.realm.places.filter(func(q): return q["t"] == "f" and L.eigener_ort(q) and not q["own"] and not q.get("cap", false))
+	return world.realm.places.filter(func(q): return q["t"] == "f" and L.eigener_ort(q) and not q["own"] and (q.get("er", false) or not q.get("cap", false)))   # eroberte Hauptburgen schon: kleine Welten haben je Reich nur diese eine, sonst wäre nach einem Sieg Schluss
 
 func _process(dt: float) -> void:
 	var L = world.laufbahn

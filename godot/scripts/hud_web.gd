@@ -13,7 +13,7 @@ func setup(w) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in ["_hp", "_hun", "_thr"]: _ic[k] = UT.icon(k)
 	mini = TextureRect.new(); mini.size = Vector2(104, 104); mini.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini.mouse_filter = Control.MOUSE_FILTER_IGNORE; mini.show_behind_parent = true   # sonst verdeckt sie Pfeil und Nordmarke
 	var sh := Shader.new(); sh.code = """shader_type canvas_item;
 uniform vec2 c = vec2(0.5); uniform float r = 0.08;
 void fragment() {
@@ -105,6 +105,9 @@ func _draw() -> void:
 	var nw := fnt2.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	draw_circle(mc + Vector2(0, -mini.size.y / 2.0 + 2), 11.0, Color(0.06, 0.08, 0.12, 0.92))
 	draw_string(fnt2, mc + Vector2(-nw / 2.0, -mini.size.y / 2.0 + 7), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UT.GOLD)
+	for m in world.map.wp if world.map else []:   # eigene Markierungen
+		var md := Vector2(m[0] - world.player.global_position.x, m[1] - world.player.global_position.z) * (mini.size.x * 0.5 / 60.0)
+		if md.length() < 44.0: draw_texture_rect(UT.icon(world.map.MARKEN[int(m[2]) % 8]), Rect2(mc + md - Vector2(9, 9), Vector2(18, 18)), false)
 	var fw := Vector2(-sin(yaw), -cos(yaw))
 	var tri := PackedVector2Array([mc + fw * 10, mc + fw.rotated(2.5) * 8, mc + fw.rotated(-2.5) * 8])
 	draw_colored_polygon(tri, UT.GOLD)

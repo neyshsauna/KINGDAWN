@@ -102,7 +102,7 @@ func cycle_outfit() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	_just_captured = false
-	if get_parent().ui and get_parent().ui.open: return
+	if (get_parent().ui and get_parent().ui.open) or (get_parent().map and get_parent().map.visible): return
 	var tc = get_parent().touch
 	if tc and tc.on and (e is InputEventMouseButton or e is InputEventMouseMotion): return   # Touch übernimmt
 	var bd = get_parent().build
@@ -640,7 +640,7 @@ func _physics_process(dt: float) -> void:
 	var dir := (basis_y * Vector3(inp.x, 0, inp.y))
 	if dir.length() > 1.0: dir = dir.normalized()
 	var w := get_parent()
-	if w.ui and w.ui.open: inp = Vector2.ZERO; dir = Vector3.ZERO
+	if (w.ui and w.ui.open) or (w.map and w.map.visible): inp = Vector2.ZERO; dir = Vector3.ZERO
 	if w.boat and w.boat.on:
 		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint) or (w.pad != null and w.pad.active and w.pad.sprint), dt)
 		update_cam(dt)

@@ -93,6 +93,7 @@ var patch_img: Image
 func _exit_tree() -> void:
 	for e in _tauf: WorkerThreadPool.wait_for_task_completion(_tauf[e]["task"])   # Bodenkacheln im Hintergrund erst fertig werden lassen (sonst Absturz)
 	_tauf.clear()
+	for t in terrain_tiles: if is_instance_valid(t[0]): _tloesen(t[0])
 	for loc in ["en", "tr"]:
 		var t := TranslationServer.get_translation_object(loc)
 		if t and t.get_script() != null: TranslationServer.remove_translation(t)
@@ -1445,9 +1446,13 @@ func _terrain_stream(all := false) -> void:
 			for mi in paar[0][k]:
 				for i in terrain_tiles.size():
 					if terrain_tiles[i][0] == mi: terrain_tiles.remove_at(i); break
-				(mi as Node).queue_free()
+				_tloesen(mi); (mi as Node).queue_free()
 			paar[0].erase(k); made = true
 	if made: _terrain_ranges()
+
+## Vor dem Freigeben vom Block lösen: Godot 4.5 lässt gelöschte Kinder sonst in dessen Liste stehen → Zugriff auf gelöschten Speicher, Absturz beim nächsten Ebnen
+func _tloesen(mi: MeshInstance3D) -> void:
+	mi.visibility_parent = NodePath(); RenderingServer.instance_set_visibility_parent(mi.get_instance(), RID())
 var _hshape: HeightMapShape3D
 var _himg: Image
 var _htex: ImageTexture
@@ -2080,11 +2085,12 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "haus": haus.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "wp": map.wp if map else [], "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "haus": haus.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
 	_apply_late_pads()
+	if map: map.wp = d.get("wp", [])
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
@@ -2609,7 +2615,7 @@ func _build_hud() -> void:
 		var l := Label.new(); l.add_theme_font_size_override("font_size", 17); l.add_theme_font_override("font", UT.font_bold())
 		l.add_theme_color_override("font_color", UT.TEXT); h.add_child(l)
 		hud_chip[k] = [ic, l]
-	hud = Label.new(); hud.position = Vector2(18, 180)
+	hud = Label.new(); hud.position = Vector2(18, 180); hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.add_theme_font_size_override("font_size", 16); hud.add_theme_color_override("font_color", UT.TEXT)
 	var hsb := StyleBoxFlat.new(); hsb.bg_color = Color(0.07, 0.09, 0.14, 0.62); hsb.set_corner_radius_all(10)   # lesbar auf hellem Gras und Himmel
 	hsb.content_margin_left = 10; hsb.content_margin_right = 12; hsb.content_margin_top = 5; hsb.content_margin_bottom = 6
@@ -2872,10 +2878,10 @@ func _process_body(dt: float) -> void:
 			perf_lbl.text = "%d FPS · %.1f ms · %d Aufrufe · %.1f Mio · %s %d %%" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, QN[quality], int(get_viewport().scaling_3d_scale * 100.0)]
 			var ins3 := safe_ins(); perf_lbl.position = Vector2(10.0 + ins3.x, get_viewport().get_visible_rect().size.y - 18.0)
 		hud.text = "\n".join(lines)
-		hud.visible = hud.text != "" and ui.visible and not ui.open
+		hud.visible = hud.text != "" and ui.visible and not ui.open and not (map and map.visible)
 		if hud.visible:
 			var ins2 := safe_ins(); var vs2 := get_viewport().get_visible_rect().size
-			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, vs2.y - ins2.w - 215 - hud.size.y)
+			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, ui.prompt_box.position.y - 78.0 - hud.size.y)   # über „Entdeckt!“ und der Aufforderung
 
 # ---------- Testbilder (nur für Claude) ----------
 ## Dörfer von oben und vom Boden (Anlage-Formen prüfen)

@@ -49,6 +49,7 @@ func _layout() -> void:
 	btns.clear()
 	var vs := _vs()
 	var ui = world.ui
+	if world.map and world.map.visible: return   # die Karte hat eigene Knöpfe
 	if ui.open:
 		btns["inv"] = [Vector2(vs.x - 40, 40), 28.0, ""]   # ✕ schließt das Fenster
 		return
@@ -80,7 +81,7 @@ func _hit(p: Vector2) -> String:
 
 func _input(e: InputEvent) -> void:
 	if not on and can and e is InputEventScreenTouch and e.pressed: on = true; visible = true   # Finger nach Controller: Knöpfe zurück
-	if not on: return
+	if not on or (world.map and world.map.visible): return   # Karte offen: Finger gehören der Karte
 	# Hinweis: Godot liefert Fingerpositionen hier schon in Oberflächen-Koordinaten (getestet)
 	if e is InputEventScreenTouch:
 		if e.pressed:
@@ -150,6 +151,9 @@ func _press(k: String) -> void:
 		"cancel": world.build.cancel()
 		"demolish":
 			if world.target.get("k", "") == "piece": world.build.demolish(world.target["i"])
+
+func loslassen() -> void:   # alle Finger vergessen (Fenster geht auf)
+	stick_id = -1; stick_v = Vector2.ZERO; look_id = -1; _held.clear(); jump = false; block = false
 
 var look_last := Vector2.ZERO
 func _process(_dt: float) -> void:
