@@ -113,6 +113,106 @@ static func furnace() -> Node3D:
 
 ## Würfelstil: gemauerter Kuppelofen aus Bruchstein (Zellen 12,5 cm): Steine mit Fugen, gestufte Kuppel, Schlot mit Rußkante,
 ## Ofenmund mit Bogen und Glut, Ruß darum, Asche davor, Holzstapel an der Seite
+static func _glutmat() -> StandardMaterial3D:
+	var g := StandardMaterial3D.new(); g.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; g.vertex_color_use_as_albedo = true; g.vertex_color_is_srgb = true; return g
+
+static func _ofenteil(n: Node3D, v: Dictionary, glut: Dictionary, lp: Vector3) -> Node3D:
+	n.set_meta("novox", true)
+	var mi := MeshInstance3D.new(); mi.name = "Ofen"; mi.mesh = Vox.mesh_from(v, 0.125, Vox.mat()); n.add_child(mi)
+	var gm := MeshInstance3D.new(); gm.name = "Glut"; gm.mesh = Vox.mesh_from(glut, 0.125, _glutmat()); gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(gm)
+	var l := OmniLight3D.new(); l.name = "Licht"; l.light_color = Color(1, 0.5, 0.2); l.light_energy = 0.7; l.omni_range = 3.0; l.position = lp; n.add_child(l)
+	return n
+
+static func _backstein(x: int, y: int, z: int, grund: Color) -> Color:   # Backstein 4×2 Zellen im Verband, Fugen hell (Kalkmörtel), je Stein ein Ton
+	var sx := floori(float(x + z + (y / 2 % 2) * 2) / 4.0)
+	var h := absi((sx * 73856093) ^ ((y / 2) * 19349663) ^ (z * 83492791)) % 6
+	var c := grund.darkened([0.0, 0.08, -0.05, 0.14, 0.04, -0.02][h])
+	if y % 2 == 1 or (x + z + (y / 2 % 2) * 2) % 4 == 0: c = c.lerp(Color(0.5, 0.47, 0.43), 0.3)
+	return c
+
+## Ziegelofen: Bienenkorb-Kuppel aus Backstein (r 1 m), Schürloch mit Glut, Rauchloch oben; daneben Rohlinge zum Trocknen und gebrannte Ziegel
+static func _ziegelofen_vox() -> Node3D:
+	var v := {}; var glut := {}; var r := RandomNumberGenerator.new(); r.seed = 47
+	var rot := Color(0.5, 0.29, 0.22)   # gebrannter Backstein, gedeckt
+	for y in 18:
+		var rad: float = 8.2 if y < 7 else sqrt(maxf(0.0, 67.0 - pow(y - 6.0, 2.0) * 0.62))
+		for x in range(-9, 9):
+			for z in range(-9, 9):
+				var d := Vector2(x + 0.5, z + 0.5).length()
+				if d > rad or (d < rad - 2.0 and y < 16): continue
+				var c := _backstein(x, y, z, rot)
+				if y >= 11: c = c.lerp(Color(0.18, 0.15, 0.14), 0.12 * (y - 10))   # oben verrußt
+				if y == 17 and absi(x) <= 1 and absi(z) <= 1: continue   # Rauchloch
+				v[Vector3i(x, y, z)] = c
+	for x in range(-3, 3):   # Schürloch vorn (+Z), Bogen
+		for y in range(1, 6):
+			if y == 5 and (x == -3 or x == 2): continue
+			for z in range(5, 10): v.erase(Vector3i(x, y, z))
+			glut[Vector3i(x, y, 5)] = Color(0.55, 0.08, 0.02).lerp(Color(1.0, 0.5, 0.1), clampf(1.0 - (y - 1) / 4.0, 0.0, 1.0) * r.randf_range(0.6, 1.0))
+		for z in [6, 7]: glut[Vector3i(x, 1, z)] = [Color(1.0, 0.78, 0.3), Color(1.0, 0.5, 0.1), Color(0.6, 0.12, 0.03), Color(0.25, 0.06, 0.03)][r.randi() % 4]
+	for x in range(-4, 4):
+		v[Vector3i(x, 6, 8)] = Color(0.66, 0.6, 0.52) if x % 2 == 0 else Color(0.58, 0.52, 0.46)   # Bogensteine
+		for y in range(7, 11):
+			var q := Vector3i(x, y, 7 if y < 9 else 6)
+			if v.has(q) and r.randf() < 0.8 - (y - 7) * 0.18: v[q] = Color(0.16, 0.13, 0.12).lerp(v[q], 0.3)   # Ruß über dem Schürloch
+		if r.randf() < 0.6: v[Vector3i(x + r.randi_range(-1, 1), 0, 10)] = Color(0.2, 0.19, 0.18).lerp(Color(0.34, 0.32, 0.3), r.randf())   # Asche
+	for st in 2:   # Ziegelstapel: links gebrannt (rot), rechts Rohlinge (lehmgelb) mit Lücken zum Trocknen
+		var x0 := -9 if st == 0 else 11; var gr := Color(0.62, 0.3, 0.2) if st == 0 else Color(0.7, 0.56, 0.38)
+		for y in range(0, 8 if st == 0 else 6):
+			for i in 3:
+				for z in range(-5, 5):
+					var lang := y % 2 == 0
+					var xx := x0 - 6 + i * 2 if st == 0 else x0 + i * 2
+					if st == 1 and z % 3 == 2: continue
+					var c := gr.darkened(r.randf_range(-0.04, 0.12))
+					if (lang and z % 4 == 0) or (not lang and i == 1 and z % 2 == 0): c = c.darkened(0.15)
+					v[Vector3i(xx if st == 1 else xx - 6, y, z)] = c
+					v[Vector3i((xx if st == 1 else xx - 6) + 1, y, z)] = c
+	for z in range(-6, 6): v[Vector3i(-16, 0, z)] = Color(0.36, 0.25, 0.16); v[Vector3i(-15, 0, z)] = Color(0.36, 0.25, 0.16)   # Palette unter dem Stapel
+	for i in 4:   # Brennholz an der Seite
+		for x in range(-6, 1):
+			for dy in 2:
+				for dz in 2: v[Vector3i(x, (i / 2) * 2 + dy, -12 + (i % 2) * 3 + dz)] = Color(0.6, 0.46, 0.29) if (x == -6 or x == 0) else Color(0.35, 0.24, 0.15).darkened(0.08 if (x + dy) % 3 == 0 else 0.0)
+	return _ofenteil(Node3D.new(), v, glut, Vector3(0, 0.3, 1.4))
+
+## Hochofen: Schacht 3 m aus Bruchstein, unten breiter, Eisenreifen, oben Gichtglut; vorn Abstich mit glühender Rinne in ein Masselbett; Erz- und Kohlehaufen
+static func _hochofen_vox() -> Node3D:
+	var v := {}; var glut := {}; var r := RandomNumberGenerator.new(); r.seed = 48
+	for y in 24:
+		var rad: float = lerpf(7.6, 4.6, float(y) / 23.0)
+		for x in range(-8, 8):
+			for z in range(-8, 8):
+				var d := Vector2(x + 0.5, z + 0.5).length()
+				if d > rad or (d < rad - 1.8 and y < 22): continue
+				var c: Color = _backstein(x, y, z, Color(0.38, 0.36, 0.34)) if y < 22 else Color(0.2, 0.18, 0.17)
+				if y in [4, 11, 18] and d > rad - 1.0: c = Color(0.22, 0.22, 0.24)   # Eisenreifen
+				c = c.lerp(Color(0.14, 0.12, 0.11), clampf(float(y - 12) / 12.0, 0.0, 0.65))
+				if y >= 22 and d < rad - 1.6: glut[Vector3i(x, y, z)] = [Color(1.0, 0.7, 0.25), Color(1.0, 0.45, 0.1), Color(0.8, 0.2, 0.05)][r.randi() % 3]; continue   # Gicht glüht
+				v[Vector3i(x, y, z)] = c
+	for x in range(-2, 2):   # Abstich vorn
+		for y in range(1, 4):
+			for z in range(5, 9): v.erase(Vector3i(x, y, z))
+			glut[Vector3i(x, y, 5)] = Color(1.0, 0.75, 0.3).lerp(Color(0.9, 0.3, 0.05), float(y - 1) / 2.0)
+	for x in range(-3, 3):
+		v[Vector3i(x, 4, 8)] = Color(0.24, 0.24, 0.26)   # Eisensturz
+		for y in range(5, 8):
+			var q := Vector3i(x, y, 7)
+			if v.has(q) and r.randf() < 0.85 - (y - 5) * 0.25: v[q] = Color(0.14, 0.12, 0.11)
+	for z in range(6, 17):   # Rinne aus Stein mit fließendem Eisen bis ins Masselbett
+		for x in [-2, 1]: v[Vector3i(x, 0, z)] = Color(0.36, 0.35, 0.34)
+		for x in [-1, 0]: glut[Vector3i(x, 0, z)] = Color(1.0, 0.62, 0.18).lerp(Color(0.85, 0.22, 0.05), float(z - 6) / 12.0)
+	for x in range(-5, 5):
+		for z in range(17, 22):
+			if x in [-5, 4] or z in [17, 21]: v[Vector3i(x, 0, z)] = Color(0.36, 0.35, 0.34)
+			elif (x + 5) % 3 == 0: v[Vector3i(x, 0, z)] = Color(0.3, 0.28, 0.27)
+			else: glut[Vector3i(x, 0, z)] = Color(0.75, 0.16, 0.04).lerp(Color(0.35, 0.08, 0.03), r.randf())   # erkaltende Masseln
+	for hp in [[-12, -6, Color(0.42, 0.26, 0.2)], [-12, 7, Color(0.13, 0.12, 0.12)]]:   # Erz (rostrot) und Holzkohle (schwarz)
+		for x in range(-6, 7):
+			for z in range(-6, 7):
+				var hh := int(5.0 - Vector2(x, z).length() + r.randf_range(-0.6, 0.6))
+				for y in maxi(hh, 0): v[Vector3i(hp[0] + x, y, hp[1] + z)] = (hp[2] as Color).darkened(r.randf_range(-0.08, 0.15))
+	return _ofenteil(Node3D.new(), v, glut, Vector3(0, 0.4, 1.4))
+
 static func _furnace_vox() -> Node3D:
 	var n := Node3D.new(); n.set_meta("novox", true)
 	var C := 0.125; var v := {}; var glut := {}
@@ -883,14 +983,10 @@ static func _props(n: Node3D, kind: String) -> Node3D:
 			for i in 3: n.add_child(_cyl(0.22, 2.2, "bark", Vector3(x + (i % 2) * 0.4, 0.22 + (i / 2) * 0.38, -0.6 + i * 0.45), Vector3(PI / 2, 0, 0)))
 			n.add_child(_cyl(0.7, 0.05, "iron", Vector3(x - 0.2, 1.1, 1.4), Vector3(0, 0, PI / 2), 20))
 			n.add_child(_box(Vector3(0.5, 0.7, 1.6), "plank", Vector3(x - 0.2, 0.35, 1.4)))
-		"ziegel":   # Ziegelstapel, Brennofen-Kuppel
-			for i in 3: n.add_child(_box(Vector3(0.8, 0.5, 0.5), "c:a4482f", Vector3(x, 0.25 + (i % 2) * 0.5, -1.2 + (i / 2) * 0.6)))
-			n.add_child(_cyl(0.9, 1.1, "c:8c3d28", Vector3(x + 0.2, 0.55, 1.1), Vector3.ZERO, 12, 0.5))
-			n.add_child(_box(Vector3(0.1, 0.45, 0.5), "ember", Vector3(x - 0.62, 0.3, 1.1)))
-		"stahl":   # glühender Hochofen, Erz-Haufen
-			n.add_child(_cyl(0.8, 2.2, "stone", Vector3(x + 0.1, 1.1, 0.8), Vector3.ZERO, 12, 0.55))
-			n.add_child(_box(Vector3(0.1, 0.5, 0.5), "ember", Vector3(x - 0.62, 0.45, 0.8)))
-			n.add_child(_cyl(0.6, 0.5, "c:5a4a44", Vector3(x, 0.25, -1.2), Vector3.ZERO, 8, 0.1))
+		"ziegel":   # Ziegelstapel (roh und gebrannt), Brennofen-Kuppel aus Backstein mit glühendem Schürloch
+			var zo := _ziegelofen_vox(); zo.position = Vector3(x + 0.35, 0, 0); zo.rotation_degrees.y = 90; n.add_child(zo)
+		"stahl":   # Hochofen: Schacht mit Eisenreifen, Abstich mit Rinne, Erz und Holzkohle
+			var ho := _hochofen_vox(); ho.position = Vector3(x + 0.35, 0, 0.2); ho.rotation_degrees.y = 90; n.add_child(ho)
 		"fabrik":   # Zahnrad an der Wand, Kisten
 			var g := Node3D.new(); g.name = "Zahnrad"; g.position = Vector3(2.32, 2.2, 0); n.add_child(g)
 			g.add_child(_cyl(0.7, 0.12, "iron", Vector3.ZERO, Vector3(0, 0, PI / 2), 16))

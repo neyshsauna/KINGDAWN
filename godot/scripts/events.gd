@@ -233,6 +233,8 @@ func _dig_model(d: Dictionary) -> Node3D:
 	var fm := _m(Color(0.85, 0.2, 0.15)); fm.cull_mode = BaseMaterial3D.CULL_DISABLED; flag.material_override = fm
 	flag.position = Vector3(1.15, 1.0, 0.7); n.add_child(flag)
 	if vx: load("res://scripts/vox_items.gd").convert(n, 0.0625)
+	load("res://scripts/merge.gd").merge(n)   # Reste (Hügel, Fähnchen) zusammenfassen
+	for g in n.find_children("*", "GeometryInstance3D", true, false): if (g as GeometryInstance3D).get_aabb().get_longest_axis_size() < 1.5: (g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Kleinkram ohne Schatten
 	return n
 
 # ---------------- Laufzeit ----------------
@@ -512,7 +514,8 @@ func _tourney_model(p: Vector3, host: Vector3) -> Node3D:
 	var post: Node3D = Castle.banner(Color(0.85, 0.66, 0.25), 0.6, 1.2); post.position = Vector3(-6.5, 1.6, 10.5); n.add_child(post)
 	_bx(n, Vector3(0.1, 2.6, 0.1), fence, Vector3(-6.5, 1.3, 10.5))
 	tourney_herald = n.to_global(Vector3(-6.5, 0, 9.6))
-	var lt: Node3D = P.torch(true); lt.position = Vector3(-5.6, 0, 10.5); n.add_child(lt)
+	var lt: Node3D = P.torch(true); lt.position = Vector3(-5.6, 0, 10.5); lt.set_meta("nomerge", true); n.add_child(lt)
+	load("res://scripts/merge.gd").merge(n)   # ~35 Einzelteile → wenige Zeichenaufrufe (Banner-Tücher bleiben beweglich)
 	return n
 var tourney_herald := Vector3.INF
 

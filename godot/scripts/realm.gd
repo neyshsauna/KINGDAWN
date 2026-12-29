@@ -673,6 +673,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 			var mill: Node3D = Pieces.mill(); mill.position = mp - c + Vector3(0, world.h(mp.x, mp.z) - c.y - 0.1, 0); mill.rotation.y = atan2(c.x - mp.x, c.z - mp.z)
 			root.add_child(mill); world.clear_area(mp, 3.5); world.add_obstacle(mp, 1.8, 1.45, 6.0)
 			pl["mill"] = mill; mill.get_node("Fluegel").set_meta("nomerge", true); mills.append(mill.get_node("Fluegel"))
+			load("res://scripts/merge.gd").merge(mill.get_node("Fluegel"))   # 4 Flügel × 11 Teile → je Material ein Netz, dreht sich als Ganzes weiter
 	# Mauer neu
 	if stage >= 1:
 		if pl["wall"]: (pl["wall"] as Node3D).queue_free()
