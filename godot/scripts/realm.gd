@@ -250,7 +250,7 @@ func _make_village(c: Vector3, nm: String, realm_i: int, stage: int, rng: Random
 	var well: Node3D = Pieces.well(); well.position = Vector3(0, world.h(c.x, c.z) - c.y + 0.12, 0); root.add_child(well)
 	var bh: Node3D = Volk.brunnenhaus(volk_reich(realm_i))
 	if bh: bh.position = Vector3(0, world.h(c.x, c.z) - c.y, 0); root.add_child(bh); load("res://scripts/voxelize.gd").run(world, root, [bh])
-	world.add_obstacle(c, 1.4 if bh == null else 1.75)
+	world.add_obstacle(c, 1.4 if bh == null else 1.75, 1.0, 2.6)   # Kranz fest, man kommt noch an den Rand
 	_market(pl)
 	var sp: Vector3 = pl["msp"]
 	world.no_grass_px(c, 7.0)
@@ -337,7 +337,7 @@ func _market(pl: Dictionary) -> void:
 		var stall: Node3D = basar if basar else Pieces.fit(Pieces.PR + "Stall_Empty.gltf", 1.84, 0.93)
 		stall.position = Vector3(sp.x - c.x, world.node_ground(stall, sp) - c.y + 0.05, sp.z - c.z); stall.rotation.y = face; root.add_child(stall)
 		if basar: basar.position.y = world.h(sp.x, sp.z) - c.y; load("res://scripts/voxelize.gd").run(world, root, [basar])
-		world.add_obstacle(sp, 0.9)
+		world.add_obstacle(sp, 0.9, 0.75, 2.2)
 		var fw := Vector3(sin(face), 0, cos(face)); var rt := Vector3(fw.z, 0, -fw.x)
 		for j in 2:
 			var g: String = goods[rng.randi() % goods.size()]
@@ -544,7 +544,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		var n: Node3D = Pieces.fit(path, w, d)
 		n.position = Vector3(wp.x - c.x, (wp.y if world.vox and hf < 1.1 else world.node_ground(n, wp, rot + ry)) - c.y, wp.z - c.z); n.rotation.y = rot + ry
 		root.add_child(n)
-		if maxf(obs, hf * 0.8) > 0.2 and not path.contains("Fence"): world.add_obstacle(wp, maxf(obs, hf * 0.8))   # niemand läuft durch Fässer und Bänke
+		if maxf(obs, hf * 0.8) > 0.2 and not path.contains("Fence"): world.add_obstacle(wp, maxf(obs, hf * 0.8), hf * 0.75, 0.8)   # niemand läuft durch Fässer und Bänke
 	var spot := func(k: String, lp: Vector3, ldir: Vector3) -> void:   # Arbeitsplatz für Bewohner (settler._village_life)
 		var wp: Vector3 = xf * lp; var dv: Vector3 = xf.basis * ldir
 		if world.walkable(wp): pl["spots"].append({"k": k, "p": wp, "f": atan2(dv.x, dv.z)})
@@ -575,7 +575,7 @@ func _yard(pl: Dictionary, hn: Node3D, gp: Vector3, rot: float, wd: int, dd: int
 		var wl := Vector3(-sx * (wd * 0.5 + 0.6), 0, -dd * 0.15); var ww: Vector3 = xf * wl
 		if Vector2(ww.x - c.x, ww.z - c.z).length() < 21.0 and world.walkable(ww):
 			var wp: Node3D = Pieces.woodpile(r); wp.position = Vector3(ww.x - c.x, world.node_ground(wp, ww) - c.y, ww.z - c.z)
-			wp.rotation.y = rot + PI * 0.5 * -sx; root.add_child(wp); world.add_obstacle(ww, 0.7)
+			wp.rotation.y = rot + PI * 0.5 * -sx; root.add_child(wp); world.add_obstacle(ww, 0.7, 0.45, 0.9)
 			spot.call("holz", Vector3(-sx * (wd * 0.5 + 1.95), 0, -dd * 0.15 + 0.9), Vector3(sx, 0, -0.2))
 	elif kind == "wohnen" and r.randf() < 0.5:   # Hofzaun an der hinteren Ecke
 		for k in 2:
@@ -610,7 +610,7 @@ func _house_fx(hn: Node3D, kind: String, wd: int, dd: int, fl: int) -> void:
 		for c in hn.get_children():
 			if c is Node3D and c.has_meta("aussen"):
 				world.settle_aussen(c)
-				if c.visible: world.add_obstacle(c.global_position, 0.45 if String(c.name).contains("Barrel") else 0.6)
+				if c.visible: world.add_obstacle(c.global_position, 0.45 if String(c.name).contains("Barrel") else 0.6, 0.32, 0.8)
 	load("res://scripts/merge.gd").merge(hn)
 	for m in hn.find_children("*", "GeometryInstance3D", true, false):
 		view_range(m, 210.0); (m as GeometryInstance3D).visibility_range_end_margin = 10.0
@@ -671,7 +671,7 @@ func _grow_village(pl: Dictionary, stage: int, rng = null) -> void:
 		var mp := c + Vector3(cos(ma), 0, sin(ma)) * 31.0
 		if not world.in_lake(mp, 4.0):
 			var mill: Node3D = Pieces.mill(); mill.position = mp - c + Vector3(0, world.h(mp.x, mp.z) - c.y - 0.1, 0); mill.rotation.y = atan2(c.x - mp.x, c.z - mp.z)
-			root.add_child(mill); world.clear_area(mp, 3.5); world.add_obstacle(mp, 1.8)
+			root.add_child(mill); world.clear_area(mp, 3.5); world.add_obstacle(mp, 1.8, 1.45, 6.0)
 			pl["mill"] = mill; mill.get_node("Fluegel").set_meta("nomerge", true); mills.append(mill.get_node("Fluegel"))
 	# Mauer neu
 	if stage >= 1:
@@ -760,7 +760,7 @@ func _make_fortress(c: Vector3, nm: String, realm_i: int, kind: String) -> void:
 		world.add_obstacle(gp, maxf(b[2], b[3]) * 0.55 + 0.4)
 		Castle.smoke(hn, Vector3(1.3, 5.2, -1.2) if b[4] == "schmiede" else Vector3(b[2] * 0.25, 5.0, -b[3] * 0.2), 1.0 if b[4] == "schmiede" else 0.45)
 	var wp: Vector3 = at.call(R * 0.3, R * 0.2)
-	var well: Node3D = Pieces.well(); well.position = Vector3(wp.x - c.x, world.node_ground(well, wp) - c.y, wp.z - c.z); root.add_child(well); world.add_obstacle(wp, 1.1)
+	var well: Node3D = Pieces.well(); well.position = Vector3(wp.x - c.x, world.node_ground(well, wp) - c.y, wp.z - c.z); root.add_child(well); world.add_obstacle(wp, 1.1, 0.95, 2.4)
 	var flag := Castle.flag(col, 7.0); var fp: Vector3 = at.call(R * 0.15, -R * 0.15)
 	flag.position = Vector3(fp.x - c.x, world.node_ground(flag, fp) - c.y, fp.z - c.z); root.add_child(flag); pl["flag"] = flag
 	_fort_yard(pl, root, c, R, kw, kp, fwd, side, face, gates[0], kind)
@@ -820,7 +820,7 @@ func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, k
 	var put := func(path: String, w: float, d: float, wp: Vector3, ry: float, obs: float) -> void:
 		var n: Node3D = Pieces.fit(path, w, d)
 		n.position = Vector3(wp.x - c.x, world.node_ground(n, wp, ry) - c.y, wp.z - c.z); n.rotation.y = ry; root.add_child(n)
-		if obs > 0.0: world.add_obstacle(wp, obs)
+		if obs > 0.0: world.add_obstacle(wp, obs, maxf(w, d) * 0.4, 1.0)
 	var free := func(wp: Vector3, rr: float) -> bool:
 		for o in [Vector3.ZERO, Vector3(rr, 0, 0), Vector3(-rr, 0, 0), Vector3(0, 0, rr), Vector3(0, 0, -rr)]:
 			if not world.walkable(wp + o): return false
@@ -865,7 +865,7 @@ func _fort_yard(pl: Dictionary, root: Node3D, c: Vector3, R: float, kw: float, k
 	var wp2: Vector3 = at.call(R * 0.05 - 3.4, -R * 0.55 + 2.0)
 	if free.call(wp2, 0.9):
 		var wpn: Node3D = Pieces.woodpile(r); wpn.position = Vector3(wp2.x - c.x, world.node_ground(wpn, wp2) - c.y, wp2.z - c.z); wpn.rotation.y = face; root.add_child(wpn)
-		world.add_obstacle(wp2, 0.7)
+		world.add_obstacle(wp2, 0.7, 0.45, 0.9)
 
 ## Zufallsstelle, an der eine Figur frei steht (nicht in Mauer, Turm oder Haus); sonst die letzte
 func _free_spot(gen: Callable) -> Vector3:

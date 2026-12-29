@@ -329,9 +329,9 @@ func _camp_props(p: Vector3, gob := false) -> Node3D:
 	world.add_obstacle(p + lp, 1.3)
 	# Waffen und Feuerholz gegenüber
 	var wp: Vector3 = at.call(8 - side, 5.0)
-	if put.call(Vc.piece("rack"), wp, to_fire.call(wp)): world.add_obstacle(p + wp, 0.7)
+	if put.call(Vc.piece("rack"), wp, to_fire.call(wp)): world.add_obstacle(p + wp, 0.7, 0.45, 1.4)
 	var hp: Vector3 = at.call(8 - side, 7.5)
-	if put.call(Vc.piece("pile"), hp, to_fire.call(hp)): world.add_obstacle(p + hp, 1.0)
+	if put.call(Vc.piece("pile"), hp, to_fire.call(hp)): world.add_obstacle(p + hp, 1.0, 0.7, 0.8)
 	# Rücken: Palisade; Zugang: Fackeln (Banditen) oder Schädelpfähle (Goblins)
 	var w := at.call(2, 1.0).normalized() as Vector3
 	if gob or r.randf() < 0.5:
@@ -340,7 +340,7 @@ func _camp_props(p: Vector3, gob := false) -> Node3D:
 			put.call(Vc.piece("stakes", r.randi() % 3), pp, to_fire.call(at.call(0, 11.0)))
 	for k in [-1, 1]: put.call(Vc.piece("spike", 0) if gob else Vc.torch(), (at.call(4, 10.5) + w * 2.0 * k).snapped(Vector3.ONE * 0.5), to_fire.call(at.call(0, 9.0)))
 	if gob:
-		var tq: Vector3 = at.call(0, 6.0); put.call(Vc.piece("totem"), tq, to_fire.call(tq)); world.add_obstacle(p + tq, 0.7)
+		var tq: Vector3 = at.call(0, 6.0); put.call(Vc.piece("totem"), tq, to_fire.call(tq)); world.add_obstacle(p + tq, 0.7, 0.45, 3.0)
 		put.call(Vc.piece("bones", r.randi() % 3), at.call(0.6, 4.0), r.randf() * TAU)
 		for k in [-1, 1]: put.call(Vc.torch(), (tq + w * 2.0 * k).snapped(Vector3.ONE * 0.5))
 	world.add_obstacle(p, 1.0)

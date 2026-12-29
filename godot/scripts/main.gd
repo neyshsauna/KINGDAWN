@@ -175,6 +175,7 @@ func _ready() -> void:
 	story = load("res://scripts/story.gd").new(); story.name = "Story"; add_child(story); story.setup(self)
 	events = load("res://scripts/events.gd").new(); events.name = "Events"; add_child(events); events.setup(self)
 	goblins = load("res://scripts/goblins.gd").new(); goblins.name = "Goblins"; add_child(goblins); goblins.setup(self)
+	boden = load("res://scripts/boden.gd").new(); boden.name = "Boden"; add_child(boden); boden.setup(self)
 	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
 	arbeit = load("res://scripts/arbeit.gd").new(); arbeit.name = "Arbeit"; add_child(arbeit); arbeit.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
@@ -1626,6 +1627,7 @@ const PAD_HELP_PS := "Linker Stick laufen · L3 rennen · □ benutzen · R2 ang
 const PAD_HELP_XB := "Linker Stick laufen · L3 rennen · X benutzen · RT angreifen · LT blocken · LB/RB Werkzeug · Y Menü · ↓ Karte · Menütaste Pause"
 var creatures            # creatures.gd (Tiere, Banditen, Untote, Goblins)
 var settlers             # settlers.gd (Wanderer, Siedler, Berufe, Stufen)
+var boden                # boden.gd (Abgelegtes)
 var beute                # lagerbeute.gd (Truhen, Kisten, Säcke in den Lagern)
 var gob_pos := []        # Lage der Goblin-Lager aus dem Spielstand (leer = neu suchen)
 var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
@@ -1675,6 +1677,7 @@ func _res_kind(path: String) -> String:
 
 func _res_show(r: Dictionary, on: bool) -> void:
 	if is_instance_valid(r.get("body")): (r["body"] as CollisionShape3D).disabled = not on
+	if r.has("obs"): r["obs"][1] = _fels_r(r["t"]) + 0.3 if on else 0.0   # abgebaut = auch für Bewohner frei
 	for p in r["parts"]:
 		(p[0] as MultiMesh).set_instance_transform(p[1], p[2] if on else Transform3D(Basis().scaled(Vector3.ZERO), (p[2] as Transform3D).origin))
 
@@ -1684,6 +1687,8 @@ func find_target(pos: Vector3, fwd: Vector3) -> Dictionary:
 	if harbor and harbor.near_ship(pos): return {"k": "ship"}
 	var bi: int = beute.near(pos) if beute else -1
 	if bi >= 0: return {"k": "beute", "i": bi}
+	var bo: int = boden.near(pos, fwd) if boden else -1
+	if bo >= 0: return {"k": "boden", "i": bo}
 	if caves:
 		if caves.current >= 0:
 			if caves.near_exit(pos): return {"k": "cave_exit"}
@@ -1756,6 +1761,7 @@ func target_text(tg: Dictionary) -> String:
 		"cave_exit": return "E  Höhle verlassen"
 		"cave_chest": return "E  Schatztruhe öffnen"
 		"beute": return beute.prompt(tg["i"])
+		"boden": return boden.prompt(tg["i"])
 		"vein": return caves.vein_text(tg["i"])
 		"fruit": return orchard.prompt(tg["i"])
 		"tree": return "E  Baum fällen" + ("" if surv.owns("axe") else "  (du brauchst eine Axt – Tab → Herstellen)")
@@ -1848,6 +1854,7 @@ func interact(pl) -> void:
 		"cave_chest": caves.open_chest()
 		"arbeit": arbeit.anpacken()
 		"beute": beute.open(tg["i"])
+		"boden": boden.aufheben(tg["i"])
 		"vein":
 			if not surv.auto_tool("pick"): return toast("Ohne Spitzhacke geht das nicht. Stell eine her (Tab).")
 			pl.start_swing("ore", tg["i"], caves.vein_xf(tg["i"]))
@@ -1995,7 +2002,7 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
@@ -2024,6 +2031,7 @@ func load_state(d: Dictionary) -> void:
 	aufstand.load_state(d.get("auf", []))
 	goblins.load_state(d.get("gob", {}))
 	beute.load_state(d.get("lb", []))
+	boden.load_state(d.get("bo", []))
 	if d.get("spawn", []).size() == 3: spawn_pos = Vector3(d["spawn"][0], d["spawn"][1], d["spawn"][2])
 	if d.get("start", []).size() == 2: _set_start(Vector3(d["start"][0], 0, d["start"][1]))
 	var nf: int = d.get("felled", []).size(); var gone: Array = d.get("felled", []) + d.get("clr", [])
@@ -2221,6 +2229,18 @@ func _scatter() -> void:
 ## Äste (und Kiesel um die Orte) zum Aufheben, wie in der HTML-Fassung. Nach Orten und Straßen, damit nichts davon weggeräumt wird:
 ## unter Bäumen, vereinzelt überall (auch Wüste und Schnee) und ein Ring um jeden Ort, denn dort ist die Umgebung sonst leer.
 func _aeste() -> void:
+	for r in res:   # Orte und Wege haben den Boden nachträglich geebnet: was jetzt schwebt oder versunken ist, neu aufsetzen
+		var d: float = r["t"].origin.y - h(r["t"].origin.x, r["t"].origin.z)
+		if d > 0.35 or d < -0.9 * r["t"].basis.get_scale().x:
+			if r["parts"].is_empty() or r["parts"][0].size() < 4: continue
+			var tl: Array = r["parts"][0][3]; var fuss: AABB = (tl[1] as Transform3D) * foot_aabb(tl[0])
+			var hub: float = settle_aabb(Transform3D(r["t"].basis, Vector3(r["t"].origin.x, h(r["t"].origin.x, r["t"].origin.z), r["t"].origin.z)), fuss).origin.y - r["t"].origin.y
+			r["t"].origin.y += hub
+			for p in r["parts"]:
+				p[2].origin.y += hub
+				if r["alive"]: (p[0] as MultiMesh).set_instance_transform(p[1], p[2])
+	for r in res:   # Felsen: ab jetzt auch für Bewohner im Weg (erst nach dem Weltaufbau, sonst verschieben sich die Orte)
+		if r["kind"] == "fels": add_obstacle(r["t"].origin, _fels_r(r["t"]) + 0.3 if r["alive"] else 0.0); r["obs"] = obstacles.back()
 	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 13 + 77
 	var pl := {"Branch_1": [], "Pebble_Round_2": []}; var E := SIZE * 0.47
 	var leg := func(art: String, x: float, z: float) -> void:
@@ -2974,7 +2994,25 @@ func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-
 					var cy := CylinderShape3D.new(); cy.radius = FELS_R * s; cy.height = 0.95 * s; _stamm[key] = cy
 				var cs := CollisionShape3D.new(); cs.shape = _stamm[key]; cs.position = rr["t"].origin + Vector3(0, 0.47 * s, 0)
 				cs.disabled = not rr["alive"]; sb.add_child(cs); rr["body"] = cs
+	for gz in range(q.y * 4, q.y * 4 + 4):   # Brunnen, Stände, Kisten …: was Bewohner umgehen, hält auch den Spieler auf
+		for gx in range(q.x * 4, q.x * 4 + 4):
+			for o in _obs_grid.get(Vector2i(gx, gz), []):
+				if o.size() < 4 or floori(o[0].x / 8.0) != gx or floori(o[0].z / 8.0) != gz: continue
+				var key := "o%.2f_%.1f" % [o[2], o[3]]
+				if not _stamm.has(key):
+					var cy := CylinderShape3D.new(); cy.radius = o[2]; cy.height = o[3] + 0.5; _stamm[key] = cy
+				var cs := CollisionShape3D.new(); cs.shape = _stamm[key]; cs.position = Vector3(o[0].x, h(o[0].x, o[0].z) + o[3] * 0.5 - 0.25, o[0].z); sb.add_child(cs)
 	return sb
+
+## Körper der Kachel neu bauen, wenn neben dem Spieler etwas dazukommt oder verschwindet (Dorf wächst, Heer räumt auf)
+func _fest_neu(p: Vector3) -> void:
+	var q := Vector2i(floori(p.x / 32.0), floori(p.z / 32.0))
+	if not _koll_baum.has(q) or _fest_offen.has(q): return
+	_fest_offen[q] = true
+	(func():
+		_fest_offen.erase(q)
+		if _koll_baum.has(q): _koll_baum[q].queue_free(); _koll_baum[q] = _stamm_koerper(q); add_child(_koll_baum[q])).call_deferred()
+var _fest_offen := {}
 
 const FELS_R := 0.8   # Radius eines Felsens bei Größe 1
 func _fels_r(t: Transform3D) -> float: return FELS_R * t.basis.get_scale().x
@@ -3438,9 +3476,12 @@ func remove_obstacles(arr: Array) -> void:
 	for o in arr:
 		obstacles.erase(o)
 		for k in _obs_grid: (_obs_grid[k] as Array).erase(o)
+		if o.size() > 3: _fest_neu(o[0])
 var _obs_grid := {}   # 8-m-Raster: Burgmauern bringen Hunderte Hindernisse, walkable() prüft nur die eigene Zelle
-func add_obstacle(p: Vector3, r: float) -> void:
-	var o := [p, r]; obstacles.append(o)
+## r = so weit gehen Bewohner darum herum · fest = Radius des Körpers für den Spieler (0 = hat schon einen oder ist flach), hoch = seine Höhe
+func add_obstacle(p: Vector3, r: float, fest := 0.0, hoch := 1.0) -> void:
+	var o := [p, r] if fest <= 0.0 else [p, r, fest, hoch]; obstacles.append(o)
+	if fest > 0.0: _fest_neu(p)
 	for gz in range(floori((p.z - r) / 8.0), floori((p.z + r) / 8.0) + 1):
 		for gx in range(floori((p.x - r) / 8.0), floori((p.x + r) / 8.0) + 1):
 			var k := Vector2i(gx, gz)

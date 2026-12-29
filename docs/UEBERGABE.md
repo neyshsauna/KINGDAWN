@@ -2,7 +2,13 @@
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
 
-**29.12. Zusammengeführt als 3.98 (noch kein Update):** `grafik` (Äcker im Würfelstil, klares Fensterglas, Kamin, Esse) und `inhalt` (Schildblock hält zusammen, Übungsplatz im Winter). Grundlage für die neue Runde.
+**29.12. Hinwerfen, feste Körper, Festhänger (3.98, zehntes Update):**
+- `scripts/boden.gd` (`world.boden`, Speicher `bo`): Gegenstände im Inventar antippen → „Hinwerfen“ (einzeln oder alles), mit E/Hand wieder aufheben. Werkzeug behält Zustand und Stufe. Das Modell entsteht aus dem Symbol (16 × 16 Würfel). Test `--bugtest=boden`.
+- `main.add_obstacle(p, r, fest, hoch)`: `r` hält Bewohner fern, `fest` ist neu der Radius des Körpers für den Spieler. Brunnen, Marktstände, Mühle, Fässer, Kisten, Holzstapel, Puppen sind jetzt fest. **Neue Hindernisse immer mit `fest` eintragen**, wenn sie keinen eigenen Körper haben. Test `--bugtest=fest` listet, was fehlt (Beete und Koppeln sind Absicht).
+- Felsen stehen auch Bewohnern im Weg (`r["obs"]`, Radius 0 wenn abgebaut). Sammelgut wird nach dem Bau der Orte neu aufgesetzt (vorher schwebten oder versanken rund 240 Teile).
+- Festhänger: `creature._move` prüfte den Hang auf der Schrittlänge eines Bildes, wer vor einer Bodenstufe stand, kam je nach Bildrate nie mehr weg. Dazu `_stau_pruefen` (Ausweichen, neues Ziel, aus Hindernissen heraus). Tests `--bugtest=steck` (vier Tageszeiten, `KD_ART=v`), `--bugtest=steinbruch`. Offen: In Werkstädten hängt vereinzelt noch jemand.
+
+**29.12. Zusammengeführt als 3.98:** `grafik` (Äcker im Würfelstil, klares Fensterglas, Kamin, Esse) und `inhalt` (Schildblock hält zusammen, Übungsplatz im Winter). Grundlage für die neue Runde.
 
 **28.12. Zusammengeführt als 3.97 (neuntes Update):** `grafik` (Tannenäste über Kopfhöhe, Schmelzofen, gealterte Häuser, Glas, Fern-Fassung der Inselbauten, Horizont im Titel) und `inhalt` (Volk-Leitfaden, Mithelfen, gestaffelte Aufträge, Ränge). Feldzugtest robuster: „Schildblock vor dem Tor“ fiel nur durch, wenn Teil A dasselbe Tor schon eingeschlagen hatte; sind alle Burgen erobert, nimmt Teil D einen Aufstand als Ziel. Beides waren Testfehler, keine Spielfehler. Offen für „Kingdawn“: rund 860 Zeichenaufrufe im Dorf, Ziel etwa 500; Bildrate auf dem iPhone messen.
 

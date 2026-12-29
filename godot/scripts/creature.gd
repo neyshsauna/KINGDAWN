@@ -528,6 +528,30 @@ func _walk_ok(p: Vector3) -> bool:
 	if cave >= 0: return world.caves.walkable(cave, p)
 	return world.walkable(p, position)
 
+func _frei(p: Vector3) -> bool: return world.caves.walkable(cave, p) if cave >= 0 else world.walkable(p)
+
+## Läuft, kommt aber nicht voran: andere Seite versuchen, dann ein anderes Ziel, notfalls aus dem Hindernis heraus
+var _stau_p := Vector3.INF
+var _stau_t := 0.0
+var _stau_n := 0
+func _stau_pruefen(dt: float) -> void:
+	_stau_t += dt
+	if _stau_t < 1.0: return
+	_stau_t = 0.0
+	var land: bool = cave >= 0 or world.h(position.x, position.z) > world.WATER_H + 0.1
+	if land and not _frei(position): _stau_n = 9   # steckt in etwas drin, auch wenn es gerade steht
+	elif speed < 0.5 or _stau_p.distance_to(position) > 0.35: _stau_n = 0
+	else: _stau_n += 1
+	if _stau_n > 0:
+		_avoid_side = -_avoid_side if _avoid_side != 0.0 else 1.0; _avoid_t = 1.5; _sc_t = 0.0
+		if _stau_n == 9:
+			for r in [0.6, 1.2, 2.0, 3.0, 4.5]:
+				for k in 12:
+					var q: Vector3 = position + Vector3(cos(k * TAU / 12.0), 0, sin(k * TAU / 12.0)) * r
+					if _frei(q): position = q; _stau_p = q; return
+		elif _stau_n >= 2 and state == "wander": goal = position; state = "idle"; t_state = randf_range(1.0, 3.0); speed = 0.0; _stau_n = 0
+	_stau_p = position
+
 var perch := -1e9   # Mauerschütze: steht fest auf dem Wehrgang (Höhe), läuft nicht
 var aim_t := 0.0    # Mauerschütze zielt (Bogen gespannt), von realm gesetzt
 func _move(dt: float) -> void:
@@ -541,7 +565,12 @@ func _move(dt: float) -> void:
 	var v := Vector3(sin(yaw), 0, cos(yaw)) * speed
 	if raid and speed > 0.0 and world.angriff and world.angriff.moat_at(position): v *= 0.45   # im Graben: mühsam
 	var np := position + v * dt
-	if speed > 0.0 and not _walk_ok(np): np = position
+	# Hier ohne Hangprüfung: die macht die Steuerung auf 0,8 m und 1,6 m. Auf der Schrittlänge eines Bildes hing sie an der Bildrate,
+	# und wer vor einer Bodenstufe stand, kam nie mehr weg.
+	if speed > 0.0 and not _frei(np):
+		var nx := Vector3(np.x, 0, position.z); var nz := Vector3(position.x, 0, np.z)   # an der Kante entlanggleiten
+		np = nx if _frei(nx) else (nz if _frei(nz) else position)
+	_stau_pruefen(dt)
 	np = mgr.separate(self, np)
 	np.y = world.caves.floor_y(cave) if cave >= 0 else world.h(np.x, np.z)
 	position = np
