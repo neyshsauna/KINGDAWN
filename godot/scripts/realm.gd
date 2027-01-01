@@ -1114,6 +1114,7 @@ func villager_talk(npc) -> void:
 	if pl == null: return
 	if pl.has("work"): return WT.talk(self, npc, pl)
 	if npc.has_meta("wirt"): return world.haus.wirt_reden(npc, pl)
+	if npc.has_meta("fuhr"): return world.fahrt.reden(npc, pl)
 	if npc == world.laufbahn.vs.hauptmann: return world.laufbahn.vs.reden(npc)
 	if world.laufbahn.weg.dran(npc): return world.laufbahn.weg.rede(npc)
 	if world.laufbahn.an() and world.laufbahn.eigener_ort(pl) and npc == pl.get("king") and not world.laufbahn.herrscher(): return world.laufbahn.audienz(npc)
@@ -2455,7 +2456,7 @@ const FOC := {"food": ["Nahrung", 1.0], "wood": ["Holz", 1.0], "stone": ["Stein"
 var _res_t := 14.0
 
 func residents(pl: Dictionary) -> Array:
-	return pl.get("npcs", []).filter(func(q): return is_instance_valid(q) and not q.recruited and not q.trader and not q.has_meta("vguard") and not String(q.nm).begins_with("Vorsteher") and q.villager == pl["nm"])
+	return pl.get("npcs", []).filter(func(q): return is_instance_valid(q) and not q.recruited and not q.trader and not q.has_meta("vguard") and not q.has_meta("steht") and not String(q.nm).begins_with("Vorsteher") and q.villager == pl["nm"])
 
 func _spawn_res(pl: Dictionary, d := {}):
 	var male: bool = d.get("male", randf() < 0.5)

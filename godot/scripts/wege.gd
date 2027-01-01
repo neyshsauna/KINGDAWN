@@ -3,7 +3,8 @@ extends Node
 ## laufend aufgefrischt (neue Häuser, Zäune), damit nichts ruckelt. Ohne fertiges Raster laufen Bewohner wie bisher geradeaus.
 
 const Z := 0.75
-const N := 136         # Zellen je Seite (102 m, reicht für eine Stadt)
+const N := 224         # Zellen je Seite (168 m: Stadt samt Äckern davor)
+const GENAU := 52.0    # so weit um die Ortsmitte wird mit Körperbreite geprüft, draußen reicht die Zellmitte
 const RAND := [Vector3(0.28, 0, 0.28), Vector3(-0.28, 0, 0.28), Vector3(0.28, 0, -0.28), Vector3(-0.28, 0, -0.28)]
 const JE_BILD := 140   # Prüfungen je Bild
 const FRISCH := 60.0   # s, danach wird ein benutztes Raster neu geprüft
@@ -39,7 +40,7 @@ func _process(dt: float) -> void:
 		while rest > 0 and int(g["i"]) < N * N:
 			var i: int = g["i"]; var id := Vector2i(i % N, i / N); var p := punkt(g, id)
 			var frei: bool = world.walkable(p); rest -= 1
-			if frei:   # Ränder der Zelle mitprüfen, sonst führt der Weg um Ecken durch die Wand
+			if frei and absf(id.x - N * 0.5) * Z < GENAU and absf(id.y - N * 0.5) * Z < GENAU:   # Ränder der Zelle mitprüfen, sonst führt der Weg um Ecken durch die Wand
 				for e in RAND: if not world.walkable(p + e): frei = false; break
 				rest -= 3
 			a.set_point_solid(id, not frei); g["i"] = i + 1
@@ -62,6 +63,13 @@ func _freie(g: Dictionary, id: Vector2i) -> Vector2i:   # nächste freie Zelle (
 				if a.is_in_boundsv(q) and not a.is_point_solid(q) and Vector2(x, y).length() < bd: bd = Vector2(x, y).length(); best = q
 		if best.x >= 0: return best
 	return Vector2i(-1, -1)
+
+## Kommt man vom Platz des Orts dorthin? Ohne fertiges Raster: ja
+func frei(c: Vector3, p: Vector3) -> bool:
+	var g := gitter(c)
+	if not g["fertig"]: return true
+	var a: AStarGrid2D = g["a"]; var z := _freie(g, zelle(g, p)); var m := _freie(g, zelle(g, c))
+	return z.x >= 0 and m.x >= 0 and punkt(g, z).distance_to(Vector3(p.x, 0, p.z)) < 1.2 and not a.get_id_path(m, z).is_empty()
 
 func linie_frei(g: Dictionary, von: Vector3, nach: Vector3) -> bool:
 	# Körperbreite mitprüfen: Mitte und beide Schultern, sonst streift die Abkürzung die Ecke des Nachbarfelds

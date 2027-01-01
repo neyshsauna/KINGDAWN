@@ -14,6 +14,14 @@ Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem A
 - See-Marsch behoben (Spielinhalt, 0f104c0, mit drin). `--marschtest` hatte zu wenig Bilder für die Umwege, jetzt grün für Römer und Osmanen.
 
 **29.12. Runde „Orte und Versorgung“ (mit 3.99 zusammengeführt):**
+
+**29.12. ZWISCHENSTAND Tagesablauf und Fuhrmann (Zweig `inhalt`, Gesamt-Regression fehlt noch; letzter voll getesteter Stand: 0f104c0):**
+- `alltag.gd`: Beruf, Zuhause und Tagesablauf je Dorfbewohner (Arbeit, Mittag, Feierabend an der Taverne, nachts im Haus). `wege.gd` N = 224, damit Bewohner die Äcker erreichen. Test `--alltagtest`.
+- `fahrt.gd` (`world.fahrt`): Fuhrmann vor jedem Dorf, Mitfahren, Überspringen, Pferd mit Sattel für 75 Münzen. Pferd vom Heer ab `laufbahn.PFERD_AB` (Speicherfeld `lauf.pf`). Test `--fahrttest`.
+- 4.00 ist eingemischt. Leiste voll: neues Werkzeug (z. B. Hammer) war nur im Inventar und kam nie in die Hand. Jetzt Hinweis und Knopf „In die Leiste“ (`surv.in_leiste`). Test `--hammertest` (8× OK).
+- Offen: `alt.sh`-Umfang (paket, stimmig, auftrag, Ladetest, volk), Feldzug, Aufstand, Weg, Marsch, `--bugtest=steck`; Eintrag in CLAUDE.md; FPS mit größerem Wegenetz.
+
+**29.12. Runde „Orte und Versorgung“ (Zweig `inhalt`, noch nicht zusammengeführt):**
 - `ortsplan.gd` (Geländefassung `terr = 6`, nur neue Welten): 13 Orte statt 30 bei 768 m, mindestens rund 110 m Abstand. Stufen Weiler/Dorf/Stadt mit 5/11/24 Häusern, geschwungene Hauptstraße von Tor zu Tor, Felder auf Lichtungen, immer mindestens zwei Reiche. `roads.ortswege()` zeichnet nur die Gassen der jetzigen Größe, weitere kommen beim Wachsen.
 - `haus.gd` (`world.haus`): Bett, Truhe, Herd in Dorfhäusern, Brunnen, Wirt vor der Taverne. Spielstand `haus`.
 - `versorgung.gd` (`laufbahn.vs`): Rationen, Rast, Nachschub, Planung ab `PLANER`, Marsch überspringen, kein Frieren beim Heer. Spielstand `lauf.vs`.

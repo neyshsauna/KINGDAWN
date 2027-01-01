@@ -179,6 +179,7 @@ func _ready() -> void:
 	boden = load("res://scripts/boden.gd").new(); boden.name = "Boden"; add_child(boden); boden.setup(self)
 	beute = load("res://scripts/lagerbeute.gd").new(); beute.name = "Lagerbeute"; add_child(beute); beute.setup(self)
 	haus = load("res://scripts/haus.gd").new(); haus.name = "Haus"; add_child(haus); haus.setup(self)
+	fahrt = load("res://scripts/fahrt.gd").new(); fahrt.name = "Fahrt"; add_child(fahrt); fahrt.setup(self)
 	for pl in realm.places: haus.wirt(pl)
 	arbeit = load("res://scripts/arbeit.gd").new(); arbeit.name = "Arbeit"; add_child(arbeit); arbeit.setup(self)
 	quests = load("res://scripts/quests.gd").new(); quests.name = "Quests"; add_child(quests); quests.setup(self)
@@ -292,6 +293,9 @@ func _ready() -> void:
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
 		if s.begins_with("--nutztest"): _nutztest(s.trim_prefix("--nutztest").trim_prefix("=")); return
+		if s == "--hammertest": _hammertest(); return
+		if s.begins_with("--fahrttest"): _fahrttest(s.trim_prefix("--fahrttest").trim_prefix("=")); return
+		if s.begins_with("--alltagtest"): _alltagtest(s.trim_prefix("--alltagtest").trim_prefix("=")); return
 		if s.begins_with("--wegbild="): _wegbild(s.get_slice("=", 1)); return
 		if s.begins_with("--marschtest"): _marschtest(s.trim_prefix("--marschtest").trim_prefix("=")); return
 		if s.begins_with("--ortetest"): _ortetest(s.trim_prefix("--ortetest").trim_prefix("=")); return
@@ -1708,6 +1712,7 @@ var beute                # lagerbeute.gd (Truhen, Kisten, Säcke in den Lagern)
 var gob_pos := []        # Lage der Goblin-Lager aus dem Spielstand (leer = neu suchen)
 var goblins              # goblins.gd (Goblin-Lager, Herkunft der Überfälle)
 var begegnung            # begegnung.gd (fahrender Händler, verletzter Reisender)
+var fahrt                # fahrt.gd (Fuhrmann, Mitfahren, Pferdekauf)
 var haus                 # haus.gd (Bett, Truhe, Herd, Brunnen, Wirt)
 var arbeit               # arbeit.gd (Mithelfen im Dorf)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
@@ -2134,6 +2139,7 @@ func load_state(d: Dictionary) -> void:
 		r["alive"] = int(e[1]) == 1; r["back"] = clock + float(e[2]); r["hp"] = int(e[3])
 		if not r["alive"]: _res_show(r, false)
 var trees := []          # {t, path, parts:[[MultiMesh, idx, Transform, part]], hp, alive, body}
+const Alltag := preload("res://scripts/alltag.gd")
 var deko := []           # [MultiMesh, Orte]: reine Zierpflanzen, werden nur von Wegen geräumt
 var kakteen := {}        # 8-m-Raster → [{t, parts:[[MultiMesh, idx]], saeule}]: nicht fällbar, aber Orte räumen sie weg und man läuft nicht hindurch
 var tree_at := {}
@@ -2845,10 +2851,10 @@ func _process_body(dt: float) -> void:
 	if int(clock * 2.0) != int((clock - dt) * 2.0): _res_regrow()
 	if player and surv:
 		var fwd := Basis(Vector3.UP, player.yaw if player.first_person else player.model_yaw) * Vector3(0, 0, -1)
-		target = {} if stealth and stealth.busy else find_target(player.global_position, fwd)
-		if target.is_empty() and not (stealth and stealth.busy): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
+		target = {} if (stealth and stealth.busy) or fahrt.an() else find_target(player.global_position, fwd)
+		if target.is_empty() and not (stealth and stealth.busy) and not fahrt.an(): target = find_target(player.global_position, Basis(Vector3.UP, player.yaw) * Vector3(0, 0, -1))
 		if build.ghost == null:
-			var fp: String = fishing.prompt() if fishing else ""
+			var fp: String = fahrt.prompt() if fahrt.an() else (fishing.prompt() if fishing else "")
 			if fp == "" and (boat.on or target.is_empty() or target.get("k", "") == "water"): fp = boat.prompt()
 			if fp == "" and surv.equipped() == "rod" and fishing.can_cast(): fp = "E  Angel auswerfen"
 			if fp == "" and ride.prompt() != "" and target.is_empty(): fp = ride.prompt()
@@ -3069,6 +3075,13 @@ func _tree_bodies() -> void:   # nur noch das Suchraster; die Stämme zum Dagege
 		var key := Vector2i(floori(o.x / 8.0), floori(o.z / 8.0))
 		if not _tree_grid.has(key): _tree_grid[key] = []
 		_tree_grid[key].append(i)
+
+func staemme(p: Vector3, r: float) -> Array:   # stehende Bäume im Umkreis r (höchstens 8 m)
+	var out := []
+	for x in range(floori((p.x - r) / 8.0), floori((p.x + r) / 8.0) + 1):
+		for z in range(floori((p.z - r) / 8.0), floori((p.z + r) / 8.0) + 1):
+			for i in _tree_grid.get(Vector2i(x, z), []): if trees[i]["alive"] and Vector2(trees[i]["t"].origin.x - p.x, trees[i]["t"].origin.z - p.z).length() < r: out.append(i)
+	return out
 
 static var _stamm := {}   # Dicke → gemeinsame Form
 func _stamm_koerper(q: Vector2i) -> StaticBody3D:   # alle Baumstämme einer 32-m-Kachel
@@ -9977,6 +9990,141 @@ func _nutztest(path: String) -> void:
 	realm.villager_talk(w); if path != "": await get_tree().create_timer(1.5).timeout; await _shot(path + "_wirt.png")
 	ok.call("Fenster des Wirts", ui.open); ui.close_window(); var m0: int = surv.count("coin"); haus.kaufen("soup"); haus.kaufen("met"); ok.call("Eintopf und Met", surv.hun == 88.0 and surv.thr == 90.0 and surv.count("coin") == m0 - 7); print("HAUS ", haus.geruecht(c))
 	print("HAUS fertig"); get_tree().quit()
+
+## Test: Hammer über das echte Fenster herstellen, auch mit voller Leiste (--hammertest)
+func _hammertest() -> void:
+	var ok := func(n: String, b: bool): print("HAMMER ", n, ": ", "OK" if b else "FEHLER")
+	await get_tree().create_timer(1.5).timeout
+	for modus in ["normal", "volk"]:
+		if modus == "volk": laufbahn.start(_tv())
+		for voll in [false, true]:
+			surv.tools.erase("ham"); surv.gratis = false; surv.inv["wood"] = 2; surv.inv["stone"] = 2
+			for i in surv.hotbar.size(): surv.hotbar[i] = "hand" if i == 0 else ("knife" if voll else "")
+			surv.select(1); if not ui.panel.visible: ui.toggle()
+			ui._fill_craft(); await get_tree().process_frame
+			var da := false
+			for row in ui.craft_box.get_children():
+				if row.find_children("*", "Label", true, false).any(func(l): return l.text in ["Hammer", tr("Hammer")]):
+					var bs: Array = row.find_children("*", "Button", true, false); da = true; print("HAMMER Knopf gesperrt ", bs[-1].disabled, " Grund '", surv.recipe_ok(surv.recipes.filter(func(r): return r.get("id", "") == "ham")[0]), "'")
+					if not bs[-1].disabled: bs[-1].pressed.emit()
+					break
+			ok.call("%s, Leiste voll %s: steht in der Liste und wird hergestellt" % [modus, voll], da and surv.owns("ham"))
+			ok.call("  kommt in die Hand", surv.auto_tool("ham") and surv.equipped() == "ham")
+	print("HAMMER fertig"); get_tree().quit()
+
+## Test Fuhrmann: mitfahren, überspringen, absteigen, Pferd kaufen, Pferd vom Heer (--fahrttest[=bild], KD_VOLK=osm)
+func _fahrttest(path: String) -> void:
+	var ok := func(n: String, b: bool): print("FAHRT ", n, ": ", "OK" if b else "FEHLER")
+	await get_tree().create_timer(1.5).timeout
+	if path != "": RenderingServer.render_loop_enabled = false
+	laufbahn.start(_tv()); surv.god = true; weather.forced = 0; tod = 0.42; _apply_tod(); surv.inv["coin"] = 200
+	var pl: Dictionary = realm.places[laufbahn.heim]
+	var ruhe := func():   # keine Feinde in der Nähe, sonst fährt der Fuhrmann nicht
+		for c in creatures.list.duplicate(): if is_instance_valid(c) and creatures.hostile_near(c.position, 0.5): creatures.remove(c)
+		for f in 3: await get_tree().process_frame
+	for q in realm.places: if q.has("mx") and not q.has("fuhr"): fahrt._aufstellen(q)
+	var dorf: Array = realm.places.filter(func(q): return q.has("mx")); ok.call("Fuhrmann in jedem Dorf (%d von %d)" % [dorf.filter(func(q): return is_instance_valid(q["fuhr"])).size(), dorf.size()], dorf.all(func(q): return is_instance_valid(q["fuhr"])))
+	var npc = pl["fuhr"]; if not is_instance_valid(npc): print("FAHRT fertig"); get_tree().quit(); return
+	player.global_position = npc.position + Vector3(sin(npc.yaw), 0.3, cos(npc.yaw)) * 1.6; player.yaw = npc.yaw; await get_tree().create_timer(2.0).timeout
+	var z: Array = fahrt.ziele(pl); print("FAHRT Ziele ", z.map(func(e): return [e[0]["nm"], int(e[1]), e[2]])); ok.call("Ziele da", z.size() >= 2)
+	ok.call("ansprechbar", find_target(player.global_position, (npc.position - player.global_position).normalized()).get("s") == npc)
+	realm.villager_talk(npc); ok.call("Fenster", ui.open)
+	var bild := func(nm: String):
+		if path == "": return
+		var e0: float = Engine.time_scale; Engine.time_scale = 0.05; RenderingServer.render_loop_enabled = true
+		for f in 10: await get_tree().process_frame
+		await _shot(path + "_%s.png" % nm); RenderingServer.render_loop_enabled = false; Engine.time_scale = e0
+	await bild.call("fenster"); ui.close_window()
+	var cam := Camera3D.new(); add_child(cam)
+	var np: Vector3 = npc.position; cam.global_position = np + Vector3(sin(npc.yaw), 0, cos(npc.yaw)) * 6.0 + Vector3(0, 3.0, 0); cam.look_at(np + Vector3(0, 0.8, 0)); cam.make_current(); player.visible = false
+	await bild.call("stand"); player.visible = true; player.cam.make_current()
+	# ganze Strecke fahren
+	await ruhe.call(); var geld: int = surv.count("coin"); fahrt.los(pl, z[0]); ok.call("bezahlt und eingestiegen", fahrt.an() and surv.count("coin") == geld - int(z[0][2]))
+	Engine.time_scale = 4.0; var t0: float = clock; var stamm := 0; var sprung := 0.0; var ly: float = player.global_position.y; var gez := {}; var foto := false
+	while fahrt.an() and clock - t0 < float(z[0][1]) / fahrt.TEMPO * 2.0 + 20.0:
+		await get_tree().physics_frame
+		if not fahrt.an(): break
+		var p: Vector3 = fahrt.f["n"].global_position; if clock - t0 > 1.0: sprung = maxf(sprung, absf(player.global_position.y - ly))
+		ly = player.global_position.y
+		for i in trees.size(): if trees[i]["alive"] and not gez.has(i) and Vector2(trees[i]["t"].origin.x - p.x, trees[i]["t"].origin.z - p.z).length() < 1.2: gez[i] = true; stamm += 1; print("FAHRT Baum ", trees[i]["t"].origin, " Straße ", roads.mask.get_pixel(int(p.x + SIZE * 0.5), int(p.z + SIZE * 0.5)).r)
+		if path != "" and not foto and float(fahrt.f["rest"]) < float(z[0][1]) * 0.5:
+			foto = true; var w3: Node3D = fahrt.f["n"]; var v3: Vector3 = w3.global_transform * Vector3(0, 0, 1); var h3: Vector3 = w3.global_transform * Vector3(0, 0, -2.6)
+			print("FAHRT Foto ", p, " Boden vorn ", h(v3.x, v3.z), " hinten ", h(h3.x, h3.z), " Neigung ", rad_to_deg(w3.rotation.x))
+			cam.fov = 60.0; var sx: Vector3 = w3.global_transform.basis.x.normalized(); if not staemme(p + sx * 5.0, 4.0).is_empty(): sx = -sx
+			cam.global_position = p + sx * 6.5 + Vector3(0, 1.8, 0); cam.look_at(p + Vector3(0, 0.8, 0)); cam.make_current(); await bild.call("fahrt")
+			player.cam.make_current(); await bild.call("sicht")
+	Engine.time_scale = 1.0
+	print("FAHRT gefahren in %.0f s, Bäume im Weg %d, größter Höhensprung %.2f m" % [clock - t0, stamm, sprung])
+	ok.call("angekommen", not fahrt.an() and player.global_position.distance_to(z[0][0]["door"]) < 8.0 and walkable(player.global_position)); ok.call("durch keinen Baum gefahren", stamm == 0); ok.call("fährt ruhig", sprung < 0.45)
+	ok.call("Fuhrmann steht wieder da", npc.position.distance_to(npc.wander_home) < 1.5)
+	# überspringen und absteigen
+	var zi: Array = fahrt.ziele(z[0][0]); var td: float = tod
+	await ruhe.call(); fahrt.los(z[0][0], zi[0]); await get_tree().create_timer(1.0).timeout; await ruhe.call()
+	surv.hun = 80.0; surv.thr = 80.0; fahrt.ueberspringen(); print("FAHRT nach Überspringen: an ", fahrt.an(), " Abstand ", player.global_position.distance_to(zi[0][0]["door"]), " Hunger ", surv.hun, " Zeit ", td, " → ", tod); ok.call("übersprungen", not fahrt.an() and player.global_position.distance_to(zi[0][0]["door"]) < 8.0 and surv.hun < 80.0 and tod != td)
+	var zj: Array = fahrt.ziele(zi[0][0]); await ruhe.call(); fahrt.los(zi[0][0], zj[0]); await get_tree().create_timer(2.0).timeout; fahrt.ende(false); await get_tree().create_timer(0.5).timeout; ok.call("abgestiegen und steht frei", not fahrt.an() and player.is_on_floor())
+	# Pferd kaufen und reiten
+	surv.inv["coin"] = 100; fahrt.pferd_kaufen(); ok.call("Pferd gekauft", ride.has_horse() and surv.owns("saddle") and surv.count("coin") == 100 - fahrt.PFERD)
+	fahrt.pferd_kaufen(); ok.call("kein zweites Pferd", surv.count("coin") == 100 - fahrt.PFERD); ride.toggle(); ok.call("reitet", ride.riding); ride.dismount()
+	# Pferd vom Heer ab Rang
+	if ride.horse: ride.horse.queue_free(); ride.horse = null
+	ride.free_pos = null; surv.tools.erase("saddle") if surv.get("tools") is Dictionary else null
+	var ab: int = laufbahn.PFERD_AB[_tv()]; laufbahn.rang = ab - 1; await get_tree().create_timer(0.3).timeout; ok.call("vor Rang %d noch keins" % ab, not ride.has_horse())
+	laufbahn.rang = ab; await get_tree().create_timer(0.3).timeout; ok.call("ab %s stellt das Heer ein Pferd" % laufbahn.rangname(), ride.has_horse() and surv.owns("saddle"))
+	ok.call("nur einmal", laufbahn.save_state()["pf"] == true)
+	print("FAHRT fertig"); get_tree().quit()
+
+## Test Tagesablauf: was tun die Bewohner zu jeder Tageszeit (--alltagtest[=bild], KD_VOLK=osm)
+func _alltagtest(path: String) -> void:
+	var ok := func(n: String, b: bool): print("ALLTAG ", n, ": ", "OK" if b else "FEHLER")
+	await get_tree().create_timer(1.5).timeout
+	laufbahn.start(_tv()); surv.god = true; weather.forced = 0; ui.visible = false; hud.visible = false
+	var pl: Dictionary = realm.places[laufbahn.heim]; var c: Vector3 = pl["pos"]; var speed0: float = tod_speed; tod_speed = 0.0
+	player.set_physics_process(false); player.visible = false; player.global_position = c + Vector3(0, 0.5, 3)
+	RenderingServer.render_loop_enabled = false
+	while not wege.gitter(c)["fertig"]: await get_tree().process_frame
+	var cam := Camera3D.new(); add_child(cam); cam.fov = 75.0; Engine.time_scale = 4.0
+	print("ALLTAG Plätze ", pl["spots"].map(func(q): return "%s %s" % [q["k"], "ja" if wege.frei(c, q["p"]) else "nein"]), " Felder ", pl["fields"].map(func(f): return [int(f.distance_to(c)), wege.frei(c, f), wege.frei(c, f + Vector3(2.2, 0, 2.2)), wege.frei(c, f - Vector3(2.2, 0, 2.2))]))
+	for z in [["morgens", 0.35], ["mittags", 0.51], ["nachmittags", 0.62], ["abends", 0.75], ["nachts", 0.9], ["frueh", 0.30]]:
+		for v in int(absf(float(z[1]) - tod) / 0.02) if z[0] != "morgens" and z[0] != "frueh" else 0: tod = move_toward(tod, z[1], 0.02); await get_tree().process_frame
+		tod = z[1]; _apply_tod(); RenderingServer.render_loop_enabled = false; await get_tree().create_timer(50.0).timeout
+		var leute: Array = pl["npcs"].filter(func(q): return is_instance_valid(q) and not q.alltag.is_empty() and not q.alltag.has("nein"))
+		var n := {"arbeit": 0, "weg": 0, "pause": 0, "drin": 0, "treff": 0}; var berufe := {}
+		var dauer := 60 if path == "" else 5
+		for m in dauer:
+			await get_tree().create_timer(1.0).timeout
+			for q in leute:
+				if not is_instance_valid(q): continue
+				berufe[q.alltag["beruf"]] = true
+				if q.asleep: n["drin"] += 1
+				elif not q.vwork.is_empty(): n["arbeit" if int(q.vwork["phase"]) == 1 else "weg"] += 1
+				elif q.speed > 0.1: n["weg"] += 1
+				elif q.alltag.has("da") and q.alltag.get("treff", [null])[0] == q.alltag["da"]: n["treff"] += 1
+				else: n["pause"] += 1; if m % 20 == 0: print("ALLTAG  %s %s wartet: %s t %.1f vw %s Ziel %.1f m" % [z[0], q.alltag["beruf"], q.state, q.t, q.vwork.keys(), q.position.distance_to(q._weg_z) if q._weg_z != Vector3.INF else -1.0])
+		var g := float(dauer) * leute.size(); var pz := {}
+		for k in n: pz[k] = roundi(n[k] * 100.0 / g)
+		print("ALLTAG %s (%d Leute, %d Berufe): %s" % [z[0], leute.size(), berufe.size(), pz])
+		match z[0]:
+			"morgens", "nachmittags": ok.call(z[0] + " wird gearbeitet", pz["arbeit"] >= 45 and pz["pause"] <= 20)
+			"frueh": ok.call("morgens wieder draußen", pz["drin"] == 0)
+			"nachts": ok.call("nachts alle zu Hause", pz["drin"] >= 98)
+			_: ok.call(z[0] + " stehen sie zusammen", pz["treff"] >= 70)
+		if path != "" and z[0] != "frueh":
+			Engine.time_scale = 1.0; RenderingServer.render_loop_enabled = true
+			var ziel: Vector3 = c
+			if z[0] == "abends": for e in pl["hl"]: if e[4] == "taverne": ziel = Alltag._vor(self, e, 5.0)
+			var u: Vector3 = (pl["door"] - c).normalized()
+			var bl: Vector3 = ziel + Vector3(0, 1.6, 0); var bp: Vector3 = ziel + u * 9.0 + Vector3(0, 4.5, 0); var bd := -1.0   # freie Sicht suchen
+			for k in 24:
+				var d3 := u.rotated(Vector3.UP, k * TAU / 24.0); var weit := 0.0
+				while weit < 8.0:
+					var m3 := bl + (d3 * 0.85 + Vector3(0, 0.45, 0)) * (weit + 0.5)
+					if pl["hl"].any(func(e): return Vector2(e[0].global_position.x - m3.x, e[0].global_position.z - m3.z).length() < maxf(e[1], e[2]) * 0.75 + 0.6): break
+					weit += 0.5
+				if weit > bd: bd = weit; bp = bl + (d3 * 0.85 + Vector3(0, 0.45, 0)) * weit
+			cam.global_position = bp; cam.look_at(ziel + Vector3(0, 0.8, 0)); cam.make_current()
+			for f in 12: await get_tree().process_frame
+			await _shot(path + "_%s.png" % z[0]); Engine.time_scale = 4.0
+	tod_speed = speed0; print("ALLTAG fertig"); get_tree().quit()
 
 ## Bilder: Startplatz im Volk-Modus und Straßen auf Augenhöhe (--wegbild=<pfad>)
 func _wegbild(path: String) -> void:

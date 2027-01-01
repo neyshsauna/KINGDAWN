@@ -4,6 +4,8 @@ extends Node
 ## v == "" → normaler Modus, dann tut dieses Skript nichts.
 
 const PUNKTE := {"bandit": 3, "dieb": 2, "goblin": 3, "untoter": 1, "wolf": 1, "polarwolf": 1, "nordmann": 5, "jarl": 40, "kraehe": 40, "soldat": 6, "ritter": 12, "berittener": 12, "soeldner": 6}
+const PFERD_AB := {"rom": 3, "osm": 2}   # ab diesem Rang stellt das Heer ein Pferd (Zenturio bzw. Onbaşı)
+var pf := false        # Pferd vom Heer schon bekommen
 var world
 var v := ""
 var ver := 0           # Verdienst
@@ -36,7 +38,7 @@ func start(volk: String) -> bool:
 	var R = world.realm; reich = -1
 	for k in R.realms.size(): if R.volk_reich(k) == volk: reich = k
 	if reich < 0: return false
-	v = volk; ver = 0; rang = 0; tag = world.creatures.day
+	v = volk; ver = 0; rang = 0; pf = false; tag = world.creatures.day
 	# Heimat: das Dorf, das der Hauptstadt am nächsten liegt
 	var cap: Vector3 = R.places[int(R.realms[reich]["cap"])]["pos"]; var bd := 1e9
 	for i in R.places.size():
@@ -159,6 +161,8 @@ func _auffuellen() -> void:
 		world.realm._spawn_soldier(pp + Vector3(cos(a), 0, sin(a)) * (2.5 + k * 0.25))
 
 func _process(_dt: float) -> void:
+	if an() and not pf and rang >= int(PFERD_AB.get(v, 99)) and not world.player_dead and (world.caves == null or world.caves.current < 0) and not (world.boat and world.boat.on) and not world.fahrt.an():
+		pf = true; world.fahrt.pferd_geben(); world.toast(tr("Als %s bekommst du ein Pferd vom Heer. Steig mit H auf.") % tr(rangname()))
 	if not an() or world.player_dead or tag == world.creatures.day or not world.is_day(): return
 	tag = world.creatures.day
 	var sold := int(raenge()[rang][2])
@@ -180,10 +184,10 @@ func karte(box: VBoxContainer) -> void:
 	box.add_child(hc)
 	feldzug.karte(box); world.aufstand.karte(box)
 
-func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "fz": feldzug.save_state(), "weg": weg.save_state(), "vs": vs.save_state()} if an() else {}
+func save_state() -> Dictionary: return {"v": v, "ver": ver, "rang": rang, "tag": tag, "heim": heim, "reich": reich, "pf": pf, "fz": feldzug.save_state(), "weg": weg.save_state(), "vs": vs.save_state()} if an() else {}
 func load_state(d: Dictionary) -> void:
 	v = String(d.get("v", ""))
 	if not Volk.V.has(v): v = ""; return
-	ver = int(d.get("ver", 0)); rang = clampi(int(d.get("rang", 0)), 0, raenge().size() - 1); tag = int(d.get("tag", 0)); heim = int(d.get("heim", -1)); reich = int(d.get("reich", -1))
+	pf = bool(d.get("pf", false)); ver = int(d.get("ver", 0)); rang = clampi(int(d.get("rang", 0)), 0, raenge().size() - 1); tag = int(d.get("tag", 0)); heim = int(d.get("heim", -1)); reich = int(d.get("reich", -1))
 	feldzug.load_state(d.get("fz", {})); weg.load_state(d.get("weg", {})); vs.load_state(d.get("vs", {}))
 	kleidung.call_deferred()

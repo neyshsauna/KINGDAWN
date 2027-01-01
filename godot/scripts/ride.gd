@@ -57,7 +57,7 @@ func prompt() -> String:
 
 ## H gedrückt
 func toggle() -> void:
-	if world.player_dead: return
+	if world.player_dead or world.fahrt.an(): return
 	if riding: dismount(); return
 	if world.surv.owns("scar") and (not has_horse() or near_car() or (car_pos == null and not near_free())):
 		mount_car(); return

@@ -157,6 +157,7 @@ func _act() -> void:
 	var w := get_parent()
 	if w.player_dead or chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0: return
 	var eq: String = w.surv.equipped()
+	if w.fahrt and w.fahrt.an(): return w.fahrt.menue()
 	if w.boat:
 		if w.boat.on:
 			if w.boat._land_ahead() != null or not RANGED.has(eq): w.boat.act(); return
@@ -177,6 +178,7 @@ func start_attack() -> void:
 	if atk_t >= 0.0 or w.player_dead: return
 	var eq: String = w.surv.equipped()
 	if RANGED.has(eq): return shoot()
+	if w.fahrt and w.fahrt.an(): return
 	atk_k = eq if WPN.has(eq) else "hand"
 	atk_w = WPN[atk_k]; atk_t = 0.0; atk_hit = false
 	if not first_person: model_yaw = yaw
@@ -644,6 +646,7 @@ func _physics_process(dt: float) -> void:
 	var w := get_parent()
 	if w.laufbahn and w.laufbahn.feldzug and w.laufbahn.feldzug.auto: dir = w.laufbahn.feldzug.mitlaufen(self, dir, dt)
 	if (w.ui and w.ui.open) or (w.map and w.map.visible): inp = Vector2.ZERO; dir = Vector3.ZERO
+	if w.fahrt and w.fahrt.an(): w.fahrt.schritt(self, dt); update_cam(dt); return
 	if w.boat and w.boat.on:
 		w.boat.move(self, dir, Input.is_key_pressed(KEY_SHIFT) or (w.touch != null and w.touch.sprint) or (w.pad != null and w.pad.active and w.pad.sprint), dt)
 		update_cam(dt)
