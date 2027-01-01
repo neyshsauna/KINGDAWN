@@ -68,7 +68,7 @@ void fragment(){
 	}
 	// Schnee: oben weiß, an den Seiten ein Schneerand
 	float snow = season_snow * smoothstep(-0.2, 0.4, topy - water_h);
-	vec3 snc = vec3(0.86, 0.89, 0.94) * mix(0.94, 1.03, pj);
+	vec3 snc = vec3(0.73, 0.76, 0.81) * mix(0.88, 1.04, pj) * mix(0.96, 1.02, bj);   // 01.01.: nicht reinweiß (in der Sonne ausgebrannt, ohne Struktur), Körnung sichtbar
 	if (top) base = mix(base, snc, snow * (road > 0.5 ? 0.6 : 1.0));
 	else if (info.y < 0.25) base = mix(base, snc, snow);
 	// keine Kantenabdunklung: Flächen gehen nahtlos ineinander über (27.12. Besitzer: Umrandung stört), Stufen liest man über Licht/Schatten

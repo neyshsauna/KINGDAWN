@@ -855,7 +855,7 @@ func _apply_tod() -> void:
 			env.fog_light_color = env.fog_light_color.lerp(Color(0.84, 0.88, 0.95) * d, sw * 0.6)
 	if vox:   # Würfelstil: goldene Sonne, kühlere tiefere Schatten (Würfelkanten lesbar), warmer Dunst
 		sun.light_color = Color(1.0, 0.9, 0.76).lerp(Color(1.0, 0.6, 0.32), warm); sun.light_energy = 2.0 * d
-		env.ambient_light_color = Color(0.3, 0.37, 0.62).lerp(Color(0.5, 0.58, 0.78), d); env.ambient_light_energy = 0.82 + 0.1 * d   # Nacht: blaues Mondlicht, Würfel bleiben lesbar (vorher schwarze Umrisse)
+		env.ambient_light_color = Color(0.3, 0.37, 0.62).lerp(Color(0.58, 0.62, 0.72), d); env.ambient_light_energy = 0.82 + 0.16 * d   # 01.01.: Tag weniger blau (Schnee im Schatten wirkte knallblau, dunkle Nadeln schwarz)   # Nacht: blaues Mondlicht, Würfel bleiben lesbar (vorher schwarze Umrisse)
 		sun.shadow_opacity = 0.9; sun.shadow_blur = 1.0
 		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.86, 0.82, 0.74).lerp(Color(1.0, 0.72, 0.48), warm), d)
 		if seasons:
@@ -3148,9 +3148,14 @@ func chop_hit(i: int, from: Vector3, npc = null) -> void:
 	var tr: Dictionary = trees[i]
 	if not tr["alive"]: return
 	if npc == null: surv.wear("axe")
-	if sound: sound.play("chop", tr["t"].origin + Vector3(0, 1, 0), -2.0 if npc == null else -8.0)
+	if sound: sound.play("chop", tr["t"].origin + Vector3(0, 1, 0), -2.0 if npc == null else -8.0, randf_range(0.9, 1.08))
 	tr["hp"] -= 1
-	_chips(tr["t"].origin + Vector3(0, 0.9, 0), from)
+	var o: Vector3 = tr["t"].origin; var sc: float = (tr["t"] as Transform3D).basis.get_scale().x
+	var zu := (from - o); zu.y = 0; zu = zu.normalized()
+	_chips(o + zu * 0.28 * sc + Vector3(0, 0.9, 0), from, 12, _holzfarbe(tr, true))   # Rinde
+	_chips(o + zu * 0.28 * sc + Vector3(0, 0.9, 0), from, 8, Color(0.86, 0.7, 0.45))   # helles Holz aus der Kerbe
+	_blaetter(o + Vector3(0, 3.2 * sc, 0), 6 + 4 * int(npc == null), 1.6 * sc, 0.0)   # ein paar Blätter rieseln aus der Krone
+	if npc == null and player: player.shake(0.06)
 	if tr["hp"] > 0:
 		_shake(tr, from)
 		return
@@ -3216,14 +3221,53 @@ func _shake(tr: Dictionary, from: Vector3) -> void:
 	var o: Vector3 = tr["t"].origin
 	var away := (o - from); away.y = 0; away = away.normalized()
 	var axis := away.cross(Vector3.UP).normalized()
+	var st: float = 1.0 + 0.6 * float(3 - clampi(int(tr["hp"]), 0, 3))   # je weniger übrig, desto mehr schwankt er
 	var tw := create_tween()
 	tw.tween_method(func(a: float) -> void:
-		var r := Basis(axis, -a * 0.05)
-		_set_parts(tr, Transform3D(r, o - r * o)), 1.0, 0.0, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		if not tr["alive"]: return   # schon gefällt: ein noch laufendes Wackeln darf den Baum nicht wieder aufstellen
+		var r := Basis(axis, -a * 0.07 * st)
+		_set_parts(tr, Transform3D(r, o - r * o)), 1.0, 0.0, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
-## Baum kippt weg vom Spieler, schlägt auf, versinkt; Stumpf bleibt, Holz gibt es
+## Rinden- bzw. Blattfarbe des Baums (aus den Vertex-Farben seiner Netze; Winter/Herbst aus der Jahreszeit)
+func _holzfarbe(tr: Dictionary, rinde: bool) -> Color:
+	if not rinde:
+		if seasons and seasons.snow > 0.5: return Color(0.9, 0.93, 0.96)
+		if seasons and seasons.autumn > 0.5: return Color(0.78, 0.45, 0.15)
+		return Color(0.3, 0.47, 0.19)
+	return Color(0.38, 0.27, 0.18)
+
+## Blätter (Würfel) rieseln oder platzen aus der Krone; stoss > 0 = Aufprall
+func _blaetter(at: Vector3, n: int, breite: float, stoss: float) -> void:
+	var p := CPUParticles3D.new(); p.one_shot = true; p.amount = maxi(n, 1); p.lifetime = 2.4 if stoss <= 0.0 else 1.6; p.explosiveness = 0.5 if stoss <= 0.0 else 0.95
+	var bm := BoxMesh.new(); bm.size = Vector3(0.13, 0.13, 0.13)
+	var mat := StandardMaterial3D.new(); mat.vertex_color_use_as_albedo = true; mat.roughness = 0.95; bm.material = mat
+	var grad := Gradient.new(); var lf := _holzfarbe({}, false)
+	grad.set_color(0, lf.darkened(0.2)); grad.set_color(1, lf.lightened(0.15)); p.color_initial_ramp = grad
+	p.mesh = bm; p.position = at
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(breite, breite * 0.5, breite)
+	p.direction = Vector3.UP; p.spread = 180.0
+	p.initial_velocity_min = stoss * 0.4; p.initial_velocity_max = 0.4 + stoss
+	p.gravity = Vector3(0.4, -1.6 if stoss <= 0.0 else -6.0, 0.2); p.damping_min = 0.6; p.damping_max = 1.4
+	p.angular_velocity_min = -180; p.angular_velocity_max = 180
+	p.scale_amount_min = 0.6; p.scale_amount_max = 1.2
+	add_child(p); p.emitting = true
+	get_tree().create_timer(p.lifetime + 0.6).timeout.connect(p.queue_free)
+
+## Staubwolke beim Aufprall
+func _staub(at: Vector3, breite: float) -> void:
+	var p := CPUParticles3D.new(); p.one_shot = true; p.amount = 30; p.lifetime = 1.6; p.explosiveness = 0.9
+	var bm := BoxMesh.new(); bm.size = Vector3(0.38, 0.38, 0.38)
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.62, 0.55, 0.43, 0.55); mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.material = mat
+	p.mesh = bm; p.position = at; p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX; p.emission_box_extents = Vector3(breite, 0.1, breite * 0.3)
+	p.direction = Vector3.UP; p.spread = 70.0; p.initial_velocity_min = 0.6; p.initial_velocity_max = 1.8; p.gravity = Vector3(0, -0.6, 0); p.damping_min = 1.0; p.damping_max = 2.0
+	var sc := Curve.new(); sc.add_point(Vector2(0, 0.5)); sc.add_point(Vector2(0.4, 1.0)); sc.add_point(Vector2(1, 0.0)); p.scale_amount_curve = sc
+	add_child(p); p.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
+## Baum kippt weg vom Spieler (langsam, dann schneller, Ächzen), schlägt auf (Blätter, Staub, Wackeln), bleibt kurz liegen
+## und zerfällt in Stämme, die zum Spieler fliegen (dann gibt es das Holz). Stumpf aus Würfeln bleibt.
 func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
-	var t: Transform3D = tr["t"]; var o := t.origin
+	var t: Transform3D = tr["t"]; var o := t.origin; var sc: float = t.basis.get_scale().x
 	for p in tr["parts"]: (p[0] as MultiMesh).set_instance_transform(p[1], Transform3D(Basis().scaled(Vector3.ZERO), o))
 	_imp_show(tr, false)
 	var pivot := Node3D.new(); pivot.position = o; add_child(pivot)
@@ -3234,33 +3278,84 @@ func _fell(tr: Dictionary, from: Vector3, to_player := true) -> void:
 	var away := (o - from); away.y = 0; away = away.normalized()
 	var axis := away.cross(Vector3.UP).normalized()
 	tr["stump"] = _stump(t)
+	if sound: sound.play("creak", o + Vector3(0, 2, 0), -3.0, 0.8)
+	var liegt := 1.45 - clampf((h(o.x + away.x * 4.0, o.z + away.z * 4.0) - o.y) * 0.18, -0.2, 0.35)   # am Hang früher liegen
 	var tw := create_tween()
-	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 0.0, 1.45, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 1.45, 1.38, 0.18).set_trans(Tween.TRANS_SINE)
-	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 1.38, 1.45, 0.25).set_trans(Tween.TRANS_BOUNCE)
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 0.0, 0.08, 0.5).set_trans(Tween.TRANS_SINE)   # erst ein Zucken
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), 0.08, liegt, 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
-		_chips(o + away * 4.0 + Vector3(0, 0.3, 0), o, 40)
+		var krone := o + away * 4.2 * sc + Vector3(0, 0.6, 0)
+		_chips(o + away * 2.0 * sc + Vector3(0, 0.3, 0), o, 24, Color(0.86, 0.7, 0.45))
+		_blaetter(krone, 80, 1.6 * sc, 3.5); _staub(o + away * 3.0 * sc, 2.2 * sc)
 		if sound: sound.play("treefall", o + away * 3.0, -2.0)
+		if player and player.global_position.distance_to(o) < 14.0: player.shake(0.25))
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), liegt, liegt - 0.07, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)   # federt hoch
+	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, -a), liegt - 0.07, liegt, 0.3).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.0)
+	tw.tween_callback(func() -> void:
 		var n := 3 + randi() % 3
 		if research.has("axe2"): n *= 2
 		if to_player and surv.tier_of("axe") >= 2: n *= 2   # Eisen-/Obsidianaxt: doppelt Holz
-		if to_player:
-			n += skills.wood_bonus(); skills.gain("tree")
-			surv.add("wood", surv.amu(n)))
-	tw.tween_interval(2.0)
-	tw.tween_property(pivot, "position:y", o.y - 2.5, 2.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.tween_callback(pivot.queue_free)
+		if to_player: n += skills.wood_bonus(); skills.gain("tree")
+		_blaetter(o + away * 3.5 * sc + Vector3(0, 0.5, 0), 26, 1.6 * sc, 1.5)
+		var stuecke := clampi(int(round(3.0 * sc)), 2, 4)
+		for k in stuecke: _stamm_stueck(o + away * (1.0 + k * 1.05) * sc, away, sc, k, stuecke, n if k == 0 else 0, to_player)
+		pivot.queue_free())
 
+## Ein Stammstück (Würfel): hüpft beim Zerfallen, liegt kurz, fliegt dann zum Spieler und gibt das Holz (nur das erste Stück zählt die Menge)
+func _stamm_stueck(at: Vector3, away: Vector3, sc: float, k: int, alle: int, holz: int, to_player: bool) -> void:
+	var mi := MeshInstance3D.new(); mi.mesh = _stamm_netz(); add_child(mi)
+	var y := h(at.x, at.z) + 0.16 * sc
+	mi.global_position = Vector3(at.x, y, at.z); mi.scale = Vector3.ONE * sc
+	mi.basis = Basis(Vector3.UP, atan2(away.x, away.z) + randf_range(-0.25, 0.25)).scaled(Vector3.ONE * sc)
+	var tw := create_tween()
+	tw.tween_property(mi, "position:y", y + 0.35, 0.18).set_delay(k * 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "position:y", y, 0.25).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.7 + k * 0.12)
+	if to_player and player:
+		tw.tween_method(func(a: float) -> void:
+			if not is_instance_valid(mi): return
+			var ziel: Vector3 = player.global_position + Vector3(0, 1.0, 0)
+			mi.global_position = mi.global_position.lerp(ziel, a * a); mi.scale = Vector3.ONE * sc * lerpf(1.0, 0.25, a), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func() -> void:
+			if sound: sound.play("drop", player.global_position, -8.0, 1.2 + k * 0.08)
+			if holz > 0: surv.add("wood", surv.amu(holz)))
+	else:
+		tw.tween_interval(2.5); tw.tween_property(mi, "scale", Vector3.ZERO, 0.4)
+	tw.tween_callback(mi.queue_free)
+
+## Stammstück 1 m × 0,3 m aus 0,0625-m-Würfeln: Rinde mit Riefen, Stirnseiten hell mit Jahresringen (einmal gebaut)
+var _stamm_cache: Mesh
+func _stamm_netz() -> Mesh:
+	if _stamm_cache: return _stamm_cache
+	var v := {}
+	for z in range(-8, 8):
+		for x in range(-3, 3):
+			for y in range(-3, 3):
+				var d := Vector2(x + 0.5, y + 0.5).length()
+				if d > 2.9: continue
+				var c := Color(0.36, 0.25, 0.16).darkened(0.12 if (x * 7 + z) % 3 == 0 else 0.0)
+				if z == -8 or z == 7: c = Color(0.82, 0.66, 0.42).darkened(0.12 if int(d) % 2 == 1 else 0.0)   # Jahresringe
+				v[Vector3i(x, y, z)] = c
+	_stamm_cache = Vox.mesh_from(v, 0.0625, Vox.mat()); _stamm_cache.set_meta("vox", true)
+	return _stamm_cache
+
+## Stumpf aus Würfeln (0,0625 m): Rinde mit Riefen, oben helle Schnittfläche mit Jahresringen und Kerbe, am Fuß Wurzelansätze
 func _stump(t: Transform3D) -> Array:
-	var sc := t.basis.get_scale().x
-	var m := MeshInstance3D.new(); var c := CylinderMesh.new()
-	c.top_radius = 0.26 * sc; c.bottom_radius = 0.34 * sc; c.height = 0.5; c.radial_segments = 10
-	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.36, 0.24, 0.15); bark.roughness = 0.95
-	var top := StandardMaterial3D.new(); top.albedo_color = Color(0.82, 0.66, 0.42); top.roughness = 0.9
-	c.material = bark; m.mesh = c; m.position = t.origin + Vector3(0, 0.2, 0); add_child(m)
-	var cap := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.25 * sc; cm.bottom_radius = 0.25 * sc; cm.height = 0.02; cm.material = top
-	cap.mesh = cm; cap.position = t.origin + Vector3(0, 0.46, 0); add_child(cap)
-	return [m, cap]
+	var sc := t.basis.get_scale().x; var r := 4.0 * sc; var v := {}
+	for x in range(-int(r) - 2, int(r) + 2):
+		for z in range(-int(r) - 2, int(r) + 2):
+			var d := Vector2(x + 0.5, z + 0.5).length()
+			var hh := 6 - (2 if x + z > int(r * 0.6) else 0)   # schräge Kante: dort brach er
+			for y in hh:
+				var rr := r + (1.2 if y == 0 else 0.0) + (1.6 if y == 0 and (x * 5 + z * 3) % 4 == 0 else 0.0)   # Wurzelansätze
+				if d > rr: continue
+				var c := Color(0.36, 0.25, 0.16).darkened(0.14 if (x * 3 + z * 5 + y) % 4 == 0 else 0.0)
+				if y == hh - 1 and d < r - 0.6: c = Color(0.84, 0.68, 0.44).darkened(0.1 if int(d) % 2 == 1 else 0.0)
+				v[Vector3i(x, y, z)] = c
+	var m := MeshInstance3D.new(); m.mesh = Vox.mesh_from(v, 0.0625, Vox.mat()); m.mesh.set_meta("vox", true)
+	m.position = t.origin + Vector3(-0.03125, -0.06, 0); add_child(m)
+	return [m]
 
 ## Holzsplitter-Partikel
 func _chips(at: Vector3, from: Vector3, n := 14, col := Color(0.85, 0.68, 0.42)) -> void:
@@ -3352,19 +3447,16 @@ func _chopshots(path: String) -> void:
 	cam.global_position = o + Vector3(11, 2.5, -3); cam.look_at(o + Vector3(0, 2.5, -3))
 	for f in 4: await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("%s_fall0.png" % path)
-	print("Baum ", best, " bei ", o, " Teile ", trees[best]["parts"].size(), " Spieler ", player.global_position)
-	for n in 5: chop_hit(best, player.global_position)
+	print("Baum ", best, " bei ", o, " Teile ", trees[best]["parts"].size(), " Spieler ", player.global_position, "")
+	for n in 5: chop_hit(best, player.global_position); await get_tree().create_timer(0.05).timeout
 	print("alive ", trees[best]["alive"])
 	# andere Bäume in der Nähe ausblenden, damit man den fallenden sieht
 	for j in trees.size():
 		if j != best and (trees[j]["t"].origin as Vector3).distance_to(o) < 16.0: _set_parts_hidden(trees[j])
-	cam.global_position = o + Vector3(11, 2.5, -3); cam.look_at(o + Vector3(0, 2.5, -3))
-	await get_tree().create_timer(0.9).timeout
-	get_viewport().get_texture().get_image().save_png("%s_fall1.png" % path)
-	await get_tree().create_timer(1.3).timeout
-	get_viewport().get_texture().get_image().save_png("%s_fall2.png" % path)
-	await get_tree().create_timer(1.5).timeout
-	get_viewport().get_texture().get_image().save_png("%s_fall3.png" % path)
+	cam.global_position = o + Vector3(7, 2.2, -2.5); cam.look_at(o + Vector3(0, 1.2, -2.5))
+	for e in [[1.3, 1], [0.8, 2], [0.35, 3], [1.3, 4], [0.9, 5]]:   # kippt, Aufprall, federt, zerfällt, fliegt
+		await get_tree().create_timer(e[0]).timeout
+		get_viewport().get_texture().get_image().save_png("%s_fall%d.png" % [path, e[1]])
 	get_tree().quit()
 
 func _set_parts_hidden(tr: Dictionary) -> void:
@@ -7622,6 +7714,7 @@ func _audit(path: String) -> void:
 	await lineup.call("tiere", ["hirsch", "fuchs", "huhn", "wildschwein", "wildschaf", "wolf", "hund", "urkeiler"])
 	await lineup.call("leute", ["soldat", "ritter", "berittener", "bandit", "reisender", "nordmann", "jarl", "soeldner"])
 	await lineup.call("gegner", ["goblin", "untoter", "hoehlenwolf", "steinwaechter", "lich", "herzog"])
+	await lineup.call("hunde", ["fuchs", "polarfuchs", "kitfuchs", "hund", "wolf", "polarwolf", "hoehlenwolf"])   # Würfel-Hundeartige (29.12.)
 	for n in made: if is_instance_valid(n): creatures.remove(n)
 	# Held nah mit Schwert und Schild
 	if only == "" or "held" in only:
@@ -8911,6 +9004,22 @@ func _gelaendebild(path: String) -> void:
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5
 	if OS.get_environment("KD_BLICK") == "dorfofen": await _dorfofen(path); get_tree().quit(); return
+	if OS.get_environment("KD_BLICK") == "schneerand":   # Schneegrenze aus Spielerhöhe (Tag, Schatten-Seite und Gegenlicht)
+		var k := 0
+		for ang in [0.0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6]:
+			var dr := Vector3(cos(ang), 0, sin(ang))
+			for st in range(20, 300, 4):
+				var q := dr * st
+				if Biome.bei(q) == Biome.SCHNEE:
+					var c0 := q - dr * 14.0; c0.y = h(c0.x, c0.z) + 1.7
+					if h(c0.x, c0.z) < WATER_H + 0.3: break   # nicht unter Wasser filmen
+					player.global_position = c0 + Vector3(0, -1.6, 0); await get_tree().create_timer(1.5).timeout
+					for yaw in [0.0, 0.9, -0.9]:
+						var ziel := q + dr.rotated(Vector3.UP, yaw) * 20.0; ziel.y = h(ziel.x, ziel.z) + 2.0
+						await _look_shot(path + "_schnee%d.png" % k, c0, ziel); k += 1
+					break
+			if k >= 3: break
+		get_tree().quit(); return
 	# größte Ebene der neuen Fassung suchen (gleiche Stelle in beiden Fassungen), Kamera schaut über sie auf die Hügel
 	var t0 := terr; var pg := _pad_grid; terr = 2; _pad_grid = {}
 	var c := Vector3.ZERO; var bd := 1e9
@@ -8946,7 +9055,7 @@ func _gelaendebild(path: String) -> void:
 				if OS.get_environment("KD_BLICK") == "fund":   # erste Fundstelle
 					for dg in events.digs.slice(0, 2): spots.append(dg["p"] + Vector3(0, 0.5, 0))
 				elif OS.get_environment("KD_BLICK") == "tiere":   # Wüsten- und Schneetiere (Kamel, Kit-/Polarfuchs, Polarwolf)
-					for kd in ["kamel", "kitfuchs", "polarfuchs", "polarwolf"]:
+					for kd in ["fuchs", "wolf", "hund", "kitfuchs", "polarfuchs", "polarwolf"]:
 						for tc in creatures.list:
 							if tc.kind == kd: spots.append(tc.global_position + Vector3(0, 0.6, 0)); tc.set_process(false); tc.set_physics_process(false); break
 				elif OS.get_environment("KD_BLICK") == "kaktus":
@@ -8963,6 +9072,7 @@ func _gelaendebild(path: String) -> void:
 				player.global_position = q + Vector3(0, 2, 8); await get_tree().create_timer(1.5).timeout
 				await _look_shot(path + "_schwebe%d.png" % i, q + Vector3(4.5, 2.5, 5.5), q)
 				if OS.has_environment("KD_BLICK"):
+					if OS.get_environment("KD_BLICK") == "acker": var ea := q + Vector3(4.0, 0, 3.0); ea.y = h(ea.x, ea.z) + 1.7; await _look_shot(path + "_blick%d_a.png" % i, ea, q)   # aus Augenhöhe
 					await _look_shot(path + "_blick%d_b.png" % i, q + Vector3(-9, 6, -3), q)
 					await _look_shot(path + "_blick%d_c.png" % i, q + Vector3(2, 10, 12), q)
 					if OS.has_environment("KD_HOCH"):   # hoch von oben: Horizont, Ufer, Ränder

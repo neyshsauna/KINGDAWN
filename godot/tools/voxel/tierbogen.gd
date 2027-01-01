@@ -1,38 +1,34 @@
 extends SceneTree
-## Übersicht der Würfel-Tiere: godot --path . -s tools/voxel/tierbogen.gd -- <ausgabe.png>
-const VoxMesh := preload("res://scripts/vox_mesh.gd")
+## Vorschau der Würfeltiere: alle nebeneinander (seitlich und schräg), dazu eine Animation in Einzelbildern.
+## godot --path . -s tools/voxel/tierbogen.gd -- <ausgabe.png> [Animation=Walk] [Tier=Wolf]
+const NAMEN := ["Fox", "ArcticFox", "KitFox", "Dog", "Wolf", "ArcticWolf", "CaveWolf"]
 func _initialize() -> void:
-	var out: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else "/tmp/tiere.png"
+	var a := OS.get_cmdline_user_args(); var out: String = a[0]; var anim: String = a[1] if a.size() > 1 else "Walk"; var wer: String = a[2] if a.size() > 2 else "Wolf"
 	var w := Node3D.new(); root.add_child(w)
-	var x := 0.0
-	for f in DirAccess.get_files_at("res://assets/animals"):
-		if not (f.ends_with(".glb") or f.ends_with(".gltf")): continue
-		var n: Node3D = (load("res://assets/animals/" + f) as PackedScene).instantiate()
-		w.add_child(n)
-		var ab := AABB(); var first := true
-		for m in n.find_children("*", "MeshInstance3D", true, false):
-			var t := Transform3D.IDENTITY; var nd: Node = m
-			while nd != n: t = (nd as Node3D).transform * t; nd = nd.get_parent()
-			var a: AABB = t * (m as MeshInstance3D).get_aabb()
-			ab = a if first else ab.merge(a); first = false
-		var sc := 1.4 / maxf(maxf(ab.size.y, ab.size.x * 0.5), 0.01)
-		n.scale = Vector3.ONE * sc; n.position = Vector3(x, -ab.position.y * sc, 0); x += maxf(ab.size.x, ab.size.z) * sc + 0.6
-		for m in n.find_children("*", "MeshInstance3D", true, false): VoxMesh.vox_one(m)   # mit Spielgröße umwandeln
-		var ap: AnimationPlayer = n.find_child("AnimationPlayer", true, false)
-		if ap and ap.get_animation_list().size() > 0:
-			var nm := ""
-			for a in ap.get_animation_list():
-				if String(a).to_lower().contains("walk"): nm = a; break
-			ap.play(nm if nm != "" else ap.get_animation_list()[0]); ap.seek(0.3, true)
-	var g := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(80, 20); g.mesh = pm; g.position.x = x * 0.5
-	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.42, 0.55, 0.3); g.material_override = gm; w.add_child(g)
-	var sun := DirectionalLight3D.new(); sun.rotation = Vector3(-0.7, 0.5, 0); sun.shadow_enabled = true; w.add_child(sun)
-	var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_COLOR; env.environment.background_color = Color(0.62, 0.76, 0.9)
-	env.environment.ambient_light_color = Color(0.7, 0.74, 0.85); env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES; w.add_child(env)
-	var cam := Camera3D.new(); w.add_child(cam); cam.fov = 30
-	for part in 2:   # zwei Hälften, nah
-		var cx := x * (0.25 + part * 0.5)
-		cam.look_at_from_position(Vector3(cx, 2.2, x * 0.42), Vector3(cx, 0.7, 0))
-		for i in 8: await process_frame
-		root.get_viewport().get_texture().get_image().save_png(out.replace(".png", "_%d.png" % part))
+	var g := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(40, 40); g.mesh = pm; g.position.y = -0.001
+	var gm := StandardMaterial3D.new(); gm.albedo_color = Color(0.42, 0.52, 0.3); g.material_override = gm; w.add_child(g)
+	var sun := DirectionalLight3D.new(); sun.rotation = Vector3(-0.8, 0.7, 0); sun.shadow_enabled = true; sun.light_color = Color(1.0, 0.95, 0.85); w.add_child(sun)
+	var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_COLOR; env.environment.background_color = Color(0.66, 0.78, 0.9)
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.environment.ambient_light_color = Color(0.75, 0.78, 0.88); env.environment.ambient_light_energy = 0.55; env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES; w.add_child(env)
+	var tiere := []
+	for i in NAMEN.size():
+		var t: Node3D = load("res://assets/animals/%s.scn" % NAMEN[i]).instantiate(); t.position = Vector3(i * 1.5 - 4.5, 0, 0); t.rotation.y = PI * 0.5; w.add_child(t); tiere.append(t)
+	var cam := Camera3D.new(); w.add_child(cam); cam.fov = 40
+	for k in 4: await process_frame
+	cam.look_at_from_position(Vector3(0, 1.2, 6.5), Vector3(0, 0.4, 0)); for k in 4: await process_frame
+	root.get_viewport().get_texture().get_image().save_png(out.replace(".png", "_seite.png"))
+	for t in tiere: t.rotation.y = PI * 0.25
+	cam.look_at_from_position(Vector3(0.5, 2.0, 5.5), Vector3(0, 0.35, 0)); for k in 4: await process_frame
+	root.get_viewport().get_texture().get_image().save_png(out.replace(".png", "_schraeg.png"))
+	# Einzelbilder einer Animation, Tier seitlich nah
+	var ti: Node3D = tiere[NAMEN.find(wer)]
+	for t in tiere: t.visible = t == ti
+	ti.rotation.y = PI * 0.5; ti.position = Vector3.ZERO
+	var ap: AnimationPlayer = ti.get_node("AnimationPlayer"); ap.play(anim); ap.pause()
+	var hgt := 1.0 if wer.contains("Wolf") or wer == "Dog" else 0.6
+	cam.look_at_from_position(Vector3(0, hgt * 0.6, hgt * 2.6), Vector3(0, hgt * 0.4, 0))
+	var len: float = ap.get_animation(anim).length
+	for f in 6:
+		ap.seek(len * f / 6.0, true); for k in 3: await process_frame
+		root.get_viewport().get_texture().get_image().save_png(out.replace(".png", "_%s%d.png" % [anim, f]))
 	quit()

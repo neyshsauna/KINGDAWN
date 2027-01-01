@@ -50,7 +50,7 @@ static func boden(m: ShaderMaterial, size: float) -> bool:
 	if not c.contains(a) or not c.contains(b):
 		push_error("Biome: Boden-Shader hat sich geändert, Einhängestelle fehlt"); return false
 	c = c.replace(a, "#include \"res://shaders/biome.gdshaderinc\"\n" + a)
-	c = c.replace(b, "	vec3 bio = biome_w(cell.xz * VX + VX * 0.5, world_size, bj, n2);\n	base = biome_boden(base, bio, top, road > 0.5, sand > 0.5, steep > 0.5, !top && (info.x > 1.01 || info.y > 1.0), bj, pj, info.y, n);\n	float snow = max(bio.r, season_snow * (1.0 - bio.g) * (1.0 - bio.b)) *")
+	c = c.replace(b, "	vec3 bio = biome_w(cell.xz * VX + VX * 0.5, world_size, bj, n2);\n	base = biome_boden(base, bio, top, road > 0.5, sand > 0.5, steep > 0.5, !top && (info.x > 1.01 || info.y > 1.0), bj, pj, info.y, n);\n	float snow = max(max(bio.r, top && road < 0.5 ? biome_staub(cell.xz * VX + VX * 0.5, world_size, pj, n) : 0.0), season_snow * (1.0 - bio.g) * (1.0 - bio.b)) *")
 	var sh := Shader.new(); sh.code = c; m.shader = sh
 	var g := int(size / 4.0); var im := Image.create(g, g, false, Image.FORMAT_RGB8)
 	for j in g:
@@ -89,10 +89,10 @@ static func _schneetanne(r: RandomNumberGenerator, num: int) -> Array:
 		var rad: float = r0 * (1.0 - t) * (1.0 - tier * 0.45) + 0.8
 		for x in range(-ceili(rad), ceili(rad) + 1):
 			for z in range(-ceili(rad), ceili(rad) + 1):
-				if Vector2(x, z).length() < rad + r.randf_range(-0.7, 0.3): lf[Vector3i(x, y, z)] = Color(0.17, 0.33, 0.25).darkened(0.18 * tier)
+				if Vector2(x, z).length() < rad + r.randf_range(-0.7, 0.3): lf[Vector3i(x, y, z)] = Color(0.21, 0.37, 0.28).darkened(0.12 * tier)
 	for k in lf.keys():   # Schnee liegt auf allem, worüber keine Nadeln sind
-		if not lf.has(k + Vector3i(0, 1, 0)): lf[k] = Color(0.90, 0.93, 0.97)
-		elif not lf.has(k + Vector3i(0, 2, 0)) and r.randf() < 0.35: lf[k] = Color(0.80, 0.86, 0.92)
+		if not lf.has(k + Vector3i(0, 1, 0)): lf[k] = Color(0.82, 0.85, 0.89)
+		elif not lf.has(k + Vector3i(0, 2, 0)) and r.randf() < 0.35: lf[k] = Color(0.72, 0.77, 0.82)
 	for k in wood.keys(): lf.erase(k)
 	return [Vox._part(wood, Vox.T, Vox.mat()), Vox._part(lf, Vox.T, Vox.mat(1.0, 0.0, 0.0, 0.025))]
 
@@ -107,7 +107,7 @@ static func _fels(r: RandomNumberGenerator, num: int, schnee: bool) -> Array:
 	Vox._blob(v, r, Vector3(-1.0, 2.6, -0.6), Vector3(1.8, 1.4 + num * 0.3, 1.6), col, 0.9)
 	for k in v.keys():
 		if k.y < 0: v.erase(k)
-		elif schnee and not v.has(k + Vector3i(0, 1, 0)): v[k] = Color(0.90, 0.93, 0.97)
+		elif schnee and not v.has(k + Vector3i(0, 1, 0)): v[k] = Color(0.82, 0.85, 0.89)
 	return [Vox._part(v, Vox.T, Vox.mat() if schnee else _mat(0.0))]
 
 ## Kakteen (Wüste, Besitzer 27.12.): 1–3 Säulenkaktus mit Armen, 4–5 kleiner Kugelkaktus. Rippen hell/dunkel, Stacheln, manchmal Blüte.
