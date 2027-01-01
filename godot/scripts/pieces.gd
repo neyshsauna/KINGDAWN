@@ -502,7 +502,7 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 	# Furchen laufen gerade im Würfelraster (längs der Weltachse, die der Feldlänge am nächsten ist): Wall 2 Zellen, Furche 2 Zellen; außen ein grüner Feldrain
 	var ax := gt.basis.x.normalized(); var quer_z := absf(ax.x) >= absf(ax.z)   # Wälle laufen in x → Abstand quer in z
 	var r2 := RandomNumberGenerator.new(); r2.seed = int(cen.x * 13.0 + cen.z * 7.0)
-	var spots := []
+	var spots := []; var schnee := Biome.bei(cen) == Biome.SCHNEE
 	for e in cells:
 		var l: Vector3 = e[3]
 		var edge := absf(l.x) > 1.85 or absf(l.z) > 1.85
@@ -510,6 +510,7 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 		for y in range(e[2], ty0): v[Vector3i(e[0], y, e[1])] = Color(0.33, 0.23, 0.15).darkened(0.05 * float((y + e[4]) % 2))
 		if edge:   # Feldrain: Gras mit Büscheln, ab und zu Erde
 			var gc := Color(0.24, 0.38, 0.14).lerp(Color(0.3, 0.42, 0.16), r2.randf())   # wie der Rasen daneben, nicht hellgrün
+			if schnee: gc = Color(0.78, 0.81, 0.86).darkened(r2.randf() * 0.06)   # im Schneeland ist auch der Rain verschneit
 			v[Vector3i(e[0], ty0, e[1])] = gc   # sauberer Grasstreifen (Brocken obendrauf wirkten krümelig)
 			continue
 		var wall := q == 1 or q == 2

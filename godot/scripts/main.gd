@@ -847,7 +847,7 @@ func _apply_tod() -> void:
 			env.fog_light_color = env.fog_light_color.lerp(Color(0.84, 0.88, 0.95) * d, sw * 0.6)
 	if vox:   # Würfelstil: goldene Sonne, kühlere tiefere Schatten (Würfelkanten lesbar), warmer Dunst
 		sun.light_color = Color(1.0, 0.9, 0.76).lerp(Color(1.0, 0.6, 0.32), warm); sun.light_energy = 2.0 * d
-		env.ambient_light_color = Color(0.3, 0.37, 0.62).lerp(Color(0.5, 0.58, 0.78), d); env.ambient_light_energy = 0.82 + 0.1 * d   # Nacht: blaues Mondlicht, Würfel bleiben lesbar (vorher schwarze Umrisse)
+		env.ambient_light_color = Color(0.3, 0.37, 0.62).lerp(Color(0.58, 0.62, 0.72), d); env.ambient_light_energy = 0.82 + 0.16 * d   # 01.01.: Tag weniger blau (Schnee im Schatten wirkte knallblau, dunkle Nadeln schwarz)   # Nacht: blaues Mondlicht, Würfel bleiben lesbar (vorher schwarze Umrisse)
 		sun.shadow_opacity = 0.9; sun.shadow_blur = 1.0
 		env.fog_light_color = Color(0.07, 0.1, 0.2).lerp(Color(0.86, 0.82, 0.74).lerp(Color(1.0, 0.72, 0.48), warm), d)
 		if seasons:
@@ -8908,6 +8908,22 @@ func _gelaendebild(path: String) -> void:
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5
 	if OS.get_environment("KD_BLICK") == "dorfofen": await _dorfofen(path); get_tree().quit(); return
+	if OS.get_environment("KD_BLICK") == "schneerand":   # Schneegrenze aus Spielerhöhe (Tag, Schatten-Seite und Gegenlicht)
+		var k := 0
+		for ang in [0.0, 0.8, 1.6, 2.4, 3.2, 4.0, 4.8, 5.6]:
+			var dr := Vector3(cos(ang), 0, sin(ang))
+			for st in range(20, 300, 4):
+				var q := dr * st
+				if Biome.bei(q) == Biome.SCHNEE:
+					var c0 := q - dr * 14.0; c0.y = h(c0.x, c0.z) + 1.7
+					if h(c0.x, c0.z) < WATER_H + 0.3: break   # nicht unter Wasser filmen
+					player.global_position = c0 + Vector3(0, -1.6, 0); await get_tree().create_timer(1.5).timeout
+					for yaw in [0.0, 0.9, -0.9]:
+						var ziel := q + dr.rotated(Vector3.UP, yaw) * 20.0; ziel.y = h(ziel.x, ziel.z) + 2.0
+						await _look_shot(path + "_schnee%d.png" % k, c0, ziel); k += 1
+					break
+			if k >= 3: break
+		get_tree().quit(); return
 	# größte Ebene der neuen Fassung suchen (gleiche Stelle in beiden Fassungen), Kamera schaut über sie auf die Hügel
 	var t0 := terr; var pg := _pad_grid; terr = 2; _pad_grid = {}
 	var c := Vector3.ZERO; var bd := 1e9
