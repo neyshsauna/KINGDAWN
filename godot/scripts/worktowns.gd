@@ -121,7 +121,7 @@ static func _make(R, c: Vector3, kind: String, k: int, rng: RandomNumberGenerato
 		var male := rng.randf() < 0.7
 		var s = world.settlers.spawn({"nm": (world.settlers.NAMES_M if male else world.settlers.NAMES_F).pick_random(), "male": male, "rec": false, "volk": R.volk_von(pl)},
 			c + Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5)))
-		s.villager = nm; s.wander_home = c
+		s.villager = nm; s.wander_home = R._begehbar_bei(c)   # in der Mitte steht oft ein Stapel
 		pl["npcs"].append(s)
 	var fp: Vector3 = c + Vector3(2.5, 0, 1.5)
 	var fm = world.settlers.spawn({"nm": "Vorarbeiter " + ["Gunther", "Barthel", "Lorenz", "Matthes", "Kaspar"].pick_random(), "male": true, "rec": false, "volk": R.volk_von(pl)}, fp)

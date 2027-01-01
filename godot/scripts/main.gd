@@ -93,6 +93,7 @@ var patch_img: Image
 func _exit_tree() -> void:
 	for e in _tauf: WorkerThreadPool.wait_for_task_completion(_tauf[e]["task"])   # Bodenkacheln im Hintergrund erst fertig werden lassen (sonst Absturz)
 	_tauf.clear()
+	for t in terrain_tiles: if is_instance_valid(t[0]): _tloesen(t[0])
 	for loc in ["en", "tr"]:
 		var t := TranslationServer.get_translation_object(loc)
 		if t and t.get_script() != null: TranslationServer.remove_translation(t)
@@ -292,6 +293,7 @@ func _ready() -> void:
 		if s.begins_with("--volktest"): _volktest(s.substr(11)); return
 		if s == "--dorftest": _dorftest(); return
 		if s.begins_with("--nutztest"): _nutztest(s.trim_prefix("--nutztest").trim_prefix("=")); return
+		if s == "--hammertest": _hammertest(); return
 		if s.begins_with("--fahrttest"): _fahrttest(s.trim_prefix("--fahrttest").trim_prefix("=")); return
 		if s.begins_with("--alltagtest"): _alltagtest(s.trim_prefix("--alltagtest").trim_prefix("=")); return
 		if s.begins_with("--wegbild="): _wegbild(s.get_slice("=", 1)); return
@@ -632,10 +634,13 @@ func _terrain_patches(areas: Array) -> void:
 	_tver += 1
 	var half := SIZE * 0.5
 	for a in areas: _vq_drop(a[0].x - a[1], a[0].z - a[1], a[0].x + a[1], a[0].z + a[1])
+	for t in terrain_tiles: (t[0] as MeshInstance3D).visibility_parent = NodePath()   # Abhängigkeiten lösen, sonst stolpert der RenderingServer beim Netzwechsel (array_index == -1)
 	for t in terrain_tiles:
 		var mi: MeshInstance3D = t[0]
-		if areas.any(func(a): return absf(mi.position.x - a[0].x) < 16.0 + a[1] and absf(mi.position.z - a[0].z) < 16.0 + a[1]):
-			mi.mesh = _vox_tile(mi.position.x, mi.position.z, int(t[1])) if vox else _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
+		var hk: float = 32.0 if t.size() > 2 and t[2] else 16.0
+		if areas.any(func(a): return absf(mi.position.x - a[0].x) < hk + a[1] and absf(mi.position.z - a[0].z) < hk + a[1]):
+			mi.mesh = ((_vox_block(mi.position.x, mi.position.z, int(t[1])) if hk > 16.0 else _vox_tile(mi.position.x, mi.position.z, int(t[1])))) if vox else _terrain_tile(mi.position.x, mi.position.z, 32.0, [1.0, 2.0, 4.0][int(t[1])])
+	if vox: _terrain_ranges()
 	for q: Vector2i in _koll:
 		var m := Vector2(q.x * 32.0 + 16.5, q.y * 32.0 + 16.5)
 		if areas.any(func(a): return absf(m.x - a[0].x) < 17.5 + a[1] and absf(m.y - a[0].z) < 17.5 + a[1]): _koll_daten(q)
@@ -759,6 +764,18 @@ func set_quality(q: int) -> void:
 			if m.has_meta("nah"): continue   # Netz kommt erst in der Nähe (nah.gd), leere Hülle ist kein Kleinteil
 			var cur: float = (m as GeometryInstance3D).visibility_range_end
 			if cur > 0.0 and cur < 50.0: continue   # Inneneinrichtung (24 m) nicht wieder aufweiten
+			# Handy: Tür, Rauch und gebündelte Requisiten nur nah (Zeichenaufrufe im Dorf 860 → ~500); Türen und Kleinkram ohne Schatten
+			var nahw := 0.0
+			if String(m.name) == "Tuer": nahw = 60.0
+			elif String(m.name) == "Rauch": nahw = 90.0
+			elif m is MultiMeshInstance3D and m.has_meta("gleich"): nahw = 100.0
+			if nahw > 0.0:
+				(m as GeometryInstance3D).visibility_range_end = nahw if small else 210.0; (m as GeometryInstance3D).visibility_range_end_margin = 6.0
+				if small:
+					m.set_meta("vr", nahw)
+					if String(m.name) == "Tuer" or (m is MultiMeshInstance3D and (m as MultiMeshInstance3D).multimesh and (m as MultiMeshInstance3D).multimesh.mesh and (m as MultiMeshInstance3D).multimesh.mesh.get_aabb().size.length() < 2.5): (m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				elif m.has_meta("vr") and float(m.get_meta("vr")) == nahw: m.remove_meta("vr")
+				continue
 			if (m as VisualInstance3D).get_aabb().size.length() < 1.5:
 				(m as GeometryInstance3D).visibility_range_end = 50.0 if small else 0.0; (m as GeometryInstance3D).visibility_range_end_margin = 5.0
 				if small: (m as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Handy: Kleinteil-Schatten sieht man kaum, kosten aber einen zweiten Durchgang
@@ -802,7 +819,10 @@ func set_quality(q: int) -> void:
 func _apply_tod() -> void:
 	if caves and caves.current >= 0: return
 	var ang := (tod - 0.25) * TAU          # 0.25 Aufgang, 0.5 Mittag, 0.75 Untergang
-	sun.rotation = Vector3(-sin(ang) * (0.78 if comic else 1.25) - 0.05, deg_to_rad(35.0), 0.0)   # Comic: höchstens ~47° → lange Schatten den ganzen Tag
+	# 29.12.: Sonne nur in kleinen Stufen drehen. Dreht sie jedes Bild ein Stück, verschieben sich alle Schattenkanten jedes Bild um Bruchteile
+	# eines Schattenpunkts → die Schatten „flattern“ auf der Stelle. 0,6° je Stufe ist ein kaum sichtbarer Ruck alle paar Sekunden.
+	var sx: float = snappedf(-sin(ang) * (0.78 if comic else 1.25) - 0.05, deg_to_rad(0.6))
+	if absf(sx - sun.rotation.x) > 0.0001 or absf(sun.rotation.y - deg_to_rad(35.0)) > 0.0001: sun.rotation = Vector3(sx, deg_to_rad(35.0), 0.0)
 	var d: float = clamp(sin(ang) * 2.0 + 0.2, 0.0, 1.0)
 	var warm: float = clamp(1.0 - abs(sin(ang)) * 1.6, 0.0, 1.0)
 	House.glow().emission_energy_multiplier = (1.0 - d) * 2.4
@@ -1270,7 +1290,7 @@ func _build_terrain() -> void:
 	terrain_tiles.clear()
 	# Grobe Stufe (4 m) überall; feine Stufen (1 m / 2 m) entstehen erst in deiner Nähe und verschwinden wieder,
 	# wenn du weit weg bist → Speicher hängt nicht mehr von der Kartengröße ab (große Welten aufs iPad).
-	_tfine.clear(); _tmittel.clear(); _tauf.clear()
+	_tfine.clear(); _tmittel.clear(); _tauf.clear(); _tfern.clear()
 	var netze := []
 	if vox:   # Raster und Fernkacheln auf allen Prozessorkernen; danach wird _vq nur noch gelesen
 		var rand := ceili(half / 32.0) + 1; var br := rand * 2; var felder := []; felder.resize(br * br)
@@ -1281,12 +1301,12 @@ func _build_terrain() -> void:
 				for k in 64: a[j * 64 + k] = _vq_roh(bx + k, bz + j)
 			felder[i] = a)
 		for i in br * br: _vq[Vector2i(i % br - rand, i / br - rand)] = felder[i]
-		netze.resize(cnt * cnt)
-		_auf_kernen(cnt * cnt, func(i: int) -> void: netze[i] = _vox_tile(-half + (i % cnt + 0.5) * tc, -half + (i / cnt + 0.5) * tc, 3))   # ganz fern: 4-m-Blöcke
-	for tj in cnt:
-		for ti in cnt:
-			var cx := -half + (ti + 0.5) * tc; var cz := -half + (tj + 0.5) * tc
-			_terrain_add(cx, cz, 3 if vox else 2, netze[tj * cnt + ti] if vox else null)
+		var cb := cnt / 2; netze.resize(cb * cb)   # ganz fern: 4-m-Blöcke, je 2×2 Kacheln ein Netz (Leistung: ein Viertel der Zeichenaufrufe)
+		_auf_kernen(cb * cb, func(i: int) -> void: netze[i] = _vox_block(-half + (i % cb + 0.5) * 64.0, -half + (i / cb + 0.5) * 64.0, 3))
+		for i in cb * cb: _tfern[Vector2i(i % cb, i / cb)] = _terrain_add(-half + (i % cb + 0.5) * 64.0, -half + (i / cb + 0.5) * 64.0, 3, netze[i], true)
+	else:
+		for tj in cnt:
+			for ti in cnt: _terrain_add(-half + (ti + 0.5) * tc, -half + (tj + 0.5) * tc, 2)
 	_terrain_ranges()
 	_terrain_stream(true)
 	# Kollision
@@ -1337,13 +1357,33 @@ var _tstream_t := 0.0
 func _auf_kernen(n: int, f: Callable) -> void:
 	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(f, n, -1, true))
 
-func _terrain_add(cx: float, cz: float, li: int, netz: Mesh = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = netz if netz else _vox_tile(cx, cz, li) if vox else _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
+## 2×2 Kacheln (64 m) als ein Netz für die Ferne; felder wie bei _vox_tile (dann auch im Hintergrund-Faden)
+func _vox_block(bx: float, bz: float, li: int, felder := {}) -> ArrayMesh:
+	var vs := PackedVector3Array(); var ns := PackedVector3Array(); var cs := PackedColorArray(); var u2 := PackedVector2Array(); var ix := PackedInt32Array()
+	for o in [Vector2(-16, -16), Vector2(16, -16), Vector2(-16, 16), Vector2(16, 16)]:
+		var a: Array = _vox_tile(bx + o.x, bz + o.y, li, felder, true)
+		if a.is_empty() or a[Mesh.ARRAY_VERTEX] == null or (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty(): continue
+		var b0 := vs.size(); var off := Vector3(o.x, 0, o.y)
+		for v: Vector3 in a[Mesh.ARRAY_VERTEX]: vs.append(v + off)
+		ns.append_array(a[Mesh.ARRAY_NORMAL]); cs.append_array(a[Mesh.ARRAY_COLOR]); u2.append_array(a[Mesh.ARRAY_TEX_UV2])
+		if a[Mesh.ARRAY_INDEX] != null and not (a[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+			for q: int in a[Mesh.ARRAY_INDEX]: ix.append(q + b0)
+		else:
+			for q in (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(): ix.append(q + b0)
+	var am := ArrayMesh.new()
+	if vs.is_empty(): return am
+	var out := []; out.resize(Mesh.ARRAY_MAX); out[Mesh.ARRAY_VERTEX] = vs; out[Mesh.ARRAY_NORMAL] = ns; out[Mesh.ARRAY_COLOR] = cs; out[Mesh.ARRAY_TEX_UV2] = u2; out[Mesh.ARRAY_INDEX] = ix
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	return am
+
+var _tfern := {}   # 64-m-Block → Knoten Stufe 3 (immer da)
+func _terrain_add(cx: float, cz: float, li: int, netz: Mesh = null, blk := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = netz if netz else (_vox_block(cx, cz, li) if blk else _vox_tile(cx, cz, li)) if vox else _terrain_tile(cx, cz, 32.0, [1.0, 2.0, 4.0][li])
 	mi.material_override = terrain_mat
 	if vox: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.position = Vector3(cx, 0, cz)
 	if not vox or li > 0: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # Würfelkanten werfen nah Schatten (Stufen lesbar)
-	terrain_tiles.append([mi, li])
+	terrain_tiles.append([mi, li, blk])
 	add_child(mi)
 	return mi
 
@@ -1354,20 +1394,24 @@ var _tmittel := {}   # Kachel → [Knoten Stufe 2]
 var _tauf := {}      # laufend: [Kachel, fein?] → {task, netze, ver}
 var _tver := 0       # steigt, wenn Boden geebnet wird: ältere Ergebnisse verwerfen
 func _tkachel(k: Vector2i) -> Vector2: return Vector2(-SIZE * 0.5 + (k.x + 0.5) * 32.0, -SIZE * 0.5 + (k.y + 0.5) * 32.0)
+func _tblock(b: Vector2i) -> Vector2: return Vector2(-SIZE * 0.5 + (b.x + 0.5) * 64.0, -SIZE * 0.5 + (b.y + 0.5) * 64.0)
+## fein: Kachel k (32 m) mit Stufe 0 und 1; sonst Block k (64 m) mit Stufe 2
 func _tstart(k: Vector2i, fein: bool) -> void:
-	var m := _tkachel(k); var fl := {}
-	for dj in range(-1, 2):
-		for di in range(-1, 2):
+	var m := _tkachel(k) if fein else _tblock(k); var fl := {}; var rr := 1 if fein else 2
+	for dj in range(-rr, rr + 1):
+		for di in range(-rr, rr + 1):
 			var q := Vector2i(floori(m.x / 32.0) + di, floori(m.y / 32.0) + dj); fl[q] = _vq_tile(q.x, q.y)
 	var a := {"netze": [], "ver": _tver}
 	a["task"] = WorkerThreadPool.add_task(func() -> void:
-		for li in ([0, 1] if fein else [2]): a["netze"].append(_vox_tile(m.x, m.y, li, fl)))
+		if fein:
+			for li in [0, 1]: a["netze"].append(_vox_tile(m.x, m.y, li, fl))
+		else: a["netze"].append(_vox_block(m.x, m.y, 2, fl)))
 	_tauf[[k, fein]] = a
 func _tfertig(e: Array) -> bool:
 	var a: Dictionary = _tauf[e]; WorkerThreadPool.wait_for_task_completion(a["task"]); _tauf.erase(e)
 	if a["ver"] != _tver: return false
-	var m := _tkachel(e[0]); var kn := []
-	for i in a["netze"].size(): kn.append(_terrain_add(m.x, m.y, i if e[1] else 2, a["netze"][i]))
+	var m := _tkachel(e[0]) if e[1] else _tblock(e[0]); var kn := []
+	for i in a["netze"].size(): kn.append(_terrain_add(m.x, m.y, i if e[1] else 2, a["netze"][i], not e[1]))
 	(_tfine if e[1] else _tmittel)[e[0]] = kn
 	return true
 
@@ -1376,7 +1420,7 @@ func _terrain_stream(all := false) -> void:
 	var c: Vector3 = (get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() else Vector3.ZERO) if player == null else player.global_position
 	var c2 := Vector2(c.x, c.z)
 	var r: Array = [[55.0, 110.0], [70.0, 150.0], [90.0, 190.0], [110.0, 230.0]][quality]
-	var keep: float = float(r[1]) + 48.0
+	var keep: float = float(r[1]) + 64.0   # alle vier Kacheln eines Blocks müssen fein da sein, bevor der Block weicht (Block-Mitte r1 + 23)
 	var made := false
 	for e in _tauf.keys():
 		if WorkerThreadPool.is_task_completed(_tauf[e]["task"]): made = _tfertig(e) or made
@@ -1390,7 +1434,9 @@ func _terrain_stream(all := false) -> void:
 			if k.x < 0 or k.y < 0 or k.x >= cnt or k.y >= cnt: continue
 			var d := _tkachel(k).distance_to(c2)
 			if d <= keep - 16.0 and not _tfine.has(k) and not _tauf.has([k, true]): will.append([d, k, true])
-			if d <= weit and not _tmittel.has(k) and not _tauf.has([k, false]): will.append([d + 60.0, k, false])
+			if not vox or k.x % 2 or k.y % 2: continue
+			var b := Vector2i(k.x / 2, k.y / 2); var db := _tblock(b).distance_to(c2)
+			if db <= weit and not _tmittel.has(b) and not _tauf.has([b, false]): will.append([db + 60.0, b, false])
 	will.sort_custom(func(a, b): return a[0] < b[0])
 	for w in will:
 		if not vox:   # altes, glattes Gelände: wie bisher direkt
@@ -1401,13 +1447,17 @@ func _terrain_stream(all := false) -> void:
 		if all or (e[1] and _tkachel(e[0]).distance_to(c2) < 30.0): made = _tfertig(e) or made
 	for paar in [[_tfine, keep + 64.0], [_tmittel, weit + 64.0]]:
 		for k: Vector2i in paar[0].keys():
-			if _tkachel(k).distance_to(c2) <= paar[1]: continue
+			if (_tkachel(k) if paar[0] == _tfine else _tblock(k)).distance_to(c2) <= paar[1]: continue
 			for mi in paar[0][k]:
 				for i in terrain_tiles.size():
 					if terrain_tiles[i][0] == mi: terrain_tiles.remove_at(i); break
-				(mi as Node).queue_free()
+				_tloesen(mi); (mi as Node).queue_free()
 			paar[0].erase(k); made = true
 	if made: _terrain_ranges()
+
+## Vor dem Freigeben vom Block lösen: Godot 4.5 lässt gelöschte Kinder sonst in dessen Liste stehen → Zugriff auf gelöschten Speicher, Absturz beim nächsten Ebnen
+func _tloesen(mi: MeshInstance3D) -> void:
+	mi.visibility_parent = NodePath(); RenderingServer.instance_set_visibility_parent(mi.get_instance(), RID())
 var _hshape: HeightMapShape3D
 var _himg: Image
 var _htex: ImageTexture
@@ -1415,16 +1465,36 @@ var water_mesh: PlaneMesh
 ## Detailstufen-Grenzen je Grafikstufe
 func _terrain_ranges() -> void:
 	var r: Array = [[55.0, 110.0], [70.0, 150.0], [90.0, 190.0], [110.0, 230.0]][quality]
+	if not vox:
+		for e in terrain_tiles:
+			var mi: MeshInstance3D = e[0]
+			match int(e[1]):
+				0: mi.visibility_range_begin = 0.0; mi.visibility_range_end = r[0]
+				1: mi.visibility_range_begin = r[0]; mi.visibility_range_end = r[1]
+				_:
+					var key := Vector2i(floori((mi.position.x + SIZE * 0.5) / 32.0), floori((mi.position.z + SIZE * 0.5) / 32.0))
+					mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0; mi.visibility_range_end = 0.0
+		return
+	# Würfelgelände als Detailstufen-Baum (wie HLOD): Fern-Block (Stufe 3, 64 m) → Mittel-Block (Stufe 2, 64 m) → feine Kacheln (Stufe 1/0, 32 m).
+	# Ein Kind ist nur sichtbar, solange sein Elternteil wegen der Nähe ausgeblendet ist (visibility_parent) → nie Loch, nie doppelt.
+	var nahb := float(r[1]) + 23.0   # Block-Mitte: so weit wie die fernste Kachel-Mitte darin bei r1
+	for b: Vector2i in _tfern:
+		var fb: MeshInstance3D = _tfern[b]; var alle := true
+		for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]: if not _tfine.has(b * 2 + o): alle = false
+		var mb: MeshInstance3D = _tmittel[b][0] if _tmittel.has(b) else null
+		fb.visibility_range_end = 0.0
+		if mb:
+			fb.visibility_range_begin = MITTEL
+			mb.visibility_parent = mb.get_path_to(fb); mb.visibility_range_end = 0.0; mb.visibility_range_begin = nahb if alle else 0.0
+		else: fb.visibility_range_begin = nahb if alle else 0.0
+		var dad: MeshInstance3D = mb if mb else fb
+		for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			for mi in _tfine.get(b * 2 + o, []):
+				(mi as MeshInstance3D).visibility_parent = (mi as Node).get_path_to(dad)
 	for e in terrain_tiles:
-		var mi: MeshInstance3D = e[0]
 		match int(e[1]):
-			0: mi.visibility_range_begin = 0.0; mi.visibility_range_end = r[0]
-			1: mi.visibility_range_begin = r[0]; mi.visibility_range_end = r[1]
-			_:   # gröbere Kacheln: nah nur ausblenden, wenn die feineren Stufen schon da sind (sonst Loch nach Teleport)
-				var key := Vector2i(floori((mi.position.x + SIZE * 0.5) / 32.0), floori((mi.position.z + SIZE * 0.5) / 32.0))
-				if int(e[1]) == 3 and _tmittel.has(key): mi.visibility_range_begin = MITTEL
-				else: mi.visibility_range_begin = r[1] if _tfine.has(key) else 0.0
-				mi.visibility_range_end = MITTEL if vox and int(e[1]) == 2 else 0.0
+			0: (e[0] as MeshInstance3D).visibility_range_begin = 0.0; (e[0] as MeshInstance3D).visibility_range_end = r[0]
+			1: (e[0] as MeshInstance3D).visibility_range_begin = r[0]; (e[0] as MeshInstance3D).visibility_range_end = 0.0
 
 ## Höhe der gröberen Geländestufe (Rasterweite step) – gleiche Dreiecke wie _terrain_tile
 func h_lod(x: float, z: float, step: float) -> float:
@@ -1443,7 +1513,7 @@ func _terrain_normal(x: float, z: float) -> Vector3:
 
 ## Würfel-Kachel 32 m: Stufe 0 = 0,5-m-Blöcke, 1 = 1 m, 2 = 2 m. Oberseiten gierig zu Rechtecken zusammengefasst,
 ## Seitenwände nur wo der Nachbar tiefer liegt. UV2: x = oben Absturz zum tiefsten Nachbarn, an Seiten echte Stufenhöhe (Blöcke); y = Tiefe unter der Kante.
-func _vox_tile(cx: float, cz: float, li: int, felder := {}) -> ArrayMesh:   # felder = Höhenkacheln als Kopie, dann auch im Hintergrund-Faden erlaubt
+func _vox_tile(cx: float, cz: float, li: int, felder := {}, roh := false) -> Variant:   # roh: nur die Felder (für _vox_block, ohne Rückfrage beim RenderingServer → im Faden sicher)   # felder = Höhenkacheln als Kopie, dann auch im Hintergrund-Faden erlaubt
 	var cs: float = VX * (1 << li)
 	var k := int(32.0 / cs)
 	var x0 := cx - 16.0; var z0 := cz - 16.0
@@ -1524,6 +1594,7 @@ func _vox_tile(cx: float, cz: float, li: int, felder := {}) -> ArrayMesh:   # fe
 					1: quad.call(Vector3(ax, y, az), Vector3(ax, y, bz), Vector3(ax, ny, bz), Vector3(ax, ny, az), Vector3.LEFT, Vector2(rd, 0), Vector2(rd, dep))
 					2: quad.call(Vector3(ax, y, bz), Vector3(bx, y, bz), Vector3(bx, ny, bz), Vector3(ax, ny, bz), Vector3.BACK, Vector2(rd, 0), Vector2(rd, dep))
 					3: quad.call(Vector3(bx, y, az), Vector3(ax, y, az), Vector3(ax, ny, az), Vector3(bx, ny, az), Vector3.FORWARD, Vector2(rd, 0), Vector2(rd, dep))
+	if roh: return st.commit_to_arrays()
 	return st.commit()
 
 func _terrain_tile(cx: float, cz: float, tc: float, step: float) -> ArrayMesh:
@@ -2020,11 +2091,12 @@ func save_state() -> Dictionary:
 	if boat and boat.on:
 		var l = boat._land_ahead()
 		p = l if l != null else HUT_POS + Vector3(0, 1, 4)
-	return {"clk": clock, "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "haus": haus.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
+	return {"clk": clock, "wp": map.wp if map else [], "bo": boden.save_state(), "lauf": laufbahn.save_state(), "arb": arbeit.save_state(), "haus": haus.save_state(), "auf": aufstand.save_state(), "bg": begegnung.save_state(), "gob": goblins.save_state(), "lb": beute.save_state(), "seed": world_seed, "terr": terr, "size": SIZE, "tp": pads.filter(func(p): return p.size() < 6), "lake2": lake2, "story": story.save_state(), "caves": caves.save_state(), "pos": [p.x, p.y, p.z], "yaw": player.yaw, "tod": tod, "felled": felled, "clr": clr, "res": gone, "build": build.save_state(), "cr": creatures.save_state(), "st": settlers.save_state(), "rs": research.save_state(), "sk": skills.save_state(), "rl": realm.save_state(), "goal": goals.idx if goals else 0, "ride": ride.save_state(), "dip": diplomacy.save_state(), "boat": boat.save_state(), "ev": events.save_state(), "qu": quests.save_state(), "spawn": [spawn_pos.x, spawn_pos.y, spawn_pos.z] if spawn_pos != Vector3.INF else [], "start": [HUT_POS.x, HUT_POS.z] if start_set else [], "obst": orchard.save_state() if orchard else []}
 
 func load_state(d: Dictionary) -> void:
 	clock = float(d.get("clk", 0.0))   # zuerst: alles Weitere rechnet mit der Spieluhr
 	_apply_late_pads()
+	if map: map.wp = d.get("wp", [])
 	if d.has("pos"):
 		player.global_position = Vector3(d["pos"][0], d["pos"][1] + 0.3, d["pos"][2]); player.yaw = float(d.get("yaw", 0.0))
 	tod = float(d.get("tod", tod))
@@ -2247,6 +2319,21 @@ func _scatter() -> void:
 	imp.build(self, trees, func(p): return Models.parts(p))
 	_imp_bake()
 
+## Unter Häusern, Plätzen, Straßen und Höfen wächst nichts: gleiche Karte wie beim Gras (sonst Farn durch Pflaster und Schmiedeboden)
+func _kraut_raus() -> void:
+	_gmask_tex()
+	var zu := func(p: Vector3) -> bool:
+		var x := int(p.x + SIZE * 0.5); var z := int(p.z + SIZE * 0.5)
+		return x >= 0 and z >= 0 and x < _gmask.get_width() and z < _gmask.get_height() and _gmask.get_pixel(x, z).r < 0.5
+	for r in res:
+		if r["alive"] and r["kind"] != "fels" and zu.call(r["t"].origin): r["alive"] = false; r["back"] = 1e12; _res_show(r, false)
+	for v in veg:
+		if not v[2] or not is_instance_valid(v[0]): continue
+		var mm: MultiMesh = v[0].multimesh
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			if t.basis.x.length_squared() > 1e-6 and zu.call(t.origin): mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), t.origin))
+
 ## Äste (und Kiesel um die Orte) zum Aufheben, wie in der HTML-Fassung. Nach Orten und Straßen, damit nichts davon weggeräumt wird:
 ## unter Bäumen, vereinzelt überall (auch Wüste und Schnee) und ein Ring um jeden Ort, denn dort ist die Umgebung sonst leer.
 func _aeste() -> void:
@@ -2260,6 +2347,7 @@ func _aeste() -> void:
 			for p in r["parts"]:
 				p[2].origin.y += hub
 				if r["alive"]: (p[0] as MultiMesh).set_instance_transform(p[1], p[2])
+	_kraut_raus()
 	for r in res:   # Felsen: ab jetzt auch für Bewohner im Weg (erst nach dem Weltaufbau, sonst verschieben sich die Orte)
 		if r["kind"] == "fels": add_obstacle(r["t"].origin, _fels_r(r["t"]) + 0.3 if r["alive"] else 0.0); r["obs"] = obstacles.back()
 	var rng := RandomNumberGenerator.new(); rng.seed = world_seed * 13 + 77
@@ -2536,7 +2624,7 @@ func _build_hud() -> void:
 		var l := Label.new(); l.add_theme_font_size_override("font_size", 17); l.add_theme_font_override("font", UT.font_bold())
 		l.add_theme_color_override("font_color", UT.TEXT); h.add_child(l)
 		hud_chip[k] = [ic, l]
-	hud = Label.new(); hud.position = Vector2(18, 180)
+	hud = Label.new(); hud.position = Vector2(18, 180); hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.add_theme_font_size_override("font_size", 16); hud.add_theme_color_override("font_color", UT.TEXT)
 	var hsb := StyleBoxFlat.new(); hsb.bg_color = Color(0.07, 0.09, 0.14, 0.62); hsb.set_corner_radius_all(10)   # lesbar auf hellem Gras und Himmel
 	hsb.content_margin_left = 10; hsb.content_margin_right = 12; hsb.content_margin_top = 5; hsb.content_margin_bottom = 6
@@ -2799,10 +2887,10 @@ func _process_body(dt: float) -> void:
 			perf_lbl.text = "%d FPS · %.1f ms · %d Aufrufe · %.1f Mio · %s %d %%" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, QN[quality], int(get_viewport().scaling_3d_scale * 100.0)]
 			var ins3 := safe_ins(); perf_lbl.position = Vector2(10.0 + ins3.x, get_viewport().get_visible_rect().size.y - 18.0)
 		hud.text = "\n".join(lines)
-		hud.visible = hud.text != "" and ui.visible and not ui.open
+		hud.visible = hud.text != "" and ui.visible and not ui.open and not (map and map.visible)
 		if hud.visible:
 			var ins2 := safe_ins(); var vs2 := get_viewport().get_visible_rect().size
-			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, vs2.y - ins2.w - 215 - hud.size.y)
+			hud.position = Vector2(18 + ins2.x, vs2.y - ins2.w - 150 - hud.size.y) if not (touch and touch.on) else Vector2(vs2.x * 0.5 - hud.size.x * 0.5, ui.prompt_box.position.y - 78.0 - hud.size.y)   # über „Entdeckt!“ und der Aufforderung
 
 # ---------- Testbilder (nur für Claude) ----------
 ## Dörfer von oben und vom Boden (Anlage-Formen prüfen)
@@ -4688,6 +4776,57 @@ func _perftest(path: String) -> void:
 		for v2 in veg: (v2[0] as Node3D).visible = true
 		var s0 := get_viewport().scaling_3d_scale; get_viewport().scaling_3d_scale = 0.5; await meas.call("Aufl. 50 %"); get_viewport().scaling_3d_scale = s0
 		get_tree().quit(); return
+	if "--perfaufrufe" in OS.get_cmdline_user_args():   # Zeichenaufrufe je Gruppe (Dorf): Gruppe ausblenden, Unterschied messen
+		player.global_position = spots[1][1]; player.global_position.y = h(spots[1][1].x, spots[1][1].z) + 0.3; player.yaw = spots[1][2]; player.pitch = -0.15
+		var dc := func() -> int:
+			for i in 4: await get_tree().process_frame
+			return int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		await get_tree().create_timer(1.5).timeout
+		if OS.has_environment("KD_LISTE"):   # wer steckt hinter den namenlosen Reich-Teilen mit Schatten und hinter „Events“?
+			var cnt := {}
+			for g in realm.find_children("@*", "GeometryInstance3D", true, false) + events.find_children("*", "GeometryInstance3D", true, false):
+				if (g as Node3D).global_position.distance_to(player.global_position) > 120.0 or not (g as Node3D).is_visible_in_tree(): continue
+				if g.get_parent() == null or (g is MeshInstance3D and (g as MeshInstance3D).mesh == null) or (g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh == null): continue
+				var k := "%s · %s/%s/%s · S%d" % [g.get_class(), g.get_parent().get_parent().get_parent().name if g.get_parent().get_parent() and g.get_parent().get_parent().get_parent() else "", g.get_parent().get_parent().name if g.get_parent().get_parent() else "", g.get_parent().name, (g as GeometryInstance3D).cast_shadow]
+				cnt[k] = cnt.get(k, 0) + 1
+			var ks := cnt.keys(); ks.sort_custom(func(x, y): return cnt[x] > cnt[y])
+			for k in ks.slice(0, 40): print("LISTE %4d %s" % [cnt[k], k])
+			get_tree().quit(); return
+		var base: int = await dc.call(); print("AUFRUFE gesamt %d" % base)
+		for i in 3: print("AUFRUFE nochmal %d" % await dc.call())
+		var rs := env.reflected_light_source; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED; print("AUFRUFE ohne Himmelsspiegelung %d" % await dc.call()); env.reflected_light_source = rs
+		var tsp := tod_speed; tod_speed = 0.0; print("AUFRUFE Tageszeit steht %d" % await dc.call()); print("AUFRUFE Tageszeit steht %d" % await dc.call()); tod_speed = tsp
+		base = await dc.call()
+		var gruppen := {"Pflanzen klein (55 m)": veg.filter(func(e): return e[2]).map(func(e): return e[0]),
+			"Büsche/Steine (140 m)": veg.filter(func(e): return not e[2] and e[1] > 0.0).map(func(e): return e[0]),
+			"Bäume": veg.filter(func(e): return e[1] == 0.0).map(func(e): return e[0]), "Rasen": lawns.map(func(e): return e[0])}
+		for c in get_children():
+			if c is Node3D and not c is MultiMeshInstance3D and not lawns.any(func(e): return e[0] == c) and c != player:
+				var gn := "namenlos " + c.get_class() if String(c.name).begins_with("@") else String(c.name)
+				if not gruppen.has(gn): gruppen[gn] = []
+				gruppen[gn].append(c)
+		for g in realm.find_children("*", "GeometryInstance3D", true, false):   # Reich nach Teil-Namen aufschlüsseln
+			var gn := "Reich/" + String(g.name).rstrip("0123456789@").trim_suffix("@") + ("" if (g as GeometryInstance3D).cast_shadow == 0 else " (S)")
+			if not gruppen.has(gn): gruppen[gn] = []
+			gruppen[gn].append(g)
+		var erg := []
+		for gname in gruppen:
+			if OS.has_environment("KD_KURZ") and not gname in ["Realm", "Bäume", "Settlers", "Creatures", "Story", "Events", "namenlos MeshInstance3D", "namenlos DirectionalLight3D", "Seasons", "Ride"]: continue
+			var ns: Array = gruppen[gname].filter(func(x): return (x as Node3D).visible)
+			if ns.is_empty(): continue
+			for x in ns: (x as Node3D).visible = false
+			var d: int = base - await dc.call()
+			for x in ns: (x as Node3D).visible = true
+			if d > 3: erg.append([d, gname])
+		erg.sort_custom(func(x, y): return x[0] > y[0])
+		for e in erg: print("AUFRUFE %-36s %4d" % [e[1], e[0]])
+		sun.shadow_enabled = false; print("AUFRUFE Sonnenschatten aus: -%d" % (base - await dc.call())); sun.shadow_enabled = true
+		for gname in ["Pflanzen klein (55 m)", "Büsche/Steine (140 m)", "Bäume"]:
+			var ns: Array = gruppen[gname]; var cs := ns.map(func(x): return (x as GeometryInstance3D).cast_shadow)
+			for x in ns: (x as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			print("AUFRUFE Schatten %-28s -%d" % [gname, base - await dc.call()])
+			for i in ns.size(): (ns[i] as GeometryInstance3D).cast_shadow = cs[i]
+		get_tree().quit(); return
 	for sp in spots:
 		player.global_position = sp[1]; player.global_position.y = h(sp[1].x, sp[1].z) + 0.3; player.yaw = sp[2]; player.pitch = -0.15
 		await get_tree().create_timer(1.0).timeout
@@ -4733,12 +4872,19 @@ func _perftest(path: String) -> void:
 				if not seen.has(mm.mesh): seen[mm.mesh] = tris.call(mm.mesh)
 				t = seen[mm.mesh] * (mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count)
 			var pth := String(g.get_path()).split("/"); var key := pth[3] if pth.size() > 3 else String(g.name)
+			if key.begins_with("@MultiMeshInstance3D") and (g as MultiMeshInstance3D).multimesh: key = "MMI " + str((g as MultiMeshInstance3D).multimesh.mesh.resource_name if (g as MultiMeshInstance3D).multimesh.mesh else "?")
 			if pth.size() > 4 and key in ["Realm", "realm"]: key += "/" + String(g.name).rstrip("0123456789")
 			key += " (S)" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else ""
 			grp[key] = grp.get(key, 0) + t; gs[key] = gs.get(key, 0) + 1
+			if OS.has_environment("KD_TEILE_LISTE") and String(g.name).begins_with("@") and key.begins_with("Realm"):   # wer sind die namenlosen Einzelteile?
+				var wer := "%s/%s · %s · nomerge %s" % [g.get_parent().get_parent().name if g.get_parent().get_parent() else "", g.get_parent().name, (g as MeshInstance3D).mesh.resource_name if g is MeshInstance3D and (g as MeshInstance3D).mesh else g.get_class(), g.has_meta("nomerge") or g.get_parent().has_meta("nomerge")]
+				gs["  " + wer] = gs.get("  " + wer, 0) + 1; grp["  " + wer] = grp.get("  " + wer, 0) + 1
 			if key.begins_with("Story") and t > 15000: print("TEILE   Story-Objekt %s · %d Tsd · %.0f m · Ende %.0f" % [String(g.get_path()).substr(String(g.get_path()).find("Story")), t / 1000, dd, g.visibility_range_end])
 		var ks := grp.keys(); ks.sort_custom(func(x, y): return grp[x] > grp[y])
-		for k in ks.slice(0, 25): print("TEILE %-44s %7.0f Tsd Dreiecke  %4d Objekte" % [k, grp[k] / 1000.0, gs[k]])
+		if OS.has_environment("KD_TEILE_LISTE"):
+			var kl := gs.keys().filter(func(x): return String(x).begins_with("  ")); kl.sort_custom(func(x, y): return gs[x] > gs[y])
+			for k in kl.slice(0, 30): print("TEILE LISTE %4d %s" % [gs[k], k])
+		for k in ks.slice(0, 40 if OS.has_environment("KD_TEILE_LISTE") else 25): print("TEILE %-44s %7.0f Tsd Dreiecke  %4d Objekte" % [k, grp[k] / 1000.0, gs[k]])
 		get_tree().quit(); return
 	if "--perfhaus" in OS.get_cmdline_user_args():   # Was zeichnet ein Dorfhaus? (sichtbare Meshes nach Name/Material)
 		var vn: Node3D = v["node"]
@@ -8747,6 +8893,29 @@ func _stimmigtest() -> void:
 	ok.call("11 Forschung ohne Fenster", research.has("axe2") and research.has(String(tq[3])) and ui.modal == null)
 	print("STIMMIG fertig"); get_tree().quit()
 
+## Testbild (KD_BLICK=dorfofen): Kamin im Wohnhaus, Esse in der Schmiede und ein Acker im echten Dorf, je Tag, Nacht und Winter
+func _dorfofen(path: String) -> void:
+	var dorf: Vector3 = realm.places.filter(func(p): return p["t"] == "v" and not p.has("work"))[0]["pos"]
+	var ziele := []   # [Name, Kamera, Blickpunkt]
+	var herd: Node3D = null; var esse: Node3D = null; var acker: Node3D = null
+	for n in realm.find_children("*", "Node3D", true, false):
+		var gp: Vector3 = (n as Node3D).global_position
+		if gp.distance_to(dorf) > 45.0: continue
+		if herd == null and String(n.name).begins_with("Herd"): herd = n
+		if esse == null and String(n.name).begins_with("Esse"): esse = n
+		if acker == null and n.has_meta("drape"): acker = n
+	for e in [["kamin", herd, 1.6, 1.0, 0.45], ["esse", esse, 1.4, 1.6, 0.7]]:
+		if e[1] == null: print("DORFOFEN %s nicht gefunden" % e[0]); continue
+		var f: Vector3 = (e[1] as Node3D).global_position; var vor: Vector3 = (e[1] as Node3D).global_transform.basis.z.normalized()
+		ziele.append([e[0], f + vor * float(e[2]) + Vector3(0, e[3], 0), f + Vector3(0, e[4], 0)])
+	if acker: var ap: Vector3 = acker.global_position; ziele.append(["acker", ap + Vector3(4.5, 3.0, 5.5), ap])
+	else: print("DORFOFEN Acker nicht gefunden")
+	for lage in [["tag", 0.42, -1], ["nacht", 0.93, -1], ["winter", 0.45, 3]]:
+		tod = lage[1]; seasons.forced = lage[2]; seasons._last = -1
+		for z in ziele:
+			player.global_position = z[1] + Vector3(0, 1, 6); await get_tree().create_timer(1.2).timeout
+			await _look_shot(path + "_%s_%s.png" % [z[0], lage[0]], z[1], z[2])
+
 ## Vergleichsbilder fürs Gelände: --seed=7 [--gelaende=1] --gelaendebild=<pfad> (Schräg von oben, Boden, Reliefkarte)
 func _gelaendebild(path: String) -> void:
 	await get_tree().create_timer(3.0).timeout
@@ -8754,6 +8923,7 @@ func _gelaendebild(path: String) -> void:
 	hud.visible = false; ui.visible = false; goals.card.get_parent().visible = false; player.set_physics_process(false); player.visible = false
 	for n in get_tree().root.find_children("*", "CanvasLayer", true, false): (n as CanvasLayer).visible = false
 	creatures.process_mode = Node.PROCESS_MODE_DISABLED; tod = 0.42; creatures.day = 5
+	if OS.get_environment("KD_BLICK") == "dorfofen": await _dorfofen(path); get_tree().quit(); return
 	# größte Ebene der neuen Fassung suchen (gleiche Stelle in beiden Fassungen), Kamera schaut über sie auf die Hügel
 	var t0 := terr; var pg := _pad_grid; terr = 2; _pad_grid = {}
 	var c := Vector3.ZERO; var bd := 1e9
@@ -9202,7 +9372,7 @@ func _feldschlacht(ok: Callable) -> void:
 	player.global_position = dorf["pos"] + Vector3(6, 1, 12); player.global_position.y = h(player.global_position.x, player.global_position.z) + 0.5
 	us = []
 	for i in 4:
-		var q: Vector3 = dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": _tv(), "herald": L.farbe()}))
+		var q: Vector3 = R._begehbar_bei(dorf["pos"] + Vector3(i * 1.5 - 3.0, 0, 14)); q.y = h(q.x, q.z); us.append(creatures.spawn("soldat", q, {"volk": _tv(), "herald": L.farbe()}))
 	R._battle_start(dorf, L.reich, us)
 	var gs: Array = settlers.list.filter(func(q): return is_instance_valid(q) and q.has_meta("vguard") and q.villager == dorf["nm"])
 	var w0: float = gs.map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0); var a0: float = us.map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
@@ -9212,6 +9382,7 @@ func _feldschlacht(ok: Callable) -> void:
 		if R.battle.is_empty(): break
 		w1 = gs.filter(func(g): return is_instance_valid(g) and g.alive()).map(func(g): return g.hp).reduce(func(x, y): return x + y, 0.0)
 		a1 = us.filter(func(u): return is_instance_valid(u) and u.alive()).map(func(u): return u.hp).reduce(func(x, y): return x + y, 0.0)
+	if w1 >= w0: for e in us + gs: if is_instance_valid(e): print("FELD B steht: ", e.position - dorf["pos"], " ", e.get("state"), " ", e.get("foe"))
 	print("FELD B Wachen %d (%.0f → %.0f)  Legion %.0f → %.0f  Schlacht läuft noch: %s" % [gs.size(), w0, w1, a0, a1, not R.battle.is_empty()])
 	ok.call("B Legionäre bekämpfen die Dorfwachen", w1 < w0); ok.call("B Dorfwachen wehren sich", a1 < a0)
 	R.battle = {}
@@ -9710,6 +9881,27 @@ func _nutztest(path: String) -> void:
 	ok.call("Fenster des Wirts", ui.open); ui.close_window(); var m0: int = surv.count("coin"); haus.kaufen("soup"); haus.kaufen("met"); ok.call("Eintopf und Met", surv.hun == 88.0 and surv.thr == 90.0 and surv.count("coin") == m0 - 7); print("HAUS ", haus.geruecht(c))
 	print("HAUS fertig"); get_tree().quit()
 
+## Test: Hammer über das echte Fenster herstellen, auch mit voller Leiste (--hammertest)
+func _hammertest() -> void:
+	var ok := func(n: String, b: bool): print("HAMMER ", n, ": ", "OK" if b else "FEHLER")
+	await get_tree().create_timer(1.5).timeout
+	for modus in ["normal", "volk"]:
+		if modus == "volk": laufbahn.start(_tv())
+		for voll in [false, true]:
+			surv.tools.erase("ham"); surv.gratis = false; surv.inv["wood"] = 2; surv.inv["stone"] = 2
+			for i in surv.hotbar.size(): surv.hotbar[i] = "hand" if i == 0 else ("knife" if voll else "")
+			surv.select(1); if not ui.panel.visible: ui.toggle()
+			ui._fill_craft(); await get_tree().process_frame
+			var da := false
+			for row in ui.craft_box.get_children():
+				if row.find_children("*", "Label", true, false).any(func(l): return l.text in ["Hammer", tr("Hammer")]):
+					var bs: Array = row.find_children("*", "Button", true, false); da = true; print("HAMMER Knopf gesperrt ", bs[-1].disabled, " Grund '", surv.recipe_ok(surv.recipes.filter(func(r): return r.get("id", "") == "ham")[0]), "'")
+					if not bs[-1].disabled: bs[-1].pressed.emit()
+					break
+			ok.call("%s, Leiste voll %s: steht in der Liste und wird hergestellt" % [modus, voll], da and surv.owns("ham"))
+			ok.call("  kommt in die Hand", surv.auto_tool("ham") and surv.equipped() == "ham")
+	print("HAMMER fertig"); get_tree().quit()
+
 ## Test Fuhrmann: mitfahren, überspringen, absteigen, Pferd kaufen, Pferd vom Heer (--fahrttest[=bild], KD_VOLK=osm)
 func _fahrttest(path: String) -> void:
 	var ok := func(n: String, b: bool): print("FAHRT ", n, ": ", "OK" if b else "FEHLER")
@@ -9865,7 +10057,7 @@ func _marschtest(path: String) -> void:
 	var hp0: float = surv.hp; var mh := 100.0; var mt := 100.0; var rasten := 0; var war := false; var weg := 0.0; var sass := 0; var ts := 0.0; var alt: Vector3 = F.zug["p"]
 	if path != "": RenderingServer.render_loop_enabled = false
 	Engine.time_scale = 4.0; var gemerkt := false; var kopie := {}; var hpv: float = surv.hp; var ohne := 0.0
-	for i in 4000:
+	for i in 12000:   # lange Umwege um Wasser und Orte
 		if not F.an() or int(F.zug["st"]) == F.SCHLACHT: break
 		await get_tree().process_frame; ts += get_process_delta_time(); tod = clampf(tod, 0.3, 0.6)
 		for c in creatures.list.duplicate(): if not c.has_meta("fz") and c.spec.get("ai", "") == "hostile" and c.fortress != int(F.zug["ti"]) and c.position.distance_to(player.global_position) < 60.0: creatures.remove(c)
@@ -9882,6 +10074,7 @@ func _marschtest(path: String) -> void:
 					RenderingServer.render_loop_enabled = true; Engine.time_scale = 0.05; ui.visible = false; hud.visible = false; await get_tree().create_timer(0.05).timeout; var fp: Vector3 = F.zug["p"]; player.visible = false; await _shot_cam(path + "_rast.png", fp + Vector3(4.2, 5.0, 4.6), fp + Vector3(0, 0.3, 0)); ui.visible = true; player.visible = true; Engine.time_scale = 4.0; RenderingServer.render_loop_enabled = false
 		war = r
 	Engine.time_scale = 1.0
+	if F.an(): print("VERS Ende: Stand ", F.zug["st"], ", noch ", int((F.ort()["pos"] as Vector3).distance_to(F.zug["p"])), " m, Wegpunkte ", (F.zug["weg"] as Array).size(), ", bei ", Vector3i(F.zug["p"]))
 	print("VERS Marsch ", int(weg), " m in ", int(ts), " s, Rasten ", rasten, ", Hunger min ", snappedf(mh, 0.1), ", Durst min ", snappedf(mt, 0.1), ", saßen ", sass, ", Proviant ", F.zug.get("pv"), "/", F.zug.get("pv0"))
 	ok.call("ganzer Marsch ohne eigenes Essen, angekommen", F.an() and int(F.zug["st"]) == F.SCHLACHT); ok.call("Hunger und Durst nie unter 25", mh >= 25.0 and mt >= 25.0); ok.call("kein Leben durch Hunger, Durst oder Kälte verloren (%.1f, im Kampf %.1f)" % [ohne, hp0 - surv.hp - ohne], ohne < 0.1)
 	ok.call("Rasten wie geplant", rasten == int(F.zug.get("rz", -1)) and rasten >= 1); ok.call("alle sitzen am Feuer", sass >= int(F.zug["n"]) - 2); ok.call("Proviant richtig abgerechnet", int(F.zug["pv"]) == int(F.zug["pv0"]) - rasten * int(F.zug["n"])); ok.call("Moral voll", V.moral(F.zug) == 1.0)
@@ -9901,7 +10094,7 @@ func _marschtest(path: String) -> void:
 	V.annehmen("wasser"); ok.call("Aufgabe Wasser", arbeit.an()); for k in 12: if arbeit.an(): arbeit.getan()
 	ok.call("Wasser getragen", V.auf.is_empty() and surv.count("coin") == 30)
 	V.annehmen("karren"); ok.call("Aufgabe Karren: " + V.text(), is_instance_valid(V.karren)); Engine.time_scale = 4.0; surv.god = true; var ueb := false
-	for i in 6000:
+	for i in 16000:
 		if V.auf.is_empty(): break
 		await get_tree().process_frame
 		if is_instance_valid(V.karren): stand.call(V.karren.global_position + Vector3(1.5, 0, 1.5))

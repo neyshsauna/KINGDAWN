@@ -522,6 +522,9 @@ func _fill_inv() -> void:
 		if worn: sl.tooltip_text += "\n" + tr("Klick zum Reparieren") + ": " + ", ".join(parts)
 		var tinfo: String = (tr("Zustand %d / %d") % [d, mx]) if d > 0 else tr("Hält ewig")
 		if worn: tinfo += "\n" + tr("Reparatur") + ": " + ", ".join(parts)
+		if surv.hotbar.find(t) < 0 and not (t in surv.NOHOT):   # passte nicht mehr in die Leiste
+			_slot_input(sl, func(): surv.in_leiste(t); _fill_panel(), func(): show_detail(t, 1, tinfo, tr("In die Leiste"), func(): surv.in_leiste(t)))
+			tg.add_child(sl); continue
 		_slot_input(sl, func(): if worn: surv.repair(t); _fill_panel(),
 			func(): show_detail(t, 1, tinfo, tr("Reparieren") if worn else "", func(): surv.repair(t), worn and surv.has_cost(rc)))
 		tg.add_child(sl)

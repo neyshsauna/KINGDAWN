@@ -241,10 +241,18 @@ func select(i: int) -> void:
 
 ## Werkzeug in die Hand nehmen, falls vorhanden (wie autoT im Original)
 func auto_tool(t: String) -> bool:
+	if hotbar.find(t) < 0 and not in_leiste(t): return false
 	var i := hotbar.find(t)
-	if i < 0: return false
 	if sel != i: select(i)
 	return true
+
+## Werkzeug aus dem Inventar in die Leiste legen; ist sie voll, tauscht es mit dem gewählten Platz (die Hand auf Platz 1 bleibt)
+func in_leiste(t: String) -> bool:
+	if not owns(t) or t in NOHOT: return false
+	if hotbar.find(t) >= 0: return true
+	var i := hotbar.find("")
+	hotbar[i if i >= 0 else (sel if sel > 0 else hotbar.size() - 1)] = t
+	changed.emit(); return true
 
 ## Abnutzung: 1 Schlag
 func wear(t: String) -> void:
@@ -289,6 +297,7 @@ func give_tool(t: String) -> void:
 	if hotbar.find(t) < 0:
 		var free := hotbar.find("")
 		if free >= 0: hotbar[free] = t
+		else: _msg("Leiste voll: Tippe das Werkzeug im Inventar an, um es zu tauschen.")
 	changed.emit()
 
 # ---------- Essen & Trinken ----------

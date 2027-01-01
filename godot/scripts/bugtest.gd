@@ -408,3 +408,65 @@ func steinbruch() -> void:
 		if gut < i + 1 - (n - 1 - gut) and r["alive"] and int(r["hp"]) >= 6: print("STEIN nicht erreicht: Größe ", r["t"].basis.get_scale().x, " Abstand ", x.position.distance_to(o), " state ", x.state)
 		x.queue_free(); w.settlers.list.erase(x)
 	Engine.time_scale = 1.0; print("STEIN abgebaut ", gut, " von ", n)
+
+## Karte: echte Fingereingaben – laufen gesperrt, Zoom, Verschieben, Markieren, Löschen, ✕, Speichern
+func karte() -> void:
+	await wait(2.0); w.surv.god = true; w.touch.on = true; var M = w.map; var pl = w.player
+	var ok := func(n: String, b: bool): print("KARTE ", n, ": ", "OK" if b else "FEHLER")
+	var tip := func(i: int, p: Vector2, an: bool): var e := InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = an; w.get_viewport().push_input(e, true)
+	var zieh := func(i: int, p: Vector2): var e := InputEventScreenDrag.new(); e.index = i; e.position = p; w.get_viewport().push_input(e, true)
+	tip.call(0, Vector2(120, 400), true); zieh.call(0, Vector2(120, 320)); await wait(0.5); ok.call("vorher läuft der Stick", w.touch.stick_id == 0)
+	M.toggle(); await wait(0.3); var p0: Vector3 = pl.global_position; ok.call("Stick losgelassen", w.touch.stick_id == -1)
+	if M.feld.size.x < 10.0: M.feld.position = Vector2(300, 60); M.feld.size = Vector2(490, 490); M.knopf = {"zu": Rect2(1000, 10, 44, 44), "plus": Rect2(730, 400, 48, 48), "1": Rect2(600, 10, 44, 44)}   # ohne Bildschirm wird nicht gezeichnet
+	var c: Vector2 = M.feld.position + M.feld.size * 0.5
+	tip.call(0, Vector2(120, 400), true); zieh.call(0, Vector2(120, 300)); await wait(1.0); tip.call(0, Vector2(120, 300), false)
+	ok.call("Figur bleibt stehen", Vector2(pl.global_position.x - p0.x, pl.global_position.z - p0.z).length() < 0.05 and w.touch.stick_id == -1)
+	tip.call(1, c + Vector2(-50, 0), true); tip.call(2, c + Vector2(50, 0), true); zieh.call(2, c + Vector2(150, 0)); tip.call(2, c + Vector2(150, 0), false); tip.call(1, c + Vector2(-50, 0), false)
+	ok.call("zwei Finger zoomen (%.2f), keine Markierung" % M.zoom, absf(M.zoom - 2.0) < 0.05 and M.wp.is_empty())
+	M.mitte = Vector2.ZERO; tip.call(1, c, true); zieh.call(1, c + Vector2(-80, 0)); tip.call(1, c + Vector2(-80, 0), false); ok.call("ziehen verschiebt", M.mitte.x > 10.0 and M.wp.is_empty())
+	tip.call(1, (M.knopf["1"] as Rect2).get_center(), true); tip.call(1, (M.knopf["1"] as Rect2).get_center(), false); tip.call(1, c, true); tip.call(1, c, false)
+	ok.call("antippen markiert mit gewähltem Zeichen", M.wp.size() == 1 and M.wp[0][2] == 1 and Vector2(M.wp[0][0], M.wp[0][1]).distance_to(M.mitte) < 0.2)
+	var sv = JSON.parse_string(JSON.stringify(w.save_state())); ok.call("Markierung im Spielstand", sv["wp"].size() == 1)
+	tip.call(1, c + Vector2(5, 0), true); tip.call(1, c + Vector2(5, 0), false); ok.call("nochmal antippen löscht", M.wp.is_empty())
+	var z0: float = M.zoom; tip.call(1, (M.knopf["plus"] as Rect2).get_center(), true); tip.call(1, (M.knopf["plus"] as Rect2).get_center(), false); ok.call("Plus zoomt, setzt nichts", M.zoom > z0 and M.wp.is_empty())
+	tip.call(1, (M.knopf["zu"] as Rect2).get_center(), true); tip.call(1, (M.knopf["zu"] as Rect2).get_center(), false); ok.call("✕ schließt", not M.visible)
+	await wait(0.2); tip.call(3, Vector2(120, 400), true); ok.call("danach geht der Stick wieder", w.touch.stick_id == 3); tip.call(3, Vector2(120, 400), false)
+	M.toggle(); w.ui.toggle(); await wait(0.2); ok.call("anderes Fenster schließt die Karte", not M.visible and w.ui.open); w.ui.toggle()
+	print("KARTE fertig"); w.get_tree().quit()
+
+## Gelände ebnen, während Kacheln kommen und gehen (danach auf „array_index“ und Absturz achten)
+func kacheln() -> void:
+	await wait(1.0); w.surv.god = true; w.player.set_physics_process(false); var S: float = w.SIZE * 0.5 - 40.0; var n := 0
+	for r in 40:
+		var p := Vector3(randf_range(-S, S), 0, randf_range(-S, S)); w.player.global_position = Vector3(p.x, w.h(p.x, p.z) + 1.0, p.z)
+		for k in 6:
+			for i in randi_range(1, 12): await get_tree().process_frame
+			w.level_here(p.x + randf_range(-30, 30), p.z + randf_range(-30, 30), 2.2, true); n += 1
+	print("KACHELN ", n, " mal geebnet: OK")
+	get_tree().quit()
+
+## Marsch: Knöpfe „Automatisch“ und „Überspringen“ mit echten Fingern
+func marschknopf() -> void:
+	await wait(2.0); w.surv.god = true; w.touch.on = true; w.touch.visible = true; var L = w.laufbahn; var F = L.feldzug
+	var ok := func(n: String, b: bool): print("MKNOPF ", n, ": ", "OK" if b else "FEHLER")
+	var tip := func(k: String):
+		w.touch._layout(); if not w.touch.btns.has(k): return
+		for an in [true, false]: var e := InputEventScreenTouch.new(); e.index = 4; e.position = w.touch.btns[k][0]; e.pressed = an; w.get_viewport().push_input(e, true)
+	L.start("rom"); L.verdienst(40); F._t = 1e9; await wait(0.5); w.touch._layout(); ok.call("ohne Marsch keine Knöpfe", not w.touch.btns.has("skip"))
+	ok.call("Feldzug", F.rufen()); var p: Vector3 = F.zug["p"]; w.player.global_position = Vector3(p.x, w.h(p.x, p.z) + 0.3, p.z); await wait(1.5); F.zug["t"] = 0.0; await wait(0.5)
+	w.touch._layout(); ok.call("Knöpfe beim Marsch da", F.marsch() and w.touch.btns.has("skip") and w.touch.btns.has("auto"))
+	tip.call("auto"); ok.call("Automatik an", F.auto); var a: Vector3 = F.zug["p"]; var weit := 0.0; Engine.time_scale = 3.0
+	for i in 30: await wait(1.0); weit = maxf(weit, F._fern(F._reihe_spieler())) if F.marsch() and i > 2 else weit
+	Engine.time_scale = 1.0; ok.call("30 s mitgelaufen (%d m), größter Abstand zum Platz %.1f m" % [int(a.distance_to(F.zug["p"])), weit], F.auto and a.distance_to(F.zug["p"]) > 30.0 and weit < 6.0)
+	Input.action_press("move_f"); await wait(0.2); Input.action_release("move_f"); ok.call("selbst steuern beendet die Automatik", not F.auto)
+	var z0: float = (F.ort()["pos"] as Vector3).distance_to(F.zug["p"]); tip.call("skip"); await wait(0.3); ok.call("Überspringen: %d m → %d m" % [int(z0), int((F.ort()["pos"] as Vector3).distance_to(F.zug["p"]))], (F.ort()["pos"] as Vector3).distance_to(F.zug["p"]) < 80.0)
+	print("MKNOPF fertig"); w.get_tree().quit()
+
+## Ego-Hand: nach Werkzeug- und Sichtwechseln bleibt nichts an der Kamera hängen
+func egohand() -> void:
+	await wait(1.5); var pl = w.player; pl.set_first_person(false); await wait(0.5); var n0: int = pl.cam.get_child_count()
+	pl.set_first_person(true); await wait(0.3)
+	for k in ["axe", "sword", "hand", "pick", "bow", "axe"]: pl.set_tool(k); pl._vm_build(); await wait(0.3)
+	print("EGO Ego-Sicht: ", pl.cam.get_child_count() - n0, " Teile (Hand, Arm, Ärmel): ", "OK" if pl.cam.get_child_count() - n0 == 3 else "FEHLER")
+	pl.set_first_person(false); await wait(0.5)
+	print("EGO Sicht von hinten: ", pl.cam.get_child_count() - n0, " Reste: ", "OK" if pl.cam.get_child_count() == n0 else "FEHLER"); w.get_tree().quit()

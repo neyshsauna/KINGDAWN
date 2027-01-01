@@ -11,7 +11,7 @@ const TIMBER := [Color(0.36, 0.25, 0.17), Color(0.30, 0.22, 0.16), Color(0.42, 0
 const STONE := [Color(0.58, 0.56, 0.52), Color(0.52, 0.51, 0.49), Color(0.62, 0.58, 0.51)]
 const SHUTTER := [Color(0.25, 0.4, 0.3), Color(0.55, 0.22, 0.18), Color(0.28, 0.36, 0.52), Color(0.45, 0.33, 0.22)]
 ## Dach: [Name, Grundfarbe, Reihenmuster-Abdunklung]
-const ROOFS := [["stroh", Color(0.74, 0.62, 0.38), 0.12], ["stroh", Color(0.68, 0.58, 0.38), 0.12], ["schindel", Color(0.46, 0.37, 0.29), 0.15], ["schiefer", Color(0.36, 0.38, 0.43), 0.12], ["ziegel", Color(0.6, 0.32, 0.24), 0.14]]
+const ROOFS := [["stroh", Color(0.62, 0.54, 0.38), 0.12], ["stroh", Color(0.55, 0.5, 0.4), 0.12], ["schindel", Color(0.46, 0.37, 0.29), 0.15], ["schiefer", Color(0.36, 0.38, 0.43), 0.12], ["ziegel", Color(0.55, 0.33, 0.26), 0.14], ["schindel", Color(0.4, 0.33, 0.27), 0.15], ["ziegel", Color(0.47, 0.3, 0.25), 0.14]]   # Ziegel gedeckt, nicht knallorange
 
 static func _j(r: RandomNumberGenerator, c: Color, a := 0.05) -> Color:
 	var k := 1.0 + r.randf_range(-a, a); return Color(c.r * k, c.g * k, c.b * k)
@@ -22,9 +22,9 @@ static func build(hn: Node3D, seed: int) -> void:
 	var root := Node3D.new(); root.name = "VoxShell"; root.set_meta("nomerge", true); hn.add_child(root)
 	var o := Vector3(-w / 2.0, 0, -d / 2.0)
 	var mi := MeshInstance3D.new(); mi.name = "Wand"; mi.position = o; root.add_child(mi)
-	var gi := MeshInstance3D.new(); gi.name = "Glas"; gi.material_override = hn.glow(); gi.position = o
+	var gi := MeshInstance3D.new(); gi.name = "Glas"; gi.material_override = hn.glow(); gi.position = o; gi.visibility_range_end = 20.0; gi.set_meta("vr", 20.0)
 	gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(gi)
-	var di := MeshInstance3D.new(); di.name = "Tuer"
+	var di := MeshInstance3D.new(); di.name = "Tuer"; di.visibility_range_end = 70.0; di.set_meta("vr", 70.0)   # 1-m-Tür ist in 70 m kaum ein Pixel
 	di.position = Vector3(-w / 2.0 + 0.5, 0, d / 2.0); di.rotation_degrees.y = 100.0; root.add_child(di)   # nach innen offen (außen fällt das Gelände oft ab → Tür hätte geschwebt)
 	var fi := MeshInstance3D.new(); fi.name = "Fein"; fi.position = o; fi.visibility_range_end = 80.0; fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(fi)   # Rahmen, Läden, Balken, Blumen (0,125 m)
 	var ii := MeshInstance3D.new(); ii.name = "Innenwand"; var si := MeshInstance3D.new(); si.name = "Scheiben"
@@ -155,10 +155,19 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 			var dx := absf(i + 0.5 - hx)
 			if dx > outer or dx < outer - 2.0: continue
 			for k in range(-1, NZ + 1):
-				var c := _j(r, rc, 0.06).darkened(rd if j % 2 == 0 else 0.0)
-				if roof[0] == "stroh" and r.randf() < 0.15: c = c.lightened(0.1)
-				if roof[0] == "schiefer" and (k + j) % 3 == 0: c = c.darkened(0.08)
-				if roof[0] == "ziegel" and (k % 2 == 0): c = c.darkened(0.06)
+				# Jede Platte eigener Ton, Stöße von Reihe zu Reihe versetzt; Nase der Stufe dunkler statt ganzer Reihen im Wechsel
+				var bw := 2 if roof[0] != "stroh" else 3; var tk := k + 2 + (rr % 2) * (bw / 2 + 1); var ti := tk / bw
+				var th := absi((ti * 73856093) ^ (rr * 19349663) ^ (i / 3 * 83492791)) % 9
+				var c := _j(r, rc, 0.03).darkened([0.0, 0.05, -0.04, 0.09, 0.02, -0.07, 0.04, 0.12, -0.02][th])
+				if tk % bw == 0 and roof[0] != "stroh": c = c.darkened(0.08)   # Stoßfuge
+				if dx > outer - 1.0: c = c.darkened(rd * 0.7)   # Unterkante der Reihe
+				if roof[0] == "stroh" and r.randf() < 0.18: c = c.lightened(0.08) if r.randf() < 0.5 else c.darkened(0.1)
+				# Moos und Flechten: Flecken, unten und zum Giebel hin häufiger
+				var mn := absi(((i / 3) * 92837111) ^ ((k / 3) * 689287499) ^ ((rr / 2) * 283923481) ^ seed) % 100
+				var mp := 18 - rr * 2 + (6 if k <= 1 or k >= NZ - 2 else 0)
+				if vh.is_empty() and mn < mp and rr < 7:
+					var moos := Color(0.33, 0.4, 0.2) if roof[0] != "schiefer" else Color(0.55, 0.56, 0.36)
+					c = c.lerp(moos.darkened(r.randf_range(0.0, 0.12)), 0.35 + 0.35 * float(mp - mn) / float(maxi(mp, 1)))
 				if (k == -1 or k == NZ) and dx > outer - 2.0 and roof[0] != "stroh":   # Windbrett am Giebel
 					for u in 4: if u / 2 == 0 or dx < outer - 1.0: fein[Vector3i(i * 2 + u % 2, j * 2 + u / 2, 2 * NZ + 2 if k > 0 else -3)] = wood.lightened(0.05)
 				if outer <= 1.5: c = (rc.darkened(0.25) if roof[0] != "stroh" else rc.darkened(0.18))   # First
@@ -166,23 +175,45 @@ static func _netze(w: int, d: int, fl: int, brick: bool, seed: int, mat: Materia
 		rr += 1
 	Volk.vordach(volk, v, r, NX, NZ, rc, top)
 	# Schornstein hinten rechts
-	var ci := NX - 5 if fl == 0 else 3; var ck := 2
+	# 3 × 3 Würfel Bruchstein im Verband, oben verrußt, Abdeckplatte mit Zug in der Mitte
+	var ci := NX - 6 if fl == 0 else 3; var ck := 2
 	var ch := NX / 2 + 3 if not flach else 7
+	var sch: Color = stone.lerp(Color(0.5, 0.36, 0.3), 0.35) if r.randf() < 0.5 else stone.darkened(0.06)
 	for j in range(top - 2, top + ch):
-		for di in 2:
-			for dk in 2:
-				put.call(ci + di, j, ck + dk, _j(r, stone, 0.07).darkened(0.12 if j % 2 == 0 else 0.0))
-	for di in range(-1, 3):
-		for dk in range(-1, 3): put.call(ci + di, top + ch, ck + dk, stone.darkened(0.15))
+		for di in 3:
+			for dk in 3:
+				var st := absi((((di + dk + (j % 2)) / 2) * 374761393) ^ (j * 668265263)) % 4
+				var c := _j(r, sch, 0.04).darkened([0.0, 0.07, -0.04, 0.12][st])
+				c = c.lerp(Color(0.13, 0.12, 0.11), clampf(float(j - (top + ch - 4)) / 4.0, 0.0, 0.8))   # Ruß oben
+				if di == 1 and dk == 1 and j >= top + ch - 1: c = Color(0.06, 0.05, 0.05)   # Zug
+				put.call(ci + di, j, ck + dk, c)
+	for di in range(-1, 4):
+		for dk in range(-1, 4):
+			if not (di == 1 and dk == 1): put.call(ci + di, top + ch, ck + dk, stone.darkened(0.25).lerp(Color(0.12, 0.11, 0.1), 0.4))
 	_zier(fein, glass, r, NX, NZ, top, wood, vh, brick)
 	# Tür (offen, Angel links) als eigenes Teil: Bretter mit Eisenbändern
+	var eis := Color(0.2, 0.2, 0.22)
 	for a in 8:
 		for j in 18:
-			for q in 2: door[Vector3i(a, j, q)] = Color(0.32, 0.32, 0.34) if j in [3, 14] and a < 7 else wood.lightened([0.16, 0.10, 0.20, 0.13][a / 2]).darkened(0.10 if a % 2 == 0 else 0.0)
-	for q in [-1, 2]: door[Vector3i(6, 8, q)] = Color(0.80, 0.63, 0.28); door[Vector3i(6, 9, q)] = Color(0.80, 0.63, 0.28)   # Griff
+			var bt := wood.lightened([0.16, 0.10, 0.20, 0.13][a / 2]).darkened(0.12 if a % 2 == 0 else 0.0)   # Bretter mit Fuge
+			if absi((a / 2 * 92837111) ^ (j * 689287499)) % 17 == 0: bt = bt.darkened(0.2)   # Astloch
+			for q in 2: door[Vector3i(a, j, q)] = bt
+	for j in range(3, 15): door[Vector3i(int(round(lerpf(0.0, 7.0, float(j - 3) / 11.0))), j, 2)] = wood.lightened(0.04)   # Strebe innen (Z-Tür)
+	for j in [3, 14]:
+		for a in 8: door[Vector3i(a, j, 2)] = wood.lightened(0.04)   # Riegel innen
+		for a in 7: door[Vector3i(a, j, -1)] = eis   # Langband außen mit Nägeln
+		door[Vector3i(0, j + 1, -1)] = eis; door[Vector3i(0, j - 1, -1)] = eis
+		for a in [2, 4, 6]: door[Vector3i(a, j, -2)] = Color(0.32, 0.31, 0.3)
+	for q in [-1, 2]: door[Vector3i(6, 8, q)] = eis; door[Vector3i(6, 10, q)] = eis
+	door[Vector3i(6, 9, -2)] = Color(0.3, 0.29, 0.28); door[Vector3i(6, 7, -2)] = Color(0.3, 0.29, 0.28); door[Vector3i(6, 9, 3)] = Color(0.3, 0.29, 0.28)   # Ring und Riegelgriff
+	for i in range(-1, 9):
+		for o in range(0, 3): fein[_aussen(NX, NZ, 0, 3 + i, -1, o)] = stone.darkened(0.05 if (i + o) % 3 == 0 else 0.0)   # Trittstein vor der Tür
 	var inn := _innen(r, NX, NZ, fl, holes, vh, wood)
 	return [Vox.mesh_from(v, S, mat), Vox.mesh_from(glass, S, glow) if not glass.is_empty() else null, Vox.mesh_from(door, S * 0.5, mat),
-		Vox.mesh_from(fein, S * 0.5, mat), Vox.mesh_from(inn[0], S * 0.5, innen), Vox.mesh_from(inn[1], S * 0.5, scheibe), Vox.mesh_from(fern, S, glow)]
+		Vox.mesh_from(fein, S * 0.5, mat), Vox.mesh_from(inn[0], S * 0.5, innen), Vox.mesh_from(inn[1], S * 0.5, scheibe), Vox.mesh_from(_mit(fern, glass), S, glow)]   # Fern-Scheiben tragen die Giebelfenster mit → ab 20 m ein Zeichenaufruf weniger
+
+static func _mit(a: Dictionary, b: Dictionary) -> Dictionary:
+	var c := a.duplicate(); c.merge(b); return c
 
 # ---------- Feine Schicht (0,125 m) ----------
 ## Feine Zelle vor der Wand: Seite s, a = entlang, j = Höhe, out = Abstand nach außen (0 = direkt auf der Wand)
@@ -268,9 +299,15 @@ static func _innen(r: RandomNumberGenerator, NX: int, NZ: int, fl: int, holes: D
 				var feld := a / 16; var fa := a % 16; var art: String = holes.get([s, feld, lv], "")
 				for j in H:
 					if lv == fl and j >= H - 1: continue
-					var c := putz.darkened(0.03 if (a / 5 + j / 4) % 3 == 0 else 0.0)
-					if j < 8: c = holz.darkened(0.08 if a % 4 == 0 else 0.0)   # Holzsockel
+					# Kalkputz: weiche Flecken in zwei Größen, über dem Sockel und unter der Decke etwas dunkler
+					var pf := absi(((a / 6 + s * 17) * 73856093) ^ ((j / 5 + lv * 7) * 19349663)) % 6; var pk := absi((a * 2654435761) ^ (j * 40503)) % 9
+					var c := putz.darkened([0.0, 0.03, -0.02, 0.05, 0.01, -0.03][pf] + (0.03 if pk == 0 else 0.0))
+					if j >= 9 and j < 11: c = c.darkened(0.04)
+					if j >= H - 3: c = c.darkened(0.05)
+					if j < 8: c = holz.darkened([0.0, 0.05, -0.03, 0.08][(a / 3) % 4] + (0.1 if a % 3 == 0 else 0.0))   # Sockelbretter mit Fuge
 					if j == 0 or j == 8: c = hell
+					if vh.is_empty() and art == "" and (fa == 0 or fa == 15) and j > 8: c = holz.darkened(0.04 if fa == 0 else 0.1)   # Fachwerkständer innen sichtbar
+					if vh.is_empty() and j == H - 2: c = holz.darkened(0.12)   # Rähm unter der Decke
 					if art == "tuer":
 						if fa >= 4 and fa < 12 and j < 18: continue
 						if fa in [3, 12] and j < 19 or (j == 18 and fa >= 3 and fa < 13): c = hell

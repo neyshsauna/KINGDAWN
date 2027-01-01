@@ -102,12 +102,15 @@ func setup(w) -> void:
 	q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; q_lbl.custom_minimum_size.x = 320; qbox.add_child(q_lbl)
 	# Wegweiser: goldene Raute über dem nächsten passenden Ziel (am Bildrand, wenn außer Sicht)
 	mark = VBoxContainer.new(); mark.alignment = BoxContainer.ALIGNMENT_CENTER; mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ic := TextureRect.new(); ic.texture = UT.icon("_goal"); ic.custom_minimum_size = Vector2(30, 30)
+	var sch := PanelContainer.new(); sch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; sch.mouse_filter = Control.MOUSE_FILTER_IGNORE; mark.add_child(sch)
+	var sf := StyleBoxFlat.new(); sf.bg_color = Color(0.07, 0.09, 0.14, 0.85); sf.set_corner_radius_all(26); sf.set_border_width_all(2); sf.border_color = UT.GOLD; sf.set_content_margin_all(8)
+	sch.add_theme_stylebox_override("panel", sf)   # dunkle Scheibe: auf Wald und bei Nacht war das nackte Zeichen kaum zu sehen
+	var ic := TextureRect.new(); ic.texture = UT.icon("_goal"); ic.custom_minimum_size = Vector2(34, 34)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	mark.add_child(ic)
-	mark_lbl = Label.new(); mark_lbl.add_theme_font_size_override("font_size", 14); mark_lbl.add_theme_color_override("font_color", UT.GOLD)
+	sch.add_child(ic)
+	mark_lbl = Label.new(); mark_lbl.add_theme_font_size_override("font_size", 17); mark_lbl.add_theme_color_override("font_color", UT.GOLD)
 	mark_lbl.add_theme_constant_override("outline_size", 5); mark_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8)); mark_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mark.add_child(mark_lbl); mark.size = Vector2(60, 50); mark.visible = false
+	mark.add_child(mark_lbl); mark.size = Vector2(70, 78); mark.visible = false
 	cl.add_child(mark)
 
 var q_head: HBoxContainer   # laufender Auftrag (quests.gd)
@@ -173,7 +176,8 @@ func _process(dt: float) -> void:
 	if qtx == "": qtx = world.arbeit.text()
 	if qtx == "": qtx = world.laufbahn.vs.text()
 	if qtx == "": qtx = world.quests.text()
-	q_lbl.text = qtx; q_lbl.visible = qtx != "" and not _small; q_head.visible = q_lbl.visible
+	q_lbl.text = qtx; q_lbl.visible = qtx != ""; q_head.visible = q_lbl.visible and not _small
+	lbl.visible = not (_small and qtx != "")   # klein: nur das, was gerade dran ist
 	while not world.laufbahn.an() and idx < G.size() and G[idx][1].call():
 		var rew: int = G[idx][2]
 		world.surv.add("coin", rew)
@@ -190,10 +194,11 @@ func _set_small(v: bool) -> void:
 	_small = v
 	for i in qbox.get_child_count():
 		var c := qbox.get_child(i)
-		if i > 1: (c as CanvasItem).visible = not v and not (c is Label and (c as Label).text == "")
-	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF if v else TextServer.AUTOWRAP_WORD_SMART
-	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if v else TextServer.OVERRUN_NO_TRIMMING
-	lbl.custom_minimum_size.x = 250.0 if v else 470.0; lbl.add_theme_font_size_override("font_size", 14 if v else 17)
+		if i > 1 and c != q_lbl: (c as CanvasItem).visible = not v and not (c is Label and (c as Label).text == "")
+	lbl.visible = not (v and q_lbl.text != "")
+	for l in [lbl, q_lbl]:   # klein: schmal, aber bis zu vier Zeilen – abgeschnitten fehlte sonst das Wichtigste („Sprich mit V…“)
+		l.custom_minimum_size.x = 250.0 if v else (470.0 if l == lbl else 320.0); l.add_theme_font_size_override("font_size", 14 if v else (17 if l == lbl else 16))
+		l.max_lines_visible = 4 if v else -1   # ohne Auslassungspunkte: mit ihnen meldet Godot Höhe 0 und der Text verschwindet
 	card.reset_size()
 
 func _show() -> void:

@@ -49,6 +49,7 @@ func _layout() -> void:
 	btns.clear()
 	var vs := _vs()
 	var ui = world.ui
+	if world.map and world.map.visible: return   # die Karte hat eigene Knöpfe
 	if ui.open:
 		btns["inv"] = [Vector2(vs.x - 40, 40), 28.0, ""]   # ✕ schließt das Fenster
 		return
@@ -62,6 +63,10 @@ func _layout() -> void:
 		btns["rotate"] = [Vector2(vs.x - 52, vs.y - 62), 28.0, "Drehen"]
 		btns["cancel"] = [Vector2(vs.x - 130, vs.y - 62), 28.0, "Abbruch"]
 		return
+	var fz = world.laufbahn.feldzug if world.laufbahn else null
+	if fz and fz.marsch() and not hub:   # Marsch: oben in der Mitte, unter dem Kompass
+		btns["auto"] = [Vector2(vs.x * 0.5 - 50, 76), 28.0, "Automatisch"]
+		btns["skip"] = [Vector2(vs.x * 0.5 + 50, 76), 28.0, "Überspringen"]
 	btns["use"] = [Vector2(vs.x - 58, vs.y - 152), 42.0, ""]
 	btns["jump"] = [Vector2(vs.x - 52, vs.y - 62), 28.0, ""]
 	btns["sprint"] = [Vector2(vs.x - 130, vs.y - 62), 28.0, ""]
@@ -80,7 +85,7 @@ func _hit(p: Vector2) -> String:
 
 func _input(e: InputEvent) -> void:
 	if not on and can and e is InputEventScreenTouch and e.pressed: on = true; visible = true   # Finger nach Controller: Knöpfe zurück
-	if not on: return
+	if not on or (world.map and world.map.visible): return   # Karte offen: Finger gehören der Karte
 	# Hinweis: Godot liefert Fingerpositionen hier schon in Oberflächen-Koordinaten (getestet)
 	if e is InputEventScreenTouch:
 		if e.pressed:
@@ -145,11 +150,16 @@ func _press(k: String) -> void:
 		"sprint": sprint = not sprint
 		"sneak": if world.stealth: world.stealth.toggle()
 		"horse": world.ride.toggle()
+		"auto": world.laufbahn.feldzug.auto_an(not world.laufbahn.feldzug.auto)
+		"skip": world.laufbahn.feldzug.L_vs().ueberspringen()
 		"place": world.build.try_place()
 		"rotate": world.build.ghost_rot += PI / 4.0
 		"cancel": world.build.cancel()
 		"demolish":
 			if world.target.get("k", "") == "piece": world.build.demolish(world.target["i"])
+
+func loslassen() -> void:   # alle Finger vergessen (Fenster geht auf)
+	stick_id = -1; stick_v = Vector2.ZERO; look_id = -1; _held.clear(); jump = false; block = false
 
 var look_last := Vector2.ZERO
 func _process(_dt: float) -> void:
@@ -177,7 +187,7 @@ func _paint() -> void:
 		cv.draw_circle(c + stick_v * R, 34.0, Color(1, 1, 1, 0.28))
 	var UT = load("res://scripts/ui_theme.gd")
 	var IC := {"inv": "_close", "menu": "_menu", "place": "_build", "rotate": "_rotate", "cancel": "_cancel",
-		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd", "sneak": "knife"}
+		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd", "sneak": "knife", "auto": "_run", "skip": "_goal"}
 	for h in HUB: IC[h[0]] = h[1]
 	var lf: Font = UT.font_bold()
 	if hub:   # Raster-Fenster unter ☰ wie 1.43
@@ -186,7 +196,7 @@ func _paint() -> void:
 		sb.border_color = Color(1, 1, 1, 0.12); sb.set_border_width_all(1); cv.draw_style_box(sb, r)
 	for k in btns:
 		var b: Array = btns[k]
-		var lit: bool = (k == "sprint" and sprint) or (k == "sneak" and world.stealth != null and world.stealth.sneak) or _held.values().has(k) or (k == "menu" and hub)
+		var lit: bool = (k == "sprint" and sprint) or (k == "sneak" and world.stealth != null and world.stealth.sneak) or _held.values().has(k) or (k == "menu" and hub) or (k == "auto" and world.laufbahn.feldzug.auto)
 		var big: bool = k in ["use", "place"]
 		var fill := Color(0.36, 0.6, 0.26, 0.85) if big else Color(0.1, 0.12, 0.15, 0.78)   # ✋ grün wie 1.43, sonst dunkel
 		if lit: fill = fill.lightened(0.3)

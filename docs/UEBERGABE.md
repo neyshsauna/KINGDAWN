@@ -1,10 +1,24 @@
-# Kingdawn – Übergabe (Stand 27.12.2026, Version 3.87)
+# Kingdawn – Übergabe (Stand 29.12.2026, Version 4.00)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**29.12. Version 4.00 (nur Bug-Chat):** Knöpfe „Automatisch“ und „Überspringen“ oben in der Mitte während des Marsches (PC: G und N; vorher nur versteckt auf der Reich-Seite). `feldzug.mitlaufen` steuert den Spieler auf seinen Platz, endet bei eigener Steuerung, Feinden (12 m) und Schlachtbeginn. Test `--bugtest=marschknopf`. Arm und Ärmel der Ego-Hand blieben nach Werkzeugwechseln an der Kamera hängen (`player._vm_build`), Test `--bugtest=egohand`.
+**Offen für Spielinhalt (Rückmeldung des Besitzers):** Tor hält 9 Mann nur 9 s (`realm._battle_tick`: `at_gate * dt * 1.2` bei 100 HP). Heer erscheint vor dem Tor (`feldzug._angriff` setzt `zug["p"]` aus 60 m direkt auf `btgoal`, `schritt` versetzt Nachzügler nach 4 s). Keine Taktik: nach dem Torbruch ist `btgoal` für alle die Burgmitte. Holzhacken im Dorf (`arbeit.gd` „holz“) soll echte Bäume fällen statt am Hackklotz zu stehen.
+
+**29.12. Zusammengeführt als 3.99 (elftes Update):** `grafik` 37f2aa8 (Häuser außen und Innenwand, Ziegel- und Hochofen, 843 → 655 Zeichenaufrufe, kein Schnee auf Möbeln, Schattenflattern) und `inhalt` 962fdb2 (weniger, größere Orte, benutzbare Häuser, Versorgung im Dienst). Dazu vom Bug-Chat:
+- **Karte** (`map.gd`) bedienbar wie HTML: ziehen, zwei Finger/Mausrad/+ −, „zu mir“, acht Zeichen, antippen = Markierung setzen oder löschen (höchstens 20, Spielstand `wp`, auch auf der Minikarte), ✕. Offene Karte sperrt Laufen und alle Touch-Knöpfe; ein anderes Fenster schließt sie. Höhenlinien zeichnet ein Shader. Noch nicht wie HTML: Unerkundetes verbergen. Test `--bugtest=karte` (echte Fingereingaben).
+- Kleine Zielkarte zeigt bis zu vier Zeilen (nie `text_overrun_behavior` mit Umbruch: Godot meldet dann Höhe 0), „Entdeckt!“ und Hilfezeile überdecken nichts mehr, Spielerpfeil auf der Minikarte war verdeckt, Name passt zum Geschlecht.
+- `main._kraut_raus()`: keine Pflanzen, wo die Graslos-Karte schwarz ist (Farn wuchs durch Schmiedeböden und Pflaster). Neue Gebäude müssen deshalb weiter `no_grass` aufrufen.
+- **Absturz behoben:** Geländekacheln mit `visibility_parent` immer erst mit `main._tloesen()` lösen, dann freigeben. Godot 4.5.1 lässt gelöschte Kinder sonst in der Liste des Elternteils (Meldung `array_index == -1`, später Absturz). Gilt für jede neue Nutzung von `visibility_parent`. Test `--bugtest=kacheln`, danach auf `array_index` im Protokoll achten.
+- Eroberte Hauptburgen können abfallen (`aufstand.burgen`): In 512-m-Welten hat jedes Reich nur noch eine Burg, nach dem ersten Sieg gab es sonst nie wieder einen Feldzug. `--aufstandtest` braucht jetzt `--size=768`.
+- See-Marsch behoben (Spielinhalt, 0f104c0, mit drin). `--marschtest` hatte zu wenig Bilder für die Umwege, jetzt grün für Römer und Osmanen.
+
+**29.12. Runde „Orte und Versorgung“ (mit 3.99 zusammengeführt):**
 
 **29.12. ZWISCHENSTAND Tagesablauf und Fuhrmann (Zweig `inhalt`, Gesamt-Regression fehlt noch; letzter voll getesteter Stand: 0f104c0):**
 - `alltag.gd`: Beruf, Zuhause und Tagesablauf je Dorfbewohner (Arbeit, Mittag, Feierabend an der Taverne, nachts im Haus). `wege.gd` N = 224, damit Bewohner die Äcker erreichen. Test `--alltagtest`.
 - `fahrt.gd` (`world.fahrt`): Fuhrmann vor jedem Dorf, Mitfahren, Überspringen, Pferd mit Sattel für 75 Münzen. Pferd vom Heer ab `laufbahn.PFERD_AB` (Speicherfeld `lauf.pf`). Test `--fahrttest`.
+- 4.00 ist eingemischt. Leiste voll: neues Werkzeug (z. B. Hammer) war nur im Inventar und kam nie in die Hand. Jetzt Hinweis und Knopf „In die Leiste“ (`surv.in_leiste`). Test `--hammertest` (8× OK).
 - Offen: `alt.sh`-Umfang (paket, stimmig, auftrag, Ladetest, volk), Feldzug, Aufstand, Weg, Marsch, `--bugtest=steck`; Eintrag in CLAUDE.md; FPS mit größerem Wegenetz.
 
 **29.12. Runde „Orte und Versorgung“ (Zweig `inhalt`, noch nicht zusammengeführt):**
