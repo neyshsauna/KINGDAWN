@@ -8976,6 +8976,7 @@ func _gelaendebild(path: String) -> void:
 				player.global_position = q + Vector3(0, 2, 8); await get_tree().create_timer(1.5).timeout
 				await _look_shot(path + "_schwebe%d.png" % i, q + Vector3(4.5, 2.5, 5.5), q)
 				if OS.has_environment("KD_BLICK"):
+					if OS.get_environment("KD_BLICK") == "acker": var ea := q + Vector3(4.0, 0, 3.0); ea.y = h(ea.x, ea.z) + 1.7; await _look_shot(path + "_blick%d_a.png" % i, ea, q)   # aus Augenhöhe
 					await _look_shot(path + "_blick%d_b.png" % i, q + Vector3(-9, 6, -3), q)
 					await _look_shot(path + "_blick%d_c.png" % i, q + Vector3(2, 10, 12), q)
 					if OS.has_environment("KD_HOCH"):   # hoch von oben: Horizont, Ufer, Ränder

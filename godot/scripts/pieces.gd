@@ -491,40 +491,42 @@ static func _field_drape(node: Node3D, w: Node) -> void:
 	var cells := []; var ty0 := -100000
 	for ix in range(floori((cen.x - rr) / 0.5), ceili((cen.x + rr) / 0.5)):
 		for iz in range(floori((cen.z - rr) / 0.5), ceili((cen.z + rr) / 0.5)):
+			var ty := int(round(w.vq(ix, iz) / 0.125))
+			var tief := [w.vq(ix - 1, iz) < w.vq(ix, iz) - 0.1, w.vq(ix + 1, iz) < w.vq(ix, iz) - 0.1, w.vq(ix, iz - 1) < w.vq(ix, iz) - 0.1, w.vq(ix, iz + 1) < w.vq(ix, iz) - 0.1]
 			for sx in 4:
 				for sz in 4:
 					var wp := Vector3((ix * 4 + sx + 0.5) * 0.125, 0, (iz * 4 + sz + 0.5) * 0.125)
 					var l := gi * Vector3(wp.x, gt.origin.y, wp.z)
-					if absf(l.x) > 2.1 or absf(l.z) > 2.1: continue
-					var ty := int(round(w.vq(ix, iz) / 0.125)); ty0 = maxi(ty0, ty)
+					if absf(l.x) > 2.05 or absf(l.z) > 2.05: continue
+					# an einer Stufenkante nach unten die äußerste Reihe frei lassen (Grasrand der Stufe; sonst flimmern Erde und Stufenseite übereinander)
+					if (sx == 0 and tief[0]) or (sx == 3 and tief[1]) or (sz == 0 and tief[2]) or (sz == 3 and tief[3]): continue
+					ty0 = maxi(ty0, ty)
 					cells.append([ix * 4 + sx, iz * 4 + sz, ty, l, (ix * 7 + iz * 3 + sx + sz) % 3])
-	# eine ebene Fläche auf dem höchsten Block; wo der Boden tiefer liegt, trägt ein Erdsockel (Hochbeet) – keine Stufen, nichts schwebt.
-	# Furchen laufen gerade im Würfelraster (längs der Weltachse, die der Feldlänge am nächsten ist): Wall 2 Zellen, Furche 2 Zellen; außen ein grüner Feldrain
+	# 02.01. (Besitzer): Acker liegt wirklich im Boden – kein Hochbeet, kein Rand. Jede Zelle folgt der Geländehöhe ihres Blocks,
+	# die Erdschicht wird so weit abgesenkt, dass sie 2 cm über dem Gras liegt; nur die Wälle stehen eine Zelle (12,5 cm) heraus.
+	# Furchen laufen gerade im Würfelraster (längs der Weltachse, die der Feldlänge am nächsten ist): Wall 2 Zellen, Furche 2 Zellen.
 	var ax := gt.basis.x.normalized(); var quer_z := absf(ax.x) >= absf(ax.z)   # Wälle laufen in x → Abstand quer in z
 	var r2 := RandomNumberGenerator.new(); r2.seed = int(cen.x * 13.0 + cen.z * 7.0)
 	var spots := []; var schnee := Biome.bei(cen) == Biome.SCHNEE
+	const SENK := 0.105   # Absenkung der Erdschicht
 	for e in cells:
 		var l: Vector3 = e[3]
-		var edge := absf(l.x) > 1.85 or absf(l.z) > 1.85
+		var rand := absf(l.x) > 1.8 or absf(l.z) > 1.8
+		if rand and (absf(l.x) > 1.92 or absf(l.z) > 1.92) and r2.randf() < 0.3: continue   # nur die äußerste Reihe leicht ausgefranst (mehr wirkte krümelig)
 		var q: int = posmod(e[1] if quer_z else e[0], 4)   # Lage quer zu den Wällen
-		for y in range(e[2], ty0): v[Vector3i(e[0], y, e[1])] = Color(0.33, 0.23, 0.15).darkened(0.05 * float((y + e[4]) % 2))
-		if edge:   # Feldrain: Gras mit Büscheln, ab und zu Erde
-			var gc := Color(0.24, 0.38, 0.14).lerp(Color(0.3, 0.42, 0.16), r2.randf())   # wie der Rasen daneben, nicht hellgrün
-			if schnee: gc = Color(0.78, 0.81, 0.86).darkened(r2.randf() * 0.06)   # im Schneeland ist auch der Rain verschneit
-			v[Vector3i(e[0], ty0, e[1])] = gc   # sauberer Grasstreifen (Brocken obendrauf wirkten krümelig)
-			continue
-		var wall := q == 1 or q == 2
+		var wall := (q == 1 or q == 2) and not rand
 		var c := Color(0.33, 0.25, 0.17) if wall else Color(0.21, 0.155, 0.11)   # Wall trocken, Furche feucht-dunkel (braun, nicht rot)
-		v[Vector3i(e[0], ty0, e[1])] = c.darkened(0.05 * float(e[4]))
+		if rand: c = Color(0.27, 0.2, 0.14)   # Randstreifen festgetreten
+		if schnee: c = c.lerp(Color(0.74, 0.77, 0.82), 0.35 if wall else 0.15)
+		v[Vector3i(e[0], e[2], e[1])] = c.darkened(0.05 * float(e[4]))
 		if wall:
-			v[Vector3i(e[0], ty0 + 1, e[1])] = c.lightened(0.03 * float(e[4])).darkened(0.04 if r2.randf() < 0.2 else 0.0)
+			v[Vector3i(e[0], e[2] + 1, e[1])] = c.lightened(0.03 * float(e[4])).darkened(0.04 if r2.randf() < 0.2 else 0.0)
 			if q == 1 and posmod(e[0] if quer_z else e[1], 2) == 0 and absf(l.x) < 1.7 and absf(l.z) < 1.7:   # Pflanzstelle: Wallmitte, alle 25 cm
-				var o := Vector3((e[0] + (0.5 if quer_z else 1.0)) * 0.125, (ty0 + 2) * 0.125, (e[1] + (1.0 if quer_z else 0.5)) * 0.125)
-				spots.append(o)
-	node.set_meta("acker_y", ty0 * 0.125 + 0.1)   # Pflanzen stehen auf dieser Fläche
+				spots.append(Vector3((e[0] + (0.5 if quer_z else 1.0)) * 0.125, (e[2] + 2) * 0.125 - SENK, (e[1] + (1.0 if quer_z else 0.5)) * 0.125))
+	node.set_meta("acker_y", ty0 * 0.125 + 0.02)   # Pflanzen stehen auf dieser Fläche (nur noch für die alte Pflanzen-Art)
 	node.set_meta("acker_spots", spots)
 	var mi := MeshInstance3D.new(); mi.name = "Acker"; mi.mesh = Vox.mesh_from(v, 0.125, Vox.mat()); mi.top_level = true; mi.set_meta("vox", true)
-	node.add_child(mi); mi.global_transform = Transform3D.IDENTITY
+	node.add_child(mi); mi.global_transform = Transform3D(Basis(), Vector3(0, -SENK, 0))
 
 ## Würfel-Feldpflanzen (Zellen 6,25 cm): je Art und Stufe 3 Varianten, als MultiMesh auf die Pflanzstellen der Wälle
 static var _cropvox := {}
