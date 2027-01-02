@@ -1,6 +1,8 @@
-# Kingdawn – Übergabe (Stand 29.12.2026, Version 4.00)
+# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.01)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**02.01. Zusammengeführt als 4.01:** `grafik` 33bffbe (Würfeltiere, Baumfällen, Schneeland, Acker im Boden) und `inhalt` 9f1b2d8 (Tagesablauf `alltag.gd`, Mitfahren `fahrt.gd`, Pferde je Volk, Hammer bei voller Leiste). Ab jetzt macht ein Chat alles, siehe `CLAUDE.md` (02.01.). Gemessen mit `--alltagtest`: tagsüber arbeiten 51–62 % der Bewohner (vorher 8 %), nachts sind alle zu Hause. `--bugtest=steck`: in Vicus Marcianus stand vormittags noch einer über 6 s. `--loadtest=<pfad>` macht nur Bilder vom Ladebildschirm und hängt mit `--headless`.
 
 **29.12. Version 4.00 (nur Bug-Chat):** Knöpfe „Automatisch“ und „Überspringen“ oben in der Mitte während des Marsches (PC: G und N; vorher nur versteckt auf der Reich-Seite). `feldzug.mitlaufen` steuert den Spieler auf seinen Platz, endet bei eigener Steuerung, Feinden (12 m) und Schlachtbeginn. Test `--bugtest=marschknopf`. Arm und Ärmel der Ego-Hand blieben nach Werkzeugwechseln an der Kamera hängen (`player._vm_build`), Test `--bugtest=egohand`.
 **Offen für Spielinhalt (Rückmeldung des Besitzers):** Tor hält 9 Mann nur 9 s (`realm._battle_tick`: `at_gate * dt * 1.2` bei 100 HP). Heer erscheint vor dem Tor (`feldzug._angriff` setzt `zug["p"]` aus 60 m direkt auf `btgoal`, `schritt` versetzt Nachzügler nach 4 s). Keine Taktik: nach dem Torbruch ist `btgoal` für alle die Burgmitte. Holzhacken im Dorf (`arbeit.gd` „holz“) soll echte Bäume fällen statt am Hackklotz zu stehen.
