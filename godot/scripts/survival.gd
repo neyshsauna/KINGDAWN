@@ -393,7 +393,7 @@ func _msg(t: String) -> void:
 
 # ---------- Speichern / Laden ----------
 func save_game() -> void:
-	if not world: return
+	if not world or Engine.has_meta("testwelt"): return   # Testwelt: Spielstände nie anfassen
 	var d := {"v": SAVE_VERSION, "inv": inv, "tools": tools, "tier": tier, "sips": sips, "hotbar": hotbar, "sel": sel, "eq": eq, "hp": hp, "hun": hun, "thr": thr,
 		"world": world.save_state(), "look": world.player_look, "ts": int(Time.get_unix_time_from_system())}
 	var js := JSON.stringify(d)
@@ -423,7 +423,12 @@ static func cloud_pull(tree: SceneTree) -> bool:
 		if f: f.store_string(txt); f.close(); changed = true
 	return changed
 
+## Von Hand speichern (Menü): mit Rückmeldung
+func save_hand() -> void:
+	save_game(); _msg("In der Testwelt wird nichts gespeichert." if Engine.has_meta("testwelt") else "Gespeichert.")
+
 func load_game() -> bool:
+	if Engine.has_meta("testwelt"): return false
 	var d = read_save()
 	if typeof(d) != TYPE_DICTIONARY: return false
 	inv = d.get("inv", {}); tools = d.get("tools", {"hand": 0}); hotbar = d.get("hotbar", hotbar)

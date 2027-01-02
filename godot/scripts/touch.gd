@@ -67,6 +67,7 @@ func _layout() -> void:
 	if fz and fz.marsch() and not hub:   # Marsch: oben in der Mitte, unter dem Kompass
 		btns["auto"] = [Vector2(vs.x * 0.5 - 50, 76), 28.0, "Automatisch"]
 		btns["skip"] = [Vector2(vs.x * 0.5 + 50, 76), 28.0, "Überspringen"]
+	if world.testwelt and not hub: btns["test"] = [Vector2(vs.x - 40, 112), 28.0, "Feinde"]
 	btns["use"] = [Vector2(vs.x - 58, vs.y - 152), 42.0, ""]
 	btns["jump"] = [Vector2(vs.x - 52, vs.y - 62), 28.0, ""]
 	btns["sprint"] = [Vector2(vs.x - 130, vs.y - 62), 28.0, ""]
@@ -137,8 +138,9 @@ func _press(k: String) -> void:
 		"ach": world.title.show_pause(); world.title.show_achievements()
 		"log": world.title.show_pause(); world.title.show_log()
 		"opt": world.title.show_pause(); world.title.show_options("pause")
-		"save": world.surv.save_game(); world.toast("Gespeichert.")
+		"save": world.surv.save_hand()
 		"admin": world.admin.open()
+		"test": world.testwelt.open()
 		"gfx": world.set_quality((world.quality + 1) % 4); world.toast("Grafik: " + world.QN[world.quality])
 		"t0", "t1", "t2", "t3", "t4", "t5":
 			world.build.cancel(); world.ui.tab = int(k.substr(1))
@@ -187,7 +189,7 @@ func _paint() -> void:
 		cv.draw_circle(c + stick_v * R, 34.0, Color(1, 1, 1, 0.28))
 	var UT = load("res://scripts/ui_theme.gd")
 	var IC := {"inv": "_close", "menu": "_menu", "place": "_build", "rotate": "_rotate", "cancel": "_cancel",
-		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd", "sneak": "knife", "auto": "_run", "skip": "_goal"}
+		"use": "_use", "jump": "_jump", "sprint": "_run", "block": "_block", "demolish": "_demolish", "horse": "a_pferd", "sneak": "knife", "auto": "_run", "skip": "_goal", "test": "_swords"}
 	for h in HUB: IC[h[0]] = h[1]
 	var lf: Font = UT.font_bold()
 	if hub:   # Raster-Fenster unter ☰ wie 1.43

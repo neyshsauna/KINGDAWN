@@ -1,6 +1,8 @@
-# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.02)
+# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.03)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**02.01. Version 4.03:** Lernwelt raus, dafür **Testwelt** (`testwelt.gd`, Hauptmenü → Testwelt → Kämpfen): ebener Kampfplatz in Welt 7 (512 m), alle Waffen, Feinde nach Wahl (Knopf „Feinde“ bzw. F8), Nachschub, Tod ohne Verlust. Solange die Engine-Meta `testwelt` gesetzt ist, liest und schreibt `survival.gd` keinen Spielstand; keine Stufen und Erfolge. Neues Thema: Eintrag in `THEMEN` und Zweig in `setup()`. Die feste Welt (Saatwert 0) bleibt nur für alte Spielstände und Tests. Direkt starten: `--testwelt=kampf`, Test: `--testwelt=kampf --bugtest=testwelt`.
 
 **02.01. Version 4.02 (zum Testen auf dem iPhone, Spielgefühl noch nicht abgenommen):** Ego-Kampf mit Schwert und Schild neu (`ego_kampf.gd`, `player._vm_tick`): drei Hiebe (rechts, Rückhand, Volltreffer von oben) mit Klingenspur, linker Arm und Schild, Klick wird gemerkt (`atk_merk`), Kombo zählt Spielzeit (`w.clock`). `creature.gd`: Taumeln, Rückstoß, Menschen halten 1,95 m Abstand zum Spieler. Klänge selbst erzeugt (`tools/klaenge_kampf.py`). Test `--seed=7 --bugtest=egokampf` (10× OK), Ansicht `tools/voxel/hiebbogen.gd`. Stellschrauben: Hiebposen `HIEBE`, Kamera `KAMERA`, Schlagdauer in der Waffentabelle von `player.gd`, Rückstoß und Taumeln in `creature.take_damage`. Offen: Axt, Speer, Bogen und Faust in der Ego-Sicht.
 

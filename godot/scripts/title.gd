@@ -101,19 +101,33 @@ func show_volk() -> void:
 			for t in e.get(pm[0], []):
 				var sl: Label = world.ui.lbl(pm[1] + tr(String(t)), 15, pm[2]); sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sl.custom_minimum_size.x = pw - 290.0; tv.add_child(sl)
 		var b := Button.new(); b.text = "Wählen"; b.theme_type_variation = "PrimaryButton"; b.custom_minimum_size = Vector2(150, 56); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.pressed.connect(func(): _new_game(false, false, k)); h.add_child(b)
+		b.pressed.connect(func(): _new_game(false, k)); h.add_child(b)
 	_btn(v, "Zurück", func(): show_title())
 
 var _slot_vor := -1   # Platz vor „Neues Spiel“: wer abbricht, spielt wieder dort weiter
-func _new_game(war: bool, learn := false, volk := "") -> void:
+func _new_game(war: bool, volk := "") -> void:
 	Engine.set_meta("volk_new", volk)
-	Engine.set_meta("war_new", war); Engine.set_meta("learn", learn)
+	Engine.set_meta("war_new", war)
 	var S = world.surv
 	if _slot_vor < 0: _slot_vor = S.slot()
 	if not FileAccess.file_exists(S.path()): return show_create()
 	for k in [1, 2, 3]:
 		if not FileAccess.file_exists(S.path(k)): S.set_slot(k); return show_create()
 	_confirm_new()
+
+## Testwelt: Thema wählen und sofort loslegen (testwelt.gd); rührt keinen Spielstand an
+func show_testwelt() -> void:
+	var v := _panel()
+	_head(v, "Testwelt")
+	var l: Label = world.ui.lbl("Zum Ausprobieren, ohne zu suchen. Nichts wird gespeichert, deine Spielstände bleiben unberührt.", 16); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(l)
+	var T: Dictionary = load("res://scripts/testwelt.gd").THEMEN
+	for k in T: _item(v, T[k][0], func(): _start_test(k), tr(T[k][1]))
+	_btn(v, "Zurück", func(): show_title())
+
+func _start_test(k: String) -> void:
+	Engine.set_meta("testwelt", k); Engine.set_meta("new_seed", 7); Engine.set_meta("new_size", 512.0)
+	Engine.set_meta("war_new", false); Engine.set_meta("volk_new", ""); Engine.set_meta("skip_title", true)
+	world.get_tree().paused = false; world.get_tree().reload_current_scene()
 
 ## Spielstände: 3 Plätze laden, neu beginnen oder löschen
 func show_slots() -> void:
@@ -276,7 +290,7 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(world.surv.path())
 	var info := _save_info() if has_save else ""
 	var new_game := func(war: bool): _new_game(war)
-	var hint: Label = world.ui.lbl("Version 4.02  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
+	var hint: Label = world.ui.lbl("Version 4.03  ·  Modelle & Klänge CC0 (Quaternius, Kenney, OpenGameArt)  ·  Symbole game-icons.net (CC BY 3.0)", 11 if touch else 12, Color(0.75, 0.7, 0.6, 0.75))
 	# Verlauf links (Menü gut lesbar), Logo, Untertitel, Menüliste – auf PC und Tablet gleich, auf Touch größer
 	var side := TextureRect.new(); side.texture = UT.tex("side"); side.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; side.stretch_mode = TextureRect.STRETCH_SCALE
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(side)
@@ -292,9 +306,9 @@ func show_title() -> void:
 	var ng := _item(v, "Neues Spiel", func(): new_game.call(false))
 	if first == null: first = ng
 	_item(v, "Als Volk starten", func(): show_volk())
-	_item(v, "Lernwelt", func(): _new_game(false, true))
 	_item(v, "Spielstände", func(): show_slots())
 	_item(v, "Kriegsmodus", func(): new_game.call(true))
+	_item(v, "Testwelt", func(): show_testwelt())
 	_item(v, "Optionen", func(): show_options("title"))
 	if not OS.has_feature("mobile"): _item(v, "Beenden", func(): world.get_tree().quit())
 	root.add_child(hint)
@@ -524,11 +538,8 @@ func _preview() -> void:
 func _start_new() -> void:
 	world.surv.set_slot(world.surv.slot())
 	world.surv.remove_save()
-	# jede neue Welt ist anders; Lernwelt = feste Welt mit Hütte, Zielen und Wegweiser (Friedlich)
-	Engine.set_meta("new_seed", 0 if Engine.get_meta("learn", false) else randi_range(1, 999999))
-	if Engine.get_meta("learn", false): look["dif"] = 0
-	Engine.set_meta("new_size", 512.0 if Engine.get_meta("learn", false) else [768.0, 1024.0, 1536.0][clampi(int(look.get("ws", 0)), 0, 2)])
-	Engine.set_meta("learn", false)
+	Engine.set_meta("new_seed", randi_range(1, 999999))   # jede neue Welt ist anders
+	Engine.set_meta("new_size", [768.0, 1024.0, 1536.0][clampi(int(look.get("ws", 0)), 0, 2)])
 	var f := FileAccess.open("user://new_look.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(look)); f.close()
 	Engine.set_meta("skip_title", true)
@@ -553,12 +564,12 @@ func show_pause() -> void:
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(root)
 	_backdrop(0.35)
 	var save_title := func():
-		world.surv.save_game(); Engine.set_meta("skip_title", false); world.get_tree().paused = false; world.get_tree().reload_current_scene()
+		world.surv.save_game(); Engine.set_meta("testwelt", null); Engine.set_meta("skip_title", false); world.get_tree().paused = false; world.get_tree().reload_current_scene()
 	if _touch():
 		var top: Label = UT.title_label("Pause", 34); top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; root.add_child(top)
 		var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 14); g.add_theme_constant_override("v_separation", 14); root.add_child(g)
 		_card(g, "Weiterspielen", "_story", func(): _resume(), true)
-		_card(g, "Speichern", "_chest", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
+		_card(g, "Speichern", "_chest", func(): world.surv.save_hand(); _resume())
 		_card(g, "Optionen", "_gfx", func(): show_options("pause"))
 		_card(g, "Erfolge", "_trophy", func(): show_achievements())
 		_card(g, "Meldungen", "_scroll", func(): show_log())
@@ -574,16 +585,16 @@ func show_pause() -> void:
 	side.set_anchors_preset(Control.PRESET_LEFT_WIDE); side.custom_minimum_size.x = 640; side.size.x = 640; root.add_child(side)
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); root.add_child(v)
 	var hl: Label = UT.title_label("Pause", 40); v.add_child(hl)
-	var sub: Label = world.ui.lbl(_save_info(), 15, UT.TEXT_DIM); sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; v.add_child(sub)
+	var sub: Label = world.ui.lbl(tr("Testwelt") if world.testwelt else _save_info(), 15, UT.TEXT_DIM); sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED; v.add_child(sub)
 	var gap := Control.new(); gap.custom_minimum_size.y = 26; v.add_child(gap)
 	var first := _item(v, "Weiterspielen", func(): _resume())
-	_item(v, "Speichern", func(): world.surv.save_game(); world.toast("Gespeichert."); _resume())
+	_item(v, "Speichern", func(): world.surv.save_hand(); _resume())
 	_item(v, "Optionen", func(): show_options("pause"))
 	_item(v, "Erfolge", func(): show_achievements())
 	_item(v, "Leistungstest", func(): _resume(); world.bench())
 	_item(v, "Meldungen", func(): show_log())
-	_item(v, "Speichern & zum Titel", save_title)
-	_item(v, "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
+	_item(v, "Zum Titel" if world.testwelt else "Speichern & zum Titel", save_title)
+	_item(v, "Beenden" if world.testwelt else "Speichern & Beenden", func(): world.surv.save_game(); world.get_tree().quit())
 	var place := func():
 		var vs: Vector2 = root.get_viewport_rect().size
 		v.position = Vector2(96, maxf(30.0, (vs.y - v.size.y) * 0.46)); side.size = Vector2(640, vs.y)

@@ -32,6 +32,7 @@ func setup(w) -> void:
 static func need(n: int) -> int: return 20 * n * (n + 1)
 
 func gain(kind: String, amount := -1) -> void:
+	if world.testwelt and String(kind) != "admin": return   # Testwelt: Stufen würden den Schaden verfälschen
 	var a: int = amount if amount >= 0 else int(XP.get(kind, 1))
 	if a <= 0: return
 	xp += a

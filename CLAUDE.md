@@ -62,3 +62,4 @@ Wenn ich eine neue Regel oder Entscheidung festlege, trag sie hier unter „Ents
 - **02.01.: Ein Chat macht alles.** Die feste Aufteilung und der Rundenablauf vom 28.12. sind aufgehoben. Der Koordinations-Chat des Besitzers baut, testet, führt zusammen und liefert Updates aus (`grafik-v2`, `update`, `ios-build`). Andere Chats ändern nichts mehr am Spiel, bis der Besitzer es anders sagt. Der Stand steht im Projekt-Dokument `claude/auftraege.md`.
 - **02.01.: Feinschliff vor Neuem.** „Ab sofort alles perfektionieren“: ein Thema nach dem anderen, bis es wirklich gut ist. Aussehen und Bewegung zuerst als Bild oder Video zeigen.
 - **29.12.: Menüs in dunklem Holz, Eisen und warmem Gold** statt Königsblau und Silber.
+- **02.01.: Lernwelt ist raus, dafür gibt es die Testwelt** (Hauptmenü → Testwelt → Thema, zuerst „Kämpfen“): Der Besitzer testet dort direkt, was gerade neu ist, mit allem Nötigen dabei. Wer ein Thema überarbeitet, legt dafür ein Testfeld an.

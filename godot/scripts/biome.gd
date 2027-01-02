@@ -2,7 +2,7 @@ extends RefCounted
 class_name Biome
 ## Biome wie in der HTML-Fassung (BIO/bioK): grünes Startland in der Mitte, darum vier große Viertel –
 ## Grasland, Schneeland, Wüste, Dschungel. Hängt nur von Startzahl und Weltgröße ab, nie von geebneten Stellen.
-## Nur neue Welten (Geländeversion 3); alte Spielstände und die Lernwelt haben keine Biome.
+## Nur neue Welten (Geländeversion 3); alte Spielstände und die feste Welt (Saatwert 0) haben keine Biome.
 
 enum {GRAS, SCHNEE, WUESTE, DSCHUNGEL}
 const NM := ["Grasland", "Schneeland", "Wüste", "Dschungel"]

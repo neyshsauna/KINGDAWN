@@ -232,7 +232,7 @@ func titel() -> void:
 	var schlecht := 0; var bild := OS.get_environment("KD_TITELBILD")
 	for gr in [Vector2i(2576, 1185), Vector2i(1334, 750), Vector2i(2388, 1668)]:   # großes iPhone, kleines iPhone, iPad
 		get_tree().root.size = gr; w.apply_opts()
-		for f in ["show_title", "_confirm_new", "show_volk", "show_slots", "show_create", "show_options", "show_achievements", "show_credits", "show_import", "show_log", "show_pause"]:
+		for f in ["show_title", "_confirm_new", "show_volk", "show_testwelt", "show_slots", "show_create", "show_options", "show_achievements", "show_credits", "show_import", "show_log", "show_pause"]:
 			if f in ["show_options", "show_credits"]: T.call(f, "title")
 			else: T.call(f)
 			await wait(1.2)
@@ -528,3 +528,36 @@ func egokampf() -> void:
 	var rest := 0
 	for k in p.cam.get_children(): if not k.is_queued_for_deletion(): rest += 1
 	ok.call("Sicht von hinten: nichts hängt an der Kamera", rest == 0)
+
+## Testwelt (testwelt.gd), mit --testwelt=kampf starten: Feld, Ausrüstung, Feinde, Nachschub, Tod ohne Verlust, kein Spielstand angefasst
+func testwelt() -> void:
+	var ok := func(n: String, b: bool): print("TESTW ", n, ": ", "OK" if b else "FEHLER")
+	var T = w.testwelt; var s = w.surv; var p = w.player; var S = s.path()
+	var f := FileAccess.open(S, FileAccess.WRITE); f.store_string("{\"probe\": 1}"); f.close()   # fremder Spielstand darf sich nicht ändern
+	s.save_game(); s.save_hand()
+	ok.call("Spielstand unberührt", FileAccess.get_file_as_string(S) == "{\"probe\": 1}")
+	var sp: Vector2 = w.ground_span(T.mitte.x - 17.0, T.mitte.z - 17.0, T.mitte.x + 17.0, T.mitte.z + 17.0)
+	ok.call("Feld eben (%.2f m)" % (sp.y - sp.x), sp.y - sp.x < 0.1)
+	ok.call("Schwert in der Hand, Leiste voll", s.equipped() == "sword" and not s.hotbar.has(""))
+	ok.call("alle Waffen und Pfeile da", (T.LEISTE + T.WAFFEN).all(func(t): return t == "hand" or s.owns(t)) and s.count("arw") > 50)
+	ok.call("Spieler im Feld", absf(p.global_position.x - T.mitte.x) < 17.0 and absf(p.global_position.z - T.mitte.z) < 17.0 and absf(p.global_position.y - T.mitte.y) < 0.6)
+	ok.call("drei Feinde warten", T.lebend() == 3)
+	var stoert := []
+	for x in range(-16, 17, 2): for z in range(-16, 17, 2):
+		var g: Dictionary = w.find_target(T.mitte + Vector3(x, 0.1, z), Vector3(0, 0, -1)); if not g.is_empty() and g.get("k", "") != "creature": stoert.append([x, z, g.get("k", "")])
+	ok.call("nichts fängt den Angriffsknopf ab %s" % [stoert], stoert.is_empty())
+	await wait(4.0); ok.call("Start ist ruhig (%.0f von %.0f, %s)" % [s.hp, s.max_hp(), T.feinde.map(func(c): return [c.state, snappedf(c.position.distance_to(p.global_position), 0.1)])], s.hp >= s.max_hp() and T.feinde.all(func(c): return c.state != "attack"))
+	for c in T.feinde: c.take_damage(999.0, p)
+	ok.call("alle besiegt", T.lebend() == 0)
+	await wait(T.PAUSE + 1.0); ok.call("neue Feinde kommen", T.lebend() == 3)
+	for k in T.FEINDE:
+		T.art = k; T.zahl = 2; T.welle(); await wait(0.3)
+		ok.call("Feind " + k, T.lebend() == 2 and T.feinde.all(func(c): return c.is_inside_tree() and absf(c.position.y - T.mitte.y) < 0.6))
+	T.art = "bandit"; T.still = true; s.hp = s.max_hp(); T.welle(); T.feinde[0].position = p.global_position + Vector3(0, 0, -1.5); await wait(3.0)
+	ok.call("Stillstehen: kein Schaden (%.0f von %.0f)" % [s.hp, s.max_hp()], s.hp >= s.max_hp()); T.still = false; T.welle(); T.feinde[0].position = p.global_position + Vector3(0, 0, -2.0); await wait(6.0)
+	ok.call("Angreifen: Schaden (%d)" % int(s.hp), s.hp < s.max_hp())
+	var t0: int = s.tools.size(); w.player_die(); await wait(4.0)
+	ok.call("nach dem Tod wieder am Start, nichts verloren", not w.player_dead and s.hp >= s.max_hp() and s.tools.size() == t0 and p.global_position.distance_to(T.mitte + Vector3(0, 0, T.H - 4.0)) < 2.0)
+	for x in ["", "shield2"]: T.schild = x; T._schutz(); ok.call("Schild „%s“" % x, s.owns("shield") == false and s.owns("shield2") == (x == "shield2"))
+	T.open(); await wait(0.5); ok.call("Auswahlfenster offen", w.ui.open); w.ui.close_window()
+	ok.call("Spielstand immer noch unberührt", FileAccess.get_file_as_string(S) == "{\"probe\": 1}")

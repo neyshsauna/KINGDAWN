@@ -13,6 +13,7 @@ var ISLE_V := Vector2(75.5, 59.5)      # flaches Dorfplateau auf der Insel (zur 
 var world_seed := 0
 var _save_cache = null
 func _save_dict():
+	if Engine.has_meta("testwelt"): return null
 	if _save_cache == null: _save_cache = load("res://scripts/survival.gd").read_save()
 	return _save_cache if typeof(_save_cache) == TYPE_DICTIONARY else null
 func _pick_world() -> void:
@@ -67,7 +68,7 @@ func _pick_lake() -> void:
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var flat_mask := FastNoiseLite.new()   # wo Ebenen liegen (Geländeversion 2)
-var terr := 1   # Geländeversion: 1 = hügelig (Lernwelt, Spielstände bis 3.82), 2 = breite Ebenen zwischen Hügeln (neue Welten ab 3.83)
+var terr := 1   # Geländeversion: 1 = hügelig (feste Welt, Spielstände bis 3.82), 2 = breite Ebenen zwischen Hügeln (neue Welten ab 3.83)
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var water_mat: ShaderMaterial
@@ -112,6 +113,7 @@ func _ready() -> void:
 	var lg: String = I18n.lang_saved()
 	for a0 in OS.get_cmdline_user_args():
 		if a0.begins_with("--lang="): lg = a0.substr(7)
+		if a0.begins_with("--testwelt="): Engine.set_meta("testwelt", a0.substr(11)); Engine.set_meta("new_seed", 7)   # Test ohne Menü
 	I18n.apply(lg)
 	get_tree().root.theme = load("res://scripts/ui_theme.gd").build()
 	var ld = load("res://scripts/loading.gd").new(); add_child(ld); ld.setup(Engine.has_meta("new_seed"))
@@ -203,7 +205,7 @@ func _ready() -> void:
 	var hw = load("res://scripts/hud_web.gd").new(); ui.add_child(hw); ui.move_child(hw, 1); hw.setup(self)   # Web-HUD (Herzen, Minikarte, Kompass)
 	var fresh: bool = not surv.load_game()
 	if fresh:
-		# Neues Spiel: zwei Truhen in der Starthütte (Lernwelt); Zufallswelt startet mit nichts
+		# Neues Spiel: zwei Truhen in der Starthütte (feste Welt); Zufallswelt startet mit nichts
 		var ht: Transform3D = start_xf()
 		for k in (2 if hut else 0):
 			var lp := Vector3(1.15 if k == 0 else -1.15, 0.0, -1.2)
@@ -217,6 +219,7 @@ func _ready() -> void:
 		Engine.set_meta("volk_new", "")
 	on_equip(surv.equipped())
 	story.start()
+	if Engine.has_meta("testwelt"): testwelt = load("res://scripts/testwelt.gd").new(); testwelt.name = "Testwelt"; add_child(testwelt); testwelt.setup(self)
 	_load_quality(); set_quality(quality)
 	VoxMesh.aufraeumen()
 	var nah := Nah.new(); nah.name = "Nah"; add_child(nah)
@@ -401,7 +404,7 @@ func _ready() -> void:
 	if not testing and laufbahn.an() and fresh: surv.save_game()
 	if not testing and world_seed != 0 and not start_set:   # neue Zufallswelt: Startgebiet wählen, dann erwachen
 		startwahl.open("neu", func(p: Vector3): _set_start(p); surv.save_game())
-	if not testing and surv.inv.is_empty() and surv.tools.size() <= 1:
+	if not testing and testwelt == null and surv.inv.is_empty() and surv.tools.size() <= 1:
 		var wt: String = "Willkommen, %s! Schau dich in der Hütte um – dort stehen zwei Truhen." if hut else "Willkommen, %s! Du hast nur deine Kleidung. Am Boden liegen Äste und Steine – daraus machst du eine Axt (Tab → Herstellen)."
 		if hut: get_tree().create_timer(2.0).timeout.connect(func(): toast(wt % player_look.get("name", "")))
 		else: _welcome_t = wt   # erscheint nach dem Erwachen
@@ -1718,6 +1721,7 @@ var arbeit               # arbeit.gd (Mithelfen im Dorf)
 var quests               # quests.gd (Aufträge der Dorfältesten, Gefangene)
 var skills               # skills.gd (Erfahrung, Stufen, Fertigkeitspunkte)
 var research             # research.gd (Forschung, Zeitalter)
+var testwelt             # testwelt.gd (nur in der Testwelt gesetzt)
 var admin                # admin.gd (Admin-Modus zum Testen, F10 / Menü → Admin)
 var realm                # realm.gd (Dörfer, Festungen, Titel, Handel, Belagerung)
 var map                  # map.gd
@@ -3857,7 +3861,8 @@ func player_die() -> void:
 	player_dead = true; surv.hp = 0.0
 	player.model.play("Death01", 0.1)
 	await get_tree().create_timer(2.2).timeout
-	if world_seed == 0:   # Lernwelt: wie bisher direkt bei der Hütte bzw. im Bett
+	if testwelt: testwelt.aufstehen(); return
+	if world_seed == 0:   # feste Welt: wie bisher direkt bei der Hütte bzw. im Bett
 		var q: Vector3 = spawn_pos if spawn_pos != Vector3.INF else HUT_POS + Vector3(4.5, 0, 3.0)
 		await startwahl.awaken(Vector3(q.x, h(q.x, q.z), q.z), false); _revive(); return
 	var dropped: bool = events.death_drop(player.global_position)
