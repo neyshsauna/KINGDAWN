@@ -514,6 +514,11 @@ func egokampf() -> void:
 		hin.call(); c.position = Vector3(o.x, w.h(o.x, o.z - 1.9), o.z - 1.9); p.start_attack(); if p.hieb_n == 2: voll = true
 		for i in 200: await tr.physics_frame; if p.atk_t < 0.0: break
 	ok.call("Großschwert: Volltreffer beim dritten Treffer", voll)
+	var clips := []   # auch von außen drei verschiedene Hiebe (Besitzer 02.01.: „auch in Third Person kontrolliert?“)
+	for t in ["sword", "gsword"]:
+		nimm.call(t); for n3 in 3: p.hieb_n = [1, 0, 0][n3]; p._hieb_zeit = w.clock if n3 == 1 else -9.0; p.combo = 2 if n3 == 2 else 0; p._last_hit = w.clock; p.atk_t = -1.0; p.start_attack(); clips.append(p.model.cur)
+	p.atk_t = -1.0; p.combo = 0
+	ok.call("von außen: %s" % [clips], clips == ["hieb0", "hieb1", "hieb2", "zwei0", "zwei1", "zwei2"])
 	# Abstand und Blocken
 	nimm.call("sword"); hin.call(); c = feind.call(6.0); c.alert = true; c.aware = 1.0; var sum := 0.0; var n := 0; var nah := 99.0; var an := 0; var weit := 0.0
 	for i in 480:

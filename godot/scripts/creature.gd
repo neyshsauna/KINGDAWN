@@ -48,6 +48,7 @@ var ap: AnimationPlayer
 var human = null          # Character bei Menschen
 var amap := {}
 var cur_anim := ""
+var hiebe := []
 var base_scale := 1.0
 
 func setup(w, m, k: String, s: Dictionary, pos: Vector3) -> void:
@@ -84,7 +85,8 @@ func _build_model() -> void:
 			var ba := BoneAttachment3D.new(); ba.bone_name = Weapons.knochen(wk); human.skel.add_child(ba)
 			var wn: Node3D = Weapons.hold(world.player._bow() if wk == "bow" else Weapons.make(wk), wk)   # gleicher Griff wie beim Spieler
 			ba.add_child(wn)
-			if wk == "spear": set_meta("speer", true); load("res://scripts/pk_anim.gd").install(human)   # Speer sticht (eigener Clip), statt wie ein Schwert zu hauen
+			if not wk in ["spear", "bow", "lbow"]: set_meta("nahkampf", wk)
+			if wk == "spear": set_meta("speer", true)   # Speer sticht (eigener Clip), statt wie ein Schwert zu hauen
 			var sk: String = String((spec.get("shields", [""]) as Array).pick_random())
 			if sk != "":
 				# Schild am Unterarm festgeschnallt (wie echte Schilde), Vorderseite nach außen
@@ -100,6 +102,7 @@ func _build_model() -> void:
 			wpn.position = spec.get("weapon_pos", Vector3(0, 0, 0))
 			ba.add_child(wpn)
 		amap["aim"] = "Bow_Draw"
+		if spec.has("arms") and has_meta("nahkampf") and load("res://scripts/pk_anim.gd").has_clips(human) and not spec.has("h_attack") and not spec.get("horse", false): hiebe = ["Zwei_0", "Zwei_1", "Zwei_2"] if get_meta("nahkampf") == "gsword" else ["Hieb_0", "Hieb_1", "Hieb_2"]   # nicht immer derselbe Schlag
 		for r in ["idle", "walk", "run", "attack", "die", "hit"]:
 			amap[r] = String(spec.get("h_" + r, {"idle": "Idle", "walk": "Walk", "run": "Jog_Fwd", "attack": "Sword_Attack", "die": "Death01", "hit": "Hit_Chest"}[r]))
 		if has_meta("speer") and not spec.get("horse", false) and not spec.has("h_attack") and human.anim.has_animation("spear_stoss"): amap["attack"] = "Spear_Thrust"
@@ -473,6 +476,7 @@ func _chase(tgt, d: float, tp: Vector3) -> void:
 		state = "attack"
 		if atk_cd <= 0.0 and atk_t < 0.0:
 			atk_t = 0.0; atk_cd = float(spec.get("atk_cd", 1.6))
+			if not hiebe.is_empty(): amap["attack"] = hiebe.pick_random()
 			_play("attack", 0.1, float(spec.get("atk_speed", 1.0)), true)
 			if kind in ["untoter", "goblin", "wolf", "polarwolf", "wildschwein"] and randf() < 0.5: world.sound.play("growl", global_position + Vector3(0, 1, 0), -4.0, 0.8 if kind == "untoter" else 1.3)
 			if spec.has("warn") and tgt == world.player: world.creature_warn(self)

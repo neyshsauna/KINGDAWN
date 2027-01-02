@@ -37,7 +37,7 @@ func _initialize() -> void:
 				var bi: int = ch.skel.find_bone(bn); if bi < 0: print("M kein ", bn); continue
 				var mx := Vector3.ZERO; var my := Vector3.ZERO; var ps := []; var ys := []
 				for t in 12:
-					ch.anim.seek(an.length * t / 12.0, true); ch.skel.force_update_all_bone_transforms(); var tf: Transform3D = ch.global_transform.affine_inverse() * ch.skel.global_transform * ch.skel.get_bone_global_pose(bi); var o := tf.basis.orthonormalized()
+					ch.anim.seek(float(OS.get_environment("ZEIT")) if OS.has_environment("ZEIT") else an.length * t / 12.0, true); ch.skel.force_update_all_bone_transforms(); var tf: Transform3D = ch.global_transform.affine_inverse() * ch.skel.global_transform * ch.skel.get_bone_global_pose(bi); var o := tf.basis.orthonormalized()
 					mx += o.x; my += o.y; ps.append(tf.origin.snappedf(0.01)); ys.append(o.y.snappedf(0.1))
 				var y := my.normalized(); var x := (mx - y * mx.dot(y)).normalized()
 				print("M ", q0[1], " ", ch.cur, " ", bn, " x ", x.snappedf(0.01), " y ", y.snappedf(0.01), " z ", x.cross(y).snappedf(0.01), " ort ", ps[0], ps[3], ps[6], ps[9], " y-Spanne ", ys[0], ys[3], ys[6], ys[9])

@@ -6,6 +6,7 @@ extends RefCounted
 ## Zwischen den Schlüsseln weich (smoothstep), 30 Bilder pro Sekunde.
 
 const FPS := 30.0
+const TREFF := 0.42   # Treffer-Zeitpunkt der eigenen Hiebe (Länge 1 s)
 
 ## Clip → [Grund-Clip, Länge (0 = wie Grund), Schleife, Schlüssel]
 ## Schlüssel: Knochen → [[Zeit, Vector3 Grad], …]; "_hip" → [[Zeit, Vector3(seitlich, hoch, vor) als Anteil der Hüfthöhe]]
@@ -89,6 +90,38 @@ static func _clips() -> Dictionary:
 		"upper_armL": [[0.0, Vector3(0.35, -0.6, 0.7)], [0.28, Vector3(0.3, -0.5, 0.8)], [0.46, Vector3(0.25, -0.35, 0.9)], [0.9, Vector3(0.35, -0.6, 0.7)]],
 		"forearmL": [[0.0, Vector3(-0.3, 0.05, 1.0)], [0.46, Vector3(-0.35, 0.1, 1.0)], [0.9, Vector3(-0.3, 0.05, 1.0)]]}
 	c["spear_stoss"] = ["idle", 0.9, false, S]
+	# Hiebe (Besitzer 02.01.): einhändig und zweihändig je rechts, Rückhand und von oben, zweihändig alle drei. Länge 1 s, Treffer bei TREFF
+	# Zeile: Armziele zu den Zeiten 0 · Ausholen · Treffer · Nachschwingen · 1 → [Oberarm R, Unterarm R, Oberarm L, Unterarm L], dazu Oberkörper (Beugen, Drehen)
+	var bereit := [Vector3(-0.45, -0.75, 0.35), Vector3(0.05, -0.1, 1.0), Vector3(0.4, -0.75, 0.45), Vector3(-0.1, 0.0, 1.0), Vector2(4, 0)]
+	var bz := [Vector3(-0.30, -0.65, 0.7), Vector3(0.35, 0.05, 0.95), Vector3(0.25, -0.6, 0.75), Vector3(-0.55, 0.05, 0.85), Vector2(6, 0)]
+	var H := {
+		"hieb0": [bereit, [Vector3(-0.75, 0.40, 0.05), Vector3(-0.25, 0.9, -0.15), Vector3(0.35, -0.4, 0.85), Vector3(-0.2, 0.1, 1.0), Vector2(-4, -34)],
+			[Vector3(-0.15, -0.05, 1.0), Vector3(0.10, -0.08, 1.0), Vector3(0.6, -0.55, 0.3), Vector3(0.2, -0.25, 0.9), Vector2(14, 4)], [Vector3(0.35, -0.45, 0.82), Vector3(0.78, -0.35, 0.5), Vector3(0.7, -0.6, -0.1), Vector3(0.3, -0.3, 0.85), Vector2(16, 34)], bereit],
+		"hieb1": [bereit, [Vector3(0.45, 0.05, 0.9), Vector3(0.9, 0.45, 0.15), Vector3(0.6, -0.5, 0.2), Vector3(0.2, -0.3, 0.9), Vector2(4, 34)],
+			[Vector3(-0.15, -0.05, 1.0), Vector3(-0.05, 0.0, 1.0), Vector3(0.7, -0.5, 0.0), Vector3(0.3, -0.3, 0.8), Vector2(12, -6)], [Vector3(-0.9, -0.15, 0.35), Vector3(-0.95, 0.0, 0.3), Vector3(0.7, -0.6, -0.2), Vector3(0.3, -0.3, 0.8), Vector2(10, -34)], bereit],
+		"hieb2": [bereit, [Vector3(-0.35, 0.95, 0.0), Vector3(-0.05, 0.9, -0.35), Vector3(0.35, -0.3, 0.85), Vector3(-0.2, 0.2, 1.0), Vector2(-12, 8)],
+			[Vector3(-0.15, 0.1, 1.0), Vector3(0.05, -0.15, 1.0), Vector3(0.5, -0.6, 0.4), Vector3(0.1, -0.2, 0.95), Vector2(18, -4)], [Vector3(-0.1, -0.55, 0.85), Vector3(0.1, -0.75, 0.6), Vector3(0.55, -0.7, -0.1), Vector3(0.2, -0.3, 0.9), Vector2(32, -6)], bereit],
+		"zwei0": [bz, [Vector3(-0.75, 0.45, 0.15), Vector3(-0.1, 0.85, -0.2), Vector3(-0.15, 0.25, 0.95), Vector3(-0.85, 0.5, 0.1), Vector2(-4, -34)],
+			[Vector3(-0.1, -0.05, 1.0), Vector3(0.2, -0.1, 1.0), Vector3(0.1, -0.05, 1.0), Vector3(-0.3, -0.1, 0.95), Vector2(16, 4)], [Vector3(0.35, -0.5, 0.8), Vector3(0.7, -0.45, 0.4), Vector3(0.55, -0.5, 0.65), Vector3(0.3, -0.5, 0.8), Vector2(20, 36)], bz],
+		"zwei1": [bz, [Vector3(0.3, 0.05, 0.95), Vector3(0.85, 0.45, 0.2), Vector3(0.7, 0.05, 0.6), Vector3(0.35, 0.7, 0.3), Vector2(0, 36)],
+			[Vector3(-0.1, -0.05, 1.0), Vector3(0.2, 0.0, 1.0), Vector3(0.1, -0.05, 1.0), Vector3(-0.3, 0.0, 0.95), Vector2(12, -4)], [Vector3(-0.8, -0.2, 0.5), Vector3(-0.6, -0.1, 0.8), Vector3(-0.25, -0.35, 0.9), Vector3(-0.85, -0.1, 0.5), Vector2(12, -38)], bz],
+		"zwei2": [bz, [Vector3(-0.3, 0.95, 0.15), Vector3(0.25, 0.85, -0.4), Vector3(0.3, 0.95, 0.15), Vector3(-0.3, 0.85, -0.4), Vector2(-16, 0)],
+			[Vector3(-0.1, 0.05, 1.0), Vector3(0.2, -0.15, 1.0), Vector3(0.1, 0.05, 1.0), Vector3(-0.3, -0.15, 0.95), Vector2(20, 0)], [Vector3(-0.1, -0.65, 0.75), Vector3(0.25, -0.75, 0.6), Vector3(0.1, -0.65, 0.75), Vector3(-0.3, -0.75, 0.6), Vector2(38, 0)], bz]}
+	var bf := [Vector3(-0.35, -0.55, 0.75), Vector3(0.3, 0.75, 0.6), Vector3(0.35, -0.55, 0.75), Vector3(-0.3, 0.75, 0.6), Vector2(6, 0)]
+	var zur := [Vector3(0.55, -0.75, -0.35), Vector3(-0.15, 0.6, 0.75)]   # Linke zieht zurück, sonst verdeckt sie die Gerade
+	H["punch_r"] = [bf, [Vector3(-0.6, -0.5, -0.45), Vector3(0.0, 0.25, 1.0), bf[2], bf[3], Vector2(2, -36)], [Vector3(0.0, 0.0, 1.0), Vector3(0.05, 0.0, 1.0), zur[0], zur[1], Vector2(16, 48)],
+		[Vector3(-0.1, -0.25, 0.9), Vector3(0.1, 0.3, 0.95), zur[0], zur[1], Vector2(10, 26)], bf]   # rechte Gerade (der Web-Clip „punch“ schlägt links)
+	for hn in H:
+		var z := [0.0, 0.26, TREFF, 0.62, 1.0]; var k := {"_hip": [[0.0, Vector3(0, -0.04, 0)], [0.26, Vector3(0, -0.03, -0.04)], [TREFF, Vector3(0, -0.10, 0.20 if hn == "punch_r" else 0.10)], [0.62, Vector3(0, -0.11, 0.10)], [1.0, Vector3(0, -0.04, 0)]],
+			"thighL": [[0.0, Vector3(-10, 0, 0)], [TREFF, Vector3(-32, 0, 0)], [0.62, Vector3(-32, 0, 0)], [1.0, Vector3(-10, 0, 0)]], "shinL": [[0.0, Vector3(14, 0, 0)], [TREFF, Vector3(32, 0, 0)], [0.62, Vector3(32, 0, 0)], [1.0, Vector3(14, 0, 0)]],
+			"thighR": [[0.0, Vector3(8, 0, 0)], [TREFF, Vector3(18, 0, 0)], [1.0, Vector3(8, 0, 0)]], "shinR": [[0.0, Vector3(10, 0, 0)], [TREFF, Vector3(16, 0, 0)], [1.0, Vector3(10, 0, 0)]],
+			"spine001": [], "spine003": [], "spine005": []}
+		var ziel := {"upper_armR": [], "forearmR": [], "upper_armL": [], "forearmL": []}
+		for i in 5:
+			var q: Array = H[hn][i]; var b: Vector2 = q[4]
+			k["spine001"].append([z[i], Vector3(b.x * 0.6, b.y * 0.55, 0)]); k["spine003"].append([z[i], Vector3(b.x * 0.4, b.y * 0.45, 0)]); k["spine005"].append([z[i], Vector3(-b.x * 0.7, -b.y * 0.8, 0)])   # Kopf bleibt beim Gegner
+			for j in 4: ziel[["upper_armR", "forearmR", "upper_armL", "forearmL"][j]].append([z[i], q[j]])
+		k["aim"] = ziel; c[hn] = ["idle", 1.0, false, k]
 	# Blocken: linker Unterarm quer vor die Brust, Schild zeigt nach vorn, tiefer Stand, Kopf hinter dem Rand
 	c["block"] = ["idle", 2.5, true, {"_hip": [[0.0, Vector3(0, -0.07, 0)]], "spine001": [[0.0, Vector3(10, -10, 0)]], "spine005": [[0.0, Vector3(-4, 10, 0)]],
 		"thighL": [[0.0, Vector3(-26, 0, 0)]], "shinL": [[0.0, Vector3(30, 0, 0)]], "thighR": [[0.0, Vector3(12, 0, 0)]], "shinR": [[0.0, Vector3(16, 0, 0)]],

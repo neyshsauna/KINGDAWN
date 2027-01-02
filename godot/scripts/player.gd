@@ -25,7 +25,8 @@ var cine_eye := Vector3.INF               # Zwischensequenz: feste Kamera (Auge,
 var cine_at := Vector3.ZERO
 var cam_dist := 3.6                     # gewünschter Abstand draußen (Mausrad 1,4–6 m)
 
-const SHOULDER := Vector3(0.45, 1.62, 0.0)   # Schulterpunkt rechts über dem Kopf
+const SHOULDER := Vector3(0.95, 1.62, 0.0)   # Schulterpunkt rechts über dem Kopf; bei 0,45 verdeckte die eigene Figur den Gegner davor (02.01.)
+var _sx := 0.95   # seitlicher Abstand gerade, an Wänden kleiner
 const SHOULDER_IN := Vector3(0.3, 1.5, 0.0)   # drinnen: näher an den Kopf
 var _cd := 3.6               # geglätteter Kamera-Abstand
 var _indoor := false         # in einem Haus / unter einer Decke
@@ -63,7 +64,7 @@ func _build_model(lk: Dictionary) -> void:
 	model.rotation.y = rot
 	add_child(model)
 	for h in [["hand_r", "Hand"], ["lowerarm_l", "HandL"]]: var ba := BoneAttachment3D.new(); ba.bone_name = h[0]; ba.name = h[1]; model.skel.add_child(ba)
-	_ruecken_k = ""; load("res://scripts/pk_anim.gd").install(model)   # eigene Clips (Blocken, Speer, Schleichen) gleich bereit
+	_ruecken_k = ""
 	var t := tool_kind; tool_kind = "-"; set_tool(t)
 	if first_person: set_first_person(true)
 
@@ -208,7 +209,11 @@ func start_attack() -> void:
 	if an == "Spear_Thrust":   # eigener Clip, erst beim Gebrauch erzeugt; andere Skelette hauen wie mit dem Schwert
 		load("res://scripts/pk_anim.gd").install(model)
 		if not (model.anim and model.anim.has_animation("spear_stoss")): an = "Sword_Attack"
-	model.cur = ""; model.play(an, 0.08, float(atk_w[5]))
+	var tempo := float(atk_w[5]); var PA = load("res://scripts/pk_anim.gd")
+	if an != "Spear_Thrust" and PA.has_clips(model):   # Kombo auch von außen: rechts, Rückhand, von oben; Zweihänder mit beiden Händen
+		var eig: String = "Zwei_%d" % hieb_n if atk_k == "gsword" else ["Punch_R", "", "Punch_R"][hieb_n] if atk_k == "hand" else "Hieb_%d" % hieb_n
+		if eig != "": an = eig; tempo = PA.TREFF / float(atk_w[3])
+	model.cur = ""; model.play(an, 0.08, tempo)
 	if not atk_k in VM_SWORDS: w.sound.play("swing", global_position + Vector3(0, 1.3, 0), -6.0)   # Klingen zischen erst beim Durchziehen (_attack_tick)
 
 var atk_merk := false        # nächster Schlag schon gedrückt
@@ -910,7 +915,7 @@ func _process(_dt: float) -> void:
 		t = Transform3D(rot * _ego_basis(), global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
 	else:
 		var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
-		var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y + _auge() - 1.62, 0)
+		var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(_sx, sh.y + _auge() - 1.62, 0)
 		if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
 		var want := pivot + rot * Vector3(0, 0, 1) * _cd
 		if _indoor: want.y = minf(want.y, _ceil - 0.3)
@@ -936,7 +941,10 @@ func update_cam(dt := 0.016) -> void:
 	_cam_scan_t -= dt
 	if _cam_scan_t <= 0.0: _cam_scan_t = 0.15; _cam_scan()
 	var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
-	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y + _auge() - 1.62, 0)
+	var seite := PhysicsShapeQueryParameters3D.new(); seite.shape = _cam_ball; seite.collision_mask = 1; seite.exclude = [get_rid()]   # Schulterpunkt nie in der Wand
+	seite.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0, minf(sh.y + _auge() - 1.62, _ceil - 0.35) if _indoor else sh.y + _auge() - 1.62, 0)); seite.motion = Basis(Vector3.UP, yaw) * Vector3(sh.x, 0, 0)
+	var platz: float = sh.x * get_world_3d().direct_space_state.cast_motion(seite)[0]; _sx = minf(lerpf(_sx, platz, 1.0 - exp(-6.0 * dt)), platz)
+	var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(_sx, sh.y + _auge() - 1.62, 0)
 	if _indoor: pivot.y = minf(pivot.y, _ceil - 0.35)
 	var back: Vector3 = rot * Vector3(0, 0, 1)
 	var dist_t: float = _room_d if _indoor else (3.1 if cine_cam else cam_dist)

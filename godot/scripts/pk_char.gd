@@ -19,7 +19,8 @@ const MAP := {"Walk": "walk", "Walk_Formal": "walk", "Swim_Fwd": "walk", "Jog_Fw
 	"Hit_Chest": "hit", "Hit_Head": "hit", "Driving": "ride", "Sitting_Idle": "ride", "Sitting_Talking": "ride",
 	"Interact": "interact", "Spell_Simple_Shoot": "interact", "OverhandThrow": "interact", "Pistol_Shoot": "bow",   # Schuss = Arm nach vorn im Anschlag
 	"Bow_Shoot": "bow", "Bow_Draw": "bow", "Zombie_Idle": "fold",
-	"Sneak_Walk": "sneak_walk", "Sneak_Idle": "sneak_idle", "TD_Attack": "td_att", "TD_Victim": "td_vic", "Spear_Thrust": "spear_stoss", "Sword_Block": "block"}   # eigene Clips (pk_anim.gd)
+	"Sneak_Walk": "sneak_walk", "Sneak_Idle": "sneak_idle", "TD_Attack": "td_att", "TD_Victim": "td_vic", "Spear_Thrust": "spear_stoss", "Sword_Block": "block",
+	"Punch_R": "punch_r", "Hieb_0": "hieb0", "Hieb_1": "hieb1", "Hieb_2": "hieb2", "Zwei_0": "zwei0", "Zwei_1": "zwei1", "Zwei_2": "zwei2", "Sword_Heavy_Combo": "sword"}   # eigene Clips (pk_anim.gd)
 ## Rollen (outfits.gd) → [Modelle, Größe, versteckte Teile]
 const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith", "Hunter", "Hunter"], 1.0, "Hat"],
 	"baeuerin_rot": [["Queen"], 1.12, "Crown|Cape"], "waldlaeufer": [["Hunter"], 1.0, ""], "wache": [["Knight"], 0.92, ""],
@@ -102,6 +103,7 @@ func build(o: Dictionary) -> void:
 		if not p.has("seed"): p = p.duplicate(); p["seed"] = randi(); set_meta("pk_p", p)
 		for mi in skel.find_children("*", "MeshInstance3D", false, false): mi.queue_free()
 		VoxChar.make(skel, p)
+	load("res://scripts/pk_anim.gd").install(self)   # eigene Clips VOR dem ersten Abspielen: Alle Figuren teilen sich die Liste, und wächst sie, während jemand läuft, stürzt Godot 4.5 ab
 	play("Idle", 0.0)
 	anim.seek(randf() * 2.0, true)
 
@@ -157,4 +159,4 @@ func _item_pose(k: String) -> void:
 				if z is Vector3: (c as Node3D).rotation_degrees = z; continue
 				if cur == "" or not is_inside_tree(): (c as Node3D).transform = z; continue
 				if c.has_meta("ptw") and (c.get_meta("ptw") as Tween).is_valid(): (c.get_meta("ptw") as Tween).kill()
-				var tw := (c as Node3D).create_tween(); c.set_meta("ptw", tw); tw.tween_property(c, "transform", z, 0.06 if k in ["sword", "punch", "chop", "bow"] else 0.14)   # mit der Bewegung überblenden statt springen
+				var tw := (c as Node3D).create_tween(); c.set_meta("ptw", tw); tw.tween_property(c, "transform", z, 0.06 if k in ["sword", "punch", "chop", "bow", "hieb0", "hieb1", "hieb2", "zwei0", "zwei1", "zwei2"] else 0.14)   # mit der Bewegung überblenden statt springen

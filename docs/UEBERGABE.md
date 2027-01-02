@@ -1,6 +1,9 @@
-# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.04)
+# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.05)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**02.01. Version 4.05 (Kampf von außen):** Zweihänder hatte nie eine Schlagbewegung (`Sword_Heavy_Combo` fehlte in `pk_char.MAP`). Neue Clips in `pk_anim.gd`: `hieb1`, `hieb2`, `zwei0–2`, `punch_r`, Treffer bei `TREFF`; Spieler wählt nach `hieb_n`, Gegner zufällig (`creature.hiebe`). Ansicht: `tools/voxel/schlagbogen.gd`. **Wichtig:** Alle Figuren teilen sich eine Animationsbibliothek. Clips nie nachträglich hinzufügen, sonst stürzt Godot 4.5 gelegentlich ab (die Liste wächst, während andere Figuren sie abspielen). `pk_anim.install` läuft deshalb in `PkChar.build` vor dem ersten `play`.
+Speerhaltung beim Stehen und Gehen neben dem Kopf. Third-Person-Kamera: `SHOULDER.x` 0,45 → 0,95 (die eigene Figur verdeckte den Gegner), an Wänden per `_sx` enger.
 
 **02.01. Version 4.04 (nach 19 Screenshots des Besitzers):** Alle Waffen in der Ego-Sicht neu: `EgoKampf.ART` ordnet jede Waffe einer Art zu (klinge, zwei, kopf, speer, dazu bogen, gewehr, faust), Posen in `HIEBE` und `RUHEN`, Aufbau in `player.vm_hand`/`_vm_tick`, Ansicht `tools/voxel/egobogen.gd`. An der Figur: `weapons._posen` richtet jede Waffe je Bewegung aus (gemessene Faustlage `FAUST`, messen und ansehen mit `tools/voxel/haltung.gd`), Bogen in der linken Hand (`Weapons.knochen`), eigener Clip `block`. Ruckler beim Waffenwechsel: Der Rückenschild war Teil des Körpernetzes, jeder Wechsel baute die Figur neu; jetzt eigener Knoten (`player._ruecken`), Modelle werden beim Laden gebaut (`vorwaermen`). Geebneter Boden: Fernbilder der Bäume ziehen mit (`main._baum_nach`), sie schwebten vorher auch neben eigenen Häusern. Hirsch und Hirschkuh ohne vergessene Bodenplatte. Offen: 39–52 FPS auf dem iPhone in der Testwelt (Niedrig, 1,0–1,8 Mio. Dreiecke, rund 500 Aufrufe).
 

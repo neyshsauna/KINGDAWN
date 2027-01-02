@@ -49,7 +49,7 @@ static func hold(n: Node3D, k: String) -> Node3D:
 		if k in ["sword", "gsword", "sword2", "sword3", "bsword", "wsword", "saebel", "knife", "whammer", "club", "mace", "baxe", "axe", "pick"]: _posen(n, k)
 		elif k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
 		elif k == "spear":   # je Bewegung eigener Winkel, Spitze nach vorn: Schaft berührt weder Kopf, Rumpf noch Boden (durchgerechnet mit --bugtest=speer)
-			n.rotation_degrees = Vector3(180, 0, -10); n.set_meta("poses", {"_": Vector3(180, 0, -10), "walk": Vector3(160, 0, 10), "run": Vector3(110, 0, -30), "sword": Vector3(170, 0, 40), "hit": Vector3(150, 0, 0), "spear_stoss": Vector3(90, 0, 0)})
+			n.rotation_degrees = Vector3(180, 0, -10); n.set_meta("poses", {"_": Vector3(180, 0, -10), "idle": _lage("hand_r", "idle", Vector3(-0.36, 0.92, 0.18), Vector3.DOWN, Vector3.ZERO, Vector3(0, 0, 0.02)), "walk": _lage("hand_r", "walk", Vector3(-0.58, 0.62, 0.52), Vector3.DOWN, Vector3.ZERO, Vector3(0, 0, 0.02)), "run": Vector3(110, 0, -30), "sword": Vector3(170, 0, 40), "hit": Vector3(150, 0, 0), "spear_stoss": Vector3(90, 0, 0)})
 		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "farm": Vector3(160, 0, 0)})
 		elif k == "hoe":   # lange Hacke: aufrecht über der Schulter getragen (180 ragte waagrecht nach hinten), beim Hacken Blatt vorn am Boden
@@ -58,6 +58,7 @@ static func hold(n: Node3D, k: String) -> Node3D:
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "fix": Vector3(90, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
 	else: _posen(n, k)   # Bogen, Armbrust, Gewehre
+	if n.get_meta("poses", {}).get("idle") is Transform3D: n.transform = n.get_meta("poses")["idle"]
 	return n
 
 ## Haltung je Bewegung (Besitzer 02.01.: Waffen gingen quer durchs Gesicht). Gemessene Lage der Faust je Clip [x, y im Figurenraum]
@@ -72,11 +73,16 @@ const FAUST := {
 		"run": [Vector3(-0.69, -0.62, -0.37), Vector3(0.18, -0.65, 0.74)], "hit": [Vector3(-0.88, -0.41, -0.25), Vector3(0.19, -0.77, 0.61)],
 		"sneak_walk": [Vector3(-0.71, -0.7, 0.12), Vector3(0.28, -0.12, 0.95)], "sneak_idle": [Vector3(-0.35, -0.93, 0.05), Vector3(0.3, -0.06, 0.95)],
 		"interact": [Vector3(-0.92, -0.31, -0.24), Vector3(-0.05, -0.51, 0.86)], "bow": [Vector3(-0.03, -0.99, 0.12), Vector3(-0.07, 0.12, 0.99)]}}
+## Eigene Hiebe (pk_anim.gd): Faust genau beim Treffer [x, y], dann Richtung der Waffe und ihrer Schneide in diesem Moment
+const HIEB := {"hieb0": [Vector3(-0.9, 0.08, 0.44), Vector3(-0.1, -0.99, -0.01), Vector3(0.05, 0.3, 0.95), Vector3(1, 0, 0)], "hieb1": [Vector3(-0.91, -0.31, 0.26), Vector3(0.31, -0.95, -0.05), Vector3(0.05, 0.3, 0.95), Vector3(-1, 0, 0)], "hieb2": [Vector3(-0.91, -0.25, 0.32), Vector3(0.2, -0.96, -0.19), Vector3(0.05, 0.3, 0.95), Vector3(0, -1, 0)],
+	"zwei0": [Vector3(-0.86, 0.0, 0.52), Vector3(-0.03, -1.0, -0.06), Vector3(0.0, 0.25, 0.97), Vector3(1, 0, 0)], "zwei1": [Vector3(-0.83, -0.26, 0.49), Vector3(0.25, -0.96, -0.1), Vector3(0.0, 0.25, 0.97), Vector3(-1, 0, 0)],
+	"zwei2": [Vector3(-0.86, -0.16, 0.49), Vector3(0.08, -0.98, -0.17), Vector3(0.0, 0.25, 0.97), Vector3(0, -1, 0)]}
 static func knochen(k: String) -> String: return "lowerarm_l" if k in ["bow", "lbow"] else "hand_r"   # den Bogen hält die linke Hand, die rechte zieht die Sehne
 
 ## Lage am Knochen: +Y des Gegenstands zeigt nach y, +X möglichst nach x; der Griffpunkt g sitzt in der Faust (o = Faustmitte am Knochen)
-static func _lage(kn: String, clip: String, y: Vector3, x: Vector3, g: Vector3, o: Vector3) -> Transform3D:
-	var f: Array = FAUST[kn][clip]; var fy: Vector3 = (f[1] as Vector3).normalized(); var fx: Vector3 = (f[0] - fy * fy.dot(f[0])).normalized()
+static func _lage(kn: String, clip: String, y: Vector3, x: Vector3, g: Vector3, o: Vector3) -> Transform3D: return _lage_f(FAUST[kn][clip], y, x, g, o)
+static func _lage_f(f: Array, y: Vector3, x: Vector3, g: Vector3, o: Vector3) -> Transform3D:
+	var fy: Vector3 = (f[1] as Vector3).normalized(); var fx: Vector3 = (f[0] - fy * fy.dot(f[0])).normalized()
 	y = y.normalized(); x = (x - y * y.dot(x)).normalized()
 	var b := Basis(fx, fy, fx.cross(fy)).transposed() * Basis(x, y, x.cross(y))
 	return Transform3D(b, o - b * g)
@@ -99,6 +105,7 @@ static func _posen(n: Node3D, k: String) -> void:
 			var v := Vector3(-0.3, (0.1 if lang else 0.2) - (0.22 if c == "walk" else 0.0), 0.93)
 			if c == "run": v = Vector3(-0.5, 0.05, 0.86)
 			ps[c] = _lage("hand_r", c, v, Vector3.DOWN, Vector3(0, float(HOLD[k]), 0), o)
+		for c in HIEB: ps[c] = _lage_f(HIEB[c], HIEB[c][2], HIEB[c][3], Vector3(0, float(HOLD[k]), 0), o)
 		ps["_"] = Transform3D(Basis.from_euler(Vector3(PI, 0, 0)), Vector3(0, float(HOLD[k]), 0.02))   # Schlagen, Fällen: wie bisher aus der Daumenseite heraus
 	if not ps.has("_"): ps["_"] = ps["idle"]
 	n.set_meta("poses", ps); n.transform = ps["idle"]
