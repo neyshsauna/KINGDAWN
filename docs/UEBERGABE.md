@@ -1,6 +1,8 @@
-# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.03)
+# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.04)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**02.01. Version 4.04 (nach 19 Screenshots des Besitzers):** Alle Waffen in der Ego-Sicht neu: `EgoKampf.ART` ordnet jede Waffe einer Art zu (klinge, zwei, kopf, speer, dazu bogen, gewehr, faust), Posen in `HIEBE` und `RUHEN`, Aufbau in `player.vm_hand`/`_vm_tick`, Ansicht `tools/voxel/egobogen.gd`. An der Figur: `weapons._posen` richtet jede Waffe je Bewegung aus (gemessene Faustlage `FAUST`, messen und ansehen mit `tools/voxel/haltung.gd`), Bogen in der linken Hand (`Weapons.knochen`), eigener Clip `block`. Ruckler beim Waffenwechsel: Der Rückenschild war Teil des Körpernetzes, jeder Wechsel baute die Figur neu; jetzt eigener Knoten (`player._ruecken`), Modelle werden beim Laden gebaut (`vorwaermen`). Geebneter Boden: Fernbilder der Bäume ziehen mit (`main._baum_nach`), sie schwebten vorher auch neben eigenen Häusern. Hirsch und Hirschkuh ohne vergessene Bodenplatte. Offen: 39–52 FPS auf dem iPhone in der Testwelt (Niedrig, 1,0–1,8 Mio. Dreiecke, rund 500 Aufrufe).
 
 **02.01. Version 4.03:** Lernwelt raus, dafür **Testwelt** (`testwelt.gd`, Hauptmenü → Testwelt → Kämpfen): ebener Kampfplatz in Welt 7 (512 m), alle Waffen, Feinde nach Wahl (Knopf „Feinde“ bzw. F8), Nachschub, Tod ohne Verlust. Solange die Engine-Meta `testwelt` gesetzt ist, liest und schreibt `survival.gd` keinen Spielstand; keine Stufen und Erfolge. Neues Thema: Eintrag in `THEMEN` und Zweig in `setup()`. Die feste Welt (Saatwert 0) bleibt nur für alte Spielstände und Tests. Direkt starten: `--testwelt=kampf`, Test: `--testwelt=kampf --bugtest=testwelt`.
 

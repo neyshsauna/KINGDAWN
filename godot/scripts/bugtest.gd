@@ -467,7 +467,7 @@ func egohand() -> void:
 	await wait(1.5); var pl = w.player; pl.set_first_person(false); await wait(0.5); var n0: int = pl.cam.get_child_count()
 	pl.set_first_person(true); await wait(0.3)
 	for k in ["axe", "sword", "hand", "pick", "bow", "axe"]: pl.set_tool(k); pl._vm_build(); await wait(0.3)
-	print("EGO Ego-Sicht: ", pl.cam.get_child_count() - n0, " Teile (Hand, Arm, Ärmel): ", "OK" if pl.cam.get_child_count() - n0 == 3 else "FEHLER")
+	print("EGO Ego-Sicht: ", pl.cam.get_child_count() - n0, " Teile (Hand, Arm, Ärmel, Spur): ", "OK" if pl.cam.get_child_count() - n0 == 4 else "FEHLER")
 	pl.set_first_person(false); await wait(0.5)
 	print("EGO Sicht von hinten: ", pl.cam.get_child_count() - n0, " Reste: ", "OK" if pl.cam.get_child_count() == n0 else "FEHLER"); w.get_tree().quit()
 
@@ -490,7 +490,7 @@ func egokampf() -> void:
 		var c = w.creatures.spawn("bandit", Vector3(o.x, w.h(o.x, o.z - ab), o.z - ab)); c.hp = 9999.0; c.home = o; return c
 	nimm.call("sword"); print("EKAMPF in der Hand ", s.equipped(), " Leiste ", s.hotbar)
 	p.set_first_person(true); hin.call(); for i in 12: await tr.physics_frame
-	ok.call("Schwert mit eigenem Hieb und Spur", p._vm_kl and is_instance_valid(p._vm_spur))
+	ok.call("Schwert mit eigenem Hieb und Spur", p._vm_art == "klinge" and is_instance_valid(p._vm_spur))
 	ok.call("Schild und linker Arm in der Ego-Sicht", is_instance_valid(p._vm_l) and is_instance_valid(p._vm_larm))
 	# Hiebe, gemerkter Klick, Schaden
 	var c = feind.call(1.9); await tr.physics_frame; var hp: float = c.hp; var hb := []; var maxt := 0.0; var gleich := 0; var letzte := -1.0; var starts := 0
@@ -542,6 +542,13 @@ func testwelt() -> void:
 	ok.call("alle Waffen und Pfeile da", (T.LEISTE + T.WAFFEN).all(func(t): return t == "hand" or s.owns(t)) and s.count("arw") > 50)
 	ok.call("Spieler im Feld", absf(p.global_position.x - T.mitte.x) < 17.0 and absf(p.global_position.z - T.mitte.z) < 17.0 and absf(p.global_position.y - T.mitte.y) < 0.6)
 	ok.call("drei Feinde warten", T.lebend() == 3)
+	var schwebt := 0; var nb := 0
+	for tr in w.trees:
+		if not tr["alive"] or Vector2(tr["t"].origin.x - T.mitte.x, tr["t"].origin.z - T.mitte.z).length() > 60.0: continue
+		nb += 1; var g: float = w.h(tr["t"].origin.x, tr["t"].origin.z); var fern: float = 0.0
+		if tr.has("imp"): fern = ((tr["imp"][2] as Transform3D).origin.y - float(w.imp.info[tr["path"]][1]) * tr["t"].basis.get_scale().y) - g if w.imp else 0.0
+		if tr["t"].origin.y - g > 0.3 or fern > 0.3: schwebt += 1; print("  Baum ", String(tr["path"]).get_file(), " Abstand ", snappedf(Vector2(tr["t"].origin.x - T.mitte.x, tr["t"].origin.z - T.mitte.z).length(), 0.1), " Lage ", snappedf(tr["t"].origin.y - g, 0.01), " nah ", snappedf((tr["parts"][0][0] as MultiMesh).get_instance_transform(tr["parts"][0][1]).origin.y - g, 0.01), " fern ", snappedf(fern, 0.01))
+	ok.call("kein Baum schwebt (%d von %d)" % [schwebt, nb], schwebt == 0)
 	var stoert := []
 	for x in range(-16, 17, 2): for z in range(-16, 17, 2):
 		var g: Dictionary = w.find_target(T.mitte + Vector3(x, 0.1, z), Vector3(0, 0, -1)); if not g.is_empty() and g.get("k", "") != "creature": stoert.append([x, z, g.get("k", "")])
@@ -561,3 +568,22 @@ func testwelt() -> void:
 	for x in ["", "shield2"]: T.schild = x; T._schutz(); ok.call("Schild „%s“" % x, s.owns("shield") == false and s.owns("shield2") == (x == "shield2"))
 	T.open(); await wait(0.5); ok.call("Auswahlfenster offen", w.ui.open); w.ui.close_window()
 	ok.call("Spielstand immer noch unberührt", FileAccess.get_file_as_string(S) == "{\"probe\": 1}")
+	var platten := []   # vergessene Hilfskörper in Tiermodellen (weiße Bodenplatte unter dem Hirsch)
+	for k in ["hirsch", "huhn", "wildschwein", "wildschaf"]:
+		for i in 6:
+			var c = w.creatures.spawn(k, T.mitte); if c.model.find_children("*", "MeshInstance3D", true, false).any(func(m): return m.skin == null and m.get_parent().get_class() != "BoneAttachment3D"): platten.append(k)
+			w.creatures.remove(c)
+	ok.call("Tiere ohne Bodenplatte %s" % [platten], platten.is_empty())
+
+## Ruckler beim Waffenwechsel: Zeit je Wechsel in ms, erste und zweite Runde (beide Sichten)
+func wechsel() -> void:
+	var p = w.player; var s = w.surv
+	for ego in [true, false]:
+		p.set_first_person(ego); await wait(0.5)
+		for runde in 3:
+			var z := []
+			for i in s.hotbar.size():
+				var t0 := Time.get_ticks_usec(); s.select(i); var a := Time.get_ticks_usec() - t0
+				var mx := 0; for k in 6: var t1 := Time.get_ticks_usec(); await get_tree().process_frame; mx = maxi(mx, Time.get_ticks_usec() - t1)
+				z.append("%s %.1f+%.1f" % [s.hotbar[i], a / 1000.0, mx / 1000.0])
+			print("WECHSEL ", "Ego " if ego else "hinten ", runde, ": ", ", ".join(z))

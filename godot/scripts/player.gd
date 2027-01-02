@@ -62,9 +62,26 @@ func _build_model(lk: Dictionary) -> void:
 	model = Character.make(lk)
 	model.rotation.y = rot
 	add_child(model)
-	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "Hand"; model.skel.add_child(ba)
+	for h in [["hand_r", "Hand"], ["lowerarm_l", "HandL"]]: var ba := BoneAttachment3D.new(); ba.bone_name = h[0]; ba.name = h[1]; model.skel.add_child(ba)
+	_ruecken_k = ""; load("res://scripts/pk_anim.gd").install(model)   # eigene Clips (Blocken, Speer, Schleichen) gleich bereit
 	var t := tool_kind; tool_kind = "-"; set_tool(t)
 	if first_person: set_first_person(true)
+
+func _neu(t: String) -> Node3D:
+	if t == "axe": return AxeScript.make()
+	if t == "pick": return AxeScript.make_pick()
+	if t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword", "ham", "whammer", "spade"]: return _weapon(t)
+	if t == "bow": return _bow()
+	if t in ["musket", "rifle", "repeat"]: return _gun(t)
+	if t == "xbow": return _xbow()
+	if t == "rod": return _rod()
+	if t == "torch": return _torch()
+	return null
+## Würfelmodelle schon beim Laden bauen, sonst stockt der erste Griff zu jeder Waffe
+func vorwaermen(ts: Array) -> void:
+	for t in ts:
+		var n := _neu(t)
+		if n: Weapons.hold(n, t); n.free()
 
 ## Werkzeug in der Hand zeigen (Axt, Spitzhacke; Hand/Hammer vorerst ohne Modell)
 func set_tool(t: String) -> void:
@@ -78,19 +95,13 @@ func set_tool(t: String) -> void:
 		_tool_node.position = Vector3(0, 0.74 if t == "kiste" else 0.72, 0.36 if t == "kiste" else 0.32); model.add_child(_tool_node)
 		if first_person: set_first_person(true)
 		return
-	var ba := model.skel.get_node_or_null("Hand")
+	var ba := model.skel.get_node_or_null("HandL" if t == "bow" else "Hand")
 	if ba == null: return
-	if t == "axe": _tool_node = AxeScript.make()
-	elif t == "pick": _tool_node = AxeScript.make_pick()
-	elif t in ["wsword", "sword", "sword2", "sword3", "knife", "spear", "club", "gsword", "ham", "whammer", "spade"]: _tool_node = _weapon(t)
-	elif t == "bow": _tool_node = _bow()
-	elif t in ["musket", "rifle", "repeat"]: _tool_node = _gun(t)
-	elif t == "xbow": _tool_node = _xbow()
-	elif t == "rod": _tool_node = _rod()
-	elif t == "torch": _tool_node = _torch()
+	_tool_node = _neu(t)
 	if _tool_node:
 		Weapons.hold(_tool_node, t)   # gemeinsamer Griff für alle Figuren (weapons.gd)
 		ba.add_child(_tool_node)
+		if model.has_method("item_neu"): model.item_neu(_tool_node)
 	if first_person: set_first_person(true)
 
 func cycle_outfit() -> void:
@@ -291,7 +302,7 @@ func shoot() -> void:
 		var aim_p: Vector3 = ah["position"] if not ah.is_empty() else cam.global_position + dir * 90.0
 		dir = (aim_p - (global_position + Vector3(0, 1.45, 0))).normalized()
 	model_yaw = atan2(-dir.x, -dir.z)
-	model.cur = ""; model.play("Pistol_Shoot" if bool(rw[5]) else "Spell_Simple_Shoot", 0.08, 1.4)
+	model.cur = ""; model.play("Pistol_Shoot" if eq != "bow" else "Bow_Shoot", 0.08, 1.0)
 	var muzzle := global_position + Vector3(0, 1.45, 0) + dir * 0.9
 	if bool(rw[5]):
 		w.sound.play("gunshot", muzzle, 2.0, randf_range(0.95, 1.05))
@@ -410,7 +421,7 @@ func _xbow() -> Node3D:   # Armbrust: Schaft mit Kolben, Bolzenrinne, gebogener 
 	W._box(root, Vector3(0.16, 0.035, 0.045), "iron", Vector3(0, 0.01, -0.34))
 	for sx in [-1.0, 1.0]:
 		W._box(root, Vector3(0.22, 0.03, 0.035), "iron", Vector3(sx * 0.18, 0.01, -0.3), Vector3(0, -sx * 0.32, 0))   # Enden nach hinten geschwungen
-	W._box(root, Vector3(0.56, 0.01, 0.01), "#d9d2bf", Vector3(0, 0.02, -0.262))   # Sehne von Spitze zu Spitze
+	W._box(root, Vector3(0.56, 0.008, 0.008), "#d9d2bf", Vector3(0, 0.02, -0.262)).set_meta("vox", true)   # Sehne von Spitze zu Spitze
 	W._box(root, Vector3(0.09, 0.014, 0.014), "iron", Vector3(0, 0.0, -0.4))
 	W._box(root, Vector3(0.014, 0.05, 0.02), "iron", Vector3(0, -0.055, 0.06))
 	W._box(root, Vector3(0.012, 0.012, 0.36), "#6b4a2a", Vector3(0, 0.045, -0.12))
@@ -452,6 +463,7 @@ func _bow() -> Node3D:
 		root.add_child(seg)
 	var st := MeshInstance3D.new(); var sm := CylinderMesh.new(); sm.top_radius = 0.003; sm.bottom_radius = 0.003; sm.height = sin(0.8) * 1.24
 	var sw := StandardMaterial3D.new(); sw.albedo_color = Color(0.9, 0.88, 0.8); sm.material = sw; st.mesh = sm
+	sm.top_radius = 0.005; sm.bottom_radius = 0.005; st.set_meta("vox", true)   # Sehne bleibt dünn, nicht als Würfelbrett
 	st.position = Vector3(0, 0, (cos(0.8) - 1.0) * 0.32); root.add_child(st)
 	return root
 
@@ -475,7 +487,8 @@ func dress() -> void:
 	var sv = wd.surv
 	var back := ""
 	if (sv.owns("shield") or sv.owns("shield2")) and not sv.eq["shX"] and sh_ok() == "": back = "shield2" if sv.owns("shield2") else "shield"
-	var st := {"arm": sv.arm_e(), "hat": sv.hat_on(), "coat": sv.coat_on(), "boot": sv.boot_on(), "shb": back}
+	var st := {"arm": sv.arm_e(), "hat": sv.hat_on(), "coat": sv.coat_on(), "boot": sv.boot_on()}
+	_ruecken(back)
 	if not (wd.laufbahn and wd.laufbahn.an()):   # Kleidung je Fortschritt: Lager = Gestrandet … Stadt = Herrschaft, König (am Thron) = Königreich
 		st["z"] = 4 if (wd.realm and wd.realm.rank >= 5) else clampi(wd.settlers.stage if wd.settlers else 0, 0, 3)
 	var arms: Dictionary = wd.realm.arms if wd.realm else {}
@@ -486,14 +499,31 @@ func dress() -> void:
 		st["c1"] = wd.realm.my_col(); st["c2"] = wd.realm.ARMS_COL[int(arms.get("c2", 8)) % wd.realm.ARMS_COL.size()]; st["crest"] = wd.realm.arms_tex()
 	st["k"] = key
 	Wear.apply(model, st)
-	model.set_meta("wear_st", st)   # für die Inventar-Vorschau (equip_ui.gd)
+	st = st.duplicate(); st["shb"] = back; model.set_meta("wear_st", st)   # für die Inventar-Vorschau (equip_ui.gd)
 	if first_person: set_first_person(true)   # neue Teile nur als Schatten zeigen, Ärmel der Ego-Hand neu einfärben
 var _dress_k := ""
+## Schild auf dem Rücken: eigener Knoten, nur ein- und ausgeblendet. Im Körpernetz kostete jeder Wechsel auf Zweihänder oder Bogen
+## einen kompletten Neubau der Figur (Besitzer 02.01.: 8–19 FPS beim Waffenwechsel).
+var _ruecken_k := ""
+func _ruecken(k: String) -> void:
+	var n: Node3D = model.skel.get_node_or_null("Ruecken")
+	if n: n.visible = k != ""
+	if k == "" or k == _ruecken_k: return
+	_ruecken_k = k
+	if n: model.skel.remove_child(n); n.queue_free()
+	var bi: int = model.skel.find_bone("spine003")
+	if bi < 0: return
+	n = BoneAttachment3D.new(); n.name = "Ruecken"; (n as BoneAttachment3D).bone_name = "spine003"; model.skel.add_child(n)
+	var sh: Node3D = Weapons.shield("kite" if k == "shield2" else "round", Color(0.55, 0.56, 0.6) if k == "shield2" else Color(0.5, 0.33, 0.18)); n.add_child(sh)
+	var M: Transform3D = model.global_transform.affine_inverse() * model.skel.global_transform * model.skel.get_bone_global_rest(bi)
+	sh.transform = M.affine_inverse() * Transform3D(Basis.from_euler(Vector3(0.0, PI, 0.12)).scaled(Vector3.ONE * 0.8), Vector3(0, 0.74, -0.27))
+	if first_person: for mi in n.find_children("*", "MeshInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+
 
 ## Schild am linken Unterarm zeigen, sobald einer im Inventar ist (Eisenschild vor Holzschild)
 func _show_shield(k: String) -> void:
 	_shield_k = k
-	if first_person: _vm_build.call_deferred()
+	if first_person: _vm_neu()
 	var old := model.skel.get_node_or_null("Shield")
 	if old: old.queue_free()
 	if k == "": return
@@ -512,18 +542,16 @@ func set_first_person(on: bool) -> void:
 	# Ego-Sicht: Figur unsichtbar, wirft aber weiter Schatten
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_vm_build.call_deferred()   # Werkzeug-Knoten erst fertig bauen lassen, dann kopieren
+	_vm_neu()   # Werkzeug-Knoten erst fertig bauen lassen, dann kopieren
 
 ## Ego-Sicht wie im Original (HTML: hold/fpHand/fpArmU): Werkzeug in einer „Hand“-Gruppe vor der Kamera rechts unten,
 ## kleine Faust aus zwei Klötzen (Hautfarbe, Daumen), Unterarm + Ärmel als Zylinder von der Schulter (außerhalb des Bilds)
 ## bis zur Faust; folgt jedem Schwung. Fernwaffen ohne Arm. Haltung je Art: Schwert, Nahkampfwaffe, Werkzeug.
 var _vm: Node3D           # „hold“ (Kameraraum)
 var _vm_t := 0.0
-var _vm_tool: Node3D
 var _vm_arm: MeshInstance3D
 var _vm_slv: MeshInstance3D
 var _vm_hr := Vector3(-0.12, 0.0, 0.0)   # Grundhaltung (HRX, y, HRZ)
-var _vm_mel := false
 var _vm_part := 0.5
 var _vm_rng := false
 const EgoKampf := preload("res://scripts/ego_kampf.gd")
@@ -531,7 +559,10 @@ var _vm_l: Node3D            # Schild mit linker Faust
 var _vm_larm: MeshInstance3D
 var _vm_lslv: MeshInstance3D
 var _vm_spur: MeshInstance3D
-var _vm_kl := false          # Klinge: eigene Hiebe (ego_kampf.gd)
+var _vm_art := ""            # eigene Hiebe (ego_kampf.ART), "bogen", "gewehr", "faust"; leer = Werkzeug wie im Original
+var _vm_r: MeshInstance3D    # rechte Hand an der Sehne (Bogen)
+var _vm_pf: Node3D           # aufgelegter Pfeil
+var _vm_fd := []             # Sehne: zwei Hälften
 var _vm_spitze := 0.6
 var _vm_block := 0.0         # Schild gehoben 0…1
 var _vm_stoss := 0.0         # Rückstoß im Schild nach einem abgewehrten Treffer
@@ -546,75 +577,90 @@ const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten r
 const VM_SKIN := Color(0.78, 0.56, 0.4)
 const VM_FIST_Y := 0.06
 const VM_LONG := {"hoe": 0.42, "spade": 0.4, "spear": 0.62}   # Griffhöhe am Stiel in der Ego-Sicht
-const VM_VORN := {"axe": 2.1, "pick": 2.1, "ham": 2.1, "hoe": 3.67, "whammer": 2.7, "baxe": 2.7}   # Drehung um den Stiel, bis der Kopf nach vorn zeigt
+const VM_VORN := {"hoe": 3.67}   # Drehung um den Stiel, bis der Kopf nach vorn zeigt
 const VM_CLOTH := Color(0.27, 0.47, 0.24)
 const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
-const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
+
+var _vm_wartet := false
+func _vm_neu() -> void:   # Werkzeug- und Schildwechsel im selben Bild: nur einmal bauen
+	if not _vm_wartet: _vm_wartet = true; _vm_build.call_deferred()
+func _vm_teile() -> Array: return ([_vm, _vm_arm, _vm_slv, _vm_l, _vm_larm, _vm_lslv, _vm_spur, _vm_r, _vm_pf] + _vm_fd).filter(func(n): return is_instance_valid(n))
 
 func _vm_build() -> void:
-	for n in [_vm, _vm_arm, _vm_slv, _vm_l, _vm_larm, _vm_lslv, _vm_spur]: if is_instance_valid(n): n.queue_free()   # Arm und Ärmel hängen einzeln an der Kamera, sonst bleiben sie dort (auch in der Sicht von hinten)
-	_vm = null; _vm_arm = null; _vm_slv = null; _vm_tool = null; _vm_l = null; _vm_larm = null; _vm_lslv = null; _vm_spur = null
+	_vm_wartet = false
+	for n in _vm_teile(): n.queue_free()   # Arm und Ärmel hängen einzeln an der Kamera, sonst bleiben sie dort (auch in der Sicht von hinten)
+	_vm = null; _vm_arm = null; _vm_slv = null; _vm_l = null; _vm_larm = null; _vm_lslv = null; _vm_spur = null; _vm_r = null; _vm_pf = null; _vm_fd = []
 	if not first_person or cam == null or model == null: return
 	var haut = (model.get_meta("pk_p") as Dictionary).get("skin") if model and model.has_meta("pk_p") else null   # Hautfarbe der eigenen Figur
 	if not haut is Color: haut = VM_SKIN
 	_vm = vm_hand(tool_kind, _tool_node if _tool_node and is_instance_valid(_tool_node) else null, haut)
 	_vm.position = VM_POS; cam.add_child(_vm)
-	_vm_rng = _vm.get_meta("rng"); _vm_mel = _vm.get_meta("mel"); _vm_hr = _vm.get_meta("hr")
+	_vm_hr = _vm.get_meta("hr"); _vm_art = _vm.get_meta("art")
 	if _vm.get_meta("arm"):
 		var slv := _sleeve(); _vm_part = float(slv[2])
 		var rods := vm_arm_meshes(slv, haut)
 		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
-		_vm_kl = tool_kind in VM_SWORDS
-		if _vm_kl:   # Länge der Klinge für die Spur
+		if _vm_art in ["klinge", "zwei", "kopf"]:   # Länge der Waffe für die Spur
 			_vm_spitze = 0.3
 			for mi in _vm.find_children("*", "MeshInstance3D", true, false):
 				var tf := Transform3D(); var q: Node = mi
 				while q != _vm: tf = (q as Node3D).transform * tf; q = q.get_parent()
 				_vm_spitze = maxf(_vm_spitze, (tf * (mi as MeshInstance3D).get_aabb()).end.y)
 			_vm_spur = EgoKampf.spur(); cam.add_child(_vm_spur)
-		if _shield_k != "" and sh_ok() != "":   # linker Arm mit Schild
+		if _vm_art == "bogen":
+			_vm_r = VoxHand.faust(haut); cam.add_child(_vm_r)
+			_vm_pf = EgoKampf.pfeil(); cam.add_child(_vm_pf)
+			_vm_fd = [EgoKampf.faden(), EgoKampf.faden()]; for f in _vm_fd: cam.add_child(f)
+		if _shield_k != "" and sh_ok() != "" and _vm_art != "faust":   # linker Arm mit Schild
 			_vm_l = EgoKampf.schild(_shield_k); cam.add_child(_vm_l)
 			var fl := VoxHand.faust(haut); fl.scale = Vector3(-1, 1, 1); fl.rotation.z = PI * 0.5; fl.position = Vector3(0.0, 0.0, 0.02); _vm_l.add_child(fl)
+		elif _vm_art == "faust": _vm_l = Node3D.new(); cam.add_child(_vm_l); _vm_l.add_child(links(haut))
+		if _vm_l or _vm_art in ["zwei", "bogen", "gewehr"]:
 			var rl := vm_arm_meshes(slv, haut); _vm_larm = rl[0]; _vm_lslv = rl[1]; cam.add_child(_vm_larm); cam.add_child(_vm_lslv)
 	_vm_tick(0.0, 0.0)
 	vm_zeigen(vm_an)
 
+static func links(haut: Color) -> MeshInstance3D: var f := VoxHand.faust(haut); f.scale = Vector3(-1, 1, 1); f.position.x = -f.position.x; return f   # linke Faust = gespiegelte rechte
+
 var vm_an := true   # im Titel/Menü aus; gilt auch für Hände, die erst danach fertig gebaut werden
 func vm_zeigen(on: bool) -> void:
 	vm_an = on
-	for n in [_vm, _vm_arm, _vm_slv, _vm_l, _vm_larm, _vm_lslv, _vm_spur]: if is_instance_valid(n): n.visible = on
+	for n in _vm_teile(): n.visible = on
 
 ## Hand-Gruppe der Ego-Sicht: Werkzeug + Faust; Griffstelle des Werkzeugs (weapons.HOLD) sitzt mitten in der Faust,
 ## Knauf/Stielende schaut unten heraus. Auch für tools/vmview.gd.
 static func vm_hand(k: String, src: Node3D, haut := VM_SKIN) -> Node3D:
 	var h := Node3D.new()
-	var rng := k in ["bow", "lbow", "musket", "rifle", "repeat", "xbow"]
-	var sw := k in VM_SWORDS
-	var mel := sw or k in VM_MELEE
-	h.set_meta("rng", rng); h.set_meta("mel", mel)
-	h.set_meta("hr", Vector3(-0.3, 0.25, 0.4) if k in ["bow", "lbow"] else Vector3(-0.55, 0.15, 0.32) if k == "torch" else Vector3(-1.2, 0.3, 0.12) if k == "xbow" else Vector3(-1.5, 0.0, 0.0) if rng else (Vector3(-0.2, -0.3, 0.12) if sw else (Vector3(-0.42, -0.5, 0.34) if mel else Vector3(-0.12, 0.0, 0.0))))
+	var art: String = EgoKampf.ART.get(k, "bogen" if k in ["bow", "lbow"] else "gewehr" if k in ["xbow", "musket", "rifle", "repeat"] else "faust" if k in ["", "hand"] else "")
+	h.set_meta("art", art)
+	h.set_meta("hr", Vector3(-0.55, 0.15, 0.32) if k == "torch" else Vector3(-0.12, 0.0, 0.0))
 	var trag := k in ["kiste", "bucket"]   # mit beiden Händen von unten getragen: ragt mittig unten ins Bild
-	h.set_meta("arm", k != "" and k != "hand" and not trag)   # auch Bogen, Armbrust, Gewehr: Faust am Griff (vorher hing der Gegenstand ohne Hand am Arm)
-	if src:
+	h.set_meta("arm", not trag)
+	if art == "bogen": h.add_child(EgoKampf.bogen()); h.add_child(links(haut))
+	elif src and art != "faust":
 		var t: Node3D = src.duplicate(); t.transform = Transform3D.IDENTITY
-		if k in ["musket", "rifle", "repeat"]: t.scale = Vector3.ONE * 0.9; t.rotation.x = PI * 0.5   # Lauf (−Z) nach vorn
-		elif k == "xbow": t.scale = Vector3.ONE * 0.6; t.rotation.x = PI * 0.5
-		elif sw and k != "knife": t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
-		elif VM_LONG.has(k): t.scale = Vector3.ONE * 0.72   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
-		elif k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
+		if t.has_meta("ptw"): t.remove_meta("ptw")
+		if k == "torch": t.scale = Vector3.ONE * 0.8   # kürzer und nach vorn geneigt: Flamme im Bild
+		elif art in ["klinge", "zwei"] and k != "knife": t.scale = Vector3.ONE * 0.72   # flache Seite zur Kamera (Original drehte um 90°, hier stand die Klinge dann hauchdünn hochkant)
+		elif k == "whammer": t.scale = Vector3.ONE * 0.84
+		elif VM_LONG.has(k): t.scale = Vector3.ONE * (0.72 if k != "spear" else 0.8)   # lange Stiele: weiter oben greifen, damit Blatt/Spitze im Bild ist
 		if trag: t.scale = Vector3.ONE * (0.42 if k == "kiste" else 0.6)
-		if VM_VORN.has(k): t.rotation.y = float(VM_VORN[k])   # Schneide/Spitze in Schlagrichtung nach vorn zur Bildmitte (Vorlage hielt sie quer wie ein T)
-		var gy: float = -0.07 if k == "knife" else float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
-		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
+		if VM_VORN.has(k): t.rotation.y = float(VM_VORN[k])
+		var gy: float = -0.07 if k == "knife" else -0.065 if art == "zwei" else float(VM_LONG[k]) if VM_LONG.has(k) else (float(Weapons.HOLD[k]) if Weapons.HOLD.has(k) else 0.0)
+		t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
 		if trag: t.position = Vector3(-0.3, -0.34, -0.2)
+		if art == "gewehr": t.position = Vector3.ZERO   # Lauf zeigt nach −Z, Oberseite nach +Y
 		h.add_child(t)
-		if sw: EgoKampf.klinge(t)
-	if h.get_meta("arm"):
-		if Models.vox: var fa := VoxHand.faust(haut); fa.position.y += VM_FIST_Y; h.add_child(fa)
-		else:
-			var skin := StandardMaterial3D.new(); skin.albedo_color = haut; skin.roughness = 0.9
-			var f := MeshInstance3D.new(); var fb := BoxMesh.new(); fb.size = Vector3(0.085, 0.1, 0.09); f.mesh = fb; f.material_override = skin; f.position = Vector3(0, VM_FIST_Y, 0); h.add_child(f)
-			var th := MeshInstance3D.new(); var tb := BoxMesh.new(); tb.size = Vector3(0.03, 0.05, 0.04); th.mesh = tb; th.material_override = skin; th.position = Vector3(-0.045, 0.1, -0.02); h.add_child(th)
+		if art in ["klinge", "zwei"]: EgoKampf.klinge(t)
+	if h.get_meta("arm") and art != "bogen":
+		var fa := VoxHand.faust(haut)
+		if art == "gewehr":   # beide Hände greifen von unten: rechts am Abzug, links unter dem Schaft
+			var um := Basis(Vector3.RIGHT, -PI * 0.5); var fl := links(haut); var vorn := -0.20 if k == "xbow" else -0.30
+			fa.transform = Transform3D(um, Vector3(0.01, -0.055, 0.13)); fl.transform = Transform3D(um.scaled_local(Vector3(-1, 1, 1)), Vector3(-0.01, -0.055, vorn)); h.add_child(fl)
+			h.set_meta("f", Vector3(0.012, -0.075, 0.16)); h.set_meta("fl", Vector3(-0.012, -0.075, vorn + 0.03))
+		else: fa.position.y += VM_FIST_Y
+		h.add_child(fa)
+		if art == "zwei": var f2 := links(haut); f2.position.y += VM_FIST_Y - 0.135; h.add_child(f2); h.set_meta("fl", Vector3(-0.012, VM_FIST_Y - 0.155, 0.02))
 	for mi in h.find_children("*", "GeometryInstance3D", true, false): (mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return h
 
@@ -661,36 +707,57 @@ func _vm_tick(dt: float, hs: float) -> void:
 	var bl := Vector2(yaw, pitch); var dv := Vector2(angle_difference(_vm_blick.x, bl.x), bl.y - _vm_blick.y); _vm_blick = bl
 	_vm_zug = (_vm_zug + dv * 0.10).limit_length(0.045) * exp(-10.0 * dt)
 	_vm_block = move_toward(_vm_block, 1.0 if blocking and atk_t < 0.0 else 0.0, dt * 7.0); _vm_stoss *= exp(-9.0 * dt)
-	if _vm_l:
-		var bk := smoothstep(0.0, 1.0, _vm_block)
-		_vm_l.transform = EgoKampf.schild_lage(bk, s, _vm_stoss)
+	var laeuft := atk_t >= 0.0 and atk_k == (tool_kind if tool_kind != "" else "hand")
+	if _vm_l and _vm_art != "faust":
+		_vm_l.transform = EgoKampf.schild_lage(smoothstep(0.0, 1.0, _vm_block), s, _vm_stoss)
 		_vm_l.position += Vector3(_vm_zug.x, -_vm_zug.y + sin(_vm_t + 1.2) * boba * 0.012, 0)
-		var fa: Vector3 = _vm_l.transform * Vector3(0, 0, 0.05)
-		_vm_rod(_vm_larm, VM_SCHULTER_L, fa, 1.0); _vm_rod(_vm_lslv, VM_SCHULTER_L, fa, _vm_part)
-	if _vm_kl:
-		var hb := atk_t >= 0.0 and atk_k in VM_SWORDS
-		if hb:
-			_vm.transform = EgoKampf.hieb(hieb_n, p, hit, _hieb_von, atk_merk)
-			if get_parent().opt_shake: _ego_rot += (EgoKampf.KAMERA[hieb_n] as Vector3) * EgoKampf.schwung(p, hit)
-		else:
-			_vm.transform = EgoKampf.lage(EgoKampf.RUHE)
-			_vm.position += Vector3(0.10, -0.08, 0.06) * smoothstep(0.0, 1.0, _vm_block)
-		if _vm_spur: EgoKampf.spur_zeichnen(_vm_spur, hieb_n, p if hb else -1.0, hit, _hieb_von, _vm_spitze, Color(1, 1, 1, 0.5) if atk_k != "wsword" else Color(1.0, 0.93, 0.8, 0.22))
-	elif tool_kind == "" or tool_kind == "hand":
-		_vm.rotation.x = -0.12 + s * 0.25; _vm.position = Vector3(0.3 - s * 0.12, -0.36, -0.65 - s * 0.32)
-	else:
-		_vm.rotation = Vector3(_vm_hr.x - s * 1.4, _vm_hr.y, _vm_hr.z + (s * 0.55 if _vm_mel else 0.0))
-		_vm.position = Vector3(0.3, -0.36, -0.65 - s * 0.12)
-		if _vm_rng and shot_age < 0.35:   # Rückstoß nach dem Schuss: kurz nach hinten und hoch, dann zurück
-			var kk := 1.0 - smoothstep(0.0, 0.35, shot_age)
-			_vm.rotation.x += kk * 0.22; _vm.position.z += kk * 0.07
-	if _vm_kl: _vm.position.y += sin(_vm_t) * boba * 0.012
-	else: _vm.position.y = -0.36 + sin(_vm_t) * boba * 0.012
-	_vm.position += Vector3(_vm_zug.x, -_vm_zug.y, 0)
-	if _vm_arm:
-		var fist: Vector3 = _vm.transform * (Vector3(0.012, 0.03, 0.02) if Models.vox else Vector3(0, 0.03, 0))
-		_vm_rod(_vm_arm, VM_SHOULDER, fist, 1.0)
-		_vm_rod(_vm_slv, VM_SHOULDER, fist, _vm_part)
+	match _vm_art:
+		"klinge", "zwei", "kopf", "speer":
+			var ruhe: Array = EgoKampf.RUHEN[_vm_art]; var n: int = EgoKampf.nr(_vm_art, hieb_n)
+			if laeuft:
+				_vm.transform = EgoKampf.hieb(n, p, hit, _hieb_von, atk_merk, ruhe)
+				if get_parent().opt_shake: _ego_rot += (EgoKampf.KAMERA[n] as Vector3) * EgoKampf.schwung(p, hit) * (1.35 if atk_k in ["gsword", "whammer"] else 1.0)
+			elif p >= 0.0 and _vm_art == "kopf": n = 4 if chop_tree >= 0 else 5; _hieb_von = EgoKampf.lage(ruhe); _vm.transform = EgoKampf.hieb(n, p, hit, _hieb_von, false, ruhe)   # Fällen, Hacken, Hämmern
+			else:
+				_vm.transform = EgoKampf.lage(ruhe)
+				_vm.position += Vector3(0.10, -0.08, 0.06) * smoothstep(0.0, 1.0, _vm_block)
+			if _vm_spur: EgoKampf.spur_zeichnen(_vm_spur, n, p if laeuft else -1.0, hit, _hieb_von, _vm_spitze, Color(1.0, 0.93, 0.8, 0.22) if _vm_art == "kopf" or atk_k == "wsword" else Color(1, 1, 1, 0.5), ruhe)
+		"bogen":
+			_vm.transform = EgoKampf.lage(EgoKampf.BOGEN)
+			if shot_age < 0.3: _vm.position += Vector3(0.0, 0.006, -0.05) * sin(shot_age / 0.3 * PI)   # Bogen springt beim Lösen nach vorn
+		"gewehr":
+			var kk := 1.0 - smoothstep(0.0, 0.35, shot_age) if shot_age < 0.35 else 0.0   # Rückstoß: kurz nach hinten und hoch
+			_vm.transform = Transform3D(Basis.from_euler(Vector3(0.06 + kk * 0.16, 0.10, 0.0)), Vector3(0.15, -0.20, -0.46 + kk * 0.07))
+		"faust":   # Boxen: rechts und links im Wechsel, der dritte als gerader rechter Schlag mit Körper
+			var li := laeuft and hieb_n == 1; var st := s * (1.15 if hieb_n == 2 else 1.0); var wach: bool = laeuft or get_parent().combat_t > 0.0
+			_vm_deck = move_toward(_vm_deck, 1.0 if wach else 0.0, dt * 5.0); var dk := smoothstep(0.0, 1.0, _vm_deck)
+			_vm.transform = Transform3D(Basis.from_euler(Vector3(0.25 - 0.1 * dk, 0.12, -0.1)), Vector3(0.33, -0.36, -0.62).lerp(Vector3(0.24, -0.37, -0.60), dk))
+			_vm_l.transform = Transform3D(Basis.from_euler(Vector3(0.15, -0.12, 0.1)), Vector3(-0.30, -0.66, -0.58).lerp(Vector3(-0.22, -0.35, -0.64), dk))
+			var w0: Node3D = _vm_l if li else _vm
+			if p >= 0.0: w0.transform = w0.transform.interpolate_with(Transform3D(Basis.from_euler(Vector3(0.0, 0.25 if not li else -0.25, -0.5 if not li else 0.5)), Vector3(0.03 if not li else -0.03, -0.20, -0.96)), st)
+			if laeuft and get_parent().opt_shake: _ego_rot += Vector3(-0.01, 0.018 * (-1.0 if li else 1.0), 0.0) * st
+			_vm_l.position += Vector3(_vm_zug.x, -_vm_zug.y + sin(_vm_t + 1.2) * boba * 0.012, 0)
+		_:
+			_vm.rotation = Vector3(_vm_hr.x - s * 1.4, _vm_hr.y, _vm_hr.z); _vm.position = Vector3(0.3, -0.36, -0.65 - s * 0.12)
+	_vm.position += Vector3(_vm_zug.x, -_vm_zug.y + sin(_vm_t) * boba * 0.012, 0)
+	if _vm_arm == null: return
+	var ho := Vector3(0.012, 0.03, 0.02); var re: Vector3 = _vm.transform * (_vm.get_meta("f", ho) as Vector3); var li2 := Vector3.INF
+	if _vm_art == "bogen":
+		var ab: Array = EgoKampf.bogen_ablauf(shot_age); var B := _vm.transform; var hoch := 0.075; var spitze := Vector3(0, EgoKampf.B_H - 0.006, 0.091)
+		var nock := Vector3(0, hoch * 0.0 + hoch, lerpf(0.091, EgoKampf.B_NOCK, ab[0]))
+		if shot_age < 0.25: nock.z += sin(shot_age * 130.0) * 0.012 * (1.0 - shot_age / 0.25)   # Sehne schwirrt nach
+		for i in 2: _vm_rod(_vm_fd[i], B * Vector3(0, spitze.y * (1 - i * 2), spitze.z), B * nock, 1.0)
+		var hr: Vector3 = (ab[2] as Vector3) + Vector3(0, hoch, 0)
+		_vm_r.transform = B * Transform3D(Basis.from_euler(Vector3(0.0, 0.5, -0.25)), hr + Vector3(0.045, -0.01, 0.045))
+		_vm_pf.visible = ab[1] and vm_an
+		_vm_pf.transform = B * Transform3D(Basis.looking_at(Vector3(-0.035, hoch, -0.02) - Vector3(0, hoch, EgoKampf.B_NOCK), Vector3.UP), hr)
+		re = _vm_r.transform * Vector3(0.012, 0.0, 0.03); li2 = B * Vector3(-0.012, -0.03, 0.02)
+	elif _vm.has_meta("fl"): li2 = _vm.transform * (_vm.get_meta("fl") as Vector3)
+	elif _vm_l: li2 = _vm_l.transform * (Vector3(0, 0, 0.05) if _vm_art != "faust" else Vector3(-0.012, -0.03, 0.02))
+	if _vm_art == "faust": re = _vm.transform * Vector3(0.012, VM_FIST_Y - 0.03, 0.02)
+	_vm_rod(_vm_arm, VM_SHOULDER, re, 1.0); _vm_rod(_vm_slv, VM_SHOULDER, re, _vm_part)
+	if _vm_larm: _vm_rod(_vm_larm, VM_SCHULTER_L, li2, 1.0); _vm_rod(_vm_lslv, VM_SCHULTER_L, li2, _vm_part)
+var _vm_deck := 0.0          # Fäuste oben 0…1
 
 
 func _physics_process(dt: float) -> void:

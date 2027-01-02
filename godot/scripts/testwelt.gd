@@ -69,6 +69,7 @@ func _feld() -> void:
 func _ausruesten() -> void:
 	var s = world.surv
 	for t in LEISTE + WAFFEN: if t != "hand": s.give_tool(t)
+	world.player.vorwaermen(LEISTE + WAFFEN)
 	s.hotbar = LEISTE.duplicate(); s.sel = 1
 	s.leicht = true
 	_nachfuellen(); _schutz()

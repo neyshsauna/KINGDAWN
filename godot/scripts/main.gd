@@ -217,7 +217,7 @@ func _ready() -> void:
 		if String(Engine.get_meta("volk_new", "")) != "" and world_seed != 0:   # als Teil eines Volks starten
 			laufbahn.start(String(Engine.get_meta("volk_new")))
 		Engine.set_meta("volk_new", "")
-	on_equip(surv.equipped())
+	player.vorwaermen(surv.tools.keys()); on_equip(surv.equipped())
 	story.start()
 	if Engine.has_meta("testwelt"): testwelt = load("res://scripts/testwelt.gd").new(); testwelt.name = "Testwelt"; add_child(testwelt); testwelt.setup(self)
 	_load_quality(); set_quality(quality)
@@ -599,7 +599,21 @@ func apply_pad(p: Array) -> void:
 		t.origin.y += h(t.origin.x, t.origin.z) - float(m[3])
 		if vox: t = settle_aabb(t, foot_aabb((m[0] as MultiMesh).mesh))
 		(m[0] as MultiMesh).set_instance_transform(m[1], t)
+	_baum_nach([[c, e]])
 	_terrain_patch(c, e)
+
+## Bäume auf geebnetem Boden: Fernbild (impostor.gd), Stammkörper und gemerkte Lage ziehen mit dem echten Baum mit, sonst schwebt er aus der Ferne
+func _baum_nach(areas: Array) -> void:
+	for a in areas:
+		var c: Vector3 = a[0]; var e: float = a[1] + 0.3
+		for gz in range(floori((c.z - e) / 8.0), floori((c.z + e) / 8.0) + 1): for gx in range(floori((c.x - e) / 8.0), floori((c.x + e) / 8.0) + 1):
+			for i in _tree_grid.get(Vector2i(gx, gz), []):
+				var tr: Dictionary = trees[i]; var t: Transform3D = tr["t"]; t.origin.y = h(t.origin.x, t.origin.z); t = settle(t, tr["path"])
+				var dy: float = t.origin.y - (tr["t"] as Transform3D).origin.y
+				if not tr["alive"] or absf(dy) < 0.01: continue
+				tr["t"] = t
+				if tr.has("imp"): var im: Array = tr["imp"]; im[2] = (im[2] as Transform3D).translated(Vector3(0, dy, 0)); (im[0] as MultiMesh).set_instance_transform(im[1], im[2])
+				if is_instance_valid(tr.get("body")): (tr["body"] as Node3D).position.y += dy
 
 ## Geebnete Stellen aus dem Spielstand ([x, z, r, h] oder mit eigenem Rand). Erst wenn Wald, Orte und Lager stehen:
 ## Die würfeln nach der Bodenhöhe, sonst käme nach jedem Hausbau beim Laden ein anderer Wald heraus.
@@ -627,6 +641,7 @@ func _apply_late_pads() -> void:
 		if moves[k][2]: t = Transform3D(Basis().scaled(Vector3.ZERO), t.origin)
 		else: t.origin.y += h(t.origin.x, t.origin.z) - float(moves[k][1])
 		(k[0] as MultiMesh).set_instance_transform(k[1], t)
+	_baum_nach(areas)
 	_terrain_patches(areas)
 	late_pads = []
 

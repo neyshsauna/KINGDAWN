@@ -19,7 +19,7 @@ const MAP := {"Walk": "walk", "Walk_Formal": "walk", "Swim_Fwd": "walk", "Jog_Fw
 	"Hit_Chest": "hit", "Hit_Head": "hit", "Driving": "ride", "Sitting_Idle": "ride", "Sitting_Talking": "ride",
 	"Interact": "interact", "Spell_Simple_Shoot": "interact", "OverhandThrow": "interact", "Pistol_Shoot": "bow",   # Schuss = Arm nach vorn im Anschlag
 	"Bow_Shoot": "bow", "Bow_Draw": "bow", "Zombie_Idle": "fold",
-	"Sneak_Walk": "sneak_walk", "Sneak_Idle": "sneak_idle", "TD_Attack": "td_att", "TD_Victim": "td_vic", "Spear_Thrust": "spear_stoss"}   # eigene Clips (pk_anim.gd)
+	"Sneak_Walk": "sneak_walk", "Sneak_Idle": "sneak_idle", "TD_Attack": "td_att", "TD_Victim": "td_vic", "Spear_Thrust": "spear_stoss", "Sword_Block": "block"}   # eigene Clips (pk_anim.gd)
 ## Rollen (outfits.gd) → [Modelle, Größe, versteckte Teile]
 const ROLE_PK := {"gestrandet": [["Hunter"], 1.0, "Hat"], "bauer": [["Blacksmith", "Hunter", "Hunter"], 1.0, "Hat"],
 	"baeuerin_rot": [["Queen"], 1.12, "Crown|Cape"], "waldlaeufer": [["Hunter"], 1.0, ""], "wache": [["Knight"], 0.92, ""],
@@ -145,10 +145,16 @@ func play(n: String, blend := 0.2, speed := 1.0) -> void:
 
 ## Gegenstände mit Lage je Haltung (Meta „poses“: Animation → Drehung, „_“ = sonst), z. B. Bogen beim Spannen
 ## um 90° gedreht (sonst Kantenansicht wie ein Stock), Spaten beim Graben mit dem Blatt nach unten
+func item_neu(c: Node3D) -> void:   # frisch in die Hand genommen: gleich die Lage der laufenden Bewegung
+	if c and c.get_meta("poses", {}).get(cur) is Transform3D: c.transform = c.get_meta("poses")[cur]
 func _item_pose(k: String) -> void:
 	for ba in skel.get_children():
 		if not ba is BoneAttachment3D: continue
 		for c in ba.get_children():
 			if c.has_meta("poses"):
 				var ps: Dictionary = c.get_meta("poses")
-				(c as Node3D).rotation_degrees = ps.get(k, ps["_"])
+				var z = ps.get(k, ps["_"])
+				if z is Vector3: (c as Node3D).rotation_degrees = z; continue
+				if cur == "" or not is_inside_tree(): (c as Node3D).transform = z; continue
+				if c.has_meta("ptw") and (c.get_meta("ptw") as Tween).is_valid(): (c.get_meta("ptw") as Tween).kill()
+				var tw := (c as Node3D).create_tween(); c.set_meta("ptw", tw); tw.tween_property(c, "transform", z, 0.06 if k in ["sword", "punch", "chop", "bow"] else 0.14)   # mit der Bewegung überblenden statt springen

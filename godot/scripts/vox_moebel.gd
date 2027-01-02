@@ -341,7 +341,12 @@ static func _form(n: String, v: Dictionary, g: Dictionary, art: int) -> void:
 				for x in range(-kr, kr): for z in range(-3, 3): v[Vector3i(x, y, z)] = Color(0.78, 0.69, 0.53).darkened(0.10 if (x + y + z) % 4 == 0 else 0.0)
 			_b(v, -4, 21, -3, 4, 22, 3, Color(0.46, 0.33, 0.20))
 			for x in [-3, 1]: _b(v, x, 24, 3, x + 2, 25, 4, Color(0.20, 0.15, 0.12))   # Augen
-			_b(v, 5, 12, 2, 12, 20, 3, H.darkened(0.05), 0, 2); _b(v, 7, 15, 3, 10, 18, 4, EISEN)   # Schild am linken Arm
+			for x in range(4, 14): for y in range(14, 24):   # runder Schild, mittig vor dem linken Arm festgebunden
+				var q := Vector2(x - 8.5, y - 18.5).length()
+				if q > 5.2: continue
+				v[Vector3i(x, y, 1)] = EISEN.darkened(0.1) if q > 4.3 else H.darkened([0.0, 0.14, 0.06][posmod(floori(x / 2.0), 3)])
+			_b(v, 7, 17, 2, 11, 21, 3, EISEN); _b(v, 8, 18, 3, 10, 20, 4, EISEN)   # Buckel
+			for x in [6, 11]: _b(v, x, 17, -2, x + 1, 21, 1, Color(0.46, 0.33, 0.20))   # Seile um Arm und Schild
 		"Waffenstaender":
 			_b(v, -10, 0, -3, 10, 2, 3, D); _b(v, -10, 0, -3, -8, 18, -1, D); _b(v, 8, 0, -3, 10, 18, -1, D); _b(v, -8, 14, -3, 8, 16, -1, H); _b(v, -8, 7, -3, 8, 8, -1, H)
 			for i in 4:

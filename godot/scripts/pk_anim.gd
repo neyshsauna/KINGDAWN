@@ -89,6 +89,10 @@ static func _clips() -> Dictionary:
 		"upper_armL": [[0.0, Vector3(0.35, -0.6, 0.7)], [0.28, Vector3(0.3, -0.5, 0.8)], [0.46, Vector3(0.25, -0.35, 0.9)], [0.9, Vector3(0.35, -0.6, 0.7)]],
 		"forearmL": [[0.0, Vector3(-0.3, 0.05, 1.0)], [0.46, Vector3(-0.35, 0.1, 1.0)], [0.9, Vector3(-0.3, 0.05, 1.0)]]}
 	c["spear_stoss"] = ["idle", 0.9, false, S]
+	# Blocken: linker Unterarm quer vor die Brust, Schild zeigt nach vorn, tiefer Stand, Kopf hinter dem Rand
+	c["block"] = ["idle", 2.5, true, {"_hip": [[0.0, Vector3(0, -0.07, 0)]], "spine001": [[0.0, Vector3(10, -10, 0)]], "spine005": [[0.0, Vector3(-4, 10, 0)]],
+		"thighL": [[0.0, Vector3(-26, 0, 0)]], "shinL": [[0.0, Vector3(30, 0, 0)]], "thighR": [[0.0, Vector3(12, 0, 0)]], "shinR": [[0.0, Vector3(16, 0, 0)]],
+		"aim": {"upper_armL": [[0.0, Vector3(0.30, -0.35, 0.9)]], "forearmL": [[0.0, Vector3(-0.85, 0.35, 0.45)]]}}]
 	return c
 
 static var _cache := {}   # Figur → {Clip: Animation}

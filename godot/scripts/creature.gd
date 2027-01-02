@@ -80,8 +80,8 @@ func _build_model() -> void:
 		add_child(model)
 		ap = human.anim
 		if spec.has("arms"):
-			var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; human.skel.add_child(ba)
 			var wk := String((spec["arms"] as Array).pick_random())
+			var ba := BoneAttachment3D.new(); ba.bone_name = Weapons.knochen(wk); human.skel.add_child(ba)
 			var wn: Node3D = Weapons.hold(world.player._bow() if wk == "bow" else Weapons.make(wk), wk)   # gleicher Griff wie beim Spieler
 			ba.add_child(wn)
 			if wk == "spear": set_meta("speer", true); load("res://scripts/pk_anim.gd").install(human)   # Speer sticht (eigener Clip), statt wie ein Schwert zu hauen
@@ -112,9 +112,8 @@ func _build_model() -> void:
 	else:
 		var path: String = String(spec["model"]) if not spec.has("models") else String((spec["models"] as Array).pick_random())
 		model = (load(path) as PackedScene).instantiate()
-		if path.ends_with("Chicken.glb"):   # Modell enthält einen Hilfszylinder ohne Material → weißer Klotz am Huhn
-			var stray := model.find_child("Cylinder", true, false)
-			if stray: stray.free()
+		if path.ends_with(".glb"):   # vergessene Hilfskörper der Modellbauer (ohne Skelett): Zylinder im Huhn, weiße Bodenplatte unter Hirsch und Hirschkuh
+			for mi in model.find_children("*", "MeshInstance3D", true, false): if (mi as MeshInstance3D).skin == null: mi.free()
 		base_scale = float(spec.get("scale", 1.0)) * randf_range(0.92, 1.08)
 		model.scale = Vector3.ONE * base_scale   # vor dem Einfügen: danach richtet sich die Würfelgröße (sonst zehnmal zu fein)
 		add_child(model)

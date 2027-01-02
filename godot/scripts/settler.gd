@@ -80,7 +80,7 @@ func _build_model() -> void:
 	model = Character.make(o)
 	add_child(model)
 	world.animlod.register(model.anim, self)
-	var ba := BoneAttachment3D.new(); ba.bone_name = "hand_r"; ba.name = "Hand"; model.skel.add_child(ba)
+	for h in [["hand_r", "Hand"], ["lowerarm_l", "HandL"]]: var ba := BoneAttachment3D.new(); ba.bone_name = h[0]; ba.name = h[1]; model.skel.add_child(ba)
 	_tool_k = ""
 	_show_tool(_hand_tool())
 
@@ -124,12 +124,12 @@ func _show_tool(k: String) -> void:
 	if k == _tool_k: return
 	_tool_k = k
 	if _tool: _tool.queue_free(); _tool = null
-	var ba = model.skel.get_node_or_null("Hand")
+	var ba = model.skel.get_node_or_null("HandL" if k == "bow" else "Hand")
 	if ba == null or k == "": return
 	_tool = world.player._bow() if k == "bow" else (world.player._rod() if k == "rod" else tool_node(k))
 	if _tool:
 		if k in ["bow", "rod"]: load("res://scripts/weapons.gd").hold(_tool, k)
-		ba.add_child(_tool)
+		ba.add_child(_tool); if model.has_method("item_neu"): model.item_neu(_tool)
 
 ## Werkzeug für die rechte Hand, schon in Griffhaltung (auch für tools/tooltest.gd)
 static func tool_node(k: String) -> Node3D:

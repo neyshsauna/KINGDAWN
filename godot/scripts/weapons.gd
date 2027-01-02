@@ -46,7 +46,8 @@ static func hold(n: Node3D, k: String) -> Node3D:
 	if Models.vox: load("res://scripts/vox_items.gd").convert(n)   # Würfelstil: fein gerastert, dünne Teile einen Würfel dick
 	if HOLD.has(k):
 		n.rotation_degrees = Vector3(180, 0, 0); n.position = Vector3(0, float(HOLD[k]), 0.02)
-		if k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
+		if k in ["sword", "gsword", "sword2", "sword3", "bsword", "wsword", "saebel", "knife", "whammer", "club", "mace", "baxe", "axe", "pick"]: _posen(n, k)
+		elif k == "torch": n.rotation_degrees = Vector3(200, 0, -38)   # seitlich vom Körper weg schräg nach oben: von vorn und hinten sichtbar (ausgemessen; 260 lehnte hinter den Rücken, aufrecht verschwand sie im Arm)
 		elif k == "spear":   # je Bewegung eigener Winkel, Spitze nach vorn: Schaft berührt weder Kopf, Rumpf noch Boden (durchgerechnet mit --bugtest=speer)
 			n.rotation_degrees = Vector3(180, 0, -10); n.set_meta("poses", {"_": Vector3(180, 0, -10), "walk": Vector3(160, 0, 10), "run": Vector3(110, 0, -30), "sword": Vector3(170, 0, 40), "hit": Vector3(150, 0, 0), "spear_stoss": Vector3(90, 0, 0)})
 		elif k == "spade":   # aufrecht getragen, Blatt über der Schulter (180 ragte wie ein Speer nach vorn); beim Graben Blatt nach unten
@@ -56,10 +57,51 @@ static func hold(n: Node3D, k: String) -> Node3D:
 		elif k == "ham":   # Hammer aufrecht in der Faust, beim Knien Kopf nach unten auf den Nagel (ausgemessen mit tools/tooltest.gd)
 			n.rotation_degrees.x = 300.0; n.set_meta("poses", {"_": Vector3(300, 0, 0), "fix": Vector3(90, 0, 0)})
 	elif k == "rod": n.rotation_degrees = Vector3(150, 0, 0); n.position = Vector3(0, -0.09, 0.02)
-	elif k in ["bow", "lbow"]:
-		n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02); n.set_meta("poses", {"_": Vector3.ZERO, "bow": Vector3(0, 0, 90)})   # pk_char._item_pose
-	else: n.rotation_degrees = Vector3.ZERO; n.position = Vector3(0, -0.09, 0.02)   # Gewehre, Armbrust
+	else: _posen(n, k)   # Bogen, Armbrust, Gewehre
 	return n
+
+## Haltung je Bewegung (Besitzer 02.01.: Waffen gingen quer durchs Gesicht). Gemessene Lage der Faust je Clip [x, y im Figurenraum]
+## (+Z vorn, +Y oben, rechte Hand bei −X; tools/voxel/haltung.gd „messen“) und die gewünschte Richtung der Waffe; daraus entsteht die Drehung am Knochen.
+const FAUST := {
+	"hand_r": {"idle": [Vector3(-0.99, 0.16, -0.02), Vector3(-0.07, -0.51, -0.86)], "walk": [Vector3(-0.99, 0.14, 0.0), Vector3(-0.09, -0.61, -0.79)],
+		"run": [Vector3(-0.87, 0.42, 0.24), Vector3(-0.48, -0.82, -0.3)], "hit": [Vector3(-0.99, 0.15, -0.06), Vector3(-0.08, -0.76, -0.65)],
+		"sneak_walk": [Vector3(-0.84, 0.42, 0.34), Vector3(-0.36, -0.91, 0.23)], "sneak_idle": [Vector3(-0.77, 0.52, 0.38), Vector3(-0.45, -0.86, 0.25)],
+		"block": [Vector3(-0.96, 0.22, -0.15), Vector3(0.07, -0.36, -0.93)],
+		"interact": [Vector3(-0.99, 0.16, -0.01), Vector3(-0.07, -0.48, -0.87)], "bow": [Vector3(-0.04, 1.0, 0.0), Vector3(-1.0, -0.04, 0.08)]},
+	"lowerarm_l": {"block": [Vector3(-0.37, -0.93, 0.05), Vector3(-0.58, 0.27, 0.77)], "idle": [Vector3(-0.88, -0.28, -0.37), Vector3(0.17, -0.93, 0.31)], "walk": [Vector3(-0.99, -0.14, -0.02), Vector3(0.11, -0.9, 0.42)],
+		"run": [Vector3(-0.69, -0.62, -0.37), Vector3(0.18, -0.65, 0.74)], "hit": [Vector3(-0.88, -0.41, -0.25), Vector3(0.19, -0.77, 0.61)],
+		"sneak_walk": [Vector3(-0.71, -0.7, 0.12), Vector3(0.28, -0.12, 0.95)], "sneak_idle": [Vector3(-0.35, -0.93, 0.05), Vector3(0.3, -0.06, 0.95)],
+		"interact": [Vector3(-0.92, -0.31, -0.24), Vector3(-0.05, -0.51, 0.86)], "bow": [Vector3(-0.03, -0.99, 0.12), Vector3(-0.07, 0.12, 0.99)]}}
+static func knochen(k: String) -> String: return "lowerarm_l" if k in ["bow", "lbow"] else "hand_r"   # den Bogen hält die linke Hand, die rechte zieht die Sehne
+
+## Lage am Knochen: +Y des Gegenstands zeigt nach y, +X möglichst nach x; der Griffpunkt g sitzt in der Faust (o = Faustmitte am Knochen)
+static func _lage(kn: String, clip: String, y: Vector3, x: Vector3, g: Vector3, o: Vector3) -> Transform3D:
+	var f: Array = FAUST[kn][clip]; var fy: Vector3 = (f[1] as Vector3).normalized(); var fx: Vector3 = (f[0] - fy * fy.dot(f[0])).normalized()
+	y = y.normalized(); x = (x - y * y.dot(x)).normalized()
+	var b := Basis(fx, fy, fx.cross(fy)).transposed() * Basis(x, y, x.cross(y))
+	return Transform3D(b, o - b * g)
+
+static func _posen(n: Node3D, k: String) -> void:
+	var ps := {}; var o := Vector3(0, 0, 0.02)
+	if k in ["bow", "lbow"]:   # seitlich getragen (Sehne oben), beim Schießen aufrecht vor dem Körper
+		o = Vector3(0, 0.2, 0.0)
+		for c in FAUST["lowerarm_l"]: ps[c] = _lage("lowerarm_l", c, Vector3(0.12, 0.3, 0.95), Vector3(1, 0, 0), Vector3.ZERO, o)
+		ps["bow"] = _lage("lowerarm_l", "bow", Vector3.UP, Vector3.RIGHT, Vector3.ZERO, o)
+	elif k in ["xbow", "musket", "rifle", "repeat"]:   # Lauf (−Z) nach vorn unten, beim Schuss waagrecht im Anschlag
+		var g := Vector3(0, -0.02, 0.16 if k == "xbow" else 0.1)
+		for c in FAUST["hand_r"]:
+			var v := Vector3(0.12, 0.02, 1.0) if c == "bow" else Vector3(-0.12, -0.3, 0.95); var auf := Vector3.UP; v = v.normalized(); auf = (auf - v * v.dot(auf)).normalized()
+			ps[c] = _lage("hand_r", c, auf, auf.cross(-v), g, o)
+	else:   # Klingen, Äxte, Hämmer, Keulen: kampfbereit schräg nach vorn außen, Schneide nach unten
+		var lang: bool = k in ["gsword", "whammer"]
+		for c in FAUST["hand_r"]:
+			if c in ["bow", "interact"]: continue
+			var v := Vector3(-0.3, (0.1 if lang else 0.2) - (0.22 if c == "walk" else 0.0), 0.93)
+			if c == "run": v = Vector3(-0.5, 0.05, 0.86)
+			ps[c] = _lage("hand_r", c, v, Vector3.DOWN, Vector3(0, float(HOLD[k]), 0), o)
+		ps["_"] = Transform3D(Basis.from_euler(Vector3(PI, 0, 0)), Vector3(0, float(HOLD[k]), 0.02))   # Schlagen, Fällen: wie bisher aus der Daumenseite heraus
+	if not ps.has("_"): ps["_"] = ps["idle"]
+	n.set_meta("poses", ps); n.transform = ps["idle"]
 
 ## Klingenwaffe: Knauf, Griff, Parierstange, Klinge mit Hohlkehle, Spitze
 static func _blade(blade: float, w: float, guard: float, grip: float, bm: String, gm: String, hm: String) -> Node3D:
@@ -158,6 +200,8 @@ static func strap(sh: Node3D) -> Node3D:
 	else:
 		# außen am Unterarm (Arm verschwindet dahinter), Spitze des Wappenschilds nach unten
 		sh.rotation_degrees = Vector3(0, -90, 180); sh.position = Vector3(-0.08, 0.12, 0.0)
+		var bl := _lage("lowerarm_l", "block", Vector3(0.05, 1.0, -0.12), Vector3.RIGHT, Vector3.ZERO, Vector3(0, 0.12, 0)); var vorn := bl.basis * Vector3(0, 0, 0.09)
+		sh.set_meta("poses", {"_": sh.transform, "block": Transform3D(bl.basis, bl.origin + vorn)})   # beim Blocken zeigt die Vorderseite zum Gegner
 	return sh
 
 static func shield(k: String, col: Color) -> Node3D:
