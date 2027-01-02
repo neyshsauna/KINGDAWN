@@ -155,7 +155,8 @@ var shake_t := 0.0
 
 func _act() -> void:
 	var w := get_parent()
-	if w.player_dead or chop_tree >= 0 or gather_t > 0.0 or atk_t >= 0.0: return
+	if atk_t >= 0.0: return start_attack()   # merkt sich den nächsten Schlag
+	if w.player_dead or chop_tree >= 0 or gather_t > 0.0: return
 	var eq: String = w.surv.equipped()
 	if w.fahrt and w.fahrt.an(): return w.fahrt.menue()
 	if w.boat:
@@ -175,12 +176,18 @@ func _act() -> void:
 ## Nahkampf: Schlag in Blickrichtung, trifft alles im Kegel
 func start_attack() -> void:
 	var w := get_parent()
-	if atk_t >= 0.0 or w.player_dead: return
+	if w.player_dead: return
+	if atk_t >= 0.0:   # zu früh gedrückt: nicht verschlucken, sondern gleich nach diesem Schlag ausführen
+		if atk_t > float(atk_w[4]) * 0.3: atk_merk = true
+		return
 	var eq: String = w.surv.equipped()
 	if RANGED.has(eq): return shoot()
 	if w.fahrt and w.fahrt.an(): return
 	atk_k = eq if WPN.has(eq) else "hand"
-	atk_w = WPN[atk_k]; atk_t = 0.0; atk_hit = false
+	atk_w = WPN[atk_k]; atk_t = 0.0; atk_hit = false; atk_merk = false
+	# Hiebe wechseln rechts/links, der dritte nach zwei Treffern kommt von oben (Volltreffer)
+	hieb_n = 2 if combo >= 2 and w.clock - _last_hit < _combo_zeit() else (1 if hieb_n == 0 and w.clock - _hieb_zeit < 1.6 else 0)
+	_hieb_zeit = w.clock; _hieb_von = _vm.transform.orthonormalized() if _vm and is_instance_valid(_vm) else Transform3D()
 	if not first_person: model_yaw = yaw
 	var tg = w.target.get("c", null)
 	if tg and is_instance_valid(tg):
@@ -191,7 +198,16 @@ func start_attack() -> void:
 		load("res://scripts/pk_anim.gd").install(model)
 		if not (model.anim and model.anim.has_animation("spear_stoss")): an = "Sword_Attack"
 	model.cur = ""; model.play(an, 0.08, float(atk_w[5]))
-	w.sound.play("swing", global_position + Vector3(0, 1.3, 0), -6.0)
+	if not atk_k in VM_SWORDS: w.sound.play("swing", global_position + Vector3(0, 1.3, 0), -6.0)   # Klingen zischen erst beim Durchziehen (_attack_tick)
+
+var atk_merk := false        # nächster Schlag schon gedrückt
+var hieb_n := 0              # 0 von rechts, 1 Rückhand, 2 von oben
+var _hieb_zeit := -9.0
+var _hieb_von := Transform3D()
+var krit := false            # laufender Treffer ist ein Volltreffer (creature.take_damage: stärkeres Taumeln)
+func _combo_zeit() -> float: return maxf(0.95, float(atk_w[4]) + 0.4) if not atk_w.is_empty() else 0.95   # schwere Waffen brauchen länger als die 0,95 s der Web-Fassung
+func _rumms(ms: int, st: float) -> void:   # kurzes Vibrieren auf dem Handy
+	if get_parent().opt_shake: Input.vibrate_handheld(ms, st)
 
 var combo := 0
 var _last_hit := -9.0
@@ -199,31 +215,39 @@ func _attack_tick(dt: float) -> void:
 	var w := get_parent()
 	var before := atk_t
 	atk_t += dt
+	var ab: float = float(atk_w[3]) * 0.5
+	if atk_k in VM_SWORDS and before < ab and atk_t >= ab: w.sound.play("hieb", global_position + Vector3(0, 1.3, 0), -5.0, 0.82 if atk_k == "gsword" else 1.25 if atk_k == "knife" else 1.0)
 	if before < float(atk_w[3]) and atk_t >= float(atk_w[3]) and not atk_hit:
 		atk_hit = true
 		var fwd := Vector3(-sin(model_yaw), 0, -cos(model_yaw))
 		var dmg: float = float(atk_w[0]) * (1.5 if w.surv.buff_t > 0.0 else 1.0) * (w.laufbahn.wert("schaden") if w.laufbahn else 1.0)
 		if atk_k in ["sword", "sword2", "sword3", "gsword", "wsword"] and w.research.has("smith"): dmg *= 1.5
 		# Combo (Web v1.52): dritter Treffer innerhalb 0,95 s nach dem vorigen = Volltreffer ×1,6
-		var now := Time.get_ticks_msec() / 1000.0
-		combo = combo + 1 if now - _last_hit < 0.95 else 1
+		var now: float = w.clock   # Spielzeit: ein Ruckler reißt die Kombo nicht ab
+		combo = combo + 1 if now - _last_hit < _combo_zeit() else 1
 		var crit := combo >= 3
 		if crit: dmg *= 1.6
+		krit = crit
 		var n: int = w.creatures.hit_cone(global_position, fwd, float(atk_w[1]), dmg, self)
+		krit = false
 		if n > 0:
-			_last_hit = now
+			_last_hit = now; _rumms(40 if crit else 22, 0.9 if crit else 0.5)
 			if crit:
 				combo = 0
-				w.ui.hitmark(true); w.hitstop(0.09); shake(0.25)
+				w.ui.hitmark(true); shake(0.32)
 				var l := Label3D.new(); l.text = tr("Volltreffer!"); l.font_size = 40; l.fixed_size = true; l.pixel_size = 0.0009
 				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.modulate = Color(1.0, 0.6, 0.2); l.outline_size = 10
-				w.add_child(l); l.global_position = global_position + fwd * 1.6 + Vector3(0, 2.1, 0)
-				var tw := w.create_tween(); tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 0.8); tw.tween_callback(l.queue_free)
+				w.add_child(l); l.global_position = global_position + fwd * 1.6 + (Vector3(-fwd.z, 0, fwd.x) * 0.55 + Vector3(0, 1.45, 0) if first_person else Vector3(0, 2.1, 0))   # Ego: neben dem Gegner statt hinter der Zielanzeige
+				var tw := w.create_tween(); tw.tween_property(l, "global_position:y", l.global_position.y + (0.3 if first_person else 0.8), 0.8); tw.tween_callback(l.queue_free)
 		else: combo = 0
 		if n > 0:
 			shake(0.12)
 			if w.surv.DUR.has(atk_k): w.surv.wear(atk_k)
-	if atk_t >= float(atk_w[4]): atk_t = -1.0
+	if atk_t >= float(atk_w[4]):
+		atk_t = -1.0
+		if atk_merk:
+			atk_merk = false
+			if not (w.ui and w.ui.open): start_attack()
 
 ## Fernwaffen: [Munition, Nachladen s, Tempo m/s, Schaden, Schwerkraft-Anteil, Feuerwaffe, Magazin]
 const RANGED := {
@@ -469,6 +493,7 @@ var _dress_k := ""
 ## Schild am linken Unterarm zeigen, sobald einer im Inventar ist (Eisenschild vor Holzschild)
 func _show_shield(k: String) -> void:
 	_shield_k = k
+	if first_person: _vm_build.call_deferred()
 	var old := model.skel.get_node_or_null("Shield")
 	if old: old.queue_free()
 	if k == "": return
@@ -501,6 +526,21 @@ var _vm_hr := Vector3(-0.12, 0.0, 0.0)   # Grundhaltung (HRX, y, HRZ)
 var _vm_mel := false
 var _vm_part := 0.5
 var _vm_rng := false
+const EgoKampf := preload("res://scripts/ego_kampf.gd")
+var _vm_l: Node3D            # Schild mit linker Faust
+var _vm_larm: MeshInstance3D
+var _vm_lslv: MeshInstance3D
+var _vm_spur: MeshInstance3D
+var _vm_kl := false          # Klinge: eigene Hiebe (ego_kampf.gd)
+var _vm_spitze := 0.6
+var _vm_block := 0.0         # Schild gehoben 0…1
+var _vm_stoss := 0.0         # Rückstoß im Schild nach einem abgewehrten Treffer
+var _vm_zug := Vector2.ZERO  # Hand hängt beim Umschauen leicht nach
+var _vm_blick := Vector2.ZERO
+var _ego_rot := Vector3.ZERO # Kamera beim Schlag und Wackeln: Nicken, Drehen, Rollen
+const VM_SCHULTER_L := Vector3(-0.46, -0.80, 0.02)
+func ego_abgewehrt() -> void: _vm_stoss = 1.0; _rumms(45, 0.8)
+func _ego_basis() -> Basis: return Basis.from_euler(_ego_rot)
 const VM_POS := Vector3(0.3, -0.36, -0.65)    # Original: hold.position
 const VM_SHOULDER := Vector3(0.42, -0.8, 0.02) # Original: FV2, Schulter unten rechts außerhalb des Bilds
 const VM_SKIN := Color(0.78, 0.56, 0.4)
@@ -512,8 +552,8 @@ const VM_SWORDS := ["sword", "sword2", "sword3", "gsword", "wsword", "knife"]
 const VM_MELEE := ["club", "spear", "mace", "baxe", "whammer"]
 
 func _vm_build() -> void:
-	for n in [_vm, _vm_arm, _vm_slv]: if is_instance_valid(n): n.queue_free()   # Arm und Ärmel hängen einzeln an der Kamera, sonst bleiben sie dort (auch in der Sicht von hinten)
-	_vm = null; _vm_arm = null; _vm_slv = null; _vm_tool = null
+	for n in [_vm, _vm_arm, _vm_slv, _vm_l, _vm_larm, _vm_lslv, _vm_spur]: if is_instance_valid(n): n.queue_free()   # Arm und Ärmel hängen einzeln an der Kamera, sonst bleiben sie dort (auch in der Sicht von hinten)
+	_vm = null; _vm_arm = null; _vm_slv = null; _vm_tool = null; _vm_l = null; _vm_larm = null; _vm_lslv = null; _vm_spur = null
 	if not first_person or cam == null or model == null: return
 	var haut = (model.get_meta("pk_p") as Dictionary).get("skin") if model and model.has_meta("pk_p") else null   # Hautfarbe der eigenen Figur
 	if not haut is Color: haut = VM_SKIN
@@ -524,13 +564,25 @@ func _vm_build() -> void:
 		var slv := _sleeve(); _vm_part = float(slv[2])
 		var rods := vm_arm_meshes(slv, haut)
 		_vm_arm = rods[0]; _vm_slv = rods[1]; cam.add_child(_vm_arm); cam.add_child(_vm_slv)
+		_vm_kl = tool_kind in VM_SWORDS
+		if _vm_kl:   # Länge der Klinge für die Spur
+			_vm_spitze = 0.3
+			for mi in _vm.find_children("*", "MeshInstance3D", true, false):
+				var tf := Transform3D(); var q: Node = mi
+				while q != _vm: tf = (q as Node3D).transform * tf; q = q.get_parent()
+				_vm_spitze = maxf(_vm_spitze, (tf * (mi as MeshInstance3D).get_aabb()).end.y)
+			_vm_spur = EgoKampf.spur(); cam.add_child(_vm_spur)
+		if _shield_k != "" and sh_ok() != "":   # linker Arm mit Schild
+			_vm_l = EgoKampf.schild(_shield_k); cam.add_child(_vm_l)
+			var fl := VoxHand.faust(haut); fl.scale = Vector3(-1, 1, 1); fl.rotation.z = PI * 0.5; fl.position = Vector3(0.0, 0.0, 0.02); _vm_l.add_child(fl)
+			var rl := vm_arm_meshes(slv, haut); _vm_larm = rl[0]; _vm_lslv = rl[1]; cam.add_child(_vm_larm); cam.add_child(_vm_lslv)
 	_vm_tick(0.0, 0.0)
 	vm_zeigen(vm_an)
 
 var vm_an := true   # im Titel/Menü aus; gilt auch für Hände, die erst danach fertig gebaut werden
 func vm_zeigen(on: bool) -> void:
 	vm_an = on
-	for n in [_vm, _vm_arm, _vm_slv]: if is_instance_valid(n): n.visible = on
+	for n in [_vm, _vm_arm, _vm_slv, _vm_l, _vm_larm, _vm_lslv, _vm_spur]: if is_instance_valid(n): n.visible = on
 
 ## Hand-Gruppe der Ego-Sicht: Werkzeug + Faust; Griffstelle des Werkzeugs (weapons.HOLD) sitzt mitten in der Faust,
 ## Knauf/Stielende schaut unten heraus. Auch für tools/vmview.gd.
@@ -556,6 +608,7 @@ static func vm_hand(k: String, src: Node3D, haut := VM_SKIN) -> Node3D:
 		if not rng: t.position.y = VM_FIST_Y - gy * t.scale.y   # Griffstelle mitten in der Faust
 		if trag: t.position = Vector3(-0.3, -0.34, -0.2)
 		h.add_child(t)
+		if sw: EgoKampf.klinge(t)
 	if h.get_meta("arm"):
 		if Models.vox: var fa := VoxHand.faust(haut); fa.position.y += VM_FIST_Y; h.add_child(fa)
 		else:
@@ -603,7 +656,27 @@ func _vm_tick(dt: float, hs: float) -> void:
 	elif model.cur in ["farm", "fix", "interact"] and model.anim.is_playing(): p = fposmod(model.anim.current_animation_position, 1.0); hit = 0.5
 	var s := 0.0
 	if p >= 0.0: s = smoothstep(0.0, hit, p) if p < hit else 1.0 - smoothstep(hit, 1.0, p)
-	if tool_kind == "" or tool_kind == "hand":
+	var wk := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_t * 0.05
+	_ego_rot = wk
+	var bl := Vector2(yaw, pitch); var dv := Vector2(angle_difference(_vm_blick.x, bl.x), bl.y - _vm_blick.y); _vm_blick = bl
+	_vm_zug = (_vm_zug + dv * 0.10).limit_length(0.045) * exp(-10.0 * dt)
+	_vm_block = move_toward(_vm_block, 1.0 if blocking and atk_t < 0.0 else 0.0, dt * 7.0); _vm_stoss *= exp(-9.0 * dt)
+	if _vm_l:
+		var bk := smoothstep(0.0, 1.0, _vm_block)
+		_vm_l.transform = EgoKampf.schild_lage(bk, s, _vm_stoss)
+		_vm_l.position += Vector3(_vm_zug.x, -_vm_zug.y + sin(_vm_t + 1.2) * boba * 0.012, 0)
+		var fa: Vector3 = _vm_l.transform * Vector3(0, 0, 0.05)
+		_vm_rod(_vm_larm, VM_SCHULTER_L, fa, 1.0); _vm_rod(_vm_lslv, VM_SCHULTER_L, fa, _vm_part)
+	if _vm_kl:
+		var hb := atk_t >= 0.0 and atk_k in VM_SWORDS
+		if hb:
+			_vm.transform = EgoKampf.hieb(hieb_n, p, hit, _hieb_von, atk_merk)
+			if get_parent().opt_shake: _ego_rot += (EgoKampf.KAMERA[hieb_n] as Vector3) * EgoKampf.schwung(p, hit)
+		else:
+			_vm.transform = EgoKampf.lage(EgoKampf.RUHE)
+			_vm.position += Vector3(0.10, -0.08, 0.06) * smoothstep(0.0, 1.0, _vm_block)
+		if _vm_spur: EgoKampf.spur_zeichnen(_vm_spur, hieb_n, p if hb else -1.0, hit, _hieb_von, _vm_spitze, Color(1, 1, 1, 0.5) if atk_k != "wsword" else Color(1.0, 0.93, 0.8, 0.22))
+	elif tool_kind == "" or tool_kind == "hand":
 		_vm.rotation.x = -0.12 + s * 0.25; _vm.position = Vector3(0.3 - s * 0.12, -0.36, -0.65 - s * 0.32)
 	else:
 		_vm.rotation = Vector3(_vm_hr.x - s * 1.4, _vm_hr.y, _vm_hr.z + (s * 0.55 if _vm_mel else 0.0))
@@ -611,7 +684,9 @@ func _vm_tick(dt: float, hs: float) -> void:
 		if _vm_rng and shot_age < 0.35:   # Rückstoß nach dem Schuss: kurz nach hinten und hoch, dann zurück
 			var kk := 1.0 - smoothstep(0.0, 0.35, shot_age)
 			_vm.rotation.x += kk * 0.22; _vm.position.z += kk * 0.07
-	_vm.position.y = -0.36 + sin(_vm_t) * boba * 0.012
+	if _vm_kl: _vm.position.y += sin(_vm_t) * boba * 0.012
+	else: _vm.position.y = -0.36 + sin(_vm_t) * boba * 0.012
+	_vm.position += Vector3(_vm_zug.x, -_vm_zug.y, 0)
 	if _vm_arm:
 		var fist: Vector3 = _vm.transform * (Vector3(0.012, 0.03, 0.02) if Models.vox else Vector3(0, 0.03, 0))
 		_vm_rod(_vm_arm, VM_SHOULDER, fist, 1.0)
@@ -765,7 +840,7 @@ func _process(_dt: float) -> void:
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var t: Transform3D
 	if first_person:
-		t = Transform3D(rot, global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
+		t = Transform3D(rot * _ego_basis(), global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
 	else:
 		var sh: Vector3 = SHOULDER_IN if _indoor else SHOULDER
 		var pivot := global_position + Basis(Vector3.UP, yaw) * Vector3(sh.x, sh.y + _auge() - 1.62, 0)
@@ -788,7 +863,7 @@ func update_cam(dt := 0.016) -> void:
 		return
 	var rot := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	if first_person:
-		cam.global_transform = Transform3D(rot, global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
+		cam.global_transform = Transform3D(rot * _ego_basis(), global_position + Vector3(0, _auge(), 0) + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.12))
 		_cam_last = cam.global_transform
 		return
 	_cam_scan_t -= dt

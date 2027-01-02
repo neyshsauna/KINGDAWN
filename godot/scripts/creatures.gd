@@ -37,7 +37,7 @@ var SPEC := {
 		"walk": 1.2, "run": 7.4, "flee_r": 11.0, "roam": 22.0, "carcass": true, "loot": {"hide": 1, "meat": [0, 1]}},
 	"bandit": {"nm": "Bandit", "role": "bandit", "arms": ["club", "knife", "baxe", "bsword", "spear"], "shields": ["", "", "", "round"], "shield_col": Color(0.4, 0.3, 0.2), "height": 1.8, "hp": 45,
 		"ai": "hostile", "walk": 1.6, "run": 4.6, "dmg": 8, "reach": 1.7, "atk_cd": 1.9, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 15.0,
-		"leash": 32.0, "roam": 8.0, "warn": true, "loot": {"coin": [4, 12], "meat": [0, 1], "arw": [0, 3]}},
+		"leash": 32.0, "roam": 8.0, "warn": true, "loot": {"coin": [4, 12], "bread": [0, 1], "arw": [0, 3]}},
 	"soldat": {"nm": "Soldat", "role": "wache", "arms": ["spear", "sword", "baxe", "mace", "spear"], "shields": ["kite", "kite", ""], "height": 1.8, "hp": 55, "ai": "hostile", "walk": 1.6, "run": 4.4,
 		"dmg": 9, "reach": 1.7, "atk_cd": 1.8, "atk_len": 1.0, "hit_at": 0.5, "aggro_r": 14.0, "leash": 22.0, "roam": 7.0, "warn": true,
 		"loot": {"coin": [6, 14], "ibar": [0, 1], "arw": [0, 2]}},

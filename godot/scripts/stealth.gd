@@ -137,7 +137,7 @@ func _process(dt: float) -> void:
 		if not is_instance_valid(c) or c.get("aware") == null or c.aware < 0.08: continue
 		if c.position.distance_to(world.player.global_position) > 60.0: continue
 		st = maxi(st, 2 if c.alert else 1)
-	_hud.visible = (sneak or st > 0) and world.ui.visible and not world.ui.open
+	_hud.visible = (sneak or st > 0) and not (st == 2 and world.combat_t > 0.0) and world.ui.visible and not world.ui.open
 	var pb: Control = world.ui.prompt_box; _hud.position = Vector2((_hud.get_viewport_rect().size.x - 360.0) * 0.5, pb.position.y - 44.0)   # über Herzen, Waffenname und Aufforderung
 	_hud.text = ["Schleichen · unentdeckt", "? Verdächtig – sie suchen dich", "! Entdeckt!"][st] if sneak or st > 0 else ""
 	_hud.add_theme_color_override("font_color", [Color(0.75, 0.95, 0.8), Color(1, 0.85, 0.3), Color(1, 0.35, 0.3)][st])

@@ -20,3 +20,4 @@ Inventar-Icons (assets/ui/icons, ohne _-Dateien): selbst gerendert aus 3D-Modell
 Symbole boot/amu (assets/ui/icons): selbst gerendert (tools/iconrender.gd) – Stiefel aus Quaternius „Modular Character Outfits – Fantasy“ (Ranger, CC0), Amulett aus Grundformen (CC0).
 Kamel (assets/animals/Camel.scn): selbst erzeugt für Kingdawn (tools/voxel/kamel_bauen.gd), CC0.
 Fuchs, Polarfuchs, Kitfuchs, Hund, Wolf, Polarwolf, Höhlenwolf (assets/animals/Fox.scn, ArcticFox.scn, KitFox.scn, Dog.scn, Wolf.scn, ArcticWolf.scn, CaveWolf.scn): selbst erzeugt für Kingdawn (tools/voxel/hunde_bauen.gd), CC0.
+hieb1-3.wav, treffer1-2.wav, schild1-2.wav: selbst synthetisiert für Kingdawn (tools/klaenge_kampf.py, numpy), CC0.

@@ -3762,7 +3762,7 @@ func fx_smoke(at: Vector3) -> void:
 
 ## Angesagter Angriff: „!“ über dem Gegner
 func creature_warn(c) -> void:
-	var l := Label3D.new(); l.text = "!"; l.font_size = 96; l.modulate = Color(1, 0.3, 0.2); l.outline_size = 16
+	var l := Label3D.new(); l.text = "!"; l.font_size = 52; l.modulate = Color(1, 0.3, 0.2); l.outline_size = 10
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position = Vector3(0, float(c.spec.get("height", 1.7)) + 0.5, 0); l.no_depth_test = true
 	c.add_child(l)
 	get_tree().create_timer(0.6).timeout.connect(l.queue_free)
@@ -3778,14 +3778,15 @@ func damage_player(dmg: float, from) -> void:
 		var fwd := Vector3(-sin(player.model_yaw), 0, -cos(player.model_yaw))
 		if to_from.normalized().dot(fwd) > 0.2:
 			f *= {"shield2": 0.2, "shield": 0.4}.get(surv.shield_k(), 1.0)
-			_chips(player.global_position + Vector3(0, 1.2, 0), from.global_position, 6, Color(0.8, 0.8, 0.7))
+			_chips(player.global_position + Vector3(0, 1.2, 0) + fwd * 0.7, from.global_position, 8, Color(1.0, 0.86, 0.5) if surv.shield_k() == "shield2" else Color(0.72, 0.5, 0.28))
+			sound.play("schild", player.global_position + Vector3(0, 1.2, 0), 0.0, 1.15 if surv.shield_k() == "shield2" else 0.85); player.ego_abgewehrt()
 	if from and is_instance_valid(from) and from.has_meta("duel") and surv.hp - dmg * f < 15.0:
 		return events.duel_end(false)   # Turnier: kurz vor dem Ende ausgeschieden, niemand stirbt
 	if from and is_instance_valid(from) and from.has_meta("uebung") and surv.hp - dmg * f < 20.0: return laufbahn.weg.duell_ende(false)   # Übungskampf: niemand stirbt
 	if surv.god: return   # Admin: Gott-Modus
 	surv.hp -= dmg * f
 	combat_t = 5.0
-	ui.hurt()
+	ui.hurt(clampf(dmg * f / 10.0, 0.25, 1.0))   # abgewehrt: nur ein Hauch Rot
 	sound.play("hit", player.global_position + Vector3(0, 1.2, 0), -2.0, 0.85)
 	player.shake(0.25)
 	if surv.hp <= 0.0: player_die()

@@ -470,3 +470,61 @@ func egohand() -> void:
 	print("EGO Ego-Sicht: ", pl.cam.get_child_count() - n0, " Teile (Hand, Arm, Ärmel): ", "OK" if pl.cam.get_child_count() - n0 == 3 else "FEHLER")
 	pl.set_first_person(false); await wait(0.5)
 	print("EGO Sicht von hinten: ", pl.cam.get_child_count() - n0, " Reste: ", "OK" if pl.cam.get_child_count() == n0 else "FEHLER"); w.get_tree().quit()
+
+## Ego-Kampf mit Schwert und Schild (ego_kampf.gd): Modell, wechselnde Hiebe, gemerkter Klick, Taumeln, Abstand, Volltreffer, Blocken
+func egokampf() -> void:
+	var ok := func(n: String, b: bool): print("EKAMPF ", n, ": ", "OK" if b else "FEHLER")
+	var tr: SceneTree = w.get_tree(); var p = w.player; var s = w.surv
+	w.tod = 0.45; s.god = true; w.weather.forced = 0
+	for t in ["sword", "gsword", "shield"]: s.give_tool(t)
+	var o: Vector3 = p.global_position
+	for k in 400:   # ebener, freier Fleck
+		var q := o + Vector3(cos(k * 0.7), 0, sin(k * 0.7)) * (6.0 + k * 0.3)
+		var frei := true
+		for d in 9: var e := q + Vector3(cos(d * 0.7), 0, sin(d * 0.7)) * (0.0 if d == 0 else 4.0); frei = frei and w.walkable(e) and absf(w.h(e.x, e.z) - w.h(q.x, q.z)) < 0.3
+		if frei: o = q; break
+	var hin := func(): p.global_position = Vector3(o.x, w.h(o.x, o.z) + 0.1, o.z); p.yaw = 0.0; p.pitch = -0.05
+	var nimm := func(t: String): for i in s.hotbar.size(): if s.hotbar[i] == t: s.sel = i; w.on_equip(t); return
+	var feind := func(ab: float):
+		for c in w.creatures.list.duplicate(): if is_instance_valid(c) and c.position.distance_to(o) < 30.0: w.creatures.remove(c)
+		var c = w.creatures.spawn("bandit", Vector3(o.x, w.h(o.x, o.z - ab), o.z - ab)); c.hp = 9999.0; c.home = o; return c
+	nimm.call("sword"); print("EKAMPF in der Hand ", s.equipped(), " Leiste ", s.hotbar)
+	p.set_first_person(true); hin.call(); for i in 12: await tr.physics_frame
+	ok.call("Schwert mit eigenem Hieb und Spur", p._vm_kl and is_instance_valid(p._vm_spur))
+	ok.call("Schild und linker Arm in der Ego-Sicht", is_instance_valid(p._vm_l) and is_instance_valid(p._vm_larm))
+	# Hiebe, gemerkter Klick, Schaden
+	var c = feind.call(1.9); await tr.physics_frame; var hp: float = c.hp; var hb := []; var maxt := 0.0; var gleich := 0; var letzte := -1.0; var starts := 0
+	p.start_attack(); starts = 1; hb.append(p.hieb_n); var gedrueckt := 1; var z0: float = w.clock
+	for i in 400:
+		await tr.physics_frame
+		if p.atk_t >= 0.0 and letzte > p.atk_t: starts += 1; hb.append(p.hieb_n)
+		letzte = p.atk_t
+		if p.atk_t > 0.35 and gedrueckt < 4 and not p.atk_merk: p._act(); gedrueckt += 1
+		maxt = maxf(maxt, c.taumel)
+		if p.atk_t < 0.0: break
+	print("EKAMPF Hiebe ", hb, " Schaden ", hp - c.hp, " Taumeln höchstens ", snappedf(maxt, 0.01), " in ", snappedf(w.clock - z0, 0.01), " s")
+	ok.call("vier Klicks hintereinander, vier Schläge", starts == 4)
+	ok.call("Hiebe wechseln, dritter von oben", hb.size() == 4 and hb[0] != hb[1] and hb[2] == 2 and hb[3] != 2)
+	ok.call("drei Treffer plus Volltreffer", hp - c.hp > 18.0 * 4.4)
+	ok.call("Gegner taumelt, beim Volltreffer länger", maxt > 0.5)
+	# schwere Waffe: dritter Treffer muss gehen
+	nimm.call("gsword"); hin.call(); for i in 10: await tr.physics_frame
+	c = feind.call(1.9); await tr.physics_frame; p.combo = 0; var voll := false
+	for n in 3:
+		hin.call(); c.position = Vector3(o.x, w.h(o.x, o.z - 1.9), o.z - 1.9); p.start_attack(); if p.hieb_n == 2: voll = true
+		for i in 200: await tr.physics_frame; if p.atk_t < 0.0: break
+	ok.call("Großschwert: Volltreffer beim dritten Treffer", voll)
+	# Abstand und Blocken
+	nimm.call("sword"); hin.call(); c = feind.call(6.0); c.alert = true; c.aware = 1.0; var sum := 0.0; var n := 0; var nah := 99.0; var an := 0; var weit := 0.0
+	for i in 480:
+		await tr.physics_frame; hin.call()
+		if i > 200: var d := Vector2(c.position.x - o.x, c.position.z - o.z).length(); sum += d; n += 1; nah = minf(nah, d); weit = maxf(weit, d); an += 1 if c.state == "attack" else 0
+	print("EKAMPF Abstand im Mittel ", snappedf(sum / n, 0.01), " m, am nächsten ", snappedf(nah, 0.01), " m, am weitesten ", snappedf(weit, 0.01), " m, im Angriff ", an, " von ", n, ", jetzt ", c.state)
+	ok.call("Gegner hält Abstand, greift aber an", sum / n > 1.7 and sum / n < 2.3 and an > n * 0.8)
+	s.god = false; s.hp = 100.0; p._vm_stoss = 0.0; p.blocking = true; w.damage_player(10.0, c); var mit: float = 100.0 - s.hp; var st: float = p._vm_stoss
+	s.hp = 100.0; p.blocking = false; w.damage_player(10.0, c); var ohne: float = 100.0 - s.hp; s.hp = 100.0; s.god = true
+	ok.call("Blocken: Schild zuckt, weniger Schaden (%.1f statt %.1f)" % [mit, ohne], st > 0.9 and mit < ohne * 0.6)
+	p.set_first_person(false); for i in 5: await tr.process_frame
+	var rest := 0
+	for k in p.cam.get_children(): if not k.is_queued_for_deletion(): rest += 1
+	ok.call("Sicht von hinten: nichts hängt an der Kamera", rest == 0)

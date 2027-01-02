@@ -759,11 +759,11 @@ func _on_node_added(n: Node) -> void:
 		(n as BaseButton).mouse_entered.connect(func():
 			if surv and surv.world.sound and not (n as BaseButton).disabled: surv.world.sound.ui("hover", -22.0))
 
-func hurt() -> void:
+func hurt(st := 1.0) -> void:
 	if _hurt == null:
 		_hurt = ColorRect.new(); _hurt.color = Color(0.7, 0.0, 0.0, 0.0); _hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hurt.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_hurt); move_child(_hurt, 0)
-	_hurt.color.a = 0.35
+	_hurt.color.a = maxf(_hurt.color.a, 0.35 * st)
 	var tw := create_tween(); tw.tween_property(_hurt, "color:a", 0.0, 0.45)
 
 ## Bildschirm abdunkeln und wieder aufhellen (Schlafen)

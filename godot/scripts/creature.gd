@@ -224,6 +224,12 @@ func tick(dt: float, near: bool) -> void:
 			elif dead_t > 6.0: mgr.remove(self)
 		return
 	if has_meta("td"): speed = 0.0; return   # wird gerade leise ausgeschaltet
+	if stoss.length_squared() > 0.02:   # Rückstoß gleitet, statt zu springen
+		var nz := position + stoss * dt
+		if _walk_ok(nz): position = Vector3(nz.x, position.y, nz.z)
+		stoss *= exp(-9.0 * dt)
+	if taumel > 0.0:   # getroffen: kurz außer Gefecht (wie Web v1.52), der begonnene Schlag verzögert sich
+		taumel -= dt; speed = 0.0; _move(dt); return
 	atk_cd -= dt; t_state -= dt; hit_t = maxf(0.0, hit_t - dt)
 	if burn and world.is_day():
 		hp -= 6.0 * dt
@@ -441,6 +447,9 @@ func _kamerad(ar: float) -> void:
 	if position.distance_to(home) > float(spec.get("leash", 40.0)) * 0.8: _steer_to(home, float(spec.get("walk", 1.5))); return
 	_wander()
 
+var taumel := 0.0
+var stoss := Vector3.ZERO
+func _gross() -> bool: return float(spec.get("hp", 30)) >= 150.0 or float(spec.get("height", 1.7)) > 2.2   # Bosse taumeln nicht
 func _chase(tgt, d: float, tp: Vector3) -> void:
 	foe = tgt
 	var rng: float = float(spec.get("range", 0.0))
@@ -453,6 +462,9 @@ func _chase(tgt, d: float, tp: Vector3) -> void:
 			world.defense._arrow(position + Vector3(0, 1.45, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.5, tgt, float(spec.get("dmg", 8)))
 		return
 	var reach: float = float(spec.get("reach", 1.6))
+	if human and tgt == world.player:   # Armlänge Abstand: sonst füllt der Kopf in der Ego-Sicht das Bild. Geschlagen wird bis reach + 0,7 m.
+		reach = maxf(reach, 1.95)
+		if d < 1.6 and atk_t < 0.0 and stoss.length_squared() < 0.02: stoss = Vector3(position.x - tp.x, 0, position.z - tp.z).normalized() * 4.0
 	if d > reach:
 		_steer_to(tp, float(spec.get("run", 5.0)))
 		state = "chase"
@@ -621,18 +633,26 @@ func take_damage(dmg: float, from) -> void:
 		if dmg < 900.0:
 			world.dmg_number(global_position + Vector3(0, float(spec.get("height", 1.0)) + 0.3, 0), dmg)
 			world.ui.hitmark(hp <= 0.0)
-			world.hitstop(0.07 if hp <= 0.0 else 0.035)
+			world.hitstop(0.11 if world.player.krit else 0.08 if hp <= 0.0 else 0.05)
+			world.sound.play("treffer", global_position + Vector3(0, 1, 0), 0.0, 0.85 if world.player.krit else 1.0)
+			if String(spec.get("role", "")) in ["wache", "ritter"]: world._chips(global_position + Vector3(0, float(spec.get("height", 1.7)) * 0.65, 0), from.global_position, 7, Color(1.0, 0.86, 0.45))
 		aggro = true
 		if fortress >= 0 and world.diplomacy: world.diplomacy.on_attack_fortress(fortress)
 		if spec.get("ai", "") == "passive": state = "flee"; t_state = 8.0
 		mgr.alarm(self)
 	# kurzer Rückstoß
-	if from and is_instance_valid(from):
+	var selbst: bool = from == world.player and dmg < 900.0
+	if selbst and not has_meta("ziel"):
+		if not _gross():
+			taumel = 0.6 if world.player.krit else 0.3
+			if world.player.krit: atk_t = -1.0; atk_cd = maxf(atk_cd, 0.8)   # Volltreffer bricht den Angriff ab
+			stoss = Vector3(position.x - from.global_position.x, 0, position.z - from.global_position.z).normalized() * (4.6 if world.player.krit else 1.8)
+	elif from and is_instance_valid(from):
 		var away := Vector3(position.x - from.global_position.x, 0, position.z - from.global_position.z).normalized()
 		var np := position + away * 0.35
 		if _walk_ok(np): position = np
 	if hp <= 0.0: die(from)
-	elif atk_t < 0.0 and randf() < 0.5: _play("hit", 0.05, 1.3, true)
+	elif atk_t < 0.0 and (selbst or randf() < 0.5): _play("hit", 0.05, 1.3, true)
 
 ## Strohscheibe mit Ringen auf zwei Pfosten
 func _target_model() -> Node3D:

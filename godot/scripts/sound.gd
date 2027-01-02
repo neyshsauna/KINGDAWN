@@ -8,6 +8,7 @@ const SETS := {
 	"chop": ["chop"], "hit": ["knifeSlice", "knifeSlice2"], "swing": ["drawKnife1", "drawKnife2"], "coin": ["handleCoins"],
 	"door": ["doorOpen_1"], "doorclose": ["doorClose_1"], "page": ["bookFlip1"], "drop": ["dropLeather"], "cloth": ["cloth1"],
 	"metal": ["metalPot1"], "click2": ["metalClick"], "creak": ["creak1"], "treefall": ["treefall"],
+	"hieb": ["hieb1", "hieb2", "hieb3"], "treffer": ["treffer1", "treffer2"], "schild": ["schild1", "schild2"],   # selbst erzeugt (tools/klaenge_kampf.py)
 	"bird": ["bird1", "bird2", "bird3", "bird4"],
 	"growl": ["growl1", "growl3", "growl5", "growl7", "growl9", "growl12"],
 }
