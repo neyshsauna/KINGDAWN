@@ -1,6 +1,8 @@
-# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.01)
+# Kingdawn – Übergabe (Stand 02.01.2027, Version 4.02)
 
 Für jeden, der am Projekt weiterarbeitet (Mensch oder Claude Code mit eigenem Account). Erst ganz lesen.
+
+**02.01. Version 4.02 (zum Testen auf dem iPhone, Spielgefühl noch nicht abgenommen):** Ego-Kampf mit Schwert und Schild neu (`ego_kampf.gd`, `player._vm_tick`): drei Hiebe (rechts, Rückhand, Volltreffer von oben) mit Klingenspur, linker Arm und Schild, Klick wird gemerkt (`atk_merk`), Kombo zählt Spielzeit (`w.clock`). `creature.gd`: Taumeln, Rückstoß, Menschen halten 1,95 m Abstand zum Spieler. Klänge selbst erzeugt (`tools/klaenge_kampf.py`). Test `--seed=7 --bugtest=egokampf` (10× OK), Ansicht `tools/voxel/hiebbogen.gd`. Stellschrauben: Hiebposen `HIEBE`, Kamera `KAMERA`, Schlagdauer in der Waffentabelle von `player.gd`, Rückstoß und Taumeln in `creature.take_damage`. Offen: Axt, Speer, Bogen und Faust in der Ego-Sicht.
 
 **02.01. Zusammengeführt als 4.01:** `grafik` 33bffbe (Würfeltiere, Baumfällen, Schneeland, Acker im Boden) und `inhalt` 9f1b2d8 (Tagesablauf `alltag.gd`, Mitfahren `fahrt.gd`, Pferde je Volk, Hammer bei voller Leiste). Ab jetzt macht ein Chat alles, siehe `CLAUDE.md` (02.01.). Gemessen mit `--alltagtest`: tagsüber arbeiten 51–62 % der Bewohner (vorher 8 %), nachts sind alle zu Hause. `--bugtest=steck`: in Vicus Marcianus stand vormittags noch einer über 6 s. `--loadtest=<pfad>` macht nur Bilder vom Ladebildschirm und hängt mit `--headless`.
 
